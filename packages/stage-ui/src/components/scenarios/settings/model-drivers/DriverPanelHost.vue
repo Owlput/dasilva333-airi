@@ -14,17 +14,19 @@
  *     shows that here, because this is the surface that can fix it (D5, D-17).
  */
 import type {
+  HostServices,
   ModelDriverAdapter,
   ModelDriverId,
   ModelDriverPanelDeclaration,
   ModelDriverPanelHostSurface,
+  ModelDriverPanelProps,
+  PromptPublicationState,
   RendererMountReadinessState,
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
-import type { HostServices, PromptPublicationState } from '@proj-airi/stage-renderer-sdk'
-import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   adapter: ModelDriverAdapter
@@ -49,6 +51,8 @@ const declarations = ref<ModelDriverPanelDeclaration[]>([])
 const activeId = ref<string>()
 const body = shallowRef<unknown>()
 const error = ref<string>()
+
+const { t } = useI18n()
 
 const services = ref<HostServices>()
 
@@ -84,7 +88,10 @@ async function loadPanel(id: string | undefined) {
     body.value = module.default
   }
   catch (cause) {
-    error.value = `The panel \`${declaration.id}\` failed to load: ${cause instanceof Error ? cause.message : String(cause)}`
+    error.value = t('settings.pages.models.model-drivers.panel.error.panel-failed', {
+      id: declaration.id,
+      message: cause instanceof Error ? cause.message : String(cause),
+    })
     body.value = undefined
   }
 }
@@ -139,19 +146,17 @@ onMounted(() => {
     </div>
 
     <div v-if="promptFault" class="border border-amber-500/40 rounded p-2 text-xs text-amber-200">
-      This driver can publish a model prompt and has published none for this model and profile. That is a fault in
-      the driver, not an empty prompt — an empty publication would be stored and shown as such.
+      {{ t('settings.pages.models.model-drivers.panel.prompt-fault') }}
     </div>
 
     <component :is="body" v-if="body && panelProps" v-bind="panelProps" />
 
     <div v-else-if="!error && !services" class="rounded p-3 text-xs text-neutral-400">
-      No driver code is running in this window, so there is nothing to hand this panel. Open a stage first, or
-      re-enable the driver in Settings → Data.
+      {{ t('settings.pages.models.model-drivers.panel.no-services') }}
     </div>
 
     <div v-else-if="!error" class="rounded p-3 text-xs text-neutral-400">
-      This driver contributes no panel for this surface.
+      {{ t('settings.pages.models.model-drivers.panel.no-panel') }}
     </div>
   </div>
 </template>

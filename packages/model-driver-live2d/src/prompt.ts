@@ -26,7 +26,7 @@ import type {
 import type { StoredLive2DModel } from './storage'
 
 import { LIVE2D_DRIVER_ID } from './manifest'
-import { readModelRecord } from './storage'
+import { modelProfileKey, readModelRecord } from './storage'
 
 /** One stored publication, in the driver's own namespace. The host's copy is separate on purpose (D26). */
 export interface StoredLive2DPrompt {
@@ -37,7 +37,13 @@ export interface StoredLive2DPrompt {
   publishedAt: number
 }
 
-const promptKey = (modelId: ModelId, profileId: ModelProfileId) => `model/${modelId}/profile/${profileId}/prompt`
+/**
+ * `model.{modelId}.profile.{profileId}.prompt` — the driver's own copy of the pair it published.
+ *
+ * Built from the storage module's profile key rather than spelling the layout again: one module owns the layout, and
+ * a prompt that drifted out of its model's namespace would survive `removeModelRecord`'s subtree sweep.
+ */
+const promptKey = (modelId: ModelId, profileId: ModelProfileId) => `${modelProfileKey(modelId, profileId)}.prompt`
 
 export async function readStoredPrompt(
   storage: HostStorageInterface,

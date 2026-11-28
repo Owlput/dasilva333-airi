@@ -95,14 +95,31 @@ export function createDriverStorageHub(): DriverStorageHub {
 }
 
 /**
- * The prefix one driver's namespace is rooted at.
+ * The prefix one driver's namespace is rooted at — `airi-driver.{driverId}`, with no trailing separator.
  *
- * A driver never learns it: it is a physical location, and the facade below adds and strips it. It matches the
- * localforage instance name the same driver's payloads live in, so the two halves of a driver's data are under
- * the same name rather than two unrelated ones.
+ * A driver never learns it: it is a physical location, and the facade below joins and strips it.
+ *
+ * **The naming rule** (P3-D24): a key is a sequence of namespaces separated by `.`; each namespace is letters,
+ * digits, `_` and `-`. No `/`, and no empty namespace (so no leading, trailing or doubled `.`). Two separate
+ * reasons, and both are load-bearing:
+ *
+ *   - **`/` is rewritten.** The window's storage is `unstorage` over IndexedDB, and `unstorage` normalizes every
+ *     `/` (and `\`) in a key to `:`, so a slash-separated key comes back as a different string than the one that
+ *     went in.
+ *   - **`.` is not.** A dotted key round-trips verbatim, and the layout is legible in devtools as written.
+ *
+ * The driver id is itself a dotted namespace (`ai.moeru.airi.live2d`), so it contributes its segments rather than
+ * one opaque segment. That is why a scan asks for `root + '.'` and never for `root` alone: the separator is what
+ * proves the next segment belongs to a driver key and not to a longer id. Two ids where one is a dotted prefix of
+ * the other would still be ambiguous, so the registry refuses to load that pair (`core/registry.ts`).
  */
 export function driverStorageRoot(driverId: ModelDriverId): string {
-  return `airi-driver-${driverId}/`
+  return `airi-driver.${driverId}`
+}
+
+/** The scan prefix for one driver: the root, terminated by the separator that starts every key under it. */
+export function driverStoragePrefix(driverId: ModelDriverId): string {
+  return `${driverStorageRoot(driverId)}.`
 }
 
 export interface DriverStorageOptions {
@@ -116,14 +133,16 @@ export interface DriverStorageOptions {
 /**
  * One driver's view of its own storage (§4.6): its keys, and only its keys.
  *
- * A key the driver passes is a relative path; the root is added on the way in and stripped on the way out, and
- * `keys()` lists only what is below it.
+ * A key the driver passes is a relative dotted key; the root and the separator are added on the way in and stripped
+ * on the way out, and `keys()` lists only what is below it.
  */
 export function createDriverStorage(options: DriverStorageOptions): HostStorageInterface {
   const { driverId, hub, store } = options
-  const root = driverStorageRoot(driverId)
-  const absolute = (key: string) => `${root}${key.replace(/^\/+/, '')}`
-  const relative = (key: string) => key.slice(root.length)
+  const prefix = driverStoragePrefix(driverId)
+  // A leading separator, `/` or `.`, would name the empty namespace the rule forbids; the facade drops it so a
+  // driver cannot escape its own root by accident (a `..` segment is not expressible: it would need a separator).
+  const absolute = (key: string) => `${prefix}${key.replace(/^[./]+/, '')}`
+  const relative = (key: string) => key.slice(prefix.length)
 
   return {
     get<T>(key: string) {
@@ -138,7 +157,8 @@ export function createDriverStorage(options: DriverStorageOptions): HostStorageI
       hub?.publish(driverId, key, undefined)
     },
     async keys() {
-      const keys = await store.keys(root)
+      // `prefix`, not `root`: the separator is what proves a key belongs to this driver and not to a longer id.
+      const keys = await store.keys(prefix)
       return keys.map(relative).filter(key => key.length > 0)
     },
     watch<T>(key: string, handler: (value: T | undefined) => void) {

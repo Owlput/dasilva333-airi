@@ -486,14 +486,14 @@ State: `nonce → { state, driver, target, deliveredTo[], acknowledgedBy[], dead
 | Concern | Implementation |
 | :--- | :--- |
 | Minting | The **adapter** mints `modelId` and `profileId`, fresh on every new identity; it never adopts a legacy id (D4). The **registry** issues `mountId` on registration (D1). Uniqueness for `mountId` is guaranteed by issuance; `modelId`/`profileId` are random and checked by the adapter against the record store |
-| Model record | `HostNamedModelRecord` in the host core's record store (storage port), persisted in IndexedDB under `local:model-drivers/models/{modelId}`. Never holds the binary and never holds the legacy id |
-| Profile record | `HostModelProfileRecord` under `local:model-drivers/profiles/{profileId}`; one default profile per import |
+| Model record | `HostNamedModelRecord` in the host core's record store (storage port), persisted in IndexedDB under `local:model-drivers.models.{modelId}` (dotted namespaces, P3-D24). Never holds the binary and never holds the legacy id |
+| Profile record | `HostModelProfileRecord` under `local:model-drivers.profiles.{profileId}`; one default profile per import |
 | Binding | `extensions.airi.avatar = { driverId, modelId, profileId, prompt? }` beside the frozen `modules.displayModelId` (D4) |
 | Rows | The display cache lives in main's `state.json` beside the enabled flags, is written only from a successful pull, and never overrides `ok:false` (§4.3) |
-| Prompt | `local:model-drivers/prompt/{driverId}/{modelId}/{profileId}` holds **the current** publication (text + tokens + version) — the driver owns the prompt and its version history, so AIRI keeps no archive of older copies (D26). The card caches the same pair (D5) |
-| Pending payload | `PendingModelPayload`: a localforage blob plus `local:model-drivers/pending/{payloadId}` (driver hint, legacy id label, timestamp; no identity) |
-| Markers | IndexedDB only: `model-migration/{modelId}` written after the import transaction commits, and `driver-migration/{driverId}` written when every known legacy model of that driver has its marker (D8). `state.json` in main is the **single owner** of `legacy-retention/{driverId}`; the renderer reads it over IPC and never writes it. Shorthand elsewhere omits the `local:model-drivers/markers/` prefix |
-| Deletion | `local:model-drivers/deleted/{modelId}` canonical; keep reading the legacy `local:sync-metadata/deleted-models/{id}` during migration |
+| Prompt | `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` holds **the current** publication (text + tokens + version) — the driver owns the prompt and its version history, so AIRI keeps no archive of older copies (D26). The card caches the same pair (D5) |
+| Pending payload | `PendingModelPayload`: a localforage blob plus `local:model-drivers.pending.{payloadId}` (driver hint, legacy id label, timestamp; no identity) |
+| Markers | IndexedDB only: `model-migration.{modelId}` written after the import transaction commits, and `driver-migration.{driverId}` written when every known legacy model of that driver has its marker (D8). `state.json` in main is the **single owner** of `legacy-retention/{driverId}`; the renderer reads it over IPC and never writes it. Shorthand elsewhere omits the `local:model-drivers.markers.` prefix |
+| Deletion | `local:model-drivers.deleted.{modelId}` canonical; keep reading the legacy `local:sync-metadata/deleted-models/{id}` during migration |
 | Enabled | `{userData}/model-drivers/state.json`; host and renderer caches for UI |
 
 **The binding's shape** (D4). Additive beside the frozen `modules.displayModelId`, and every existing `extensions.airi.*` field stays (D10):
@@ -522,7 +522,7 @@ extensions.airi.avatar =
 ### 4.6 Driver storage (renderer only)
 
 - All renderer handles of one driver — provider/runtime, panels and pickers — address the same driver namespace.
-- The media are unchanged: a per-driver localforage instance `airi-driver-<driverId>` for payloads and a namespace for small values/keys. The renderer adapter composes that namespace: it binds the window's storage primitives (`WindowStorage`) to a driver id, prefixes and strips keys, and scopes `keys()`. `watch` fans out inside one window; there is no cross-window relay (P1-D25).
+- The media are unchanged: a per-driver localforage instance `airi-driver.{driverId}` for payloads and a namespace for small values/keys (dotted since P3-D24, because `unstorage` rewrites `/` to `:`). The renderer adapter composes that namespace: it binds the window's storage primitives (`WindowStorage`) to a driver id, prefixes and strips keys, and scopes `keys()`. `watch` fans out inside one window; there is no cross-window relay (P1-D25).
 - If the manager needs storage, the steps are described in D1.
 - Isolation is structural, and the adapter is what composes it: a driver never sees a composed path, so it cannot name another driver's key. Concurrency is last-write-wins and the driver's responsibility (RFC §10.2).
 
@@ -644,7 +644,7 @@ The host never holds the renderer’s canvas, app, camera or scene graph.
 
 ### 5.4 Prompt: publication, snapshot, reconciliation
 
-**Two homes, one authority.** The host prompt store (`local:model-drivers/prompt/{driverId}/{modelId}/{profileId}`) is the **only** input to `buildSystemPrompt`; `HostPromptService` keeps the current publication per `(driver, model, profile)` and AIRI writes the card snapshots from it. It is AIRI's **copy**, not the prompt's home: the driver stores and versions the prompt itself and tracks its modifications (D26). The card's `avatar.prompt` is a **complete portable snapshot** — text and tokens together, because they are published together — used to survive import, restore and driver reinstall. There is nowhere in the system where a text exists without its token list.
+**Two homes, one authority.** The host prompt store (`local:model-drivers.prompt.{driverId}.{modelId}.{profileId}`) is the **only** input to `buildSystemPrompt`; `HostPromptService` keeps the current publication per `(driver, model, profile)` and AIRI writes the card snapshots from it. It is AIRI's **copy**, not the prompt's home: the driver stores and versions the prompt itself and tracks its modifications (D26). The card's `avatar.prompt` is a **complete portable snapshot** — text and tokens together, because they are published together — used to survive import, restore and driver reinstall. There is nowhere in the system where a text exists without its token list.
 
 **Reconciled at activation only.** Import and restore merely *cause* divergence; they never touch the store, because a backup already carries the store and a bare card carries only its own snapshot.
 
@@ -950,7 +950,7 @@ imported by nothing new. Shipped in the slice:
   transaction. The host side is one rule: `ControlStripHost` sends an `ActCue` when the active card is bound and this
   window has an adapter, and its legacy four-way store dispatch runs only otherwise — the same condition the stage uses
   to pick what renders, so one character is never driven twice.
-- **Migration retains and restores (P3-D20).** `migrate` writes the handover under `legacy/{modelId}` (bytes base64),
+- **Migration retains and restores (P3-D20).** `migrate` writes the handover under `legacy.{modelId}` (bytes base64),
   answers `retained: true`, names every member it will not interpret in `unused`, and is a no-op on replay; a different
   legacy id under the same minted `modelId` is `model-id-conflict`. `restoreLegacy` answers the legacy id plus the same
   opaque members, preferring the imported row's bytes over the retained copy, and refuses with `asset-missing` when
@@ -979,10 +979,10 @@ decision still to take), the host-side migration ports (legacy collector, `build
 markers) and the `MigrationScreen` placement, transfer, **speech frames** (deferred by the user on 2026-11-28: the
 contract puts them at plugin level, and `HostServices` deliberately carries none, so the driver half needs either a
 recorded amendment or the plugin path — not started), an interaction mode, capability discovery beyond the stored
-catalogue, and the English copy still left in the host frames (`DriverPanelHost` chrome, `ModelImportPanel`,
-`MountHost`'s failure line, and the driver's static panel labels) — P3-D22 names each one.
+catalogue, and the English copy still left in the one unplaced surface (`MigrationScreen`) plus the driver's static
+panel labels — P3-D22 names each one; every placed frame's chrome is keyed as of this round.
 `PromptArbitrationDialog` and `AiriModelPicker` are placed as of 2026-11-28: the stage raises the dialog at
-activation, and the binding dialog offers AIRI's own list when a driver reports `no-picker` — the two frames' keys
+activation, and the binding dialog offers AIRI's own list when a driver reports `noPicker` — the two frames' keys
 landed with them, and the Live2D driver's own records ship inside its package (`./locales`, `model-drivers.live2d.*`)
 for the app to merge, which discharges P2-D12 for the placed surfaces (P3-D22, P3-D23).
 `DriverPanelHost` is placed in Settings → Model for a bound character; the panels were already built and are the

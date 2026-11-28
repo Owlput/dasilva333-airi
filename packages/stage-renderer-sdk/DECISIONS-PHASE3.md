@@ -476,7 +476,7 @@ what this model can do, and a silent fallback would make the prompt's own vocabu
 ## P3-D20 — migration retains the entry, and a revert reads it back
 
 The driver's half of migration is retention and restore, one model at a time (`./legacy`). `migrate` writes the
-handover under `legacy/{modelId}` — the legacy id, meta, placement, prompt, opaque values and the files, base64-encoded
+handover under `legacy.{modelId}` — the legacy id, meta, placement, prompt, opaque values and the files, base64-encoded
 for the same reason model bytes are — and answers `retained: true`. Everything else follows from "retained":
 
 1. **One write, then a no-op.** A repeated offer with the same `legacyModelId` answers the same report and does not
@@ -522,7 +522,7 @@ Two of the six Phase 2 frames became reachable in this slice — `AiriModelPicke
 1. **A driver-provided picker is optional; the host's list is not.** `DriverModelDialog` — still the only mounted
    binding write — offers two sources for the chosen driver: the driver's `picker` entry and AIRI's own list of
    persisted rows. Both emit the same `{ modelId, profileId }`, so bind → card snapshot → load cannot tell which one
-   proposed the pair. The driver frame reports `no-picker` (no entry, or the entry failed to load) instead of leaving
+   proposed the pair. The driver frame reports `noPicker` (no entry, or the entry failed to load) instead of leaving
    its own error text as the only content, and the dialog switches sources. Before this, a driver without UI had a
    dead end at the one surface that can bind a model, and the host component existed with no caller (`P2-D18`).
 2. **AIRI's list is a host read, and it never imports.** It pulls rows from the manager (a cache read is what the
@@ -544,8 +544,12 @@ Two of the six Phase 2 frames became reachable in this slice — `AiriModelPicke
    cannot be called — the host renders the driver's own name for its own panel.
 5. **One locale, as usual.** Only `en` gained keys — the host's two files and the driver's one bundle; the other
    locales fall back through `fallbackLocale: 'en'`, which is how the tree already drifts (`vrm.fps.*` exists in `en`
-   and not in `ja`). Still English today, and named here so the next pass finds them: `DriverPanelHost`'s chrome,
-   `ModelImportPanel`, `MountHost`'s one failure line, `MigrationScreen`, and the driver's static panel labels.
+   and not in `ja`). Every *placed* frame's chrome is keyed: `UnavailableModelView`, `DriverModelDialog`,
+   `DriverPickerHost`, `AiriModelPicker`, `PromptArbitrationDialog`, `DriverPanelHost`, `ModelImportPanel` and
+   `MountHost`'s failure line. Two things are still English by design or by deferral: the driver's panel tab labels
+   (driver-declared names, evaluated outside a component instance) and `MigrationScreen`'s copy, which travels with its
+   placement. Strings a **driver** reports — probe warnings and findings, panel load errors, cue refusal reasons — stay
+   verbatim: that is the driver's vocabulary about its own format, and the host rewriting it would be guessing.
 
 ## P3-D23 — a driver ships the records its own UI shows, and the host merges them
 
@@ -576,6 +580,62 @@ That was the wrong home, and moving them is the decision:
    entry, and the app already lists installed drivers statically. *Keeping the records in `packages/i18n`*: the
    rejected status quo — it ties a driver's UI text to AIRI's release cadence and splits one driver's surface across
    two repositories' files.
+6. **The package guards its own pair.** `src/locales/locales.test.ts` reads the picker and panel sources as text and
+   checks that every key they call exists in every shipped language, is under `model-drivers.*`, and that each tree is
+   self-namespaced. Records and components are both the driver's now, so drift between them is the driver's to catch —
+   and it is drift no type checker sees, because a key is a string literal. The host's own key set stays a
+   release-time concern.
+
+## P3-D24 — key namespaces are separated by `.`, not `/`
+
+Found while diagnosing `Manager pull: 0 row(s)` on the Live2D dev route. The empty pull was the app's storage port
+(see the note in `docs/project-testing-parity.md`), but asking why the port had to reconstruct keys at all exposed the
+convention underneath, and changing the convention is the decision:
+
+1. **The rule.** A key is a sequence of namespaces separated by `.`; each namespace is letters, digits, `_` and `-`.
+   No `/`, and no empty namespace (so no leading, trailing or doubled `.`). A scan prefix is the namespaces plus one
+   trailing separator; it is never the bare namespace.
+2. **Why `.` and not `/`.** The window's storage is `unstorage` over IndexedDB, and `unstorage`'s `normalizeKey`
+   rewrites every `/` (and `\`) in a key to `:`. A key written as `model.{id}.profile.{pid}` came back as
+   `model:{id}:profile:{pid}`, and a scan had to convert it back before it could recognize it. `.` is not in that
+   separator set, so a dotted key round-trips verbatim, and the layout a driver documents is the layout devtools
+   shows.
+3. **The driver's namespace is the driver's to name.** The Live2D driver uses `model.{modelId}`,
+   `model.{modelId}.bytes`, `model.{modelId}.profile.{profileId}`, `model.{modelId}.profile.{profileId}.prompt` and
+   `legacy.{modelId}` (`packages/model-driver-live2d/src/{storage,prompt,legacy}.ts`). The key builders are exported
+   from `storage.ts` so `prompt.ts` nests under the profile instead of spelling the layout a second time; a prompt key
+   that drifted out of its model's namespace would survive the subtree sweep in `removeModelRecord`.
+4. **The host's record space follows the same rule.** `host/core/keys.ts` now composes
+   `model-drivers.models.{modelId}`, `model-drivers.profiles.{profileId}`,
+   `model-drivers.prompt.{driverId}.{modelId}.{profileId}`, `model-drivers.pending.{payloadId}`,
+   `model-drivers.deleted.{modelId}`, `model-drivers.markers.model-migration.{modelId}`,
+   `model-drivers.markers.driver-migration.{driverId}` and `model-drivers.driver-bundle.{driverId}`. `HOST_STORAGE_ROOT`
+   stays the namespace *name* (`model-drivers`) and `HOST_STORAGE_KEY_PREFIX` (`model-drivers.`) is the scan prefix a
+   backup and a purge use — the earlier version scanned the bare name, which could not prove a namespace boundary.
+   This space is AIRI's records rather than a driver's, but it is the same storage stack and the same failure, so one
+   rule for both; the conversion landed while the key space has no released users (Phase 3, unreleased), which is the
+   only cheap moment for it. What it costs is stated in item 7.
+5. **The adapter's root is the driver's namespace boundary.** `driverStorageRoot(driverId)` is
+   `airi-driver.{driverId}` and `driverStoragePrefix(driverId)` adds the separator. The old form was
+   `airi-driver-<driverId>/`; it is now dotted because the rule is about the key space, not about one package. It no
+   longer claims to match a localforage instance name; the payload instance is `airi-driver.{driverId}` in the
+   catalog, and nothing creates it yet.
+6. **Dotted ids must not nest, so the registry refuses that pair.** A driver id is itself a dotted namespace
+   (`ai.moeru.airi.live2d`), so it contributes segments rather than one opaque segment. `ai.moeru.airi` and
+   `ai.moeru.airi.live2d` would then share a prefix, and the shorter driver's `keys()` scan would list the longer
+   one's records — per-key isolation would be true and per-scan isolation false. `core/registry.ts` refuses **both**
+   ids with `INVALID_PACKAGE` and a message naming the nesting, rather than letting one silently win: the pair is a
+   build error, and a driver that can see another driver's data is not isolated.
+7. **No compatibility shim.** Keys written under the old layout are not read. This is a development build and the
+   driver's storage is re-importable; a dual-read path would be permanent code for a transient shape, and P3-D20's
+   rule is that the driver owns its keys. The cost is stated plainly: an existing dev install loses its imported
+   model, its host records and its tombstones, and sees an empty picker until it imports again.
+8. **The suites pin the shape.** `packages/stage-renderer-sdk/src/host/core/keys.test.ts` walks the host key *table*
+   (so a key added later cannot skip the rule) and asserts the separator on every scan prefix and the rules on the
+   driver root; `packages/model-driver-live2d/src/storage.test.ts` asserts the exact driver keys and that no driver key
+   contains `/`; `apps/stage-tamagotchi/src/renderer/libs/model-drivers/storage.test.ts` asserts that a dotted key
+   comes back byte-identical **and** that another subsystem's slash-separated key still round-trips through the port's
+   restoration, so the two conventions coexist; `core/registry.test.ts` asserts the nested-id refusal.
 
 
 

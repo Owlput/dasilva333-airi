@@ -49,7 +49,7 @@ Read the source of truth before changing behaviour:
 4. **A mount survives a model change.** Only a driver change replaces it. The model arrives by `LoadCue`, sent when
    the mount reports `ready-for-model` — a cue to a `mounting` mount is `renderer-not-ready`.
 5. **The prompt has two homes and one authority.** The driver owns it and its version history; AIRI keeps the
-   current publication at `local:model-drivers/prompt/{driver}/{model}/{profile}` (the only assembly input) and the
+   current publication at `local:model-drivers.prompt.{driver}.{model}.{profile}` (the only assembly input) and the
    card keeps a complete portable snapshot (text **and** tokens). A disagreement is detected by AIRI and arbitrated
    by the user; the host writes `max + 1` and hands the pair back through `HostPromptService.onResolution`
    (P1-D26, §5.4).
@@ -124,7 +124,7 @@ rows.
 Resume relies on the driver's provenance (`findImportedModel`), not on a host-side attempt key.
 
 The driver half is retention and restore (`packages/model-driver-live2d/src/legacy.ts`, P3-D20): `migrate` writes the
-entry once under `legacy/{modelId}` (files base64), answers `retained: true`, names in `unused` every member it will
+entry once under `legacy.{modelId}` (files base64), answers `retained: true`, names in `unused` every member it will
 never interpret, and is a no-op on replay — a repeat must keep the first `retainedAt`, and a *different* legacy id
 under the same minted `modelId` is `model-id-conflict`. `restoreLegacy` answers the legacy id plus the same opaque
 members, preferring the imported row's bytes over the retained copy, and refuses `asset-missing` when no origin was
@@ -147,7 +147,7 @@ change that fixes its violation (the check fails on a stale entry).
 
 ```bash
 # the contract, adapter, host core, host service, host UI logic and the fixture
-pnpm -F @proj-airi/stage-renderer-sdk test      # 22 suites / 323 tests
+pnpm -F @proj-airi/stage-renderer-sdk test      # 23 suites / 327 tests
 pnpm -F @proj-airi/stage-renderer-sdk typecheck
 pnpm -F @proj-airi/model-driver-live2d typecheck
 pnpm -F @proj-airi/stage-ui typecheck
@@ -156,22 +156,27 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's nine suites (57 assertions) run without `vitest` through the fallback runner, because they are
-pure TS and node ports:
+The Live2D driver's ten suites (63 assertions) run without `vitest` through the fallback runner, because they are
+pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM):
 
 ```bash
 pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types --no-warnings \
-  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act}.test.ts
+  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act}.test.ts \
+  ../../packages/model-driver-live2d/src/locales/locales.test.ts
 ```
 
 The IPC contract has two suites in the app that run over a real `broadcast-channel` eventa pair, so neither needs
 Electron: `src/main/services/model-drivers/handlers.test.ts` (the invoke table) and
-`src/renderer/libs/model-drivers/eventa-client.test.ts` (the `HostClient` mapping). Run them from the repo root:
+`src/renderer/libs/model-drivers/eventa-client.test.ts` (the `HostClient` mapping). A third app suite,
+`src/renderer/libs/model-drivers/storage.test.ts` (the `unstorage` → `WindowStorage` port, 14 assertions), needs no
+transport at all — it runs two fake backends, one reproducing `indexedb`'s unhonoured `getKeys(base)` and one
+honouring it, and is the guard in front of every prefix scan the host does. Run all three from the repo root:
 
 ```bash
 node --experimental-transform-types --no-warnings packages/stage-renderer-sdk/scripts/run-suites.mjs \
   apps/stage-tamagotchi/src/main/services/model-drivers/handlers.test.ts \
-  apps/stage-tamagotchi/src/renderer/libs/model-drivers/eventa-client.test.ts
+  apps/stage-tamagotchi/src/renderer/libs/model-drivers/eventa-client.test.ts \
+  apps/stage-tamagotchi/src/renderer/libs/model-drivers/storage.test.ts
 ```
 
 The host UI logic in `packages/stage-ui/src/libs/model-drivers/` is Vue-reactive but has no `.vue` file, so the same
@@ -189,11 +194,15 @@ pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types -
 If `vitest` cannot start (sandbox without child-process stdio), the package ships
 `pnpm -F @proj-airi/stage-renderer-sdk test:fallback`, which runs the same suites — any suite in the repository, given
 its path — without Vite or esbuild. It now supports `beforeEach`/`afterEach`. A suite needing `vi.fn`, snapshots or
-module mocks cannot run there — that is the intended signal, not a bug to work around.
+module mocks cannot run there — that is the intended signal, not a bug to work around; two SDK suites are in that
+group (`host/services.test.ts`, `host/core/records.test.ts`), so the fallback command names the other twenty files
+individually rather than globbing. The same sandbox boundary blocks `electron-vite build` (`spawn EPERM` while it
+bundles `electron.vite.config.ts` with esbuild), so an app build has to run outside it.
 
 Manual smoke that no suite replaces: the Electron eventa hop (`webContents` identity, `emitTo`, `state.json` on disk),
 the shared background window, and the dev routes (`/devtools/model-driver-stub`,
-`/devtools/model-driver-vrm-spike`).
+`/devtools/model-driver-vrm-spike`, and `/devtools/model-driver-live2d`, which mounts the real Live2D mount, panels
+and picker around one `MountHost`).
 
 ## Pitfalls seen in practice
 
@@ -212,12 +221,24 @@ the shared background window, and the dev routes (`/devtools/model-driver-stub`,
   the mapping reachable only from a running app (P2-D17).
 - Type the eventa client against `EventContext<any, any>`, not the Electron renderer's context type, or a second
   transport means a second client (P2-D17).
+- **A source-only driver package must be bundled into main, not externalized.** `electron-vite` externalizes every
+  `dependencies` entry for the main process (and adds a `^(pkg)/.+` regex, so subpaths are external too), which wins
+  over `resolve.alias` — rollup's `external` is consulted before the specifier is resolved. A driver whose `exports`
+  point at `src/*.ts` then stays a *runtime* `import()` of TypeScript, and Electron's Node fails inside the SDK's
+  extensionless source imports (`ERR_MODULE_NOT_FOUND: …stage-renderer-sdk/src/compatibility`). The symptom is the
+  host refusing the declaration — `Could not load the declaration of …` — with no manager, so the driver looks
+  unregistered. List it in `main.build.externalizeDeps.exclude` (`electron.vite.config.ts`), beside the `electron-*`
+  packages; aliasing alone does nothing for a declared dependency.
+- **The mount lifecycle's event names belong to the contract, not to the lint rule.** `state-change`, `first-frame`,
+  `animation-finished`, `hit-area-change`, `cue-rejected` are kebab-case by RFC 0002, so `vue/custom-event-name-casing`
+  flags `MountHost.vue` and a driver's mount; renaming them to satisfy lint breaks every host listener. Leave them, and
+  give a *new* host-frame event a camelCase name (`noPicker` in `DriverPickerHost`) instead of extending the exception.
 - A Vue prop declared as bare `String`/`Object` resolves to `string`/`Record<string, any>`, so a component whose
   contract wants an enum or `HostServices` silently becomes unassignable — use `PropType<T>` (P2-D17).
 - The six host frames were unplaced until the Live2D slice; "a panel renders in settings" is still only true where a
   frame is mounted. Today the placed ones are `MountHost` (in `RendererStage` and the dev routes), `DriverPanelHost`
   in Settings → Model, `DriverPickerHost` plus `AiriModelPicker` through `DriverModelDialog` (the dialog switches to
-  AIRI's list when the driver frame emits `no-picker`), `PromptArbitrationDialog` from `RendererStage` at activation,
+  AIRI's list when the driver frame emits `noPicker`), `PromptArbitrationDialog` from `RendererStage` at activation,
   and `ModelImportPanel` through the dialog and the picker's `requestImport`; `MigrationScreen` is not mounted
   anywhere real. An empty panel list looks identical to a working one, so check the mount site before believing a
   surface works (P2-D18, P3-D18, P3-D22).
@@ -264,6 +285,25 @@ the shared background window, and the dev routes (`/devtools/model-driver-stub`,
   it comes back as a numeric-keyed object, silently. The Live2D driver stores its `.zip` as base64 for that reason
   (`packages/model-driver-live2d/src/storage.ts`); a driver that needs real binary needs a raw setter or its own
   blob store, not `set()`.
+- **A prefix scan through the app's storage port is the one storage operation that can lie.** Writes and single-key
+  reads compose the mount and the driver's `base` correctly; the scan does not. `unstorage/drivers/indexedb`'s
+  `getKeys()` ignores its `base` argument and returns `idb-keyval` keys already prefixed with `airi-local:`, and
+  `unstorage` then recomposes each as `local:airi-local:<colon-joined key>`. Passing a prefix to `getKeys` as its
+  base therefore matches nothing, and `createUnstoragePort` returned `[]` for every scan — which is how a Live2D
+  driver holding imported models reported `Manager pull: 0 row(s)` while import, the picker and the mounts all
+  worked. `apps/stage-tamagotchi/src/renderer/libs/model-drivers/storage.ts` now scans the namespace and applies
+  the prefix after normalizing; `stores/sync-engine.ts`'s `normalizeStorageKey` is the older, independent
+  workaround for the same shape. Symptom to recognise: **a list is empty but a known key reads back fine** — check
+  the scan before the manager, the provider or the driver. Guarded by
+  `apps/stage-tamagotchi/src/renderer/libs/model-drivers/storage.test.ts`.
+- **Key namespaces are `.`-separated, and the rule is executable** (P3-D24): each namespace is letters, digits, `_`
+  and `-`; no `/`, no empty namespace; a scan prefix carries the trailing separator (`HOST_STORAGE_KEYS.rootPrefix`,
+  `driverStoragePrefix`, `model-drivers.models.`). `unstorage` rewrites `/` to `:`, which is the whole reason. The
+  driver's space is `airi-driver.{driverId}.{key}` and its own keys are `model.{modelId}.bytes` /
+  `model.{modelId}.profile.{profileId}.prompt`; the host's is `model-drivers.models.{modelId}` and friends. Because a
+  driver id is itself dotted, two ids that nest are refused at load (`core/registry.ts`) — the shorter one's scan
+  would otherwise list the longer one's records. `src/host/core/keys.test.ts` walks the key table, so a key you add
+  is checked without touching the suite.
 - A real driver's `./mount` module must have a **default export**, and the provider entry must forward `deliver` to the
   mounts it registered in the window — `MountHost` never calls `exposed.cues.handle` itself.
 - Pinning the new driver package into the lockfile by hand (offline machine): add its importer block and the app's

@@ -234,7 +234,9 @@ describe('the declaration names the manager only', () => {
   })
 
   it('addresses every entry kind the manager can resolve', () => {
-    expect(Object.values(ModelDriverEntryKind)).toEqual(['provider', 'mount', 'panels', 'picker'])
+    // `import` joined the four renderer kinds with the import surface (P3-D12): the manager resolves it like any other,
+    // so a table that forgot it would leave a driver's import entry unreachable rather than failing loudly.
+    expect(Object.values(ModelDriverEntryKind)).toEqual(['provider', 'mount', 'panels', 'picker', 'import'])
   })
 })
 

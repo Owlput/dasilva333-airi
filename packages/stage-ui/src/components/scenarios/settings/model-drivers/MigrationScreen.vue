@@ -36,7 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'start', mode: MigrationMode): void
   (event: 'export'): void
-  (event: 'delete-legacy'): void
+  (event: 'deleteLegacy'): void
   (event: 'close'): void
 }>()
 
@@ -142,7 +142,7 @@ const deletionAvailable = computed(() => Boolean(props.report?.complete) && (pro
           Deleting them frees that space, and after deletion a downgraded build could no longer render these models
           — the driver can still restore them for this version.
         </p>
-        <Button variant="danger" size="sm" label="Delete legacy copies…" @click="emit('delete-legacy')" />
+        <Button variant="danger" size="sm" label="Delete legacy copies…" @click="emit('deleteLegacy')" />
       </div>
       <div v-else-if="report.complete && blockedByCharacters?.length" class="rounded bg-neutral-800/60 p-2 text-xs text-neutral-300">
         Legacy copies cannot be deleted while these characters still render on the legacy path:

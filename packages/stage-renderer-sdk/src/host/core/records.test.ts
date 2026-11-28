@@ -170,7 +170,7 @@ describe('prompt store', () => {
     // leaves nothing behind — and nothing for a backup to carry beyond the pair itself.
     expect((await host.core.prompts.get(STUB_DRIVER_ID, 'model_a', 'profile_a'))?.text).toBe('Second.')
     expect(await host.storage.keys(HOST_STORAGE_KEYS.prompts)).toHaveLength(1)
-    expect(await host.storage.keys('model-drivers/prompt-archive/')).toHaveLength(0)
+    expect(await host.storage.keys('model-drivers.prompt-archive.')).toHaveLength(0)
   })
 
   it('keeps two drivers describing the same model and profile apart', async () => {
@@ -196,7 +196,7 @@ describe('prompt store', () => {
 
     unwrap(await host.core.records.models.create(model()))
     await host.storage.set(HOST_STORAGE_KEYS.pending('payload_a'), { payloadId: 'payload_a' })
-    await host.storage.set(`${HOST_STORAGE_ROOT}/markers/model-migration/model_a`, { at: 1 })
+    await host.storage.set(HOST_STORAGE_KEYS.modelMigrationMarker('model_a'), { at: 1 })
     // Everything above lives under the host's root; none of it is a publication.
     expect(await host.core.prompts.list()).toEqual([])
 
@@ -352,10 +352,14 @@ describe('host key space', () => {
     for (const key of keys) {
       // A record outside the root is one a backup misses and a purge leaves behind, and nothing at runtime would
       // notice — which is why the invariant is asserted rather than assumed.
-      expect(key.startsWith(`${HOST_STORAGE_ROOT}/`)).toBe(true)
+      expect(key.startsWith(HOST_STORAGE_KEYS.rootPrefix)).toBe(true)
       // `local:` belongs to the unstorage instance in the renderer. A key that hard-coded it would not survive a
       // different backend, and this package must not know which one it is.
       expect(key).not.toContain('local:')
+      // P3-D24: `.` separates namespaces. `unstorage` turns `/` into `:`, so a slash is not a separator this key
+      // space may use, and an empty namespace (`..`, a leading or a trailing `.`) is not a namespace either.
+      expect(key).not.toContain('/')
+      expect(key.split('.')).not.toContain('')
     }
   })
 
@@ -363,7 +367,7 @@ describe('host key space', () => {
     expect(HOST_STORAGE_KEYS.model('model_a')).toBe(`${HOST_STORAGE_KEYS.models}model_a`)
     expect(HOST_STORAGE_KEYS.profile('profile_a')).toBe(`${HOST_STORAGE_KEYS.profiles}profile_a`)
     expect(HOST_STORAGE_KEYS.prompt(STUB_DRIVER_ID, 'model_a', 'profile_a'))
-      .toBe(`${HOST_STORAGE_KEYS.prompts}${STUB_DRIVER_ID}/model_a/profile_a`)
+      .toBe(`${HOST_STORAGE_KEYS.prompts}${STUB_DRIVER_ID}.model_a.profile_a`)
     expect(HOST_STORAGE_KEYS.pending('payload_a')).toBe(`${HOST_STORAGE_KEYS.pendingRoot}payload_a`)
     expect(HOST_STORAGE_KEYS.deleted('model_a')).toBe(`${HOST_STORAGE_KEYS.deletedRoot}model_a`)
     expect(HOST_STORAGE_KEYS.modelMigrationMarker('model_a')).toBe(`${HOST_STORAGE_KEYS.modelMigrationMarkers}model_a`)
@@ -371,8 +375,8 @@ describe('host key space', () => {
     expect(HOST_STORAGE_KEYS.driverBundle(STUB_DRIVER_ID)).toBe(`${HOST_STORAGE_KEYS.driverBundles}${STUB_DRIVER_ID}`)
 
     // Markers live inside the root on purpose (a backup and a purge stay one prefix scan each), which is a
-    // deliberate deviation from the plan's `model-migration/{id}` shorthand.
-    expect(HOST_STORAGE_KEYS.modelMigrationMarker('model_a').startsWith(`${HOST_STORAGE_ROOT}/markers/`)).toBe(true)
+    // deliberate deviation from the plan's `model-migration.{id}` shorthand.
+    expect(HOST_STORAGE_KEYS.modelMigrationMarker('model_a').startsWith(`${HOST_STORAGE_ROOT}.markers.`)).toBe(true)
   })
 })
 

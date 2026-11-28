@@ -9,7 +9,7 @@
  *     strand the model — the legacy copy may be deleted at commit, and a revert would then have no source at all.
  *   - **move, never copy.** The import that follows reads this entry by reference and drops the retained bytes once
  *     the model's own row holds them (D-16, D-17). This module therefore stores the payload **once**, under
- *     `legacy/{modelId}`, and never next to the imported row.
+ *     `legacy.{modelId}`, and never next to the imported row.
  *
  * The bytes are base64 for the same reason the model bytes are (`storage.ts`): the host's storage port JSON-serializes
  * values, so a `Uint8Array` would arrive as a numeric-keyed object and silently corrupt.
@@ -37,7 +37,7 @@ import { ContractFailureCode, LEGACY_HANDOVER_SCHEMA_VERSION } from '@proj-airi/
 import { LIVE2D_DRIVER_ID } from './manifest'
 import { base64ToBytes, bytesToBase64, readModelBytes } from './storage'
 
-const LEGACY_PREFIX = 'legacy/'
+const LEGACY_PREFIX = 'legacy.'
 
 const legacyKey = (modelId: ModelId) => `${LEGACY_PREFIX}${modelId}`
 
@@ -55,7 +55,7 @@ interface StoredLegacyAsset extends StoredLegacyFile {
 }
 
 /**
- * What is written under `legacy/{modelId}`.
+ * What is written under `legacy.{modelId}`.
  *
  * Every opaque member of the handover is kept as it arrived: the host interprets none of them (`migration.ts`), and a
  * revert must hand back the same values the legacy path rendered from. `legacyModelId` is provenance, never identity —

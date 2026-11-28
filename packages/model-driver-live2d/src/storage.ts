@@ -1,14 +1,24 @@
 /**
  * The Live2D driver's own storage layout, inside the namespace the host gives it.
  *
- * Keys are relative; the adapter adds the driver's prefix (`airi-driver-{id}/`) on the way in and strips it on the
+ * Keys are relative; the adapter adds the driver's prefix (`airi-driver.{id}.`) on the way in and strips it on the
  * way out, so this module never learns where the data physically lives (plan §4.6, `host/storage.ts`).
  *
  * ```text
- * model/{modelId}                  StoredLive2DModel — name, byte size, profiles, parsed capability catalog
- * model/{modelId}/bytes            the `.zip` the user imported, base64 (see the note below)
- * model/{modelId}/profile/{id}     a profile body (JSON-safe, driver-defined)
+ * model.{modelId}                  StoredLive2DModel — name, byte size, profiles, parsed capability catalog
+ * model.{modelId}.bytes            the `.zip` the user imported, base64 (see the note below)
+ * model.{modelId}.profile.{id}     a profile body (JSON-safe, driver-defined)
  * ```
+ *
+ * **Why `.` and not `/`.** The window's storage is `unstorage` over IndexedDB, and `unstorage` normalizes every
+ * `/` (and `\`) in a key to `:`. A `/`-separated layout therefore comes back as a different string than the one
+ * that went in — `model.{id}.profile.{pid}` would return as `model:{id}:profile:{pid}` — and a prefix scan has to
+ * undo that conversion before it can recognize its own keys. `.` is not in `unstorage`'s separator set, so a dotted
+ * key round-trips verbatim, and the driver's namespaces are readable in devtools. The host's own record space
+ * (`model-drivers.…`, `host/core/keys.ts`) follows the same rule; this is the layout of one driver's namespace.
+ *
+ * The prompt's own key (`model.{modelId}.profile.{profileId}.prompt`) is declared in `prompt.ts`, beside the code
+ * that reads and writes it.
  *
  * **Why base64.** `HostServices.storage` is unstorage over IndexedDB, and its `set` path JSON-serializes values:
  * a `Uint8Array` would arrive as `{ "0": 12, "1": 34, … }` — corrupted, and silently so. The adapter exposes no
@@ -55,18 +65,22 @@ export interface StoredLive2DModel {
   preview?: string
 }
 
-const MODEL_PREFIX = 'model/'
+const MODEL_PREFIX = 'model.'
 
-const recordKey = (modelId: ModelId) => `${MODEL_PREFIX}${modelId}`
-const bytesKey = (modelId: ModelId) => `${MODEL_PREFIX}${modelId}/bytes`
-const profileKey = (modelId: ModelId, profileId: ModelProfileId) => `${MODEL_PREFIX}${modelId}/profile/${profileId}`
+/** The infix that separates a model from one of its profiles. `prompt.ts` nests its key under the profile with it. */
+const PROFILE_INFIX = '.profile.'
+
+/** `model.{modelId}` — the record itself, and the root of everything else the driver stores for it. */
+export const modelRecordKey = (modelId: ModelId) => `${MODEL_PREFIX}${modelId}`
+export const modelBytesKey = (modelId: ModelId) => `${modelRecordKey(modelId)}.bytes`
+export const modelProfileKey = (modelId: ModelId, profileId: ModelProfileId) => `${modelRecordKey(modelId)}${PROFILE_INFIX}${profileId}`
 
 export async function listModelRecords(storage: HostStorageInterface): Promise<StoredLive2DModel[]> {
   const keys = await storage.keys()
   const models: StoredLive2DModel[] = []
   for (const key of keys) {
-    // A record is exactly `model/{id}`; bytes and profiles are nested under it and are not records.
-    if (!key.startsWith(MODEL_PREFIX) || key.slice(MODEL_PREFIX.length).includes('/'))
+    // A record is exactly `model.{id}`; bytes, profiles and prompts are namespaced under it and are not records.
+    if (!key.startsWith(MODEL_PREFIX) || key.slice(MODEL_PREFIX.length).includes('.'))
       continue
     const record = await storage.get<StoredLive2DModel>(key)
     if (record && typeof record === 'object' && typeof record.modelId === 'string')
@@ -76,29 +90,29 @@ export async function listModelRecords(storage: HostStorageInterface): Promise<S
 }
 
 export async function readModelRecord(storage: HostStorageInterface, modelId: ModelId): Promise<StoredLive2DModel | undefined> {
-  return storage.get<StoredLive2DModel>(recordKey(modelId))
+  return storage.get<StoredLive2DModel>(modelRecordKey(modelId))
 }
 
 export async function writeModelRecord(storage: HostStorageInterface, record: StoredLive2DModel): Promise<void> {
-  await storage.set(recordKey(record.modelId), record)
+  await storage.set(modelRecordKey(record.modelId), record)
 }
 
 export async function removeModelRecord(storage: HostStorageInterface, modelId: ModelId): Promise<void> {
-  await storage.remove(bytesKey(modelId))
-  await storage.remove(recordKey(modelId))
-  // Profiles do not outlive their model, so remove every profile body under it too.
+  await storage.remove(modelBytesKey(modelId))
+  await storage.remove(modelRecordKey(modelId))
+  // Profiles (and their prompts) do not outlive their model, so remove every key namespaced under it too.
   for (const key of await storage.keys()) {
-    if (key.startsWith(`${recordKey(modelId)}/profile/`))
+    if (key.startsWith(`${modelRecordKey(modelId)}${PROFILE_INFIX}`))
       await storage.remove(key)
   }
 }
 
 export async function readModelBytes(storage: HostStorageInterface, modelId: ModelId): Promise<string | undefined> {
-  return storage.get<string>(bytesKey(modelId))
+  return storage.get<string>(modelBytesKey(modelId))
 }
 
 export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, base64: string): Promise<void> {
-  await storage.set(bytesKey(modelId), base64)
+  await storage.set(modelBytesKey(modelId), base64)
 }
 
 /**
@@ -124,15 +138,15 @@ export interface StoredLive2DProfile {
 }
 
 export async function readProfile(storage: HostStorageInterface, modelId: ModelId, profileId: ModelProfileId): Promise<StoredLive2DProfile | undefined> {
-  return storage.get<StoredLive2DProfile>(profileKey(modelId, profileId))
+  return storage.get<StoredLive2DProfile>(modelProfileKey(modelId, profileId))
 }
 
 export async function writeProfile(storage: HostStorageInterface, modelId: ModelId, profile: StoredLive2DProfile): Promise<void> {
-  await storage.set(profileKey(modelId, profile.profileId), profile)
+  await storage.set(modelProfileKey(modelId, profile.profileId), profile)
 }
 
 export async function removeProfile(storage: HostStorageInterface, modelId: ModelId, profileId: ModelProfileId): Promise<void> {
-  await storage.remove(profileKey(modelId, profileId))
+  await storage.remove(modelProfileKey(modelId, profileId))
 }
 
 /**
@@ -168,7 +182,7 @@ export function watchProfile(
   profileId: ModelProfileId,
   handler: (profile: StoredLive2DProfile | undefined) => void,
 ): Unsubscribe {
-  return storage.watch<StoredLive2DProfile | undefined>(profileKey(modelId, profileId), value => handler(value))
+  return storage.watch<StoredLive2DProfile | undefined>(modelProfileKey(modelId, profileId), value => handler(value))
 }
 
 /** Delete every byte this driver persisted. `purge` is the only complete deletion path (RFC §5.10). */

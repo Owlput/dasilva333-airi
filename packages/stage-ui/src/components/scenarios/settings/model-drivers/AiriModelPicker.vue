@@ -15,8 +15,7 @@
  * thumbnail a row carries is the driver's own product (P3-D21) and is shown when present; a row nobody has rendered
  * yet shows a deterministic tone and the model's initial, which is deliberately not a fake image.
  */
-import type { ModelDriverAdapter, ModelDriverId, ModelSummary, UnavailableModelReason } from '@proj-airi/stage-renderer-sdk'
-import type { ModelSelection } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverAdapter, ModelDriverId, ModelSelection, ModelSummary, UnavailableModelReason } from '@proj-airi/stage-renderer-sdk'
 
 import { Button, Input } from '@proj-airi/ui'
 import { computed, onMounted, ref } from 'vue'

@@ -519,7 +519,7 @@ describe('model driver adapter', () => {
     expect(await adapter.storageFor(DRIVER_ID).get('settings')).toEqual({ volume: 0.5 })
 
     // What the embedder gave the adapter is primitives: the composed path is the adapter's doing.
-    expect([...memory.map.keys()]).toEqual([`airi-driver-${DRIVER_ID}/settings`])
+    expect([...memory.map.keys()]).toEqual([`airi-driver.${DRIVER_ID}.settings`])
   })
 
   it('hands a resolved publication back to the driver that owns it', async () => {

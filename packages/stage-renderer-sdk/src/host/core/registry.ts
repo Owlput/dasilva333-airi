@@ -321,6 +321,9 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     }
   }
 
+  /** The message of a thrown value, for a failure whose only reader is a renderer seeing `error.message`. */
+  const causeMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
   const createManagerFor = async (driverId: ModelDriverId): Promise<boolean> => {
     const entry = entries.get(driverId)
     if (!entry)
@@ -361,7 +364,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       handleDisposers.delete(driverId)
       const failure: ContractFailure = {
         code: ContractFailureCode.INTERNAL,
-        message: `Driver \`${driverId}\` failed to create a manager`,
+        message: `Driver \`${driverId}\` failed to create a manager: ${causeMessage(error)}`,
         cause: error,
       }
       managerErrors.set(driverId, failure)
@@ -377,6 +380,42 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     handleDisposers.get(driverId)?.()
     handleDisposers.delete(driverId)
     managers.delete(driverId)
+  }
+
+  /**
+   * Why an entry point cannot be resolved — naming the reason, because the renderer only sees this message.
+   * Four different facts used to arrive as one string ("has no manager"): this build's table does not know the
+   * driver, its declaration was refused, the user disabled it, or no manager was created for it. They need
+   * different actions — rebuild, read the refusal in the log, enable the driver, restart — so they read
+   * differently, and a rejected declaration keeps its own code and cause.
+   */
+  const missingManagerFailure = (driverId: ModelDriverId): ContractFailure => {
+    const rejection = rejections.get(driverId)
+    if (rejection)
+      return rejection.error
+
+    if (!entries.has(driverId)) {
+      return {
+        code: ContractFailureCode.DRIVER_UNAVAILABLE,
+        message: `No driver \`${driverId}\` is registered in this build; it has no manager and no entry points`,
+      }
+    }
+
+    if (!(enabled.get(driverId) ?? true)) {
+      return {
+        code: ContractFailureCode.DRIVER_UNAVAILABLE,
+        message: `Driver \`${driverId}\` is disabled; enable it before asking it for an entry point`,
+      }
+    }
+
+    const failed = managerErrors.get(driverId)
+    if (failed)
+      return failed
+
+    return {
+      code: ContractFailureCode.DRIVER_UNAVAILABLE,
+      message: `Driver \`${driverId}\` has no manager; the host has not created one for it`,
+    }
   }
 
   registry = {
@@ -405,7 +444,9 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
             specifier: entry.manifestSpecifier,
             error: {
               code: ContractFailureCode.INTERNAL,
-              message: `Could not load the declaration of \`${entry.driverId}\``,
+              // The cause goes into the message as well: a renderer asking for an entry point sees only
+              // `error.message`, and "could not load" without the underlying reason is undiagnosable there.
+              message: `Could not load the declaration of \`${entry.driverId}\`: ${causeMessage(error)}`,
               cause: error,
             },
           })
@@ -450,6 +491,33 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
         rejections.delete(entry.driverId)
         // First run defaults to enabled; a persisted flag wins, including a persisted `false`.
         enabled.set(entry.driverId, snapshot.enabled[entry.driverId] ?? true)
+      }
+
+      // --- 1b. dotted ids must not nest -------------------------------------------------------
+      // `.` separates namespaces (P3-D24), so a driver id contributes its own segments to the key space:
+      // `ai.moeru.airi` and `ai.moeru.airi.live2d` would share a prefix, and the shorter driver's `keys()` scan
+      // would list the longer one's records. Both are refused rather than one silently winning: the pair is a
+      // build error, and a driver whose scan can see another driver's data is not isolated.
+      for (const outer of [...manifests.keys()].sort()) {
+        if (!manifests.has(outer))
+          continue
+        for (const inner of [...manifests.keys()].sort()) {
+          if (inner === outer || !inner.startsWith(`${outer}.`) || !manifests.has(inner))
+            continue
+          for (const driverId of [outer, inner]) {
+            manifests.delete(driverId)
+            enabled.delete(driverId)
+            rejections.set(driverId, {
+              driverId,
+              specifier: entries.get(driverId)?.manifestSpecifier ?? '',
+              error: {
+                code: ContractFailureCode.INVALID_PACKAGE,
+                message: `Driver ids are dotted namespaces, and \`${inner}\` nests inside \`${outer}\`; both are refused because their storage keys would overlap`,
+              },
+            })
+            logger.error('model-drivers', `Refused \`${driverId}\`: its id nests with \`${driverId === outer ? inner : outer}\``)
+          }
+        }
       }
 
       for (const [driverId, cached] of Object.entries(snapshot.rows))
@@ -649,15 +717,8 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
 
     async resolveEntrypoint(request) {
       const manager = managers.get(request.driverId)
-      if (!manager) {
-        return {
-          ok: false,
-          error: {
-            code: ContractFailureCode.DRIVER_UNAVAILABLE,
-            message: `Driver \`${request.driverId}\` has no manager to resolve an entry point`,
-          },
-        }
-      }
+      if (!manager)
+        return { ok: false, error: missingManagerFailure(request.driverId) }
       try {
         return await manager.resolveEntrypoint(request)
       }

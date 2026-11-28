@@ -17,9 +17,16 @@
  * component. That is why the interface is a host-supplied callback rather than a method on `HostServices`
  * (P3-D12), and why it is a callback rather than a prop/emit pair: the picker contract must not depend on Vue.
  */
-import type { ModelDriverAdapter, ModelDriverId, ModelImportCommitEntry, ModelImportRequest, ModelPickerComponent, ModelSelection } from '@proj-airi/stage-renderer-sdk'
-import type { HostServices } from '@proj-airi/stage-renderer-sdk'
-import type { ModelPickerProps } from '@proj-airi/stage-renderer-sdk'
+import type {
+  HostServices,
+  ModelDriverAdapter,
+  ModelDriverId,
+  ModelImportCommitEntry,
+  ModelImportRequest,
+  ModelPickerComponent,
+  ModelPickerProps,
+  ModelSelection,
+} from '@proj-airi/stage-renderer-sdk'
 
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -46,7 +53,7 @@ const emit = defineEmits<{
    * to AIRI's own list, which binds from the rows the host holds. Without this signal the frame's error text would
    * be a dead end for a user who only asked to pick a model.
    */
-  (event: 'no-picker'): void
+  (event: 'noPicker'): void
 }>()
 
 const { t } = useI18n()
@@ -117,11 +124,11 @@ onMounted(async () => {
   const component = await props.adapter.pickerComponent(props.driverId)
   if (!component.ok) {
     error.value = component.error.message
-    emit('no-picker')
+    emit('noPicker')
   }
   else if (!component.value) {
     error.value = t('settings.pages.models.model-drivers.driver-picker.no-picker', { driverId: props.driverId })
-    emit('no-picker')
+    emit('noPicker')
   }
   else {
     picker.value = component.value

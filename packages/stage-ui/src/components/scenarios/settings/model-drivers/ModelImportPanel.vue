@@ -15,8 +15,10 @@
  * Identity is the adapter's: this panel asks `adapter.mintModelId()`/`mintProfileId()` for each part it commits and
  * hands the ids to the driver, which writes under exactly them. The panel never mints, and the driver never does.
  *
- * The labels are plain English rather than i18n keys because this build mounts the panel from the dev route only;
- * placement (settings, onboarding) is P2-D18's, and it brings the keys with it.
+ * The chrome is keyed (`settings.pages.models.model-drivers.import-panel.*`) because the panel is a placed surface:
+ * the dev route, Settings → Model through `DriverModelDialog`, and a picker's `requestImport` all open it. What the
+ * **driver** reports — probe names, warnings, planned fixes, blocking findings, skip reasons — is not translated
+ * here: that is the driver's vocabulary about its own format, and rewriting it in the host would be guessing.
  */
 import type {
   ModelDriverAdapter,
@@ -28,6 +30,7 @@ import type {
 
 import { Button } from '@proj-airi/ui'
 import { computed, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   adapter: ModelDriverAdapter
@@ -46,6 +49,8 @@ const emit = defineEmits<{
   (event: 'imported', entries: ModelImportCommitEntry[]): void
   (event: 'cancel'): void
 }>()
+
+const { t } = useI18n()
 
 interface ImportReport {
   driverId: ModelDriverId
@@ -119,7 +124,7 @@ async function probe(picked: File[]) {
         continue
       }
       if (!entry.value) {
-        skipped.value.push({ driverId, reason: 'The driver ships no import surface.' })
+        skipped.value.push({ driverId, reason: t('settings.pages.models.model-drivers.import-panel.error.no-import-surface') })
         continue
       }
 
@@ -197,7 +202,7 @@ async function commit() {
     if (committed.some(entry => entry.result.ok))
       emit('imported', committed)
     else if (!error.value)
-      error.value = 'Nothing was imported.'
+      error.value = t('settings.pages.models.model-drivers.import-panel.error.nothing-imported')
   }
   finally {
     committing.value = false
@@ -209,11 +214,11 @@ async function commit() {
   <div :class="['flex flex-col gap-3', 'text-sm']">
     <div :class="['flex flex-col gap-1']">
       <template v-if="props.files?.length">
-        <span :class="['text-xs text-neutral-400']">Input</span>
+        <span :class="['text-xs text-neutral-400']">{{ t('settings.pages.models.model-drivers.import-panel.input') }}</span>
         <span :class="['text-xs']">{{ props.files.map(file => file.name).join(', ') }}</span>
       </template>
       <template v-else>
-        <label :class="['text-xs text-neutral-400']" for="model-import-file">Model archive</label>
+        <label :class="['text-xs text-neutral-400']" for="model-import-file">{{ t('settings.pages.models.model-drivers.import-panel.archive') }}</label>
         <input
           id="model-import-file"
           type="file"
@@ -224,7 +229,7 @@ async function commit() {
         >
       </template>
       <div v-if="probing" :class="['text-xs text-neutral-400']">
-        Asking the driver what is in this input…
+        {{ t('settings.pages.models.model-drivers.import-panel.probing') }}
       </div>
     </div>
 
@@ -240,7 +245,7 @@ async function commit() {
       <div :class="['flex items-center justify-between gap-2']">
         <span :class="['text-xs font-medium']">{{ report.probe.name ?? report.driverId }}</span>
         <span :class="['text-[10px] text-neutral-400']">
-          {{ report.driverId }} · confidence {{ Math.round(report.probe.confidence * 100) }}%
+          {{ report.driverId }} · {{ t('settings.pages.models.model-drivers.import-panel.confidence', { confidence: Math.round(report.probe.confidence * 100) }) }}
         </span>
       </div>
 
@@ -261,7 +266,7 @@ async function commit() {
       </div>
 
       <div v-if="report.probe.parts.length === 0" :class="['text-xs text-neutral-400']">
-        No model was found in this input.
+        {{ t('settings.pages.models.model-drivers.import-panel.no-model') }}
       </div>
 
       <label
@@ -282,7 +287,7 @@ async function commit() {
             <span v-if="part.meta.sizeBytes" :class="['text-neutral-400']">· {{ formatBytes(part.meta.sizeBytes) }}</span>
           </span>
           <span v-if="part.meta.suggestedProfileName" :class="['text-[10px] text-neutral-400']">
-            Default profile: {{ part.meta.suggestedProfileName }}
+            {{ t('settings.pages.models.model-drivers.import-panel.default-profile', { name: part.meta.suggestedProfileName }) }}
           </span>
         </span>
       </label>
@@ -296,15 +301,17 @@ async function commit() {
 
     <label v-if="hasBlocking" :class="['flex items-center gap-2', 'text-xs text-amber-200']">
       <input v-model="acceptFindings" type="checkbox" :disabled="committing">
-      Import anyway, accepting the findings above
+      {{ t('settings.pages.models.model-drivers.import-panel.import-anyway') }}
     </label>
 
     <div :class="['flex items-center justify-end gap-2']">
-      <Button variant="secondary" size="sm" label="Cancel" :disabled="committing" @click="emit('cancel')" />
+      <Button variant="secondary" size="sm" :label="t('settings.pages.models.model-drivers.import-panel.cancel')" :disabled="committing" @click="emit('cancel')" />
       <Button
         variant="primary"
         size="sm"
-        :label="committing ? 'Importing…' : `Import ${selectedParts.length || ''}`"
+        :label="committing
+          ? t('settings.pages.models.model-drivers.import-panel.importing')
+          : t('settings.pages.models.model-drivers.import-panel.import', { count: selectedParts.length })"
         :loading="committing"
         :disabled="probing || committing || selectedParts.length === 0"
         @click="commit"

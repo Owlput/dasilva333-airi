@@ -728,15 +728,20 @@ above keep working beside them until Phase 8.
 because resume reads the *driver's* provenance through `findImportedModel`, and a prompt conflict is re-derived
 from the two copies AIRI already holds rather than stored as a flag (P2-D10, P2-D1).
 
+**Every key in this section follows one naming rule (P3-D24): `.` separates namespaces, and each namespace is
+letters, digits, `_` and `-` — never `/`, never an empty namespace.** `unstorage` rewrites `/` in a key to `:`, so a
+slash-separated key comes back as a different string than the one written; a dotted key round-trips verbatim. A scan
+prefix always ends with the separator (`local:model-drivers.models.`), never with the bare namespace.
+
 | Key | Type | Notes |
 | :--- | :--- | :--- |
-| `local:model-drivers/models/{modelId}` | `HostNamedModelRecord` | Name, `preview`, `author`, `note`, `nsfw`, `groups`, `tags`, `searchKey`, `importedAt`, `modelDriverId?`, `modelDriverHint?`. Never the binary, never the legacy id. |
-| `local:model-drivers/profiles/{profileId}` | `HostModelProfileRecord` | The same annotation block plus `modelId`/`createdAt`. The profile's *content* is the driver's. |
-| `local:model-drivers/prompt/{driverId}/{modelId}/{profileId}` | `ModelPromptPublication` | `{ text, tokens, version, publishedAt }` — one atomic pair, one monotonic version per driver+model+profile. This is AIRI's **current copy** for prompt assembly; the driver owns the prompt and its version history, so there is no host-side archive. An empty publication (`''`, `[]`) is stored as an entry; absence is a runtime fault for a prompt-capable driver, never an implicit empty prompt. |
-| `local:model-drivers/pending/{payloadId}` | `PendingModelPayload` | `{ modelDriverHint?, legacyModelId?, displayName, createdAt, byteSize? }` plus the retained bytes in localforage. **No `modelId`/`profileId`**: a pending payload is not addressable and cannot construct a `LoadCue`. |
-| `local:model-drivers/deleted/{modelId}` | tombstone | Canonical from Phase 1. The legacy `local:sync-metadata/deleted-models/{id}` keeps being read during migration. |
-| `local:model-drivers/markers/model-migration/{modelId}` | marker | Written only after a model's import transaction commits. |
-| `local:model-drivers/markers/driver-migration/{driverId}` | marker | Written when every known legacy model of that driver has a `model-migration` marker. |
+| `local:model-drivers.models.{modelId}` | `HostNamedModelRecord` | Name, `preview`, `author`, `note`, `nsfw`, `groups`, `tags`, `searchKey`, `importedAt`, `modelDriverId?`, `modelDriverHint?`. Never the binary, never the legacy id. |
+| `local:model-drivers.profiles.{profileId}` | `HostModelProfileRecord` | The same annotation block plus `modelId`/`createdAt`. The profile's *content* is the driver's. |
+| `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` | `ModelPromptPublication` | `{ text, tokens, version, publishedAt }` — one atomic pair, one monotonic version per driver+model+profile. This is AIRI's **current copy** for prompt assembly; the driver owns the prompt and its version history, so there is no host-side archive. An empty publication (`''`, `[]`) is stored as an entry; absence is a runtime fault for a prompt-capable driver, never an implicit empty prompt. |
+| `local:model-drivers.pending.{payloadId}` | `PendingModelPayload` | `{ modelDriverHint?, legacyModelId?, displayName, createdAt, byteSize? }` plus the retained bytes in localforage. **No `modelId`/`profileId`**: a pending payload is not addressable and cannot construct a `LoadCue`. |
+| `local:model-drivers.deleted.{modelId}` | tombstone | Canonical from Phase 1. The legacy `local:sync-metadata/deleted-models/{id}` keeps being read during migration. |
+| `local:model-drivers.markers.model-migration.{modelId}` | marker | Written only after a model's import transaction commits. |
+| `local:model-drivers.markers.driver-migration.{driverId}` | marker | Written when every known legacy model of that driver has a `model-migration` marker. |
 
 Two more pieces live outside web storage:
 
@@ -744,24 +749,31 @@ Two more pieces live outside web storage:
   row cache (display-only), and `legacy-retention/{driverId}` (`{ cutoverVersion, removeAfterRelease }`).
   Main is the single owner of `legacy-retention`; the renderer reads it over IPC and never writes it.
   There is deliberately no row cache in web storage.
-- **Driver storage** (renderer only) — one localforage instance `airi-driver-<driverId>` for payloads,
+- **Driver storage** (renderer only) — one localforage instance `airi-driver.{driverId}` for payloads,
   and a namespaced key space for small values behind `HostStorageInterface`. That namespace is composed
-  by the renderer adapter from the window's storage primitives (`airi-driver-<driverId>/…`, above the
+  by the renderer adapter from the window's storage primitives (`airi-driver.{driverId}.…`, above the
   app's `local:` prefix); `keys()` is scoped to one driver and `watch` fans out inside one window only —
   there is no cross-window relay. AIRI never reads these keys and never interprets their values.
+
+  **Dots, not slashes** (P3-D24): `.` separates namespaces, and each namespace is letters, digits, `_` and `-`;
+  no `/`, and no empty namespace (nothing leading, trailing or doubled). `unstorage` rewrites every `/` in a key to
+  `:`, so a slash-separated namespace and a slash-separated driver key both come back as a different string than the
+  one written, and a prefix scan has to undo the conversion before it recognizes its own keys. `.` is outside that
+  separator set, so every key below round-trips verbatim. A scan prefix always carries the separator
+  (`airi-driver.{driverId}.`, never the bare root), because a driver id is itself dotted.
 
   The first real driver's layout (Phase 3, Live2D), relative to that namespace:
 
   | Key | Type | Notes |
   | :--- | :--- | :--- |
-  | `model/{modelId}` | `StoredLive2DModel` | Name, `byteSize`, `settingsFile`, profiles, the parsed expression/motion/hit-area catalog the provider reports as capabilities, and `preview` — a small WebP data URL written by the first mount that rendered the model (P3-D21). Absent means nobody has seen the model yet, not a blank image. |
-  | `model/{modelId}/bytes` | base64 string | The imported `.zip`. **Base64, not bytes**: the host's storage port JSON-serializes values, so a `Uint8Array` would silently arrive as numeric-keyed object. A binary setter belongs to the Phase 7 transfer work. |
-  | `model/{modelId}/profile/{profileId}` | `StoredLive2DProfile` | `{ profileId, name, body }`; the body is driver-defined and opaque to AIRI (D-9). Live2D's body is `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }`, applied by the driver's view and clamped on read. |
-  | `model/{modelId}/profile/{profileId}/prompt` | `StoredLive2DPrompt` | `{ text, tokens, version, publishedAt }` — the driver's **own** copy of the prompt it published, and its version history pointer. AIRI's copy lives at `local:model-drivers/prompt/{driverId}/{modelId}/{profileId}` (above); the two are compared, never merged, and an arbitrated pair is written back here through `prompt.onResolution` so the driver's next publication is strictly newer. |
-  | `legacy/{modelId}` | `StoredLive2DLegacyEntry` | The retained pre-contract entry for a migrated model (P3-D20): `legacyModelId`, `meta`, `settings`, `values`, `placement`, `outfits`, `prompt`, `url`, and the files/assets as base64. Written by the driver's `migrate`, read back by `restoreLegacy`. **Only the byte payload** moves into `model/{modelId}/bytes` at import; the metadata stays so a revert can name the legacy identity again. |
+  | `model.{modelId}` | `StoredLive2DModel` | Name, `byteSize`, `settingsFile`, profiles, the parsed expression/motion/hit-area catalog the provider reports as capabilities, and `preview` — a small WebP data URL written by the first mount that rendered the model (P3-D21). Absent means nobody has seen the model yet, not a blank image. |
+  | `model.{modelId}.bytes` | base64 string | The imported `.zip`. **Base64, not bytes**: the host's storage port JSON-serializes values, so a `Uint8Array` would silently arrive as numeric-keyed object. A binary setter belongs to the Phase 7 transfer work. |
+  | `model.{modelId}.profile.{profileId}` | `StoredLive2DProfile` | `{ profileId, name, body }`; the body is driver-defined and opaque to AIRI (D-9). Live2D's body is `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }`, applied by the driver's view and clamped on read. |
+  | `model.{modelId}.profile.{profileId}.prompt` | `StoredLive2DPrompt` | `{ text, tokens, version, publishedAt }` — the driver's **own** copy of the prompt it published, and its version history pointer. AIRI's copy lives at `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` (above); the two are compared, never merged, and an arbitrated pair is written back here through `prompt.onResolution` so the driver's next publication is strictly newer. |
+  | `legacy.{modelId}` | `StoredLive2DLegacyEntry` | The retained pre-contract entry for a migrated model (P3-D20): `legacyModelId`, `meta`, `settings`, `values`, `placement`, `outfits`, `prompt`, `url`, and the files/assets as base64. Written by the driver's `migrate`, read back by `restoreLegacy`. **Only the byte payload** moves into `model.{modelId}.bytes` at import; the metadata stays so a revert can name the legacy identity again. |
 
   Removing a model removes its bytes, every profile body and every stored prompt under it, **and its retained
-  `legacy/{modelId}` entry** (an explicit delete leaves nothing to revert to); removing a profile removes that
+  `legacy.{modelId}` entry** (an explicit delete leaves nothing to revert to); removing a profile removes that
   profile's body and prompt. `purge` removes every key in the namespace. These keys are
   **not** part of AIRI's backup until the driver's `driverTransfer` bundle lands.
 
@@ -1381,9 +1393,9 @@ carries a second, additive binding and no longer depends on `displayModelId`:
 airiCard.extensions.airi.avatar
   = {}                                                     // no new-path binding (the normal pre-migration shape)
   | { driverId, modelId, profileId, prompt?: { modelId, profileId, text, tokens, version, publishedAt } }
-      → local:model-drivers/models/{modelId}
-      → local:model-drivers/profiles/{profileId}
-      → local:model-drivers/prompt/{driverId}/{modelId}/{profileId}
+      → local:model-drivers.models.{modelId}
+      → local:model-drivers.profiles.{profileId}
+      → local:model-drivers.prompt.{driverId}.{modelId}.{profileId}
 ```
 
 `modules.displayModelId` is **frozen** at cutover: only the revert transaction writes it afterwards,

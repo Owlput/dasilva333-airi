@@ -23,6 +23,7 @@ import {
 } from '../../contract'
 import { createTestHost, envelope, unwrap } from '../testing/harness'
 import {
+  createStubDriverState,
   createStubManagerFactory,
   STUB_DRIVER_ID,
   STUB_MANAGER_SPECIFIER,
@@ -135,6 +136,37 @@ describe('driver registry', () => {
       table: tableWith({ ...STUB_MANIFEST, capabilities: incomplete }),
     })
     expect(host.core.registry.rejections()[0].error.message).toContain('prompt')
+  })
+
+  it('refuses two driver ids where one nests inside the other, because their keys would overlap', async () => {
+    // `.` separates namespaces (P3-D24), so a driver id contributes its segments to the key space. These two would
+    // share a prefix, and the shorter one's `keys()` scan would list the longer one's records — the isolation the
+    // adapter composes would be true per key but false per scan. Both are refused: neither is "the wrong one".
+    const nested = `${STUB_DRIVER_ID}.nested`
+    const host = await createTestHost({
+      table: (state) => {
+        const entry = (driverId: string): DriverTableEntry => ({
+          driverId,
+          manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+          managerSpecifier: STUB_MANAGER_SPECIFIER,
+          loadManifest: async () => ({ ...STUB_MANIFEST, id: driverId }),
+          loadManager: async () => createStubManagerFactory({ state }),
+        })
+        return [entry(STUB_DRIVER_ID), entry(nested)]
+      },
+    })
+
+    expect(host.core.registry.get(STUB_DRIVER_ID)).toBeUndefined()
+    expect(host.core.registry.get(nested)).toBeUndefined()
+    expect(host.core.registry.listDrivers().map(driver => driver.status))
+      .toEqual([DriverStatus.NOT_INSTALLED, DriverStatus.NOT_INSTALLED])
+
+    const rejections = host.core.registry.rejections()
+    expect(rejections).toHaveLength(2)
+    for (const rejection of rejections) {
+      expect(rejection.error.code).toBe(ContractFailureCode.INVALID_PACKAGE)
+      expect(rejection.error.message).toContain('nests inside')
+    }
   })
 
   describe('enable flags', () => {
@@ -280,13 +312,61 @@ describe('driver registry', () => {
       expect(picker).toBeNull()
     })
 
-    it('fails for a driver it has no manager for', async () => {
+    it('fails for a driver it has no manager for, saying the driver is disabled', async () => {
       const host = await createTestHost()
       unwrap(await host.core.registry.setEnabled(STUB_DRIVER_ID, false))
       const result = await host.core.registry.resolveEntrypoint({ driverId: STUB_DRIVER_ID, kind: ModelDriverEntryKind.MOUNT })
       expect(result.ok).toBe(false)
-      if (!result.ok)
+      if (!result.ok) {
         expect(result.error.code).toBe(ContractFailureCode.DRIVER_UNAVAILABLE)
+        // The renderer's only diagnostic is this message: it has to name the cause, not just the symptom.
+        expect(result.error.message).toContain('is disabled')
+      }
+    })
+
+    it('says when this build does not know the driver at all', async () => {
+      const host = await createTestHost()
+      const result = await host.core.registry.resolveEntrypoint({ driverId: 'ai.moeru.airi.not-installed', kind: ModelDriverEntryKind.MOUNT })
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.error.code).toBe(ContractFailureCode.DRIVER_UNAVAILABLE)
+        expect(result.error.message).toContain('is registered in this build')
+      }
+    })
+
+    it('answers a refused declaration with the refusal, not with "no manager"', async () => {
+      const host = await createTestHost({
+        table: tableWith({ ...STUB_MANIFEST, id: 'ai.moeru.airi.someone.else' }),
+      })
+      const result = await host.core.registry.resolveEntrypoint({ driverId: STUB_DRIVER_ID, kind: ModelDriverEntryKind.MOUNT })
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        // The declaration's own code survives: rebuilding with the right table is the fix, not enabling anything.
+        expect(result.error.code).toBe(ContractFailureCode.INVALID_PACKAGE)
+        expect(result.error.message).toContain('ai.moeru.airi.someone.else')
+      }
+    })
+
+    it('carries the cause of a declaration that could not be loaded, because a renderer only sees the message', async () => {
+      const host = await createTestHost({
+        table: () => [{
+          driverId: STUB_DRIVER_ID,
+          manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+          managerSpecifier: STUB_MANAGER_SPECIFIER,
+          loadManifest: async () => {
+            // What a main process sees when a source-only package is externalized instead of bundled.
+            throw new Error('ERR_MODULE_NOT_FOUND: Cannot find module \'./compatibility\'')
+          },
+          loadManager: async () => createStubManagerFactory({ state: createStubDriverState() }),
+        }],
+      })
+
+      const result = await host.core.registry.resolveEntrypoint({ driverId: STUB_DRIVER_ID, kind: ModelDriverEntryKind.PROVIDER })
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.error.code).toBe(ContractFailureCode.INTERNAL)
+        expect(result.error.message).toContain('ERR_MODULE_NOT_FOUND')
+      }
     })
   })
 

@@ -9,7 +9,7 @@ import type { WindowStorage } from './storage'
 
 import { describe, expect, it } from 'vitest'
 
-import { createDriverStorage, createDriverStorageHub, driverStorageRoot } from './storage'
+import { createDriverStorage, createDriverStorageHub, driverStoragePrefix, driverStorageRoot } from './storage'
 
 const ALPHA = 'ai.moeru.airi.test.storage.alpha'
 const BETA = 'ai.moeru.airi.test.storage.beta'
@@ -51,29 +51,50 @@ describe('driver storage namespaces', () => {
     const alpha = createDriverStorage({ store: port, driverId: ALPHA })
     const beta = createDriverStorage({ store: port, driverId: BETA })
 
-    await alpha.set('a/one', 1)
-    await alpha.set('a/two', 2)
-    await beta.set('b/one', 3)
+    await alpha.set('a.one', 1)
+    await alpha.set('a.two', 2)
+    await beta.set('b.one', 3)
 
-    expect(await alpha.keys()).toEqual(['a/one', 'a/two'])
-    expect(await beta.keys()).toEqual(['b/one'])
+    expect(await alpha.keys()).toEqual(['a.one', 'a.two'])
+    expect(await beta.keys()).toEqual(['b.one'])
 
     // What the primitives hold is the composed path, which is the proof that the driver never named it.
     expect([...map.keys()].sort()).toEqual([
-      `${driverStorageRoot(ALPHA)}a/one`,
-      `${driverStorageRoot(ALPHA)}a/two`,
-      `${driverStorageRoot(BETA)}b/one`,
+      `${driverStoragePrefix(ALPHA)}a.one`,
+      `${driverStoragePrefix(ALPHA)}a.two`,
+      `${driverStoragePrefix(BETA)}b.one`,
     ])
   })
 
-  it('normalises a leading slash so a driver cannot escape its namespace by accident', async () => {
+  it('joins the root and the key with exactly one separator, so no namespace is empty', async () => {
+    const { map, port } = createRecorder()
+    const alpha = createDriverStorage({ store: port, driverId: ALPHA })
+
+    await alpha.set('settings', true)
+
+    expect(driverStorageRoot(ALPHA)).toBe(`airi-driver.${ALPHA}`)
+    expect(driverStoragePrefix(ALPHA)).toBe(`airi-driver.${ALPHA}.`)
+    // Nothing leading, trailing or doubled: the rule is `.` between namespaces, and an empty namespace is not one.
+    expect([...map.keys()]).toEqual([`airi-driver.${ALPHA}.settings`])
+    for (const key of map.keys()) {
+      expect(key).not.toContain('/')
+      expect(key.split('.')).not.toContain('')
+    }
+  })
+
+  it('normalises a leading separator so a driver cannot escape its namespace by accident', async () => {
     const { map, port } = createRecorder()
     const alpha = createDriverStorage({ store: port, driverId: ALPHA })
 
     await alpha.set('/settings', true)
+    await alpha.set('.volume', 0.5)
 
     expect(await alpha.get('settings')).toBe(true)
-    expect([...map.keys()]).toEqual([`${driverStorageRoot(ALPHA)}settings`])
+    expect(await alpha.get('volume')).toBe(0.5)
+    expect([...map.keys()].sort()).toEqual([
+      `${driverStoragePrefix(ALPHA)}settings`,
+      `${driverStoragePrefix(ALPHA)}volume`,
+    ])
   })
 
   it('fans a write out to every handle in the same window, and not to another driver', async () => {

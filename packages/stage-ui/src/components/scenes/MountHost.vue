@@ -49,6 +49,7 @@ import {
   RendererPointerPhase,
 } from '@proj-airi/stage-renderer-sdk'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   /** The window's adapter. Supplied rather than imported so the same component serves Electron, Web and Pocket. */
@@ -77,6 +78,8 @@ const emit = defineEmits<{
   (event: 'cue-rejected', payload: { nonce: OperationNonce, index: number, kind: CueKind, reason: string }): void
   (event: 'load-failed', message: string): void
 }>()
+
+const { t } = useI18n()
 
 /** The members the contract lets the host call on a mounted renderer. */
 interface MountExposed {
@@ -367,7 +370,7 @@ defineExpose({
       @cue-rejected="onCueRejected"
     />
     <div v-else-if="failure" class="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-neutral-950/60 p-3 text-center text-xs text-red-300 font-mono">
-      <span>This mount could not be created.</span>
+      <span>{{ t('stage.model-drivers.mount.failed') }}</span>
       <span class="opacity-80">{{ failure.message }}</span>
       <span class="opacity-60">{{ failure.code }}</span>
     </div>

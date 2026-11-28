@@ -466,6 +466,30 @@ pages:
           body: The card names some, but not all, of the ids a model binding needs.
             Re-bind the character to a model.
           action: Re-bind
+      import-panel:
+        input: Input
+        archive: Model archive
+        probing: Asking the driver what is in this input…
+        confidence: confidence {confidence}%
+        no-model: No model was found in this input.
+        default-profile: 'Default profile: {name}'
+        import-anyway: Import anyway, accepting the findings above
+        cancel: Cancel
+        importing: Importing…
+        import: Import {count}
+        error:
+          no-import-surface: The driver ships no import surface.
+          nothing-imported: Nothing was imported.
+      panel:
+        error:
+          panel-failed: 'The panel `{id}` failed to load: {message}'
+        prompt-fault: This driver can publish a model prompt and has published none for
+          this model and profile. That is a fault in the driver, not an empty
+          prompt — an empty publication would be stored and shown as such.
+        no-services: No driver code is running in this window, so there is nothing to
+          hand this panel. Open a stage first, or re-enable the driver in
+          Settings → Data.
+        no-panel: This driver contributes no panel for this surface.
   scene:
     title: Stage Backgrounds
     description: Customize virtual backdrops and stage wallpaper images for your characters.

@@ -68,7 +68,7 @@ describe('retaining a legacy entry', () => {
     if (!result.ok)
       return
     expect(result.value.retained).toBe(true)
-    expect(Object.keys(storage.dump())).toEqual(['legacy/model_new'])
+    expect(Object.keys(storage.dump())).toEqual(['legacy.model_new'])
 
     const retained = await readRetainedLegacyEntry(storage, 'model_new')
     expect(retained?.legacyModelId).toBe('display-model-7')
@@ -163,7 +163,7 @@ describe('restoring a legacy entry', () => {
   it('re-emits from the imported row once the model exists, because that is the live copy', async () => {
     const storage = memoryStorage()
     await migrateLive2DEntry(storage, handover())
-    // 'UEsDBA==' decodes to the same four bytes, but from `model/{id}/bytes` rather than the retained payload.
+    // 'UEsDBA==' decodes to the same four bytes, but from `model.{id}.bytes` rather than the retained payload.
     await writeModelBytes(storage, 'model_new', 'UEsDBA==')
 
     const restored = await restoreLive2DLegacyPayload(storage, 'model_new')

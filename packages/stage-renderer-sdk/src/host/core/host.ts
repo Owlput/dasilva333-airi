@@ -356,7 +356,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
     },
 
     async backup() {
-      const keys = await deps.storage.keys(HOST_STORAGE_KEYS.root)
+      const keys = await deps.storage.keys(HOST_STORAGE_KEYS.rootPrefix)
       const entries: HostBackupEntry[] = []
       for (const key of keys) {
         const value = await deps.storage.get(key)

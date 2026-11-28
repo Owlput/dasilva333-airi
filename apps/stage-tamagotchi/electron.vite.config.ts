@@ -67,6 +67,12 @@ export default defineConfig({
           '@proj-airi/electron-eventa',
           '@proj-airi/electron-vueuse',
           '@proj-airi/plugin-sdk',
+          // NOTICE: main loads this driver's declaration and manager at boot (`services/model-drivers/
+          // driver-table.ts`, both lazy `import()`s of `./manifest` and `./manager`). The package is source-only
+          // (`exports` point at `src/*.ts`), so externalizing it leaves a runtime import of TypeScript that Node
+          // cannot resolve past the SDK's extensionless source imports — the declaration then fails to load and
+          // the driver looks missing. Bundling it into main is what makes the specifiers real code.
+          '@proj-airi/model-driver-live2d',
         ],
       },
       rollupOptions: {

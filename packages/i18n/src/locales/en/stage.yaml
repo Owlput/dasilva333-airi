@@ -69,6 +69,8 @@ model-drivers:
     use-device: Use this device's copy
     card-heading: From the card
     use-card: Use the card's copy
-    footnote: Your choice is written as a new version — one above both — and handed back
-      to the driver so its own record of the prompt agrees. The copy you did not
-      choose stays in the driver's history, not here.
+    footnote: Your choice is written as a new version — one above both — and handed
+      back to the driver so its own record of the prompt agrees. The copy you
+      did not choose stays in the driver's history, not here.
+  mount:
+    failed: This mount could not be created.

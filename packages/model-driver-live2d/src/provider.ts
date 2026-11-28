@@ -505,7 +505,7 @@ function createRuntime(): ModelDriverRuntime {
     /**
      * Retain one model's pre-contract entry (§6.5 step 3, D-16).
      *
-     * Everything the driver can do with it later is in `./legacy`: the entry lands once under `legacy/{modelId}`, and
+     * Everything the driver can do with it later is in `./legacy`: the entry lands once under `legacy.{modelId}`, and
      * a repeat offer is answered without a second write. Nothing is imported here — the host's import round trip is
      * what creates the row, and a `migrate` that also imported would leave the model present when the host recorded a
      * refusal.
