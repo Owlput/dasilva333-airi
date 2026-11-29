@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@pixi/app": "^6.5.10",
+    "@pixi/core": "^6.5.10",
     "@pixi/extensions": "^6.5.10",
     "@pixi/text": "^6.5.10",
     "@pixi/ticker": "^6.5.10",

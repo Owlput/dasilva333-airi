@@ -27,6 +27,7 @@ const COMPONENTS = [
   '../picker/Live2DPicker.vue',
   '../panels/Live2DAppearancePanel.vue',
   '../panels/Live2DCapabilitiesPanel.vue',
+  '../panels/Live2DHackPanel.vue',
   '../panels/Live2DParametersPanel.vue',
   '../panels/Live2DPromptPanel.vue',
   '../panels/Live2DRenderPanel.vue',

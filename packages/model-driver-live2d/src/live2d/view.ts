@@ -13,9 +13,11 @@ import type { RendererMountHitArea, RendererMountPoint } from '@proj-airi/stage-
 import type { Live2DProfileBody } from '../profile'
 import type { Live2DParameterOverrides, Live2DViewSettings } from '../settings'
 import type { FocusTarget } from './focus'
+import type { Live2DBlend, Live2DUvRect } from './geometry'
 import type { ShadowTheme } from './theme-shadow'
 
 import { Application } from '@pixi/app'
+import { Texture } from '@pixi/core'
 import { extensions } from '@pixi/extensions'
 import { Text } from '@pixi/text'
 import { Ticker, TickerPlugin } from '@pixi/ticker'
@@ -26,10 +28,17 @@ import { Live2DModel } from 'pixi-live2d-display/cubism4'
 import { computeFit, normalizeProfileBody } from '../profile'
 import { DEFAULT_VIEW_SETTINGS } from '../settings'
 import { createSaccade, gazeAnchor, normalizePointerTarget, stepSaccade } from './focus'
+import { blendOf, FLAG_INVERTED_MASK, subtreeOf, uvBounds } from './geometry'
 import { installRenderPipeline } from './pipeline'
 import { shadowColor } from './theme-shadow'
 
 import './zip-loader'
+
+/**
+ * The box a drawable paints on its atlas, re-exported so a panel can name it without importing the PIXI-free module
+ * directly — the panel already imports the deck and drawable types from here, and one import is one story.
+ */
+export type { Live2DUvRect } from './geometry'
 
 /** Ticker/extension registration is per window, not per mount: doing it twice warns and adds nothing. */
 let tickerRegistered = false
@@ -60,6 +69,142 @@ export interface Live2DViewCallbacks {
   onContextLost?: () => void
   /** A region entered/left under the pointer, edge-triggered (RFC §8.5). */
   onHitAreaChange?: (change: { areaId: string, entered: boolean }) => void
+}
+
+/** One atlas in the model's texture deck, in the order the settings file declares them. */
+export interface Live2DAtlas {
+  /** The index the settings file gives it, which is what an edit names. */
+  index: number
+  /** A URL this window can show. Absent when the texture has no loadable source (a placeholder slot). */
+  url?: string
+  /** How many drawables paint with this atlas, so a deck can say what an edit reaches. */
+  drawables: number
+}
+
+/**
+ * One drawable: the smallest thing this driver can hide, and the names an author recognises.
+ *
+ * The tuple is what an inspector needs to answer "what is this, where is it painted, and why is it in front": a part to
+ * group it under, the atlas and its own region on it, the two orders the core keeps, and how it is composited.
+ */
+export interface Live2DDrawable {
+  id: string
+  index: number
+  /** This tool is forcing it hidden. A model that draws it at zero opacity on its own is not hidden in this sense. */
+  hidden: boolean
+  /** The atlas it paints with, as an index into `atlases()`; `-1` when the model gives it none. */
+  atlas: number
+  /** Where it paints on that atlas, normalized. Absent when it has no atlas, no UVs, or a zero-area box. */
+  uv?: Live2DUvRect
+  /** The part it belongs to, as an index into `parts()`; `-1` when the model does not say. */
+  part: number
+  /** The order the core draws it in, and the order it was authored with. They disagree after a pose or a re-sort. */
+  renderOrder: number
+  drawOrder: number
+  /** How many clipping masks it is drawn through. */
+  masks: number
+  invertedMask: boolean
+  blend: Live2DBlend
+}
+
+/**
+ * One part: a named group of drawables, nested inside another part or not.
+ *
+ * Parts carry no drawable of their own in the renderer — the core's `parentPartIndices` is what joins the two — and the
+ * renderer draws each drawable with its own opacity and never multiplies the part's. So a part's visibility is the
+ * visibility of the drawables it owns, including its descendants', which is how the counts below are computed.
+ */
+export interface Live2DPart {
+  id: string
+  index: number
+  /** The part this one is nested inside, as an index into `parts()`; absent for a root. */
+  parent?: number
+  /** How many drawables this part and everything inside it own. */
+  drawables: number
+  /** How many of those this tool is forcing hidden, so a partly hidden group reads as partly hidden. */
+  hiddenDrawables: number
+}
+
+/** One parameter: what a model can be told, with the range the model itself declares. */
+export interface Live2DParameter {
+  id: string
+  index: number
+  min: number
+  max: number
+  /** What the model rests at when nothing writes it. */
+  default: number
+  /** The value the core computed for the last frame — a snapshot taken when this was read, not a live feed. */
+  value: number
+}
+
+/**
+ * The bits of a Cubism core model the authoring half reads.
+ *
+ * Two levels, because the library keeps two: `internalModel.coreModel` is the SDK's *framework* wrapper
+ * (`CubismModel`), and the arrays live on the raw core model behind `getModel()`. Reading `drawables` off the wrapper
+ * finds nothing — the wrapper has no such field, and an inspector that read one there would list an empty deck beside a
+ * character that is clearly drawn. Every array below is a view over the core's own buffer, which is why writing an
+ * opacity or a parameter here is seen by the renderer on the next frame.
+ */
+interface CoreDrawables {
+  ids?: string[]
+  opacities?: Float32Array
+  textureIndices?: Int32Array
+  parentPartIndices?: Int32Array
+  drawOrders?: Int32Array
+  renderOrders?: Int32Array
+  constantFlags?: Uint8Array
+  maskCounts?: Int32Array
+  vertexUvs?: Float32Array[]
+}
+
+interface CoreParts {
+  ids?: string[]
+  opacities?: Float32Array
+  parentIndices?: Int32Array
+}
+
+interface CoreParameters {
+  ids?: string[]
+  values?: Float32Array
+  minimumValues?: Float32Array
+  maximumValues?: Float32Array
+  defaultValues?: Float32Array
+}
+
+interface CoreModel {
+  drawables?: CoreDrawables
+  parts?: CoreParts
+  parameters?: CoreParameters
+}
+
+/** The framework wrapper the library keeps; its `update` is the one that runs per frame. */
+interface CoreModelWrapper {
+  update?: () => void
+  getModel?: () => CoreModel
+}
+
+/** The source a PIXI texture was loaded from, whichever way the library wrapped it. */
+function textureUrl(texture: Texture): string | undefined {
+  const resource = texture.baseTexture?.resource as { src?: unknown, url?: unknown, source?: { src?: unknown } } | undefined
+  if (typeof resource?.src === 'string' && resource.src)
+    return resource.src
+  if (typeof resource?.url === 'string' && resource.url)
+    return resource.url
+  const source = resource?.source
+  if (source && typeof source.src === 'string' && source.src)
+    return source.src
+  return undefined
+}
+
+/** Decode an image before it becomes a texture, so a bad one is a `false` rather than a half-applied swap. */
+function decodeImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('The texture could not be decoded as an image'))
+    image.src = url
+  })
 }
 
 const CAPTION_STYLE = {
@@ -100,6 +245,16 @@ export class Live2DView {
   private shadowFilter?: DropShadowFilter
   /** Where the model was last fitted, which is what a pointer is measured against. */
   private anchor = { x: 0, y: 0 }
+
+  /**
+   * Drawables an authoring panel is hiding, by id.
+   *
+   * A set of ids and not a set of indices: the panel names what it saw, and a re-parse (a `LoadCue`, a profile change)
+   * rebuilds the drawable list. Cleared on load, because the next model's ids are its own.
+   */
+  private readonly hiddenDrawables = new Set<string>()
+  /** The undo for the post-update hook that keeps them hidden; one per loaded model. */
+  private releaseDrawableHook?: () => void
   /** How big the model is drawn after the fit, in CSS pixels — the denominator of a percentage eye offset. */
   private rendered = { width: 1, height: 1 }
   /** The last pointer inside this mount's box, in box-relative CSS pixels. */
@@ -173,10 +328,13 @@ export class Live2DView {
 
     if (this.model) {
       this.releasePipeline()
+      this.releaseDrawableHook?.()
       this.app.stage.removeChild(this.model)
       this.model.destroy()
       this.model = undefined
     }
+    // The next model's drawable ids are its own, so a hidden set carried over would hide nothing and misreport.
+    this.hiddenDrawables.clear()
 
     // A `File` (not a blob URL) is what routes the library to its ZipLoader; the zip name is what it keys on.
     const archive = new File([arrayBufferView(bytes)], name.endsWith('.zip') ? name : `${name}.zip`, { type: 'application/zip' })
@@ -513,6 +671,239 @@ export class Live2DView {
     return offscreen.toDataURL('image/webp', 0.8)
   }
 
+  /**
+   * The atlas deck: every texture the loaded model declared, with what each one paints.
+   *
+   * Read from `model.textures`, which is the array the library binds at draw time (`textures[i]`), so an index here is
+   * the same index an edit names and the same one the settings file lists.
+   */
+  atlases(): Live2DAtlas[] {
+    const model = this.model
+    if (!model)
+      return []
+
+    const counts = this.drawablesPerTexture()
+    return model.textures.map((texture, index) => {
+      const url = textureUrl(texture)
+      return { index, ...(url ? { url } : {}), drawables: counts.get(index) ?? 0 }
+    })
+  }
+
+  /**
+   * Replace one atlas, in place, on the live model.
+   *
+   * `false` when the model has no such atlas or the image cannot be decoded — a refusal, not a failure, so a staged edit
+   * is only recorded for a swap that actually happened. The image is decoded *before* anything is touched: a texture
+   * whose `baseTexture` was swapped for one that never loads renders the model untextured until the next load.
+   *
+   * The previous base texture is destroyed once nothing else points at it. That is not housekeeping for its own sake: a
+   * hot-swap loop in a devtool is exactly where GPU memory disappears, and a texture the model no longer draws with will
+   * never be touched by the renderer's GC again.
+   */
+  async replaceAtlas(index: number, url: string): Promise<boolean> {
+    const model = this.model
+    if (!model || !this.app || this.disposed)
+      return false
+
+    const texture = model.textures[index]
+    if (!texture)
+      return false
+
+    let image: HTMLImageElement
+    try {
+      image = await decodeImage(url)
+    }
+    catch {
+      return false
+    }
+
+    // The model may have been replaced while the image decoded, and that swap belongs to a model that is gone.
+    if (this.disposed || this.model !== model)
+      return false
+
+    const previous = texture.baseTexture
+    texture.baseTexture = Texture.from(image).baseTexture
+    texture.update()
+
+    const stillUsed = model.textures.some(candidate => candidate !== texture && candidate.baseTexture === previous)
+    if (!stillUsed) {
+      try {
+        previous.destroy()
+      }
+      catch {
+        // A driver that cannot release it is still correct; a mount that throws because of a leak is not.
+      }
+    }
+
+    if (this.app)
+      this.app.render()
+    return true
+  }
+
+  /**
+   * Every drawable, in the core model's own order, with what an inspector needs beside it. Empty until a model loads.
+   *
+   * Read fresh on every call rather than cached: the core recomputes the orders and the opacities per frame, and a tool
+   * that cached them would report the first frame forever. The atlas and the UV box are the pair that turns "a list of
+   * mesh names" into a texture editor — they say which texture a drawable paints with and exactly which part of it.
+   */
+  drawables(): Live2DDrawable[] {
+    const core = this.core()
+    const ids = core?.drawables?.ids
+    if (!core || !ids)
+      return []
+
+    const drawables = core.drawables as CoreDrawables
+    return ids.map((id, index) => {
+      const atlas = drawables.textureIndices?.[index] ?? -1
+      const uv = atlas >= 0 ? uvBounds(drawables.vertexUvs?.[index]) : undefined
+      const flags = drawables.constantFlags?.[index] ?? 0
+      return {
+        id,
+        index,
+        hidden: this.hiddenDrawables.has(id),
+        atlas,
+        ...(uv ? { uv } : {}),
+        part: drawables.parentPartIndices?.[index] ?? -1,
+        renderOrder: drawables.renderOrders?.[index] ?? index,
+        drawOrder: drawables.drawOrders?.[index] ?? index,
+        masks: drawables.maskCounts?.[index] ?? 0,
+        invertedMask: (flags & FLAG_INVERTED_MASK) !== 0,
+        blend: blendOf(flags),
+      }
+    })
+  }
+
+  /**
+   * Every part, in the core's own order, with the drawables it owns counted.
+   *
+   * A count instead of the list: a part's contents are already in `drawables()` (each one names its part), and copying
+   * them here would make two sources for one fact. The walk down `parentIndices` is what makes a parent's count include
+   * its children's drawables — a part is a group, and the core treats a nested part as inside its parent.
+   */
+  parts(): Live2DPart[] {
+    const core = this.core()
+    const ids = core?.parts?.ids
+    if (!core || !ids)
+      return []
+
+    const parents = core.parts?.parentIndices
+    const drawableParts = core.drawables?.parentPartIndices
+    const drawableIds = core.drawables?.ids ?? []
+
+    // Part index → the drawables it owns itself, built once: every part's total is then a sum over its subtree.
+    const ownedBy = new Map<number, number[]>()
+    for (let index = 0; index < drawableIds.length; index += 1) {
+      const part = drawableParts?.[index] ?? -1
+      if (part < 0)
+        continue
+      const owned = ownedBy.get(part) ?? []
+      owned.push(index)
+      ownedBy.set(part, owned)
+    }
+
+    return ids.map((id, index) => {
+      const members = parents ? subtreeOf(index, parents) : [index]
+      const owned = members.flatMap(member => ownedBy.get(member) ?? [])
+      const parent = parents?.[index] ?? -1
+      return {
+        id,
+        index,
+        ...(parent >= 0 ? { parent } : {}),
+        drawables: owned.length,
+        hiddenDrawables: owned.filter(drawable => this.hiddenDrawables.has(drawableIds[drawable])).length,
+      }
+    })
+  }
+
+  /**
+   * Every parameter the model declares, with its own range and its value at the moment of the read.
+   *
+   * The whole deck, not a curated subset: the ids are the model's vocabulary, they differ per model, and a tool that
+   * offered eight of them would be deciding which parts of an author's model are editable.
+   */
+  parameters(): Live2DParameter[] {
+    const parameters = this.core()?.parameters
+    const ids = parameters?.ids
+    if (!parameters || !ids)
+      return []
+
+    const read = (values: Float32Array | undefined, index: number, fallback: number): number => {
+      const value = values?.[index]
+      return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+    }
+
+    return ids.map((id, index) => ({
+      id,
+      index,
+      min: read(parameters.minimumValues, index, 0),
+      max: read(parameters.maximumValues, index, 1),
+      default: read(parameters.defaultValues, index, 0),
+      value: read(parameters.values, index, 0),
+    }))
+  }
+
+  /**
+   * Hide or show one drawable.
+   *
+   * Hiding a drawable is a write to the opacity the core computes **after** its own update, so it is a per-frame write
+   * (`installDrawableHook`) rather than a one-off: `csmUpdateModel` recomputes every opacity from the parameters each
+   * frame, and a value written before it would survive exactly one frame. Showing it again just stops forcing zero —
+   * whatever a motion wanted for that drawable comes back by itself.
+   */
+  setDrawableHidden(id: string, hidden: boolean): boolean {
+    const ids = this.core()?.drawables?.ids
+    if (!ids || !ids.includes(id))
+      return false
+
+    if (hidden) {
+      this.hiddenDrawables.add(id)
+      this.installDrawableHook()
+    }
+    else {
+      this.hiddenDrawables.delete(id)
+    }
+    this.app?.render()
+    return true
+  }
+
+  /**
+   * Hide or show a whole part: every drawable it owns, including the ones its nested parts own.
+   *
+   * Per drawable rather than by writing `parts.opacities`, because that is what the renderer listens to: it draws each
+   * drawable with `getDrawableOpacity` and never multiplies the part's opacity into it, so a part forced to zero would
+   * keep every one of its drawables on screen. `false` is reserved for a part this model does not declare — a declared
+   * part with nothing in it is accepted and changes nothing.
+   */
+  setPartHidden(id: string, hidden: boolean): boolean {
+    const core = this.core()
+    const ids = core?.parts?.ids
+    const partIndex = ids?.indexOf(id) ?? -1
+    if (!core || !ids || partIndex < 0)
+      return false
+
+    const parents = core.parts?.parentIndices
+    const members = new Set(parents ? subtreeOf(partIndex, parents) : [partIndex])
+    const drawableIds = core.drawables?.ids
+    const drawableParts = core.drawables?.parentPartIndices
+    if (!drawableIds || !drawableParts)
+      return true
+
+    for (let index = 0; index < drawableIds.length; index += 1) {
+      if (!members.has(drawableParts[index]))
+        continue
+      if (hidden) {
+        this.hiddenDrawables.add(drawableIds[index])
+        this.installDrawableHook()
+      }
+      else {
+        this.hiddenDrawables.delete(drawableIds[index])
+      }
+    }
+    this.app?.render()
+    return true
+  }
+
   /** Does the view draw anything at `point`? Points are in the host's mount-local CSS space. */
   occupiesPoint(point: RendererMountPoint): boolean {
     if (!this.model)
@@ -556,6 +947,8 @@ export class Live2DView {
   destroy(): void {
     this.disposed = true
     this.releasePipeline()
+    this.releaseDrawableHook?.()
+    this.hiddenDrawables.clear()
     this.resizeObserver?.disconnect()
     this.resizeObserver = undefined
     this.caption?.destroy()
@@ -566,6 +959,68 @@ export class Live2DView {
     // `true` removes the view; the canvas was appended by this class and must not outlive it.
     this.app?.destroy(true)
     this.app = undefined
+  }
+
+  /**
+   * The framework wrapper the library keeps, which is what `internalModel.coreModel` is.
+   *
+   * The per-frame hook patches *this* object's `update`, because this is the one `internalModel.update()` calls — the
+   * raw core's own `update` is reached through it, so patching the inner one would run the hook before the wrapper's
+   * `resetDynamicFlags` and leave the ordering to chance.
+   */
+  private coreWrapper(): CoreModelWrapper | undefined {
+    const internal = this.model?.internalModel as unknown as { coreModel?: CoreModelWrapper } | undefined
+    return internal?.coreModel
+  }
+
+  /** The raw core model: the drawables, parts and parameters an inspector reads and the hook writes. */
+  private core(): CoreModel | undefined {
+    return this.coreWrapper()?.getModel?.()
+  }
+
+  /** How many drawables paint with each atlas, from the core's own texture indices. */
+  private drawablesPerTexture(): Map<number, number> {
+    const counts = new Map<number, number>()
+    const indices = this.core()?.drawables?.textureIndices
+    if (!indices)
+      return counts
+    for (const index of indices)
+      counts.set(index, (counts.get(index) ?? 0) + 1)
+    return counts
+  }
+
+  /**
+   * Wrap the core model's own update so the hidden set is written after it.
+   *
+   * Installed only when something is hidden, and one per loaded model: the hook dies with the model, and a patch left on
+   * a shared prototype would outlive the mount that installed it.
+   */
+  private installDrawableHook(): void {
+    const core = this.coreWrapper()
+    if (this.releaseDrawableHook || !core || typeof core.update !== 'function')
+      return
+
+    const original = core.update
+    core.update = () => {
+      original.call(core)
+      this.applyHiddenDrawables()
+    }
+    this.releaseDrawableHook = () => {
+      core.update = original
+      this.releaseDrawableHook = undefined
+    }
+  }
+
+  private applyHiddenDrawables(): void {
+    if (this.hiddenDrawables.size === 0)
+      return
+    const drawables = this.core()?.drawables
+    if (!drawables?.ids || !drawables.opacities)
+      return
+    for (let index = 0; index < drawables.ids.length; index += 1) {
+      if (this.hiddenDrawables.has(drawables.ids[index]))
+        drawables.opacities[index] = 0
+    }
   }
 
   private measure(): void {

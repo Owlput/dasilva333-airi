@@ -35,7 +35,7 @@ Read the source of truth before changing behaviour:
 | Renderer wiring and loader table | `apps/stage-tamagotchi/src/renderer/libs/model-drivers/` |
 | Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path and raises `PromptArbitrationDialog` at activation, `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card, and the legacy per-format panel only in a window with no adapter (P3-D25, P3-D26) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
 | Card binding and prompt seam, migration service | `packages/stage-ui/src/libs/model-drivers/{binding,prompt,migration}.ts` |
-| First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/settings.ts` (the renderer's own knobs: `settings.view`, `settings.model.{modelId}.parameters`; `preview*` publishes the live value, `commit*` writes the record — P3-D28), `src/live2d/{view,pipeline,blink,focus,theme-shadow}.ts` (per-instance Pixi; the per-frame motion seam; blink timing; gaze mapping + drift; shadow colour), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue`, `src/panels/` (appearance, parameters, render, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
+| First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/renderer/` (the **one** seam the driver manipulates a renderer through: `interface.ts` is `Live2DRenderer`, `create-renderer.ts` owns the view plus the storage/profile/settings wiring, `cues.ts` translates a `CueEnvelope` onto the interface — direct control and cue control are the same members, P3-D36), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/settings.ts` (the renderer's own knobs: `settings.view`, `settings.model.{modelId}.parameters`; `preview*` publishes the live value, `commit*` writes the record — P3-D28), `src/live2d/{view,pipeline,blink,focus,theme-shadow}.ts` (per-instance Pixi; the per-frame motion seam; blink timing; gaze mapping + drift; shadow colour), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue` (a **frame**: identity, readiness relay, pointer subscription, cue forwarding — no rendering), `src/panels/` (appearance, parameters, render, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
 | Guards | `scripts/assert-model-driver-guards.mjs`, `scripts/architecture-guards/legacy-patterns.json`, `scripts/assert-main-dom-free.mjs` |
 
 ## Load-bearing invariants
@@ -199,13 +199,17 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's fifteen suites (115 assertions) run without `vitest` through the fallback runner, because they are
-pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM):
+The Live2D driver's twenty-one suites (162 assertions) run without `vitest` through the fallback runner, because they are
+pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM;
+`src/authoring/export.test.ts` patches a real zip in memory — no PIXI; `src/live2d/geometry.test.ts` is arithmetic over
+the core's arrays):
 
 ```bash
 pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types --no-warnings \
   scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act,settings}.test.ts \
-  ../../packages/model-driver-live2d/src/live2d/{blink,focus,pipeline,theme-shadow}.test.ts \
+  ../../packages/model-driver-live2d/src/live2d/{blink,focus,geometry,pipeline,theme-shadow}.test.ts \
+  ../../packages/model-driver-live2d/src/renderer/cues.test.ts \
+  ../../packages/model-driver-live2d/src/authoring/{blueprint,edits,live,export}.test.ts \
   ../../packages/model-driver-live2d/src/locales/locales.test.ts
 ```
 
@@ -467,6 +471,36 @@ all. Then **release** the slider and reload `/actor`: the committed record must 
   is checked without touching the suite.
 - A real driver's `./mount` module must have a **default export**, and the provider entry must forward `deliver` to the
   mounts it registered in the window — `MountHost` never calls `exposed.cues.handle` itself.
+- **A driver manipulates its renderer through one interface, and a mount is not it** (P3-D36). `Live2DRenderer`
+  (`packages/model-driver-live2d/src/renderer/interface.ts`) is the seam: `create-renderer.ts` builds it from an element
+  plus `HostServices` — it takes no mount id, reports nothing and imports no window singleton — and `cues.ts` is the
+  only file that knows what a `CueEnvelope` is, translating one onto the same members. `Live2DMount.vue` is then a
+  frame (identity, readiness relay, pointer subscription, lifecycle) and a preview the driver draws itself is just
+  another caller, with no registry or manager aware it exists. Two rules follow: a new cue verb is a member on the
+  interface first, never a branch added to the mount; and a panel or preview reaching for `Live2DView` directly skips
+  the profile adoption, the live-value subscriptions and the one-shot thumbnail that `create-renderer.ts` owns. The
+  payoff is testability — the refusal vocabulary runs in Node against a fake renderer because it is a module over an
+  interface, which is exactly what a 300-line switch inside a `.vue` could never do.
+- **The inspector is driver UI, and it reaches its renderer by surface** (P3-D37). L-HACK is the Live2D driver's sixth
+  panel declaration (`packages/model-driver-live2d/src/panels/Live2DHackPanel.vue`), for the same reason the picker is
+  the driver's: it edits a PIXI texture, a Cubism drawable id and the archive this package stores, and a host page that
+  knew those would be a second renderer. It does **not** get a renderer prop — it finds the one drawing its surface
+  through `src/authoring/live.ts`, the driver's own index keyed by **surface** (never mount id: §8.2, a caller names a
+  surface and mount identity is not stable), which `mount/Live2DMount.vue` registers and withdraws. The verbs are
+  `Live2DAuthoring` (`atlases`, `replaceAtlas`, `drawables`, `setDrawableHidden`, `parts`, `setPartHidden`,
+  `parameters`) — a second interface on the same object as `Live2DRenderer`, so a cue layer cannot swap a texture and an
+  editor cannot play a motion. Two rules follow: atlas swaps are **staged** (`authoring/edits.ts`) and the export is the
+  commit, with the renderer replaying the staged set after every load so a re-parse cannot silently undo the picture;
+  and the panel never writes host state — which is also why the AI forge is not there (it needs AIRI's artistry, and a
+  driver has no port for it).
+- **A Cubism model has two levels, and the inspector reads the inner one** (P3-D38). `internalModel.coreModel` is the
+  SDK's framework wrapper (`getDrawableOpacity`, `update`, `getModel`); `drawables`, `parts` and `parameters` live on
+  `coreModel.getModel()`. Reading `coreModel.drawables` yields `undefined`, and because every read is `?.`-guarded it
+  fails **silently**: an empty drawable deck, zero drawables per atlas, a toggle that does nothing. `view.coreWrapper()`
+  is the wrapper (patch *its* `update`, because that is what `internalModel.update()` calls) and `view.core()` is the
+  raw model. A part has no opacity the renderer honours either: `CubismRenderer` draws each drawable with its own
+  opacity and never multiplies `parts.opacities`, so hiding a part is hiding its drawables, joined through
+  `parts.parentIndices` × `drawables.parentPartIndices`.
 - Pinning the new driver package into the lockfile by hand (offline machine): add its importer block and the app's
   `link:../../packages/...` entry, then `pnpm install --offline --frozen-lockfile --ignore-scripts`. The offline
   store may be missing a tarball for an unrelated app; that is why frozen (no re-resolution) is required.

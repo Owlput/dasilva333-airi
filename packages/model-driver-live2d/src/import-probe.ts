@@ -5,8 +5,7 @@
  * motion groups, hit areas) and hands back the commit callback. Nothing here touches Pixi — the model is parsed
  * for real only when a mount loads it, which is what keeps `capabilityDiscovery: 'static'` honest.
  */
-import type { ContractResult, ModelConfirmOptions, ModelDriverId, ModelId, ModelImportCommit, ModelImportCommitEntry, ModelImportSelection, ModelProbeInput, ModelProbeResult } from '@proj-airi/stage-renderer-sdk'
-import type { HostStorageInterface } from '@proj-airi/stage-renderer-sdk'
+import type { ContractResult, HostStorageInterface, ModelConfirmOptions, ModelDriverId, ModelId, ModelImportCommit, ModelImportCommitEntry, ModelImportSelection, ModelProbeInput, ModelProbeResult } from '@proj-airi/stage-renderer-sdk'
 
 import type { StoredLive2DModel, StoredLive2DMotion } from './storage'
 

@@ -13,50 +13,25 @@ import JSZip from 'jszip'
 
 import { Cubism4ModelSettings, ZipLoader } from 'pixi-live2d-display/cubism4'
 
-function isMacOSJunk(path: string): boolean {
-  const parts = path.split('/')
-  return parts.some(part => part === '__MACOSX' || part.startsWith('._') || part === '.DS_Store')
-}
-
-function basename(path: string): string {
-  return path.split('/').pop() ?? path
-}
-
-function findEntry(reader: JSZip, path: string): JSZip.JSZipObject | null {
-  const direct = reader.file(path)
-  if (direct)
-    return direct
-
-  const lower = path.toLowerCase()
-  const files = Object.keys(reader.files).filter(key => !reader.files[key].dir && !isMacOSJunk(key))
-  const caseMatch = files.find(key => key.toLowerCase() === lower)
-  if (caseMatch)
-    return reader.file(caseMatch)
-
-  // Archive tools disagree about the leading directory, so a basename match is the last honest fallback.
-  const base = basename(path).toLowerCase()
-  const baseMatch = files.find(key => key.toLowerCase() === base || key.toLowerCase().endsWith(`/${base}`))
-  return baseMatch ? reader.file(baseMatch) : null
-}
+import { archiveBasename, archiveFilePaths, findArchiveEntry } from '../archive'
 
 ZipLoader.zipReader = (data: Blob) => JSZip.loadAsync(data.arrayBuffer())
 
-ZipLoader.getFilePaths = async (reader: JSZip) =>
-  Object.keys(reader.files).filter(path => !reader.files[path].dir && !isMacOSJunk(path))
+ZipLoader.getFilePaths = async (reader: JSZip) => archiveFilePaths(reader)
 
 ZipLoader.getFiles = async (reader: JSZip, paths: string[]) =>
   Promise.all(paths.map(async (path) => {
-    const entry = findEntry(reader, path)
-    if (!entry)
+    const hit = findArchiveEntry(reader, path)
+    if (!hit)
       throw new Error(`The Live2D archive is missing \`${path}\``)
-    return new File([await entry.async('blob')], basename(path))
+    return new File([await hit.entry.async('blob')], archiveBasename(path))
   }))
 
 ZipLoader.readText = async (reader: JSZip, path: string) => {
-  const entry = findEntry(reader, path)
-  if (!entry)
+  const hit = findArchiveEntry(reader, path)
+  if (!hit)
     throw new Error(`The Live2D archive is missing \`${path}\``)
-  return entry.async('text')
+  return hit.entry.async('text')
 }
 
 const defaultCreateSettings = ZipLoader.createSettings

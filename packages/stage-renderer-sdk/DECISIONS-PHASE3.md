@@ -37,6 +37,9 @@ and source comments, so a gap is a withdrawn record, not a missing one.
 | P3-D33 | A stage window boots the stage first and the rest of the app after the first model |
 | P3-D34 | The list is AIRI's inventory; the mount's `LOAD` is the verdict |
 | P3-D35 | The manager bounds its own channel call: a row pull answers `timeout`, a delivery never does |
+| P3-D36 | A driver manipulates its renderer through one interface: cue control and direct control are the same members |
+| P3-D37 | The inspector is the driver's own panel, and it edits the renderer it found by surface |
+| P3-D38 | The inspector reads the raw core model, and answers what P3-D37 deferred |
 
 Withdrawn: P3-D2 → P3-D32 (bytes), P3-D6 → P3-D14 (a profile cue is applied), P3-D9 → P3-D12 (the adapter mints; the
 loader table is the only importer), P3-D11 (a build incident, never a rule).
@@ -315,3 +318,87 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
   hanging. Re-opening that window's entry is the host's job (forget the channel on identify, or deliver by
   `mount.windowId`), and is not in the tree.
 - Tests shorten the deadline (`createManager(handle, { callTimeoutMs })`) instead of waiting for it.
+
+## P3-D36 — the driver's renderer has one interface, and a mount is one of its callers
+
+- `Live2DRenderer` (`src/renderer/interface.ts`) is the seam: load, expression, motion, profile, gaze, caption,
+  reset, capture, the two queries, pointer, visibility, pause, dispose, state and a change feed.
+- `create-renderer.ts` builds one from an element plus `HostServices`: it takes no mount id, reports nothing, and
+  imports no window singleton. It owns the storage reads, profile adoption, the live settings/parameters/theme
+  subscriptions and the one-shot thumbnail.
+- `cues.ts` is the only file in the driver that knows what a `CueEnvelope` is. It translates one onto those members.
+- The mount is a frame: identity, readiness relay, pointer subscription, lifecycle, and the ack's `mountId`.
+- A direct caller is just another consumer. A preview the driver draws itself needs no registry entry, no mount id
+  and no manager — nothing in the host learns it exists.
+- The refusal vocabulary is now a module, so a Node suite can execute it against a fake renderer. It could not while
+  it was a switch inside a `.vue`.
+- Vocabulary unchanged: a broken load is the whole send's error, every other refusal is per-slot, `handled` means
+  every slot applied, a completed motion echoes the transaction rather than the motion name.
+- Registration stays the host's. A mount id is registry-issued, `CueTarget` names no mount, and a channel's death is
+  reported to the manager, so the driver still cannot own discovery or liveness — and does not need to for a renderer
+  it draws itself.
+- What this does not decide: whether AIRI's model settings page keeps a host preview mount. That page still mounts one
+  (`preview/preview`), and the driver-drawn preview pane is not in the tree.
+
+## P3-D37 — the inspector is the driver's own panel, and it edits the renderer it found by surface
+
+- L-HACK is the driver's sixth panel declaration (`panels/Live2DHackPanel.vue`), not a host settings page. It needs a
+  PIXI texture, a Cubism drawable id and the archive this package stores; a host page that knew those would be a second
+  renderer, and one that reached into a mount would need the canvas §8.2 forbids it to hold.
+- `Live2DAuthoring` (`renderer/interface.ts`) is a second interface on the same object as `Live2DRenderer`: `atlases`,
+  `replaceAtlas`, `drawables`, `setDrawableHidden`. Two interfaces, not one — a cue layer must not be able to swap a
+  texture, and an editor must not be able to play a motion behind the character's back.
+- `authoring/live.ts` is the driver's own index of what it is drawing in this window, keyed by **surface**, not by mount
+  id: a caller names a surface and mount identity is not stable (§8.2). The mount registers itself and is what
+  withdraws; nothing on the host side sees the index.
+- `authoring/edits.ts` stages swaps per model, in memory. An edit is the pending half of an export, not a setting.
+- The renderer replays the staged set after a `load`: a re-parse (a model switch, a profile change, a revert) puts the
+  archive's own textures back, and the export list must not describe a picture that is no longer on screen.
+- `authoring/export.ts` patches the archive at the path the settings file names, at the key the archive already stores:
+  no re-encode, no entry invented for an index the descriptor does not declare (that is counted, not written).
+- Hiding a drawable is a per-frame write after the core's own update (`view.installDrawableHook`): opacities are
+  recomputed from the parameters every frame, so a one-off write would survive exactly one frame. Showing it again
+  stops forcing zero and hands the value back to the model.
+- Revert is a load, not a reverse swap: the originals live in the archive and nowhere else, and
+  `MODEL_LOADED → LOADING_MODEL` is a declared transition. The profile travels with the load, so the look survives.
+- What this does not do: **the AI forge.** Generating an image needs AIRI's artistry (provider configuration in a host
+  store, generation over host IPC), and a driver has no port for either. The panel says so and takes an uploaded PNG.
+  Restoring it means a `HostServices.artistry` port or keeping the forge in host UI; neither is in the tree.
+- The legacy L-HACK panel in `stage-ui` is untouched: it serves the window with no driver host (P3-D26), where
+  `useLive2d()` still holds a model.
+- Cost: the inspector is a tab on every driver-bound card's settings, and it renders an explanatory line rather than
+  controls when the surface it names has no renderer.
+
+## P3-D38 — the inspector reads the raw core model, and answers what P3-D37 deferred
+
+- P3-D37 shipped the panel reading `internalModel.coreModel.drawables`. `coreModel` is the Cubism SDK's **framework
+  wrapper**, and the arrays live on `coreModel.getModel()`; the wrapper has no `drawables`, so the first release listed
+  an empty drawable deck, counted zero drawables per atlas, and made hiding a no-op — silently, because every read was
+  `?.`-guarded. `view.coreWrapper()`/`view.core()` now name the two levels, and the per-frame hook patches the wrapper's
+  `update`, which is the one `internalModel.update()` calls.
+- `Live2DAuthoring` grows to seven members. `drawables()` now answers what an inspector asks: `atlas` (a
+  `textureIndices` entry), `uv` (the extent of `vertexUvs`), `part`, `drawOrder`, `renderOrder`, `masks`,
+  `invertedMask`, `blend` (`constantFlags` bits). New: `parts()`, `setPartHidden()`, `parameters()`. The vocabulary still
+  stops before a motion or an expression — that would be a second cue sink — and before any PIXI object.
+- **A part has no opacity in this renderer.** `CubismRenderer` draws each drawable with `getDrawableOpacity` and never
+  multiplies `parts.opacities`, so a part forced to zero keeps every drawable on screen. Hiding a part is therefore
+  hiding the drawables it owns: `subtreeOf` walks `parts.parentIndices`, `drawables.parentPartIndices` says which
+  drawable is in which part, and the same post-update write that hides one drawable hides the group.
+- **The atlas ↔ drawable link the legacy panel called "complex (UV mapping)" is arithmetic.**
+  `drawables.textureIndices` names the atlas and the extent of `drawables.vertexUvs` is the rectangle that mesh paints.
+  The panel outlines that box on the atlas, and a "region" edit composites the uploaded image into it — over the atlas
+  it is editing, not over a blank canvas — before calling the same `replaceAtlas` a whole-atlas upload does. Pixels
+  outside the box are copied from the image being edited, so two region edits in a row compose rather than overwrite.
+- The parameter deck is the model's whole vocabulary (`core.parameters` ids, min/max/default), and a pin goes through
+  `settings.model.{modelId}.parameters` — the record *and* the live value the driver already keeps (P3-D28). The deck and
+  the parameters panel are one mechanism, not two, and a pin reaches a mount in another window without that mount
+  reaching back.
+- `authoring/blueprint.ts` reads the stored `model3.json` and writes nothing: the files it declares, expressions, motion
+  groups, groups, hit areas, and which of those the archive does not carry. The export writes **textures**; a descriptor
+  edit would change what the model means, and neither L-HACK nor its VRM sibling does that.
+- The pure half — UV box, blend bits, part subtree — is `live2d/geometry.ts`, because it is the only part of the
+  authoring surface a Node suite can execute; the texture swap, the canvas and the DOM cannot run there.
+- Still not done: image **generation** (P3-D37's `HostServices.artistry` gap), descriptor patching, and any per-drawable
+  state in the archive — hiding stays live-only because the format has nowhere to put it.
+- Cost: `drawables()` is read fresh per call and carries eight extra fields per mesh; a model with several hundred
+  drawables allocates that list on each sync. It is a devtool panel, and caching it would report a stale order instead.
