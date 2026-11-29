@@ -339,12 +339,19 @@ describe('two status vocabularies, one mapping', () => {
     })
   })
 
-  it('then a mount that already failed', () => {
+  it('then what the driver reported after the mount tried', () => {
     expect(classifyBindingAvailability({
       ...base,
       driver: DriverStatus.ENABLED,
-      runtimeFailed: true,
+      reportedFailure: UnavailableModelReason.RUNTIME_ERROR,
     })).toEqual({ available: false, reason: UnavailableModelReason.RUNTIME_ERROR })
+
+    // A refusal outranks a list that says the model is there: the driver just said otherwise.
+    expect(classifyBindingAvailability({
+      ...base,
+      driver: DriverStatus.ENABLED,
+      reportedFailure: UnavailableModelReason.MODEL_MISSING,
+    })).toEqual({ available: false, reason: UnavailableModelReason.MODEL_MISSING })
   })
 
   it('then the model, then the profile', () => {
@@ -363,6 +370,8 @@ describe('two status vocabularies, one mapping', () => {
 
   it('only reports available when everything resolves', () => {
     expect(classifyBindingAvailability({ ...base, driver: DriverStatus.ENABLED })).toEqual({ available: true })
+    // Nobody asked: an unknown record is not a missing one, so the mount is left to try (P3-D34).
+    expect(classifyBindingAvailability({ driver: DriverStatus.ENABLED })).toEqual({ available: true })
     expect(Object.values(UnavailableModelReason)).toContain('profile-missing')
   })
 })

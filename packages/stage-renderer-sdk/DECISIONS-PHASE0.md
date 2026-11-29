@@ -104,9 +104,10 @@ Withdrawn, both process records with no rule in them: P0-D19 (a catalog note) an
 
 ## P0-D13 — the binding-to-reason precedence is fixed
 
-- `classifyBindingAvailability` orders driver, runtime failure, model record, then profile record.
+- `classifyBindingAvailability` orders driver, reported failure, model record, then profile record.
 - The outer explanation wins because it is the more actionable one.
 - `profile-missing` is the one error; a lost model is normal.
+- An unasked record fact is `undefined`, never `false` (P3-D34).
 
 ## P0-D14 — `invalid-entrypoint` is a failure code
 

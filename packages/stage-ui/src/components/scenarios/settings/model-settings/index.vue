@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ContractFailure } from '@proj-airi/stage-renderer-sdk'
+
 import type { DisplayModel } from '../../../../stores/display-models'
 
 import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
@@ -20,6 +22,7 @@ import { useIdleAnimations } from '../../../../composables'
 import { useCardAvatarState } from '../../../../libs/model-drivers/avatar-state'
 import { readCardBinding } from '../../../../libs/model-drivers/binding'
 import { useModelDriverHost } from '../../../../libs/model-drivers/host'
+import { unavailableReasonForFailure } from '../../../../libs/model-drivers/reason'
 import { useAiriCardStore } from '../../../../stores/modules'
 import { useSettings } from '../../../../stores/settings'
 import { usePositioningStore } from '../../../../stores/settings/positioning'
@@ -162,9 +165,9 @@ const previewMount = computed(() => {
 /**
  * Whether this page may draw the driver's mount: the same verdict the stage makes.
  *
- * A binding is renderable only when the driver still holds the model **and** the profile, and that answer comes from a
- * row pull (`useCardAvatarState`), not from the card. Mounting regardless would make this page load a model the stage
- * refuses and show a load failure where the stage shows the verdict — two surfaces disagreeing about the same card.
+ * The driver's status is the only precondition. Whether it still holds the model and the profile is the mount's own
+ * `LOAD` to answer (P3-D34), and a refusal comes back through `onPreviewError` as the §5.6 reason — pre-checking it
+ * from a row pull made this page and the stage disagree about a card whose list had not arrived yet.
  */
 const previewRenders = computed(() => previewMount.value !== undefined && (avatar.state.value?.renders ?? false))
 
@@ -178,6 +181,19 @@ function onPreviewState(state: RendererMountReadinessState) {
 
 function onPreviewFailure(message: string) {
   previewFailure.value = message
+}
+
+/**
+ * A mount failure the driver's own `LOAD` reported.
+ *
+ * A refusal is the verdict, not a banner: it replaces the preview with `UnavailableModelView`, which is what the
+ * stage would show for the same card. Anything else stays the badge below, because it may still be arriving.
+ */
+function onPreviewError(failure: ContractFailure) {
+  onPreviewFailure(failure.message)
+  const reason = unavailableReasonForFailure(failure)
+  if (reason)
+    avatar.reportRefusal(reason)
 }
 
 /**
@@ -339,9 +355,9 @@ function handleOffsetChange(offset: { x: number, y: number }) {
 
         Absolutely positioned like every legacy scene above, not laid out in flow: the mount fills the box it is given,
         and a flow child with `h-full` is only as tall as its parent's resolved height — which collapses silently to
-        nothing when the column's height comes from its content rather than from the viewport. A failed load is shown,
-        not swallowed: `load-failed` has no other surface, and an empty box is indistinguishable from a mount that
-        never arrived.
+        nothing when the column's height comes from its content rather than from the viewport. A load the driver
+        refuses is not shown here: it becomes the verdict above and this branch goes away with it. Anything else is
+        shown, not swallowed: an empty box would be indistinguishable from a mount that never arrived.
       -->
       <div v-if="previewMount && previewRenders" class="absolute inset-0">
         <MountHost
@@ -354,7 +370,7 @@ function handleOffsetChange(offset: { x: number, y: number }) {
           :model="previewMount.model"
           @state-change="onPreviewState"
           @load-failed="onPreviewFailure"
-          @error="failure => onPreviewFailure(failure.message)"
+          @error="onPreviewError"
         />
         <div
           v-if="previewFailure"

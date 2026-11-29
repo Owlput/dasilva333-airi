@@ -10,11 +10,11 @@ import { useCardAvatarState } from './avatar-state'
 
 const DRIVER = 'ai.moeru.airi.test.stub'
 
-/** A window's adapter, answering only the two questions the classification asks. */
+/** A window's adapter, answering only the question the classification asks before mounting. */
 function fakeAdapter(options: {
   status?: DriverStatus
-  rows?: Array<{ modelId: string, profileId: string }>
-  pullFails?: boolean
+  /** How many times the driver's list was read, which the boot path must never do (P3-D34). */
+  pulls?: { count: number }
 }): ModelDriverAdapter {
   return {
     hostState: async () => ({
@@ -25,9 +25,11 @@ function fakeAdapter(options: {
       legacyRetention: {},
       backgroundWindowStarted: false,
     }),
-    pullRows: async () => options.pullFails
-      ? { ok: false, error: { code: 'DRIVER_UNAVAILABLE', message: 'no answer' } }
-      : { ok: true, value: (options.rows ?? []).map(row => ({ modelDriverId: DRIVER, ...row, name: row.modelId })) },
+    pullRows: async () => {
+      if (options.pulls)
+        options.pulls.count += 1
+      return { ok: true, value: [] }
+    },
   } as unknown as ModelDriverAdapter
 }
 
@@ -35,17 +37,18 @@ function boundCard(modelId = 'model_a', profileId = 'profile_a'): CardAvatarCarr
   return { extensions: { airi: { avatar: { driverId: DRIVER, modelId, profileId } } } }
 }
 
-/** One macrotask, which is enough for the composable's two awaits to settle. */
+/** One macrotask, which is enough for the composable's host round trip to settle. */
 function settle(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0))
 }
 
 describe('the state a stage should render', () => {
-  it('renders a bound card when the driver answers for that model and profile', async () => {
+  it('renders a bound card as soon as the driver is enabled, without reading its list', async () => {
+    const pulls = { count: 0 }
     const card = ref<CardAvatarCarrier>(boundCard())
     const state = useCardAvatarState({
       card: () => card.value,
-      adapter: () => fakeAdapter({ rows: [{ modelId: 'model_a', profileId: 'profile_a' }] }),
+      adapter: () => fakeAdapter({ pulls }),
       legacyRendererAvailable: () => true,
     })
 
@@ -53,33 +56,56 @@ describe('the state a stage should render', () => {
     expect(state.state.value?.state).toBe('bound')
     expect(state.state.value?.renders).toBe(true)
     expect(state.state.value?.binding?.modelId).toBe('model_a')
+    // The mount's own `LOAD` is the authority on rows 5 and 7, so nothing asks for the list before a mount exists.
+    expect(pulls.count).toBe(0)
   })
 
-  it('treats a model the driver no longer holds as missing, not as an error', async () => {
+  it('turns the driver\'s refusal into row 5, not into a runtime error', async () => {
     const card = ref<CardAvatarCarrier>(boundCard())
     const state = useCardAvatarState({
       card: () => card.value,
-      adapter: () => fakeAdapter({ rows: [] }),
+      adapter: () => fakeAdapter({}),
       legacyRendererAvailable: () => true,
     })
 
     await settle()
+    state.reportRefusal(UnavailableModelReason.MODEL_MISSING)
     expect(state.state.value?.state).toBe('model-missing')
     expect(state.state.value?.renders).toBe(false)
+    // A model the driver no longer holds is normal, not an error (row 5).
     expect(state.state.value?.error).toBe(false)
   })
 
-  it('treats a profile the model does not have as the inconsistent binding it is', async () => {
-    const card = ref<CardAvatarCarrier>(boundCard('model_a', 'profile_missing'))
+  it('turns the driver\'s profile refusal into the one inconsistent binding', async () => {
+    const card = ref<CardAvatarCarrier>(boundCard())
     const state = useCardAvatarState({
       card: () => card.value,
-      adapter: () => fakeAdapter({ rows: [{ modelId: 'model_a', profileId: 'profile_a' }] }),
+      adapter: () => fakeAdapter({}),
       legacyRendererAvailable: () => true,
     })
 
     await settle()
+    state.reportRefusal(UnavailableModelReason.PROFILE_MISSING)
     expect(state.state.value?.state).toBe('profile-missing')
     expect(state.state.value?.error).toBe(true)
+  })
+
+  it('forgets a refusal when the binding is refreshed', async () => {
+    const card = ref<CardAvatarCarrier>(boundCard())
+    const state = useCardAvatarState({
+      card: () => card.value,
+      adapter: () => fakeAdapter({}),
+      legacyRendererAvailable: () => true,
+    })
+
+    await settle()
+    state.reportRefusal(UnavailableModelReason.MODEL_MISSING)
+    expect(state.state.value?.renders).toBe(false)
+
+    // Refresh is the retry action: the model may have been imported since the mount refused it.
+    await state.refresh()
+    expect(state.state.value?.state).toBe('bound')
+    expect(state.state.value?.renders).toBe(true)
   })
 
   it('answers driver-missing in a window with no adapter, rather than mounting nothing', async () => {
@@ -95,36 +121,23 @@ describe('the state a stage should render', () => {
     expect(state.state.value?.renders).toBe(false)
   })
 
-  it('does not pull rows for a disabled driver', async () => {
-    let pulled = 0
-    const adapter = {
-      hostState: async () => ({
-        drivers: [{ driverId: DRIVER, name: 'Stub', status: DriverStatus.DISABLED, hasManager: true }],
-        rows: {},
-        rowsUpdatedAt: {},
-        rejections: [],
-        legacyRetention: {},
-        backgroundWindowStarted: false,
-      }),
-      pullRows: async () => {
-        pulled++
-        return { ok: true, value: [] }
-      },
-    } as unknown as ModelDriverAdapter
-
+  it('answers driver-missing for a disabled driver', async () => {
     const card = ref<CardAvatarCarrier>(boundCard())
-    const state = useCardAvatarState({ card: () => card.value, adapter: () => adapter, legacyRendererAvailable: () => true })
+    const state = useCardAvatarState({
+      card: () => card.value,
+      adapter: () => fakeAdapter({ status: DriverStatus.DISABLED }),
+      legacyRendererAvailable: () => true,
+    })
 
     await settle()
     expect(state.state.value?.state).toBe('driver-missing')
-    expect(pulled).toBe(0)
   })
 
   it('reports a partial avatar as invalid before consulting any record', async () => {
     const card = ref<CardAvatarCarrier>({ extensions: { airi: { avatar: { driverId: DRIVER } } } })
     const state = useCardAvatarState({
       card: () => card.value,
-      adapter: () => fakeAdapter({ rows: [{ modelId: 'model_a', profileId: 'profile_a' }] }),
+      adapter: () => fakeAdapter({}),
       legacyRendererAvailable: () => true,
     })
 
@@ -134,29 +147,12 @@ describe('the state a stage should render', () => {
     expect(state.state.value?.renders).toBe(false)
   })
 
-  it('reports a failed row pull as a runtime failure, not as a missing model', async () => {
-    const card = ref<CardAvatarCarrier>(boundCard())
-    const state = useCardAvatarState({
-      card: () => card.value,
-      adapter: () => fakeAdapter({ rows: [{ modelId: 'model_a', profileId: 'profile_a' }], pullFails: true }),
-      legacyRendererAvailable: () => true,
-    })
-
-    await settle()
-    // The binding is intact and the driver is enabled; the window just could not get an answer. Saying "model
-    // missing" here would send the user to import a model that may still be there.
-    expect(state.state.value?.state).toBe('bound')
-    expect(state.state.value?.renders).toBe(false)
-    expect(state.state.value?.reason).toBe(UnavailableModelReason.RUNTIME_ERROR)
-  })
-
   it('answers driver-missing when the host itself cannot be asked', async () => {
     const card = ref<CardAvatarCarrier>(boundCard())
     const adapter = {
       hostState: async () => {
         throw new Error('the IPC hop never answered')
       },
-      pullRows: async () => ({ ok: true, value: [] }),
     } as unknown as ModelDriverAdapter
 
     const state = useCardAvatarState({ card: () => card.value, adapter: () => adapter, legacyRendererAvailable: () => true })
@@ -170,7 +166,7 @@ describe('the state a stage should render', () => {
     const card = ref<CardAvatarCarrier>(boundCard())
     const state = useCardAvatarState({
       card: () => card.value,
-      adapter: () => fakeAdapter({ rows: [{ modelId: 'model_a', profileId: 'profile_a' }] }),
+      adapter: () => fakeAdapter({}),
       legacyRendererAvailable: () => true,
     })
 
@@ -182,6 +178,25 @@ describe('the state a stage should render', () => {
     expect(state.state.value).toBeUndefined()
 
     await settle()
-    expect(state.state.value?.state).toBe('model-missing')
+    expect(state.state.value?.state).toBe('bound')
+    expect(state.state.value?.binding?.modelId).toBe('model_b')
+  })
+
+  it('does not carry a refusal across a card switch', async () => {
+    const card = ref<CardAvatarCarrier>(boundCard())
+    const state = useCardAvatarState({
+      card: () => card.value,
+      adapter: () => fakeAdapter({}),
+      legacyRendererAvailable: () => true,
+    })
+
+    await settle()
+    state.reportRefusal(UnavailableModelReason.MODEL_MISSING)
+    expect(state.state.value?.renders).toBe(false)
+
+    card.value = boundCard('model_b', 'profile_b')
+    await settle()
+    // A refusal is about the binding that produced it; the next character starts from its own answer.
+    expect(state.state.value?.state).toBe('bound')
   })
 })

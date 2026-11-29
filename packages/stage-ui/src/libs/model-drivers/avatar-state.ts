@@ -2,28 +2,28 @@
  * One character's §5.6 state, resolved for a view that has to decide what to render.
  *
  * `resolveAvatarState` is pure and takes **facts the caller gathered**; this composable is the caller for a live
- * card. The two facts that must not come from the card:
+ * card. Only one fact has to be gathered before the mount is attempted: **the driver's status**, from the host's own
+ * list (`hostState`), because a card cannot know whether the driver it names is installed or was disabled.
  *
- *   - **the driver's status** comes from the host's own list (`hostState`), because a card cannot know whether the
- *     driver it names is installed or was disabled;
- *   - **the model and profile** come from a **row pull**, not from a cached read: a binding is renderable only if the
- *     driver answers for it *now*, and serving a row from a cache written before the model was removed is exactly
- *     row 5 rendered as row 4.
+ * Whether the driver still holds the model and the profile is **not** gathered here (P3-D34). The list is AIRI's
+ * inventory — pickers, settings summaries, migration — and a binding is not a claim about driver storage: the mount's
+ * own `LOAD` answers it, and a refusal (`ASSET_MISSING`, `PROFILE_MISSING`) is what turns row 4 into row 5 or 7.
+ * Reading the list first made the stage refuse to mount anything in a window that had just reloaded, because the
+ * pull had to answer before a mount could exist to answer it: the list was a precondition for the code that decides
+ * whether the list is right.
  *
- * A pull is not made when the driver is anything but enabled, so a disabled driver costs one call, not two. A window
- * with no adapter answers `'absent'` rather than "bound, but nothing to mount": it cannot host driver code at all,
- * which is §5.6 row 6, and it keeps the stage from flashing an empty mount while a bootstrap is in flight.
+ * A window with no adapter answers `'absent'` rather than "bound, but nothing to mount": it cannot host driver code
+ * at all, which is §5.6 row 6, and it keeps the stage from flashing an empty mount while a bootstrap is in flight.
  *
  * Results are keyed by the binding's three ids. Until the facts for the *current* binding arrive, `state` is
  * `undefined`, so a card switch never renders the previous character's verdict for a frame.
  */
-import type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
+import type { DriverStatus, ModelDriverAdapter, UnavailableModelReason } from '@proj-airi/stage-renderer-sdk'
 import type { AvatarStateResult } from '@proj-airi/stage-renderer-sdk/host'
 import type { ComputedRef } from 'vue'
 
 import type { CardAvatarCarrier, CardBindingRead } from './binding'
 
-import { DriverStatus } from '@proj-airi/stage-renderer-sdk'
 import { driverStatusOf } from '@proj-airi/stage-renderer-sdk/host'
 import { computed, ref, shallowRef, watch } from 'vue'
 
@@ -32,17 +32,9 @@ import { readCardBinding, resolveCardAvatarState } from './binding'
 /** The facts `resolveAvatarState` needs that a card cannot answer for itself. */
 interface CardAvatarFacts {
   driver: DriverStatus | 'absent'
-  modelRecordPresent: boolean
-  profileRecordPresent: boolean
-  /** The host could not be asked, or the driver failed to answer for this binding (§5.6 row 4's reason). */
-  runtimeFailed?: boolean
 }
 
-const NO_FACTS: CardAvatarFacts = {
-  driver: 'absent',
-  modelRecordPresent: false,
-  profileRecordPresent: false,
-}
+const NO_FACTS: CardAvatarFacts = { driver: 'absent' }
 
 export interface CardAvatarStateInput {
   /** The character's card; `undefined` while the library is still loading. */
@@ -58,7 +50,15 @@ export interface CardAvatarState {
   read: ComputedRef<CardBindingRead | undefined>
   /** The §5.6 verdict, or `undefined` until the current binding has been resolved. */
   state: ComputedRef<AvatarStateResult | undefined>
-  /** Re-ask the host. Call after an import or a removal, when the rows a binding pointed at may have changed. */
+  /**
+   * Report what this window's mount answered for the current binding.
+   *
+   * The mount is the only authority on rows 5 and 7, so a surface that renders one calls this with the reason its
+   * failure names, and the verdict replaces the mount with `UnavailableModelView`. Reporting a reason the current
+   * binding did not ask for is ignored.
+   */
+  reportRefusal: (reason: UnavailableModelReason) => void
+  /** Re-ask the host, and forget a refusal. Call after an import or a rebind, when the answer may have changed. */
   refresh: () => Promise<void>
 }
 
@@ -79,6 +79,14 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
   const facts = shallowRef<CardAvatarFacts>(NO_FACTS)
   const resolvedKey = ref<string>()
 
+  /**
+   * The last refusal a mount reported, with the binding it was about.
+   *
+   * Keyed rather than plain state: a card switch must not carry the previous character's refusal over, and a late
+   * `refresh` must not erase one that arrived while it was awaiting the host.
+   */
+  const refusal = shallowRef<{ key: string, reason: UnavailableModelReason }>()
+
   // One counter for the whole composable: a pull that started for the previous card must not write its facts over the
   // current one's, which is the same race a `load` has with a card switch.
   let generation = 0
@@ -93,36 +101,36 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
     try {
       if (adapter && binding) {
         const host = await adapter.hostState()
-        const driver = driverStatusOf(host.drivers, binding.driverId)
-
-        if (driver === DriverStatus.ENABLED) {
-          const pulled = await adapter.pullRows(binding.driverId)
-          // A pull that failed says nothing about the model: it says this window could not get an answer. Reporting
-          // that as "model missing" would send the user to import a model that may be sitting right there.
-          next = {
-            driver,
-            modelRecordPresent: pulled.ok && (pulled.value ?? []).some(row => row.modelId === binding.modelId),
-            profileRecordPresent: pulled.ok
-              && (pulled.value ?? []).some(row => row.modelId === binding.modelId && row.profileId === binding.profileId),
-            ...(pulled.ok ? {} : { runtimeFailed: true }),
-          }
-        }
-        else {
-          next = { ...NO_FACTS, driver }
-        }
+        next = { driver: driverStatusOf(host.drivers, binding.driverId) }
       }
     }
     catch {
       // The host itself is unreachable from this window (an IPC hop that never answered, a closed channel). The
-      // binding is still valid and the card is still readable, so the answer is a failure, not a broken binding.
-      next = { ...NO_FACTS, runtimeFailed: true }
+      // binding is still valid and the card is still readable, but this window cannot host the driver either, so the
+      // answer is row 6 rather than a broken binding.
+      next = NO_FACTS
     }
 
     if (token !== generation)
       return
     facts.value = next
     resolvedKey.value = wanted
+    // An explicit refresh is also the retry action: whatever the mount refused before, ask it again.
+    refusal.value = undefined
   }
+
+  function reportRefusal(reason: UnavailableModelReason): void {
+    const wanted = key.value
+    if (!wanted || resolvedKey.value !== wanted)
+      return
+    refusal.value = { key: wanted, reason }
+  }
+
+  // A different binding is a different question: drop the refusal before the facts for it arrive.
+  watch(key, () => {
+    refusal.value = undefined
+    resolvedKey.value = undefined
+  })
 
   watch([key, input.adapter], () => void refresh(), { immediate: true })
 
@@ -139,14 +147,14 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
     if (!card)
       return undefined
 
+    const reported = refusal.value?.key === key.value ? refusal.value.reason : undefined
+
     return resolveCardAvatarState(card, {
       legacyRendererAvailable: input.legacyRendererAvailable(),
       driver: facts.value.driver,
-      modelRecordPresent: facts.value.modelRecordPresent,
-      profileRecordPresent: facts.value.profileRecordPresent,
-      ...(facts.value.runtimeFailed ? { runtimeFailed: true } : {}),
+      ...(reported ? { reportedFailure: reported } : {}),
     })
   })
 
-  return { read, state, refresh }
+  return { read, state, reportRefusal, refresh }
 }

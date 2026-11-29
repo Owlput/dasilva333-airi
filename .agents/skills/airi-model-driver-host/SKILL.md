@@ -99,13 +99,14 @@ reads them through `services.pointer.subscribe(mountId, …)` (P2-D16).
 
 **Render the new path on the stage.** `RendererStage.vue` branches on **the driver host, not the card** (P3-D26): a
 window with one renders the card's `AvatarBinding` through `MountHost`, and every other card gets the §5.6 verdict
-(`libs/model-drivers/avatar-state.ts`: `hostState()` for the driver status, `pullRows()` for the model and profile),
-so a model the driver no longer holds, or a card still on `modules.displayModelId`, shows `UnavailableModelView`
-rather than an empty mount or a frozen legacy model. A window **without** an adapter (web/Pocket, where `App.vue`
-never calls `provideModelDriverHost`) keeps the legacy scene branch: it can host no driver at all, so that branch is
-its only renderer. The same injection carries the window's `HostPromptService`, which the binding dialog uses to
-reconcile the card's prompt snapshot in the same write (§5.4). User actions that need to bind a model open
-`DriverModelDialog`, which is the only mounted caller of `bindCardModel`/`withCardBinding`; it writes
+(`libs/model-drivers/avatar-state.ts`: `hostState()` for the driver status, and the refusal the mount reported, which
+`reportRefusal` records for the binding it was asked about — P3-D34), so a model the driver no longer holds, or a card
+still on `modules.displayModelId`, shows `UnavailableModelView` rather than an empty mount or a frozen legacy model.
+No row pull stands between the card and the mount: the list is AIRI's inventory. A window **without** an adapter
+(web/Pocket, where `App.vue` never calls `provideModelDriverHost`) keeps the legacy scene branch: it can host no
+driver at all, so that branch is its only renderer. The same injection carries the window's `HostPromptService`, which
+the binding dialog uses to reconcile the card's prompt snapshot in the same write (§5.4). User actions that need to
+bind a model open `DriverModelDialog`, which is the only mounted caller of `bindCardModel`/`withCardBinding`; it writes
 `extensions.airi.avatar` and never `modules.displayModelId` (P3-D18). Selfies go through the contract on this path:
 `captureFrame` sends `CueKind.CAPTURE` to this window's `stage/stage` mount instead of reading a legacy canvas ref.
 
@@ -371,6 +372,20 @@ all. Then **release** the slider and reload `/actor`: the committed record must 
   later is retried while a loaded module (including "this driver ships no mount here") is final for the window. A
   dev HMR edit of a mount module needs a window reload, and `preloadBoundStage` (app) uses the same caches, which is
   why calling it twice is free.
+- **A list read in front of the mount is how a reload stops drawing anything (P3-D34).** `useCardAvatarState` used to
+  `pullRows` before deciding, and a pull is renderer → main → `requestRenderer` → that window's *cached* manager
+  channel. A reload keeps the window's identity (`w{webContents.id}`) and main tears nothing down until `closed`, so
+  the pull was written into a window whose renderer `entries` map was new and empty, the adapter dropped it silently,
+  and the manager's `call` has no deadline: the composable never resolved, `state` stayed `undefined`, `MountHost`
+  never rendered, and so no `registerMount` and no `LOAD` — a boot waiting on the answer to a question that only the
+  mount could ask. The boot path is invokes only (adapter, entrypoint, mount, `ready-for-model`, `LOAD`) and the
+  verdict is the mount's refusal. Do not "warm" the verdict with a list read; if a list *UI* hangs, fix channel
+  liveness, not the boot path.
+- **A refusal is the verdict; a transport error is not.** `unavailableReasonForFailure` maps only `ASSET_MISSING`
+  (row 5) and `PROFILE_MISSING` (row 7); a deadline, a closed window or a driver `INTERNAL` keeps the mount and its
+  banner, because swapping in `UnavailableModelView` would unmount a load that may still be arriving. `MountHost`
+  records the *first* failure of a load attempt for the same reason: a refusal reaches it twice — the mount's `error`
+  and the `MODEL_ERROR` state-change this frame would otherwise classify as `INTERNAL`.
 - **A driver's archive goes through `getBytes`/`setBytes`, not `set` (P3-D32).** `set` JSON-serializes: a `Uint8Array`
   stored through it comes back as a numeric-keyed object, silently. The byte pair is the contract's answer (Amendment 4)
   and the app's port implements it over `unstorage`'s raw pair, which `indexedb` serves natively — IndexedDB stores the

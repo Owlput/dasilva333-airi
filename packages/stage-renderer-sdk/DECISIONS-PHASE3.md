@@ -35,6 +35,7 @@ and source comments, so a gap is a withdrawn record, not a missing one.
 | P3-D31 | The pointer has a platform source, a leave is not a position, and the gaze turns about the eyes |
 | P3-D32 | Bytes are a storage port, not a base64 convention |
 | P3-D33 | A stage window boots the stage first and the rest of the app after the first model |
+| P3-D34 | The list is AIRI's inventory; the mount's `LOAD` is the verdict |
 
 Withdrawn: P3-D2 → P3-D32 (bytes), P3-D6 → P3-D14 (a profile cue is applied), P3-D9 → P3-D12 (the adapter mints; the
 loader table is the only importer), P3-D11 (a build incident, never a rule).
@@ -277,3 +278,19 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
 - Mount asks run concurrently and the mount module is memoized.
 - `preloadBoundStage` warms the provider and Pixi chunks.
 - `LOAD` still follows `ready-for-model`.
+
+## P3-D34 — the list is AIRI's inventory; the mount's `LOAD` is the verdict
+
+- The row list exists for AIRI's UIs: pickers, settings, migration reports.
+- The driver's runtime never consults it; a mount and a provider work by id.
+- Boot order: adapter, entrypoint, mount, `ready-for-model`, `LOAD`, loaded or refused.
+- No `pullRows` and no `listModels` before a mount; a reloaded window cannot refuse it.
+- Rows 5 and 7 are the driver's report, not a pre-check: `ASSET_MISSING` is model-missing, `PROFILE_MISSING` is
+  profile-missing.
+- An unasked record fact is `undefined`, and `undefined` is not `false`; `classifyBindingAvailability` only treats a
+  known `false` as gone.
+- A refusal becomes `UnavailableModelView`; a transport failure stays the mount's own banner.
+- `useCardAvatarState` gathers the driver status and keeps the refusal, keyed by the binding.
+- A refusal does not survive a rebind, a refresh, or a different card.
+- `LoadCue` with a profile the model does not have is refused, not drawn as the default look.
+- Cost: a bound card imports the mount chunk before discovering the model is gone.

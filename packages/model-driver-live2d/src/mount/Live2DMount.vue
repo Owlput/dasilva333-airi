@@ -284,12 +284,23 @@ async function handle(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
         loaded = true
         currentModelId = cue.modelId
         releaseProfile()
-        // Appearance arrives with the load: a profile is what this mount should look like, and no profile is the
-        // default look rather than a refusal.
-        if (cue.profileId)
-          await applyProfile(cue.modelId, cue.profileId)
-        else
+        // Appearance arrives with the load: a profile is what this mount should look like, and no profile named at all
+        // is the default look rather than a refusal. A named profile that this model does not have is a refusal: the
+        // binding's three ids disagree, which is the one inconsistent case in §5.6 and the host's verdict to render
+        // (D4 row 7). Silently drawing the default look instead would make a broken binding look like a valid one.
+        if (cue.profileId) {
+          if (!await applyProfile(cue.modelId, cue.profileId)) {
+            // `applyProfile` adopts what it was asked for even when it finds nothing, so a refused profile has to be
+            // released or a later `RESET: PROFILE` would put a profile that does not exist back on the view.
+            releaseProfile()
+            loaded = false
+            moveTo(Readiness.MODEL_ERROR)
+            return failLoad(ContractFailureCode.PROFILE_MISSING, `No Live2D profile \`${cue.profileId}\` for model \`${cue.modelId}\``)
+          }
+        }
+        else {
           current.applyProfile(undefined)
+        }
         moveTo(Readiness.MODEL_LOADED)
         // Settings are per model where they are per model: the overrides follow the load, the view knobs do not.
         void bindParameters(cue.modelId).catch(() => {})

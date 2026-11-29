@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import type { PromptConflict } from '@proj-airi/stage-renderer-sdk/host'
 
 import { CueKind, CueSource, RendererMountReadinessState as Readiness, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
@@ -26,6 +26,7 @@ import { useLive2DStageAmbientMotion } from '../../features/motions/live2d'
 import { useCardAvatarState } from '../../libs/model-drivers/avatar-state'
 import { useModelDriverHost } from '../../libs/model-drivers/host'
 import { arbitrateModelPromptForCard, reconcileModelPromptForCard } from '../../libs/model-drivers/prompt'
+import { unavailableReasonForFailure } from '../../libs/model-drivers/reason'
 import { useBackgroundStore } from '../../stores/background'
 import { useDatingSimStore } from '../../stores/dating-sim'
 import { useAiriCardStore } from '../../stores/modules'
@@ -136,9 +137,11 @@ useLive2DStageAmbientMotion({ modelId: live2dActiveModelId })
  * renderer it will ever have and stays exactly as it was. That is the whole of the legacy renderer's remaining scope:
  * it is no longer a fallback for a card, only the renderer of a window that has no driver.
  *
- * The classification is `resolveAvatarState`, fed with facts this window gathered: a bound card whose model the
- * driver no longer holds (row 5) or whose profile it never had (row 7) renders the unavailable view, not an empty
- * mount and not the frozen legacy model.
+ * The classification is `resolveAvatarState`, fed with the driver's status and, once the mount has answered, the
+ * reason it gave. A bound card whose model the driver no longer holds (row 5) or whose profile it never had (row 7)
+ * is discovered by the mount's own `LOAD` refusal rather than by a list read before it — the list is AIRI's
+ * inventory, never a precondition for mounting (P3-D34) — and renders the unavailable view, not an empty mount and
+ * not the frozen legacy model.
  */
 const driverHost = useModelDriverHost()
 const driverAdapter = computed(() => driverHost?.adapter.value)
@@ -233,6 +236,19 @@ function onDriverMountState(state: RendererMountReadinessState) {
   componentState.value = 'mounted'
   // Activation is the one moment the card and the store are compared; the mount has a model, so the pair exists.
   void reconcilePromptAtActivation().catch(() => {})
+}
+
+/**
+ * What the mount answered about this binding.
+ *
+ * The driver's `LOAD` is the authority on rows 5 and 7 (P3-D34): a refusal here becomes the §5.6 verdict, and the
+ * mount is replaced by `UnavailableModelView`. A failure that names no reason — a deadline, a closed window — is
+ * not a verdict: the mount keeps its own banner, because swapping it out would abort a load that may still arrive.
+ */
+function onDriverMountFailure(failure: ContractFailure) {
+  const reason = unavailableReasonForFailure(failure)
+  if (reason)
+    avatar.reportRefusal(reason)
 }
 
 const { data: stageModelQuery, post: postStageModelReady } = useBroadcastChannel<string, string>({ name: 'airi-stage-model-ready' })
@@ -747,6 +763,7 @@ defineExpose({
         :visible="showModel"
         :paused="paused"
         @state-change="onDriverMountState"
+        @error="onDriverMountFailure"
       />
       <div v-else-if="avatar.state.value" class="h-full w-full flex items-center justify-center">
         <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />

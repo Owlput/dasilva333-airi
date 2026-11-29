@@ -149,10 +149,24 @@ const mountProps = computed(() => {
   }
 })
 
-function fail(code: ContractFailureCode, message: string): void {
-  const value: ContractFailure = { code, message }
+/**
+ * Record the one failure this load attempt produced, and tell the surface.
+ *
+ * First report wins. A load that the driver refuses reaches the host twice — the mount emits `error` with the
+ * specific code (`ASSET_MISSING`, `PROFILE_MISSING`) and moves to `MODEL_ERROR`, which this frame would otherwise
+ * classify as a generic `INTERNAL`. Keeping the first keeps the specific reason, which is the whole §5.6 verdict;
+ * `loadModelIfReady` clears it when a new load is sent, so a retry starts from no failure.
+ */
+function record(value: ContractFailure): void {
+  if (failure.value)
+    return
   failure.value = value
   emit('error', value)
+  emit('load-failed', value.message)
+}
+
+function fail(code: ContractFailureCode, message: string): void {
+  record({ code, message })
 }
 
 /** Read a DOM event into the hub's structural shape; the wheel fields exist only on a wheel event. */
@@ -276,6 +290,8 @@ async function loadModelIfReady(state: RendererMountReadinessState) {
     return
 
   loadedModelId = key
+  // A new model is a new attempt: whatever the previous one reported is no longer the answer.
+  failure.value = undefined
   const envelope: CueEnvelopeInput = {
     cues: [{ kind: CueKind.LOAD, modelId: model.modelId, profileId: model.profileId }],
     source: CueSource.HOST,
@@ -285,12 +301,12 @@ async function loadModelIfReady(state: RendererMountReadinessState) {
 
   const receipt = await props.adapter.cues.send(envelope)
   if (!receipt.ok) {
-    emit('load-failed', receipt.error.message)
+    record(receipt.error)
     return
   }
   const settled = await receipt.value.settled
   if (!settled.ok)
-    emit('load-failed', settled.error.message)
+    record(settled.error)
   else if (!settled.value.handled)
     emit('load-failed', `No mount of driver \`${props.driverId}\` handled the load`)
 }
@@ -304,7 +320,7 @@ async function onStateChange(state: RendererMountReadinessState) {
   if (id) {
     const reported = await props.adapter.setReadiness(id, state)
     if (!reported.ok)
-      emit('load-failed', reported.error.message)
+      record(reported.error)
   }
 
   if (state === Readiness.MODEL_ERROR || state === Readiness.MOUNT_ERROR)
@@ -314,8 +330,7 @@ async function onStateChange(state: RendererMountReadinessState) {
 }
 
 function onMountError(value: ContractFailure) {
-  failure.value = value
-  emit('error', value)
+  record(value)
 }
 
 function onHitAreaChange(change: RendererMountHitAreaChange) {

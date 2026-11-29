@@ -137,12 +137,12 @@ export interface AvatarStateInput {
   legacyRendererAvailable: boolean
   /** The driver status, or `'absent'` when no manifest is registered for the binding's driver. */
   driver: DriverStatus | 'absent'
-  /** AIRI holds a `HostNamedModelRecord` for `avatar.modelId`. */
-  modelRecordPresent: boolean
-  /** AIRI holds a `HostModelProfileRecord` for `avatar.profileId`. */
-  profileRecordPresent: boolean
-  /** The mount reported a failure while rendering this binding. */
-  runtimeFailed?: boolean
+  /** AIRI holds a `HostNamedModelRecord` for `avatar.modelId`. Unset means the mount is the authority. */
+  modelRecordPresent?: boolean
+  /** AIRI holds a `HostModelProfileRecord` for `avatar.profileId`. Unset means the mount is the authority. */
+  profileRecordPresent?: boolean
+  /** The reason the driver reported for this binding, when a mount in this window refused or failed it. */
+  reportedFailure?: UnavailableModelReason
 }
 
 export interface AvatarStateResult {
@@ -167,7 +167,9 @@ export interface AvatarStateResult {
  *     inconsistent binding is not;
  *   - avatar and prompt are independent: rows 1–3 never suppress a prompt and a prompt conflict never suppresses
  *     an avatar (the prompt is not an input to this function at all);
- *   - an invalid binding renders nothing and is an error, before any record is consulted.
+ *   - an invalid binding renders nothing and is an error, before any record is consulted;
+ *   - an enabled driver with no reported failure renders, even with no record fact: rows 5 and 7 are the
+ *     driver's report, and a stage that never gathers a list still has to mount the character.
  */
 export function resolveAvatarState(input: AvatarStateInput): AvatarStateResult {
   const parsed = parseAvatar(input.avatar)
@@ -187,9 +189,9 @@ export function resolveAvatarState(input: AvatarStateInput): AvatarStateResult {
 
   const availability = classifyBindingAvailability({
     driver: input.driver,
-    modelRecordPresent: input.modelRecordPresent,
-    profileRecordPresent: input.profileRecordPresent,
-    ...(input.runtimeFailed !== undefined ? { runtimeFailed: input.runtimeFailed } : {}),
+    ...(input.modelRecordPresent !== undefined ? { modelRecordPresent: input.modelRecordPresent } : {}),
+    ...(input.profileRecordPresent !== undefined ? { profileRecordPresent: input.profileRecordPresent } : {}),
+    ...(input.reportedFailure !== undefined ? { reportedFailure: input.reportedFailure } : {}),
   })
 
   if (availability.available) {

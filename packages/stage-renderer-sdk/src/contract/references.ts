@@ -253,12 +253,25 @@ export type BindingAvailability
 export interface BindingAvailabilityInput {
   /** The driver's status, or `'absent'` when the binding names a driver AIRI has no manifest for. */
   driver: DriverStatus | 'absent'
-  /** AIRI holds a `HostNamedModelRecord` for the binding's `modelId`. */
-  modelRecordPresent: boolean
-  /** AIRI holds a `HostModelProfileRecord` for the binding's `profileId`. */
-  profileRecordPresent: boolean
-  /** The mount reported a failure while rendering this binding. */
-  runtimeFailed?: boolean
+  /**
+   * AIRI holds a `HostNamedModelRecord` for the binding's `modelId`.
+   *
+   * `undefined` means **nobody has asked**. The binding is not a claim about the driver's storage: the
+   * mount's own `LOAD` is the authority on whether it holds a model, so a surface that has not read the
+   * driver's list leaves this unset and lets the mount answer. A surface that *has* the list — a picker,
+   * a migration report — passes the real boolean, and `false` is then the only thing that means "gone".
+   */
+  modelRecordPresent?: boolean
+  /** AIRI holds a `HostModelProfileRecord` for the binding's `profileId`. `undefined` as above. */
+  profileRecordPresent?: boolean
+  /**
+   * The reason the driver reported for this binding, after a mount in this window tried it.
+   *
+   * AIRI's classification of the mount's `ContractFailure` (`ASSET_MISSING` → `MODEL_MISSING`,
+   * `PROFILE_MISSING` → `PROFILE_MISSING`), which is how a refusal becomes the verdict instead of a
+   * pre-check. A driver never writes this vocabulary itself.
+   */
+  reportedFailure?: UnavailableModelReason
 }
 
 /**
@@ -268,9 +281,14 @@ export interface BindingAvailabilityInput {
  * three views — it decides which reason wins when more than one could apply:
  *
  *   1. the driver (an absent or disabled driver explains every model it would have served);
- *   2. a runtime failure of the mount that was already trying;
- *   3. the model record (the outer referent — losing it loses the profile's question too);
- *   4. the profile record (the only *inconsistent* case, `UnavailableModelReason.PROFILE_MISSING`).
+ *   2. what the driver reported after it was asked (a refusal outranks any list);
+ *   3. the model record, **when it is known to be gone** (the outer referent — losing it loses the
+ *      profile's question too);
+ *   4. the profile record, when it is known to be gone (the only *inconsistent* case,
+ *      `UnavailableModelReason.PROFILE_MISSING`).
+ *
+ * `undefined` is not `false`. An unset record means the question was not asked, and the answer is
+ * "let the mount try": pre-judging it from a list is what made a reloaded window refuse to mount.
  *
  * `DriverStatus` and `UnavailableModelReason` stay two vocabularies (C16) because they answer
  * different questions — "how is the driver" versus "why can this character not render" — and this
@@ -292,13 +310,13 @@ export function classifyBindingAvailability(input: BindingAvailabilityInput): Bi
       break
   }
 
-  if (input.runtimeFailed)
-    return { available: false, reason: UnavailableModelReason.RUNTIME_ERROR }
+  if (input.reportedFailure)
+    return { available: false, reason: input.reportedFailure }
 
-  if (!input.modelRecordPresent)
+  if (input.modelRecordPresent === false)
     return { available: false, reason: UnavailableModelReason.MODEL_MISSING }
 
-  if (!input.profileRecordPresent)
+  if (input.profileRecordPresent === false)
     return { available: false, reason: UnavailableModelReason.PROFILE_MISSING }
 
   return { available: true }

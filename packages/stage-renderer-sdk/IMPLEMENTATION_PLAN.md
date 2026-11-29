@@ -691,10 +691,10 @@ The host never holds the renderer’s canvas, app, camera or scene graph.
 | 1 | absent ≡ `{}`, no `modules.displayModelId` | — | no model was ever chosen | nothing | no | choose a model |
 | 2 | absent ≡ `{}`, `modules.displayModelId` present, pre-cutoff | legacy record | still on the legacy path | legacy model | no | migrate |
 | 3 | absent ≡ `{}`, `modules.displayModelId` present, post-cutoff | legacy renderer removed | model unavailable; the character is fine | nothing | no | migrate now |
-| 4 | all three ids, driver + record + profile resolve | yes | bound, normal | driver model | no | model controls |
-| 5 | all three ids, model record absent | record missing | only the model is unavailable | nothing | no | import / choose model |
+| 4 | all three ids, driver enabled, and the mount's `LOAD` resolves them | yes | bound, normal | driver model | no | model controls |
+| 5 | all three ids, the driver reports the model absent (`ASSET_MISSING`) | record missing | only the model is unavailable | nothing | no | import / choose model |
 | 6 | all three ids, driver disabled or absent | driver missing | only the model is unavailable | nothing | no | enable driver |
-| 7 | all three ids, profile absent | profile missing | the binding is internally incomplete | nothing | **yes**, driver-reported | choose a profile |
+| 7 | all three ids, the driver reports the profile absent (`PROFILE_MISSING`) | profile missing | the binding is internally incomplete | nothing | **yes**, driver-reported | choose a profile |
 | 8 | some but not all of the three | — | invalid; rejected by schema on load or import | nothing | yes, at load | re-bind |
 
 Rules that follow from it:
@@ -704,8 +704,9 @@ Rules that follow from it:
 3. **The empty object is materialized on the next card write, never on read,** so opening a library does not rewrite every card.
 4. **A missing model is not an error; a missing profile is** (row 7). The character holds a reference; losing the referent is normal, an internally inconsistent binding is not.
 5. **Avatar and prompt are independent.** Rows 1–3 never suppress a prompt, and a prompt conflict never suppresses an avatar.
+6. **The row list is AIRI's inventory, never a precondition (P3-D34).** A binding mounts on an enabled driver and the mount's `LOAD` answers rows 5 and 7; a surface that has not read the list passes no record fact, and an unasked fact is not an absent one. Reading the list first made the verdict gate the very mount that produces it.
 
-`UnavailableModelReason` (`profile-missing` included, C6) supplies the reason behind rows 5–7; it never adds a state of its own.
+`UnavailableModelReason` (`profile-missing` included, C6) supplies the reason behind rows 5–7; it never adds a state of its own. The driver reports it as a `ContractFailure`, AIRI classifies it (`libs/model-drivers/reason.ts`), and a failure that names no reason stays the mount's own banner rather than a verdict.
 
 ### 5.7 Preview and authorship
 
@@ -975,10 +976,12 @@ imported by nothing new. Shipped in the slice:
   adapter after first paint and provides it through `provideModelDriverHost`. `RendererStage.vue` branches on **the
   driver host**, not on the card: a window with a host draws the binding through a `MountHost` and gives every other
   card the §5.6 verdict; a window without one (web, Pocket) draws the legacy scene, because it can host no driver at
-  all. The verdict is `resolveAvatarState` over host facts — driver status from `hostState()`, model and profile from
-  a `pullRows()` for the binding's ids (`libs/model-drivers/avatar-state.ts`) — so a model the driver no longer holds
+  all. The verdict is `resolveAvatarState` over host facts — driver status from `hostState()`, and, once the mount
+  has answered, the reason it reported (`libs/model-drivers/avatar-state.ts`) — so a model the driver no longer holds
   renders `UnavailableModelView` rather than an empty mount, and a card still on `modules.displayModelId` is
-  `legacy-unavailable` (row 3) rather than a silently drawn frozen model. `DriverModelDialog` is the one mounted
+  `legacy-unavailable` (row 3) rather than a silently drawn frozen model. No `pullRows` stands between the card and
+  the mount: the list is AIRI's inventory, and the mount's own `LOAD` is the authority on rows 5 and 7 (P3-D34).
+  `DriverModelDialog` is the one mounted
   binding write: it mounts the chosen driver's picker, offers the import fork through the same frame, and persists
   `extensions.airi.avatar` with `withCardBinding`; it is reached from Settings → Model and from the stage's
   unavailable view, and `modules.displayModelId` is never touched.

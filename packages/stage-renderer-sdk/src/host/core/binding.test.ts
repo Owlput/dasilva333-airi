@@ -133,8 +133,19 @@ describe('avatar states', () => {
     expect(result.action).toBe(AvatarAction.REBIND)
   })
 
-  it('reports a runtime failure without turning the binding into an invalid one', () => {
-    const result = resolve({ runtimeFailed: true })
+  it('row 4: a binding mounts on an enabled driver even when no record was gathered', () => {
+    // The mount's own `LOAD` answers rows 5 and 7 (P3-D34); an unasked record must not pre-judge the character.
+    const result = resolveAvatarState({
+      avatar: binding,
+      legacyRendererAvailable: true,
+      driver: DriverStatus.ENABLED,
+    })
+    expect(result.state).toBe(AvatarState.BOUND)
+    expect(result.renders).toBe(true)
+  })
+
+  it('reports a runtime failure without turning the binding into a missing one', () => {
+    const result = resolve({ reportedFailure: UnavailableModelReason.RUNTIME_ERROR })
     expect(result.state).toBe(AvatarState.BOUND)
     expect(result.renders).toBe(false)
     expect(result.reason).toBe(UnavailableModelReason.RUNTIME_ERROR)
