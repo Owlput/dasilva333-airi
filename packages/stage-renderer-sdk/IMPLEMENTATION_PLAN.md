@@ -946,7 +946,7 @@ imported by nothing new. Shipped in the slice:
 - **An archive is stored as bytes, not base64 (P3-D32).** `HostServices.storage` gained `getBytes`/`setBytes`
   (Amendment 4) and the app's port implements them over `unstorage`'s raw pair, which `indexedb` serves natively: the
   `.zip` goes into IndexedDB as a `Uint8Array` and comes back as one, so a load costs a read instead of a read, an
-  `atob` and a copy on the thread that then parses the model. P3-D2's base64 encoding was the correct call for a port
+  `atob` and a copy on the thread that then parses the model. The base64 encoding was the correct call for a port
   without a byte method and is replaced rather than patched: `writeModelBytes` writes bytes always, and
   `readModelBytes` decodes the old string when it finds one, which is a read path only.
 - **A stage window boots the stage first (P3-D33).** The actor window ran the whole app boot — server-channel config
