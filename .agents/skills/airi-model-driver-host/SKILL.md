@@ -380,7 +380,11 @@ all. Then **release** the slider and reload `/actor`: the committed record must 
   never rendered, and so no `registerMount` and no `LOAD` — a boot waiting on the answer to a question that only the
   mount could ask. The boot path is invokes only (adapter, entrypoint, mount, `ready-for-model`, `LOAD`) and the
   verdict is the mount's refusal. Do not "warm" the verdict with a list read; if a list *UI* hangs, fix channel
-  liveness, not the boot path.
+  liveness, not the boot path. Channel liveness is the **manager's own budget** (P3-D35): the host interprets no
+  message, so only the manager knows a call went unanswered — Live2D's `listModels` answers `TIMEOUT` after 500 ms,
+  `deliver` has no budget at all (a `LOAD` runs as long as the model needs), and the channel is kept because a
+  re-request hands back the same silent pipe. That bounds the failure; re-opening a reloaded window's entry is still
+  the host's open job.
 - **A refusal is the verdict; a transport error is not.** `unavailableReasonForFailure` maps only `ASSET_MISSING`
   (row 5) and `PROFILE_MISSING` (row 7); a deadline, a closed window or a driver `INTERNAL` keeps the mount and its
   banner, because swapping in `UnavailableModelView` would unmount a load that may still be arriving. `MountHost`

@@ -36,6 +36,7 @@ and source comments, so a gap is a withdrawn record, not a missing one.
 | P3-D32 | Bytes are a storage port, not a base64 convention |
 | P3-D33 | A stage window boots the stage first and the rest of the app after the first model |
 | P3-D34 | The list is AIRI's inventory; the mount's `LOAD` is the verdict |
+| P3-D35 | The manager bounds its own channel call: a row pull answers `timeout`, a delivery never does |
 
 Withdrawn: P3-D2 → P3-D32 (bytes), P3-D6 → P3-D14 (a profile cue is applied), P3-D9 → P3-D12 (the adapter mints; the
 loader table is the only importer), P3-D11 (a build incident, never a rule).
@@ -294,3 +295,23 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
 - A refusal does not survive a rebind, a refresh, or a different card.
 - `LoadCue` with a profile the model does not have is refused, not drawn as the default look.
 - Cost: a bound card imports the mount chunk before discovering the model is gone.
+
+## P3-D35 — the manager bounds its own channel call: a row pull answers `timeout`, a delivery never does
+
+- The host interprets no channel message, so only the manager knows a call is unanswered.
+- `requestRenderer` returns the cached channel and imposes no deadline.
+- Live2D's `listModels` gives up after 500 ms with `TIMEOUT`.
+- A failed pull keeps the cached rows, as any failed pull already does.
+- The correlation is dropped before the rejection, so a late reply settles nothing.
+- The channel is kept: a re-request hands back the same silent pipe, so re-opening is not the manager's to do.
+- `deliver` has no budget — a `LOAD` runs as long as the model needs.
+- The broker's cue deadline bounds a send; nothing else should.
+- `queryMount`, `commandMount` and `withdraw` take no budget either: they can contend with a load, and a spurious
+  failure there has no retry.
+- 500 ms is a liveness check, not a performance budget: a live window answers a row pull from storage in
+  single-digit milliseconds. A slow device that ever times out hot needs a retry or a longer first-call budget, not a
+  bigger default.
+- What this does not fix: a reloaded window keeps its id and its cached channel, so pulls fail in 500 ms instead of
+  hanging. Re-opening that window's entry is the host's job (forget the channel on identify, or deliver by
+  `mount.windowId`), and is not in the tree.
+- Tests shorten the deadline (`createManager(handle, { callTimeoutMs })`) instead of waiting for it.

@@ -182,6 +182,54 @@ describe('live2d manager', () => {
     expect(window.calls.filter(call => call.method === 'list-models')).toHaveLength(2)
   })
 
+  it('fails a pull a window never answers instead of leaving the caller waiting', async () => {
+    const window = fakeWindow()
+    const handle = fakeHandle(window)
+    const manager = createManager(handle.handle, { callTimeoutMs: 20 })
+    window.respond = () => undefined
+
+    const answer = await manager.listModels()
+    expect(answer.ok).toBe(false)
+    if (!answer.ok)
+      expect(answer.error.code).toBe('timeout')
+
+    // The channel is kept: the registry owns the cache and would hand the same silent pipe back on a re-request,
+    // so a timeout costs a bound on the failure, not a re-open.
+    expect(window.requests).toBe(1)
+    window.respond = defaultAnswer
+    const recovered = await manager.listModels()
+    expect(recovered.ok ? recovered.value : []).toEqual([ROW])
+    expect(window.requests).toBe(1)
+  })
+
+  it('does not cap a delivery, because a load runs as long as the model needs', async () => {
+    const window = fakeWindow()
+    const handle = fakeHandle(window)
+    const manager = createManager(handle.handle, { callTimeoutMs: 20 })
+    await manager.listModels()
+
+    window.respond = () => undefined
+    const pending = Promise.resolve(manager.deliver(envelope([{ kind: CueKind.LOAD, modelId: 'model_1' }])))
+    await waitFor(() => window.calls.some(call => call.method === 'deliver'))
+
+    let settled = false
+    void pending.then(() => {
+      settled = true
+    }, () => {
+      settled = true
+    })
+    await new Promise(resolve => setTimeout(resolve, 100))
+    // Still on the wire past the pull's deadline: a load has no budget of its own, the broker's cue deadline bounds
+    // the send (`DEFAULT_CUE_TIMEOUT_MS`), and a slow parse is a slow parse.
+    expect(settled).toBe(false)
+
+    handle.closeChannel()
+    const answer = await pending
+    expect(answer.ok).toBe(false)
+    if (!answer.ok)
+      expect(answer.error.code).toBe('window-gone')
+  })
+
   it('forwards a delivery and returns the window ack', async () => {
     const window = fakeWindow()
     const manager = createManager(fakeHandle(window).handle)

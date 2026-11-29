@@ -273,6 +273,11 @@ export interface ModelDriverManager {
    *
    * `ok: false` means the driver could not answer — a disabled driver, a storage failure — and MUST
    * NOT be read as "this driver has no models".
+   *
+   * It is also **bounded by the driver**. `requestRenderer` hands back the channel the registry
+   * cached, and the host puts no deadline on a manager's call, so a window that never answers is the
+   * manager's problem to bound: answer `TIMEOUT` rather than leaving a picker or a catalogue waiting
+   * for the life of the window (P3-D35). The host keeps the rows it already had when a pull fails.
    */
   listModels: () => Promise<ContractResult<ModelSummary[]>>
 

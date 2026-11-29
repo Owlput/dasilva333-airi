@@ -56,7 +56,28 @@ const fail = (code: ContractFailureCode, message: string): ContractResult<never>
  */
 let nextCallId = 0
 
-export function createManager(handle: RegistryHandle): ModelDriverManager {
+/**
+ * How long a control-plane call may stay on the wire before this manager answers `timeout` (P3-D35).
+ *
+ * The deadline is the driver's, not the host's: `requestRenderer` hands back the channel the registry cached and
+ * imposes nothing, so a call a window never answers waits for the life of that window. That is what a reloaded
+ * window looks like — it keeps its id, the registry keeps its channel, and the fresh renderer's `entries` map is
+ * empty, so the message is dropped with no reply. A row list is a read a picker or a catalogue is waiting on, so
+ * it is the one call that takes a budget.
+ *
+ * `deliver` deliberately does not: a `LOAD` runs as long as the model needs, and the broker's cue deadline is what
+ * bounds a send. `list-models` is answered from storage in a live window in single-digit milliseconds, so 500 ms
+ * is a liveness check rather than a performance budget.
+ */
+const CONTROL_CALL_TIMEOUT_MS = 500
+
+/** Knobs the manifest factory leaves alone; a test shortens the deadline instead of waiting for it. */
+export interface Live2DManagerOptions {
+  callTimeoutMs?: number
+}
+
+export function createManager(handle: RegistryHandle, options: Live2DManagerOptions = {}): ModelDriverManager {
+  const callTimeoutMs = options.callTimeoutMs ?? CONTROL_CALL_TIMEOUT_MS
   const waiting = new Map<number, { key: string, resolve: (value: unknown) => void, reject: (error: { code: ContractFailureCode, message: string }) => void }>()
   const changeHandlers = new Set<() => void>()
 
@@ -143,6 +164,7 @@ export function createManager(handle: RegistryHandle): ModelDriverManager {
     surface: RendererMountSurfaceKind | undefined,
     purpose: RendererMountPurpose | undefined,
     payload: Record<string, unknown>,
+    timeoutMs?: number,
   ): Promise<ContractResult<T>> => {
     const key = channelKey(surface, purpose)
     const channel = await ensureChannel(surface, purpose)
@@ -151,14 +173,49 @@ export function createManager(handle: RegistryHandle): ModelDriverManager {
 
     const id = nextCallId += 1
     const answer = new Promise<T>((resolve, reject) => {
-      waiting.set(id, { key, resolve: resolve as (value: unknown) => void, reject })
+      let timer: ReturnType<typeof globalThis.setTimeout> | undefined
+      const settle = () => {
+        if (timer !== undefined)
+          globalThis.clearTimeout(timer)
+      }
+
+      if (timeoutMs !== undefined) {
+        timer = globalThis.setTimeout(() => {
+          const unanswered = waiting.get(id)
+          if (!unanswered)
+            return
+          // The correlation goes first, so a late reply finds nothing to settle instead of answering a promise the
+          // caller has already been failed on.
+          waiting.delete(id)
+          unanswered.reject({
+            code: ContractFailureCode.TIMEOUT,
+            message: `\`${String(payload.method)}\` did not answer within ${timeoutMs}ms`,
+          })
+        }, timeoutMs)
+      }
+
+      waiting.set(id, {
+        key,
+        resolve: (value) => {
+          settle()
+          resolve(value as T)
+        },
+        reject: (error) => {
+          settle()
+          reject(error)
+        },
+      })
     })
+
     channel.value.send({ type: 'call', id, ...payload })
 
     try {
       return ok(await answer)
     }
     catch (error) {
+      // The channel is **kept** on a timeout: the registry owns the cache and would hand the same silent pipe back
+      // on a re-request, subscribing a second handler to it for no gain. Bounding the failure is what a manager can
+      // do; re-opening a reloaded window's entry is the host's (P3-D35).
       return { ok: false, error: error as { code: ContractFailureCode, message: string } }
     }
   }
@@ -166,7 +223,7 @@ export function createManager(handle: RegistryHandle): ModelDriverManager {
   return {
     modelDriverId: LIVE2D_DRIVER_ID,
 
-    listModels: () => call<ModelSummary[]>(undefined, undefined, { method: 'list-models' }),
+    listModels: () => call<ModelSummary[]>(undefined, undefined, { method: 'list-models' }, callTimeoutMs),
 
     async resolveEntrypoint(request: EntrypointRequest): Promise<ContractResult<EntrypointResolution>> {
       switch (request.kind) {
