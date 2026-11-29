@@ -56,7 +56,7 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** The window's adapter. Supplied rather than imported so the same component serves Electron, Web and Pocket. */
   adapter: ModelDriverAdapter
   driverId: ModelDriverId
@@ -65,13 +65,14 @@ const props = defineProps<{
   characterId?: string
   /** Host-decided pause. The renderer honours it and never self-pauses. */
   paused?: boolean
+  /** Host-decided visibility. Defaults to visible: a mount nobody hid is shown. */
   visible?: boolean
   reducedMotion?: boolean
   qualityHint?: string
   interactionMode?: RendererMountInteractionMode
   /** The model to load once the mount is ready. `null`/absent means "mount it empty". */
   model?: { modelId: string, profileId: string } | null
-}>()
+}>(), { visible: true })
 
 const emit = defineEmits<{
   (event: 'state-change', state: RendererMountReadinessState): void
@@ -142,7 +143,7 @@ const mountProps = computed(() => {
     purpose: props.purpose,
     surface: props.surface,
     paused: props.paused ?? false,
-    visible: props.visible ?? true,
+    visible: props.visible,
     ...(props.reducedMotion !== undefined ? { reducedMotion: props.reducedMotion } : {}),
     ...(props.qualityHint ? { qualityHint: props.qualityHint } : {}),
     ...(props.interactionMode ? { interactionMode: props.interactionMode } : {}),

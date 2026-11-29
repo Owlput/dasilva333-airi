@@ -288,6 +288,14 @@ all. Then **release** the slider and reload `/actor`: the committed record must 
   give a *new* host-frame event a camelCase name (`noPicker` in `DriverPickerHost`) instead of extending the exception.
 - A Vue prop declared as bare `String`/`Object` resolves to `string`/`Record<string, any>`, so a component whose
   contract wants an enum or `HostServices` silently becomes unassignable — use `PropType<T>` (P2-D17).
+- **An omitted `Boolean` prop is `false`, not `undefined`.** Vue casts it, so `visible: props.visible ?? true` in a host
+  frame never fires and the mount is handed `visible: false`; a renderer that honours it hides its canvas and stops its
+  ticker, which looks exactly like a dead renderer — the model parses (the `ZipLoader`/Cubism lines are in the console),
+  no error is emitted, and the box stays empty. The Model settings **preview** was the only caller that left `visible`
+  out (the stage passes `showModel`, the dev route `true`), so only that surface went blank; `MountHost` now declares
+  the default (`withDefaults(…, { visible: true })`). Give every optional Boolean in a host frame a real default
+  instead of a `??` at the use site, and when a mount is invisible check the host's own values first —
+  `canvas.style.visibility` and `setPaused` come from `visible`/`paused`, not from the driver.
 - **Branch on the host, not on the resolved adapter.** `useModelDriverHost()` answers synchronously at `provide` time,
   but `adapter` is a `ShallowRef` that fills in after the bootstrap resolves. A surface that tests `adapter` to decide
   "driver window or legacy window" therefore takes the legacy branch for that first window and flashes a model the
