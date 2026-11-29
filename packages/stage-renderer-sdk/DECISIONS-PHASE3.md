@@ -30,6 +30,17 @@ and to the plan's implementation status; this record says what is true and why, 
 | P3-D19 | An ACT token is projected by the driver, and a bound character is driven only through it |
 | P3-D20 | Migration retains the entry, and a revert reads it back |
 | P3-D21 | The driver makes the thumbnail; a row carries it |
+| P3-D22 | The picker is the driver's; AIRI's list is its fallback when a driver ships none |
+| P3-D23 | Driver UI text travels in the driver package, and the host merges it |
+| P3-D24 | Keys use dot-separated namespaces, and nested driver ids are refused |
+| P3-D25 | Renderer settings live in the driver, and AIRI's model settings is a panel slot |
+| P3-D26 | The legacy renderer is the no-host path, not a per-card fallback |
+| P3-D27 | Cross-window live values are a host service: versioned, in memory, never persisted |
+| P3-D28 | `storage` is a commit the driver makes; live values are a separate port |
+| P3-D29 | The profile body is a draft with an explicit save, and the panel shows when it differs |
+| P3-D30 | Live values are sampled, not queued: no coalescing and no resume repair (deferred) |
+| P3-D31 | The pointer has a platform source, a leave is not a position, and the gaze turns about the eyes |
+| P3-D30 | Live values are sampled, not queued: no coalescing and no resume repair (deferred) |
 
 ## P3-D1 — order and package placement
 
@@ -267,9 +278,10 @@ cue, on `ResetCue` with `scope: profile` (which restores the saved body and is t
 `ResetScope.ALL` (whose meaning is "the saved state", and a resting expression is part of it). A `PROFILE` cue on an
 envelope with `persistent: false` is applied but **not adopted**: the mount's own state still names the saved profile.
 
-Live editing does not use a cue per slider pixel. A panel writes the profile body to driver storage and the mount
-watching that key re-applies it (`storage.watch`) — the arrangement the storage port exists for, and the reason a
-profile stays editable with no mount at all.
+Live editing does not use a cue per slider pixel. A panel publishes the profile body as a **live value**
+(`services.sharedValue`) on every `input`, and commits the record on `change`; a mount in any window follows the live
+value and a mount that loads mid-drag seeds from it (P3-D27, P3-D28). The profile stays editable with no mount at all,
+and nothing reaches the backend until the driver commits.
 
 ## P3-D15 — three panels, one picker, all through the host frames
 
@@ -683,3 +695,250 @@ the renderer and lives in `services.storage`". A driver that owns its mount also
    writes, the gaze on the controller and not on a parameter, `handled` when the eyes are written), and
    `live2d/theme-shadow.test.ts` (hue wrap, the two mode points). What no Node suite covers is the drawing: the filter,
    the ticker cap and the mount are the dev route's and the app's smoke test.
+
+## P3-D26 — the legacy renderer is the no-host path, not a per-card fallback
+
+D9 kept the legacy scene working for every unbound card through the reversal window, which meant the stage and the
+model settings page each had two live renderers and a card selected between them. The rule is now inverted: **a window
+that can host a driver has no legacy renderer at all, and a window that cannot host one has nothing else.** The switch
+is the driver host, not the card and not the resolved adapter — the host is provided synchronously, while `adapter`
+fills in after bootstrap, so testing the adapter would take the legacy branch for the first frames.
+
+1. **`legacyRendererAvailable` follows the window.** `RendererStage.vue` and `model-settings/index.vue` both pass
+   `() => !driverHost` to `useCardAvatarState`, and both template branches are guarded by `driverHost` (stage) or
+   `legacy` (page, computed from the same fact). A card on `modules.displayModelId` in a driver window is therefore
+   §5.6 row 3 — `legacy-unavailable`, `renders: false` — instead of a silently drawn frozen model. `resolveAvatarState`
+   already modelled that row; nothing in the table changed.
+2. **Web and Pocket keep the only renderer they will ever have.** `provideModelDriverHost` exists only in
+   `apps/stage-tamagotchi/src/renderer/App.vue`; the web and Pocket entries never call it, so `driverHost` there is
+   permanently `undefined` and the legacy scene is the branch they take. This is why **the legacy implementation is
+   not deleted**: it is still shipped, just not as a fallback. Deleting it is Phase 8's job and now additionally
+   requires a web/Pocket host, not only the four cutovers.
+3. **A driver window captures through the contract.** `RendererStage.captureFrame()` sends `CueKind.CAPTURE` addressed
+   to this window's `stage/stage` mount, exactly as the settings preview already did, and keeps the legacy refs only
+   for the no-host window. Before this, a bound card's selfie returned `null` because the legacy refs were never
+   populated on the new path.
+4. **ACT is cue-or-nothing in a driver window.** `ControlStripHost` still returns after sending the `ACT` cue for a
+   bound card, and now also returns for *any* card when it has a driver host: an unbound card is not rendered there, so
+   writing the four legacy stores would drive a renderer that is not on screen. The four-store dispatch below that
+   return is the no-host window's.
+5. **Row 3's action is not "migrate now" in this build.** The migration service and `MigrationScreen` are still
+   unplaced (P2-D18, §6.6), so the state's button opens the model dialog — the picker and, through it, the import
+   panel. The English copy says so ("Import the model again from its archive… choose or import a model") rather than
+   naming a migration that cannot run. `AvatarAction.MIGRATE_NOW` stays in the contract; the host decides what the
+   action opens, and today it opens the only path that exists.
+6. **What this knowingly breaks, stated rather than discovered later.**
+   - **Onboarding's finale.** `useStarterCardCommit` writes `modules.displayModelId`, not `avatar`, so a brand-new
+     character resolves to row 3 and the finale's `RendererStage` shows the unavailable state. The user can bind or
+     import from that state (its action opens the model dialog) or from Settings → Model, but first-run shows no body
+     until they do. Fixing it means binding or importing through the driver during onboarding, which is not built.
+   - **Legacy authoring surfaces.** `chat_rehearsal.vue`, `EmotionCalibrationStudio.vue` and
+     `ModelCustomizer`/the H/L-HACK inspectors still write the four legacy stores. In a driver window their stage is a
+     driver mount, so those controls move nothing. They remain correct in a no-host window and were not redesigned
+     here.
+   - **`modules.displayModelId` is now written by flows that no driver window renders** (selector, assignment, artistry,
+     strip, AC sync). D10 still forbids the host from writing it outside the revert transaction; the point is that no
+     consumer exists in a driver window until those flows bind instead.
+
+## P3-D27 — a driver's cross-window live values are a host service, versioned and never persisted
+
+`HostServices.storage.watch` was documented as the thing that makes cross-window settings work. It is not: the adapter
+builds one `DriverStorageHub` per window (`packages/stage-renderer-sdk/src/host/adapter.ts`), and `host/storage.ts` says
+so in its own comment. The visible symptom was exact: dragging a profile slider updated the preview mount beside the
+panel and left the `/actor` stage showing the body it loaded with.
+
+The first answer — and the one this file recorded before the two ports existed — was a driver-owned `BroadcastChannel`
+carrying the *identity* of the changed record, with the receiver re-reading storage (`packages/model-driver-live2d/src/
+sync.ts`). It fixed the symptom, and its two arguments still hold for state that is already durable: one reader, one
+shape (the receiver parses with the code it is running), and concurrent writers converge on the last storage write. But
+it could only carry committed state, so every panel write had to be durable **before** it could be announced — which
+left the drag itself as one IndexedDB read and write per pointer move, three with cloud sync on. The identity relay
+solved sync; it could not solve cost.
+
+The lifecycle of one value — creation, first write, delivery, version comparison, removal, commit, a late-joining
+window, disposal, and every way a message is refused — is [`SHARED-VALUES.md`](./SHARED-VALUES.md).
+
+1. **The SDK owns the transport, and the port carries values.** `HostServices.sharedValue` is the live port
+   (`host/shared-value.ts`): in memory in every window, synchronous to read, never persisted. A notification cannot
+   deliver an uncommitted value — there is nothing in storage to re-read yet — so this port posts the value itself.
+2. **A value travels with a version, and the version is what makes that safe.** Each write is stamped above every
+   version this window has seen and above the window's clock, which is wall time (a version is compared per key). A
+   receiver applies it only when it is strictly newer, so a late message cannot undo a newer one, and it re-broadcasts
+   nothing. Seeding the clock from wall time is what lets a window that opened mid-session — one that never received the
+   earlier values — still write above them; a counter starting at zero would have its first writes ignored by every
+   window that was already there. Two windows writing in the same millisecond produce the same version; the writer id
+   breaks the tie, so both windows pick the same winner instead of each keeping the other's copy — the permanent
+   divergence that made the identity relay avoid values in the first place.
+3. **The wire has a revision of its own.** Every message carries `v: 1`, checked before any field is read. The version
+   orders writes; the revision refuses an incompatible encoder, which is the one question a version cannot
+   answer — a value is only meaningful to the build that wrote its shape. The driver still normalizes every value it
+   reads, with the same normalizers the stored records use, so a hand-edited or partial value becomes defaults.
+4. **One channel per driver per window, and no channel in Node.** `sharedValueChannelName(driverId)` is
+   `airi:model-driver:{driverId}:shared`, so two drivers cannot decode each other's values in one window (P1-D19). The
+   channel opens on the first write or subscription and is closed by the adapter's `dispose`; a Node process opens
+   none, because a `BroadcastChannel` there has no second window and would keep the process alive.
+5. **No echo, no loop.** `BroadcastChannel` does not deliver to the posting object, and a received message is applied
+   without being re-posted. A value is applied to the view only; nothing on this path writes storage.
+6. **What it costs, stated.** A window that has just opened holds no live value: there is nothing to restore, so a
+   mount seeds from `storage` and a panel seeds from storage too, then takes the next live write. A value that cannot
+   be posted (not structured-cloneable) is reported to the host logger and stays live in the window that wrote it.
+   Browser delivery itself is the dev route's and the app's two-window smoke, because a Node suite cannot mount a
+   second Chromium window.
+7. **A window that missed a write asks for it — and asking mints nothing.** `sync(key)` posts a request carrying the
+   requester's own entry (or `null`), each holder answers by **broadcasting** the entry it already holds, and every
+   receiver applies its ordinary newer-wins rule. Because neither the request nor a report creates a version, a reader
+   can never outrank an editor; because the request and the reports both reach everyone, one round leaves every window
+   that receives the messages on the same maximum — which is what lets three windows that disagree converge, not just
+   the one that asked. This is the repair for the §6 cost, and it is called where hydration matters (a mount binding a
+   profile/view/parameters, the appearance panel opening), never from `get`: a read with a side effect is how the
+   version would stop meaning "who edited last" and start meaning "who spoke last". A report is never answered, so
+   the exchange terminates in one round.
+8. **The identity relay is deleted, not stacked.** `sync.ts` and its six assertions are gone; the panels and mounts use
+   the port, and the contract comment says `watch` is this window's while `sharedValue` is the cross-window answer. Two
+   relays would be two orderings for the same value.
+
+## P3-D28 — `storage` is a commit the driver makes, not a stream the host schedules
+
+The symptom was the settings preview stuttering while an appearance slider was dragged. Both panels persisted on every
+`input` event, which is one per pointer move: `@input` → a read and a write through unstorage, and with cloud sync
+enabled the app's storage wrapper also writes a sync timestamp and an outbox row
+(`packages/stage-ui/src/database/storage.ts`), so one event could cost a read and three IndexedDB transactions — on the
+thread that is also running the WebGL loop. The legacy renderer never had this: `localStorage` is synchronous and
+cheap, so the same edit-per-event pattern was free.
+
+An earlier revision of this decision put a coalescing queue inside the storage hub. It removed the cost, but it also
+made the SDK the thing that decided *when* a record was written: a driver's `set` promise said "stored" while the value
+was still in memory, and a hard kill inside the 100 ms window silently dropped the last write. With `sharedValue`
+carrying the live value, the reason for that queue is gone — a drag never calls `storage` at all — so it was removed
+rather than kept as a second timing mechanism behind the driver's back.
+
+1. **Two ports, one edit.** `sharedValue` carries the value while a control moves; `storage` holds the record. The
+   driver writes the record when it decides the interaction is over, and `storage.set` is again exactly one backend
+   write that resolves when it is stored. Nothing is scheduled on the driver's behalf.
+2. **Each panel chooses its commit point, and the live value is always the drag path.** The render and parameters
+   panels commit on `change` (one record write) and call `write*` for a discrete control; the appearance panel is a
+   draft that commits only when the user saves (P3-D29). The commit is a no-op when nothing was previewed, so ending an
+   interaction that changed nothing cannot turn a read into a write.
+3. **Reads are live-first.** A mount that loads while another window is dragging starts from what the drag produced,
+   not from the last commit. A panel that opens mid-drag edits the same value. Storage is the fallback, and the driver's
+   defaults are the fallback's fallback.
+4. **A removal is not a reset.** Removing a live value means "no window is editing", and the mount keeps the look it
+   applied instead of jumping back to defaults. A structural change — a removed profile, a deleted model — arrives on
+   the next load, not as a live value.
+5. **What it costs, stated.** A hard kill inside an interaction loses the last uncommitted frame — the value under the
+   pointer, not a record. A live value is invisible to a window that opens after the last write until the driver writes
+   again or commits. A control that commits per `input` would recreate the original cost, so the split is enforced by
+   the panels and pinned by their suites rather than left to a convention.
+6. **The tests move with the port.** `src/host/shared-value.test.ts` (10 assertions) pins the transport: synchronous
+   local read, cross-window delivery, an older write ignored, a same-tick tie converging on one value in both windows,
+   a late-joining window's first write beating a value it never received, removal, the wire revision and broken shapes,
+   driver isolation, unsubscribe, and the unpostable-value report.
+   `src/host/storage.test.ts` (7) keeps isolation, the scan, and the `watch`-now / `set`-on-durability pair. The driver's
+   `src/settings.test.ts` adds the two-port cases: a preview writes no record, a commit writes the live value once, and
+   a read prefers live.
+
+## P3-D29 — the profile body is a draft, and the panel says when it differs from the record
+
+A dragged appearance slider used to commit on `change`. That is the right policy for a render knob — one value, one
+record, the user is not composing anything — but the profile body is a composition: scale, anchor, offsets, opacity and
+the resting expression are judged together, the mount has to show the whole result while it is being tuned, and a
+record that changes on every release is a transcript of the tuning rather than the look the user arrived at. The
+appearance panel therefore edits a **draft**.
+
+1. **The draft is the live value.** `input` publishes through `sharedValue`, so every window's mount draws the draft
+   at pointer rate; nothing is written to the profile record until Save. The panel subscribes to the live body too, so
+   a draft made in another window becomes the one this panel edits, and two panels cannot disagree about what is on
+   screen.
+2. **The panel shows the difference, not just a save button.** `dirty = !isProfileBodyEqual(draft, stored)`:
+   `isProfileBodyEqual` (`profile.ts`) normalizes both sides and compares member by member, so an absent member and its
+   default are equal only when both sides omit it — an explicit `scale: 1` is a different record from no `scale`, and
+   the panel must be able to save a reset over it. Dirty shows "unsaved changes" in amber and enables Save; clean shows
+   the existing "saved" notice.
+3. **Save writes what is on screen.** `commitProfileBody` reads the live body, writes it into the profile record and
+   answers the body it wrote; the panel adopts that body as its `stored` baseline instead of assuming its own copy won.
+   This is the write the driver decides on, which is what keeps P3-D28 honest: the SDK schedules nothing, and the
+   commit point is the user's.
+4. **The other two panels keep committing on release.** A frame cap or a pinned parameter is not composed — there is no
+   moment at which a half-applied set is right — so the render and parameters panels still commit on `change`, and the
+   live value is still the drag path. One panel needing a save does not make every knob a form.
+5. **What it costs.** Closing Settings with an unsaved draft leaves the mount drawing a value the record does not hold
+   until a reload, because the live value is memory. That is exactly what the amber state says, and the alternative —
+   writing every release — is the behaviour this decision replaced. The reset button now drafts the default look rather
+   than writing it, so it is saved explicitly too.
+
+## P3-D30 — live values are sampled, not queued: no coalescing and no resume repair (deferred)
+
+Two follow-ups were designed against P3-D27 and neither is in the tree. The reason is a rule rather than an omission:
+the profile record is written only when the user saves, and a live value is read as a best-effort sample of what other
+windows are doing. A receiver that converges late is therefore correct, and a window that stays stale until its next
+write or reload is a boundary. The whole analysis, including the per-key cost table and both designs, is
+[`SHARED-VALUES.md`](./SHARED-VALUES.md) §9; this record states what is true and why it waits.
+
+1. **A slow window replays the backlog.** Nothing in the hub collapses messages: `apply` calls the watcher once per
+   accepted entry, so a receiver that was busy re-runs the same work for every intermediate value it missed. The
+   weights differ by key — the parameter map is one assignment, `settings.view` is a ticker field and the shadow, the
+   profile body is `normalize` + `fit()` + a forced `app.render()` — and the burst is heavier than the steady state
+   because those watchers run inside `receive`, blocking the same queue that is delivering them.
+2. **A suspended window is never repaired.** A renderer with no running main thread receives nothing and no sender
+   retries; it converges at a hydration point (mount load, panel open) or on the next write. Because every read
+   helper is live-first, such a window does not merely display an old draft, it ignores the committed record. A live
+   value also has no tombstone, so if the newest holder closes, an older copy in a lagging window becomes the maximum
+   among survivors — a discarded draft can be resurrected by a slow peer.
+3. **Coalescing a receiver's applies would not cost a frame.** The browser presents at the next vsync rather than when
+   a canvas draw returns, and a `pointermove` task runs before that frame's rAF callbacks, so applying inside the
+   handler and applying at the top of the ticker callback are composited by the same present. The view is already
+   frame-sampled for every other knob, so the profile is the outlier. The timing changes are confined to a capped
+   mount (which would apply at its cap instead of forcing a render past it) and a paused one (which needs the
+   immediate flush the design already gives it); the capture methods would flush first. A leading-edge variant keeps
+   a single edit's timing exactly.
+4. **A resume repair belongs to the hub, not to a mount.** One injected `resume` option (defaulting to
+   `visibilitychange` + `focus`, absent in Node like the channel factory) calling `sync` once per key the window
+   holds — `entries` being exactly the set that can be stale. It cannot outrank an editor (`sync` mints nothing) and
+   it terminates in one report per holder.
+5. **What would reopen it.** A stage that keeps a stale draft after the settings window was minimized, a live payload
+   more expensive than a field write, or a measured stall in a merely-occluded window. Nothing here is a measurement:
+   the cost is read from the code paths.
+
+## P3-D31 — the pointer has a platform source, a leave is not a position, and the gaze turns about the eyes
+
+Ported from upstream `moeru-ai/airi#1842` ("fix(live2d,vrm): improve cursor tracking"), whose own shape does not
+survive the move: it reworks the legacy scene's `focusAt` prop and its store, and both are the no-host path here. What
+it found is kept, and it is three separate defects plus one knob.
+
+1. **A DOM event is not the only pointer.** `HostServices.pointer` is fed by the listeners `MountHost.vue` attaches to
+   a mount's element, so it only exists while the cursor is over that element — and on the desktop stage the cursor is
+   usually somewhere else: outside the window, or over the control strip, which is not a descendant of the mount. The
+   gaze then freezes at the last interior point. `PointerHub.setPlatformCursor` adds the second **source** (§10.3 of
+   the RFC already allows one: "pointer events that happen outside of the renderer window can only be listened on the
+   service"): the desktop app already polls the OS cursor in main for window-border hit testing, and
+   `usePlatformCursor` reports it to the hub once per window. The conversion stays where P2-D16 put it — the hub
+   subtracts the mount's box and the renderer receives box-relative CSS pixels — and a point outside the box arrives
+   unclamped, like a captured gesture.
+2. **The platform measurement is the one the gaze follows.** Two measurements of one cursor do not agree: the browser
+   reports the content area and the platform reports a screen point minus the window's frame, so a window with a title
+   bar has a constant offset between them. Something has to pick one. A host-side grace was written first and removed:
+   it decided for the renderer, and it decided the wrong way — the element's measurement won while the cursor was
+   inside, which is the case the platform source exists to outvote (it is the same value the user sees as the pointer,
+   and the only one that keeps arriving after the element is left). `RendererPointerEvent.source` names the measurement
+   instead, and the mount follows `PLATFORM` from the first platform position it receives, falling back to `ELEMENT`
+   only until then. Touch and pen have no platform cursor, so they always pass — a finger is not the mouse this is
+   about.
+3. **A leave is not a position.** The mount's handler used to keep the last point on every phase, so a cursor that left
+   left the model looking at where it had been — permanently, because a pointer target always outranked the drift. It
+   now clears the point (and any entered hit area) on `leave`/`cancel`, and the pipeline falls back to its own drift
+   whenever there is no pointer: tracking on with no pointer is "the cursor is elsewhere", not "stare dead ahead".
+   Once the platform source is in use the element's `leave` is ignored instead of clearing, because the platform
+   cursor still knows where it is — that is the whole reason the second source exists. In a browser, where there is no
+   platform source, the clearing rule is what applies, which is the same fixation bug the legacy scene fixed for
+   itself (`fe90e40e`), expressed once in the renderer instead of in two places that could disagree.
+4. **The gaze turns about the eyes, not the chest.** The library's focus controller rotates the model about its own
+   centre, and a bust fitted to the box has its eyes well above that, so a cursor held at eye level read as "look up"
+   by that distance — the mapping was right and the pivot was wrong. `settings.view.eyeOffset` is that distance in
+   percent of the model's drawn size (`gazeAnchor`), with `0,0` meaning the old behaviour; the render panel edits it in
+   the two-step rule (P3-D28) and `view.fit()` records the drawn size it is a percentage of.
+5. **What is not ported.** The upstream `useEyeTracking` composable is a `computed` that reads `getBoundingClientRect`
+   per frame and multiplies by a render scale; here the box is measured once per dispatch by the host (P2-D16) and the
+   driver works in CSS pixels throughout, so there is nothing to port. Its `live2dEyeTrackingSource` store ref is the
+   per-mount subscription. Idle-eye and idle-motion switches are unnecessary: the drift is already the renderer's own
+   timer and is cancelled by a pointer, never layered with it. VRM's near-plane mapping is out of scope until a VRM
+   driver exists; the legacy three scene keeps its own copy.

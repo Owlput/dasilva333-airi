@@ -21,6 +21,15 @@
  *      renderer that subscribes before its host measured it, and it is also what keeps a released mount from receiving
  *      anything after its element is gone.
  *
+ * There is a second **source**, not a second conversion (P3-D31). A DOM event only exists while the cursor is over the
+ * page, so a gaze driven by one freezes at the last interior point the moment the cursor leaves the window — which on
+ * a desktop stage is most of the time. `setPlatformCursor` lets the host report where the platform says the cursor is
+ * (the desktop app polls the OS cursor in main), and the hub delivers that through the same per-mount subscription, in
+ * the same box-relative space, so the only thing a renderer has to know about the difference is which source a position
+ * came from: the browser's measurement of the content area, or a screen point converted against the same box. Both
+ * describe one cursor and they do not agree exactly, so the contract says a renderer **SHOULD** follow the platform one
+ * when it has it (Amendment 3) rather than steering by two numbers that differ by the window frame.
+ *
  * This module is pure: no DOM, no Vue, no window. The element, the listeners and the measurement belong to the host UI
  * (`MountHost.vue`); everything that can be asserted about the conversion is assertable in Node.
  */
@@ -29,6 +38,7 @@ import type { RendererMountPoint } from '../../contract/shared'
 
 import {
   RendererPointerPhase,
+  RendererPointerSource,
   RendererPointerType,
   RendererWheelMode,
 } from '../../contract/host-services'
@@ -70,6 +80,21 @@ export interface PointerHubOptions {
   onError?: (mountId: string, error: unknown) => void
 }
 
+/**
+ * The event a platform cursor is delivered as: a synthesised `MOVE`, because that is what it is.
+ *
+ * `pointerId: 0` is "not a pointer device this window tracks" rather than a guess at a real one, and the point is
+ * supplied separately — the hub converts the platform position against the mount's box exactly like a DOM move.
+ */
+const PLATFORM_CURSOR_EVENT: RawPointerEvent = Object.freeze({
+  phase: RendererPointerPhase.MOVE,
+  pointerId: 0,
+  pointerType: 'mouse',
+  clientX: 0,
+  clientY: 0,
+  buttons: 0,
+})
+
 export interface PointerHub {
   /**
    * Tell the hub where a mount's box is.
@@ -85,6 +110,19 @@ export interface PointerHub {
    * moves arrive far more often than anything else the host handles.
    */
   dispatch: (mountId: string, event: RawPointerEvent) => void
+  /**
+   * Report where the platform says the cursor is, in **viewport CSS pixels** (P3-D31).
+   *
+   * The host feeds this from a source that keeps answering outside its own window — the desktop app polls the OS
+   * cursor in main — because the DOM cannot: there is no `pointermove` once the cursor has left the page. Every mount
+   * with a box receives it as a `MOVE` in its own coordinates, marked `source: PLATFORM` so a renderer can prefer it
+   * over the element's own measurement of the same cursor; a point outside the box is delivered as-is, unclamped, like
+   * a captured gesture.
+   *
+   * `undefined` forgets the position (the source went away). It dispatches nothing: forgetting where the cursor is
+   * must not fabricate a position, and a mount that already had one keeps it until its element says it left.
+   */
+  setPlatformCursor: (point: { x: number, y: number } | undefined) => void
   /** Drop a mount: its subscriptions stop receiving and its box is forgotten. What unmounting a mount calls. */
   release: (mountId: string) => void
   /** The service the driver receives as `HostServices.pointer`. */
@@ -97,6 +135,7 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
   const now = options.now ?? (() => Date.now())
   const boxes = new Map<string, PointerBoxSource>()
   const subscribers = new Map<string, Set<(event: RendererPointerEvent) => void>>()
+  let platformCursor: { x: number, y: number } | undefined
 
   const readBox = (mountId: string): PointerBox | undefined => {
     const source = boxes.get(mountId)
@@ -111,11 +150,44 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
     }
   }
 
+  /** One delivery to one mount's handlers, with the point already converted for that mount. */
+  const deliver = (
+    mountId: string,
+    handlers: Set<(event: RendererPointerEvent) => void>,
+    point: RendererMountPoint,
+    event: RawPointerEvent,
+    source: RendererPointerSource,
+  ): void => {
+    const converted = toRendererEvent(event, point, now, source)
+    for (const handler of [...handlers]) {
+      try {
+        handler(converted)
+      }
+      catch (error) {
+        options.onError?.(mountId, error)
+      }
+    }
+  }
+
+  /** A platform position converted for one mount, or `undefined` when that mount cannot receive it right now. */
+  const platformPointFor = (mountId: string): RendererMountPoint | undefined => {
+    const box = readBox(mountId)
+    if (!box || !platformCursor)
+      return undefined
+    return { x: platformCursor.x - box.left, y: platformCursor.y - box.top }
+  }
+
   const service: RendererPointerService = {
     subscribe(mountId, handler) {
       const handlers = subscribers.get(mountId) ?? new Set()
       handlers.add(handler)
       subscribers.set(mountId, handlers)
+
+      // A mount that loads while the cursor is resting somewhere never receives a DOM move until it is moved again,
+      // so it is told where the platform cursor is now: the renderer starts with a gaze instead of no gaze at all.
+      const seed = platformPointFor(mountId)
+      if (seed)
+        deliver(mountId, new Set([handler]), seed, PLATFORM_CURSOR_EVENT, RendererPointerSource.PLATFORM)
 
       let stopped = false
       return () => {
@@ -149,14 +221,26 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
       if (!box)
         return
 
-      const converted = toRendererEvent(event, { x: event.clientX - box.left, y: event.clientY - box.top }, now)
-      for (const handler of [...handlers]) {
-        try {
-          handler(converted)
-        }
-        catch (error) {
-          options.onError?.(mountId, error)
-        }
+      deliver(
+        mountId,
+        handlers,
+        { x: event.clientX - box.left, y: event.clientY - box.top },
+        event,
+        RendererPointerSource.ELEMENT,
+      )
+    },
+
+    setPlatformCursor(point) {
+      platformCursor = point ? { x: point.x, y: point.y } : undefined
+      if (!platformCursor)
+        return
+
+      for (const [mountId, handlers] of subscribers) {
+        if (handlers.size === 0)
+          continue
+        const converted = platformPointFor(mountId)
+        if (converted)
+          deliver(mountId, handlers, converted, PLATFORM_CURSOR_EVENT, RendererPointerSource.PLATFORM)
       }
     },
 
@@ -170,25 +254,30 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
     dispose() {
       boxes.clear()
       subscribers.clear()
+      platformCursor = undefined
     },
   }
 }
 
 /**
- * The one conversion: a raw event plus the point already derived from a box becomes the contract's event.
+ * The one conversion: a raw event, the point already derived from a box and the source it was measured by become the
+ * contract's event.
  *
  * Split out because every field's rule is worth asserting on its own — `button` exists only where a button changed,
- * `wheel` only on a wheel event, and an unknown `pointerType` is `UNKNOWN` rather than a guess.
+ * `wheel` only on a wheel event, an unknown `pointerType` is `UNKNOWN` rather than a guess, and the source is carried
+ * through untouched because only the renderer knows whether it steers by the cursor (Amendment 3).
  */
 export function toRendererEvent(
   event: RawPointerEvent,
   point: RendererMountPoint,
   now: () => number,
+  source: RendererPointerSource,
 ): RendererPointerEvent {
   const withButton = event.phase === RendererPointerPhase.DOWN || event.phase === RendererPointerPhase.UP
 
   return {
     phase: event.phase,
+    source,
     pointerId: event.pointerId,
     pointerType: toPointerType(event.pointerType),
     point: { x: point.x, y: point.y },

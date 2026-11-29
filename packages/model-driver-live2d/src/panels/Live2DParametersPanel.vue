@@ -18,7 +18,7 @@ import type { Live2DParameterOverrides } from '../settings'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { readModelParameters, setModelParameter, writeModelParameters } from '../settings'
+import { commitModelParameters, previewModelParameters, readModelParameters, setModelParameter } from '../settings'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -65,19 +65,44 @@ const customEntries = computed(() => Object.entries(pinned.value)
 async function load() {
   error.value = undefined
   try {
-    pinned.value = await readModelParameters(props.services.storage, props.modelId)
+    pinned.value = await readModelParameters(props.services, props.modelId)
   }
   catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }
 }
 
+/** Publish a pin to every window now; the record is written by `commit` when the slider is released. */
+function preview(id: string, value: number) {
+  if (!canEdit.value)
+    return
+  error.value = undefined
+  try {
+    pinned.value = previewModelParameters(props.services, props.modelId, { ...pinned.value, [id]: value })
+  }
+  catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
+async function commit() {
+  if (!canEdit.value)
+    return
+  try {
+    await commitModelParameters(props.services, props.modelId)
+  }
+  catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
+/** A discrete edit — a typed value, a removal, an add — so it publishes and commits in one step. */
 async function set(id: string, value: number | undefined) {
   if (!canEdit.value)
     return
   error.value = undefined
   try {
-    pinned.value = await setModelParameter(props.services.storage, props.modelId, id, value)
+    pinned.value = await setModelParameter(props.services, props.modelId, pinned.value, id, value)
   }
   catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -97,7 +122,8 @@ async function addCustom() {
 async function reset() {
   if (!canEdit.value)
     return
-  pinned.value = await writeModelParameters(props.services.storage, props.modelId, {})
+  pinned.value = previewModelParameters(props.services, props.modelId, {})
+  await commit()
 }
 
 function valueOf(id: string): number {
@@ -130,7 +156,8 @@ watch(() => props.modelId, () => void load())
         <input
           type="range" :min="slider.min" :max="slider.max" :step="slider.step"
           :value="valueOf(slider.id)" :disabled="!canEdit"
-          class="w-full" @input="set(slider.id, Number(($event.target as HTMLInputElement).value))"
+          class="w-full"
+          @input="preview(slider.id, Number(($event.target as HTMLInputElement).value))" @change="commit()"
         >
       </label>
 

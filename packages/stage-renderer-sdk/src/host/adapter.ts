@@ -75,6 +75,7 @@ import { createIdMinter } from './core/ids'
 import { createPointerHub } from './core/pointer'
 import { createConsoleLogger } from './logging'
 import { createDriverWindowServices } from './services'
+import { createDriverSharedValue, createDriverSharedValueHub } from './shared-value'
 import { createDriverStorage, createDriverStorageHub } from './storage'
 
 export interface ModelDriverAdapterOptions {
@@ -186,7 +187,9 @@ export interface ModelDriverAdapter {
    *
    * The host UI that owns a mount's element measures that element and feeds raw events here; the renderer receives
    * them already in its own box's coordinates through `services.pointer`. One hub per window, keyed by the mount id
-   * the registry issued, so two mounts of the same driver in one window cannot see each other's input.
+   * the registry issued, so two mounts of the same driver in one window cannot see each other's input. There is a
+   * second source — `setPlatformCursor`, fed by the window's OS-cursor source (`usePlatformCursor`) — converted here
+   * too, and stamped `source: PLATFORM` so a renderer can follow that one measurement instead of both (P3-D31).
    */
   pointer: PointerHub
   /**
@@ -246,10 +249,18 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
   >()
 
   // One hub per window, because two handles in the same window must see each other's writes; the hub is keyed by
-  // driver, so two drivers in the same window stay separate. Nothing here reaches another window: see the note
-  // on `DriverStorageHub`.
+  // driver, so two drivers in the same window stay separate. A write here is durable and stays in this window: the
+  // cross-window path is `sharedValue` below, not a relay over storage (P3-D28).
   const storageHub = createDriverStorageHub()
   const storageFor = (driverId: ModelDriverId) => createDriverStorage({ store: storage, driverId, hub: storageHub })
+
+  // The window's live values (P3-D28): one hub, keyed by driver, with one `BroadcastChannel` per driver opened on
+  // first use. This is the only path a value takes to another window — the driver writes it here while a control
+  // moves, and writes storage when the interaction ends.
+  const sharedValueHub = createDriverSharedValueHub({
+    onError: error => logger.warn('model-drivers', 'A live value could not be broadcast to the other windows', error),
+  })
+  const sharedValueFor = (driverId: ModelDriverId) => createDriverSharedValue(sharedValueHub, driverId)
 
   // --- identity -----------------------------------------------------------------------------------
 
@@ -347,6 +358,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       driverId,
       cues,
       storage: storageFor(driverId),
+      sharedValue: sharedValueFor(driverId),
       prompt: {
         publish: (publication) => {
           void prompts.publish(publication).then((result) => {
@@ -684,6 +696,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       earlySettlements.clear()
       observers.clear()
       pointer.dispose()
+      sharedValueHub.dispose()
     },
   }
 

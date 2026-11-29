@@ -40,16 +40,80 @@ export interface HostLogger {
  * driver divides that namespace — one blob per model, one key per setting — is its own business;
  * AIRI never reads a key, never interprets a value, and never restores one.
  *
- * `watch` is what makes cross-window settings work: a panel in the settings window writes, and the
- * mount in the actor window is notified without either knowing about the other.
+ * **This is the record, not the live value.** A `set` here is durable and resolves once the backend has it, and
+ * `watch` fans out inside the window that wrote: there is no cross-window relay on this port, because the durable
+ * backend is already shared and the host names none of the driver's keys. A value that changes at interaction rate —
+ * a slider under the pointer — belongs in `sharedValue`, which every window sees while it moves and which never
+ * reaches the backend. The pair is the split: `sharedValue` is the frame-by-frame value, and this port is written
+ * when the driver decides the interaction is over, which makes the write a **commit** rather than a stream. Nothing
+ * here is scheduled on the driver's behalf; `set` does exactly what it is told, when it is told.
  */
 export interface HostStorageInterface {
   get: <T>(key: string) => MaybePromise<T | undefined>
   set: <T>(key: string, value: T) => MaybePromise<void>
   remove: (key: string) => MaybePromise<void>
   keys: () => MaybePromise<string[]>
-  /** Observe writes to one key in this driver's namespace. */
+  /** Observe writes to one key in this driver's namespace, from **this window**. Cross-window values are `sharedValue`. */
   watch: <T>(key: string, handler: (value: T | undefined) => void) => Unsubscribe
+}
+
+/**
+ * Driver-scoped **live** values: in memory, in every window, never persisted.
+ *
+ * The other half of the storage port, and the answer to a value that moves: `storage.set` is durable and costs a
+ * backend round trip, while a control fires `input` on every pointer move, and the mount that has to follow it may be
+ * in another window. A live value is written synchronously here, reaches every window running this driver, and never
+ * reaches the backend — the driver commits that record through `storage` when the interaction ends.
+ *
+ * **The value crosses the window boundary, with its version.** A notification would be enough if the value were
+ * already durable, but an uncommitted value exists nowhere else, so this port posts the value itself. That is the one
+ * thing a notification cannot do, and it reintroduces the problem a notification avoids: two windows editing the same
+ * key end up holding each other's copy. The version is the answer. Every write is stamped above every version this
+ * window has seen and above its own clock, which is wall time (versions are compared per key), and a receiver applies
+ * only a strictly newer write — so a late message cannot undo a newer one, a window that opened mid-session still writes
+ * above values it never received, and two writes in the same millisecond resolve to the same winner in every window
+ * (the writer's id breaks the tie) rather than each window keeping its own.
+ *
+ * **Values must be small and structured-cloneable.** They are posted on every write, not looked up when read. A
+ * `Map`, a class instance with methods, a DOM node or an `ArrayBuffer` view does not survive `postMessage`; the
+ * driver's own records are plain objects, which is what this port is for.
+ *
+ * The key space is the driver's own and has the same shape as `storage`: the same relative dotted keys, and often the
+ * same key as the record the value mirrors (`settings.view` is both a live value and a stored one). A driver may use
+ * a key that is not a stored record at all — a transient "which profile is on screen" is a legitimate live value.
+ *
+ * **A window that has just opened holds nothing.** There is nothing to restore, so `get` answers `undefined` until
+ * the first write arrives; a mount seeds itself from `storage` and takes the next live value from here, or calls
+ * `sync` when it needs the value that exists now. `watch` fires for this window's own writes and for accepted remote
+ * ones, and never for a write it rejected as older.
+ */
+export interface HostSharedValueInterface {
+  /**
+   * What this window holds right now, synchronously.
+   *
+   * `undefined` means "nothing live here": never written, written by nobody yet, or removed. It does not mean the
+   * stored record is absent — that is `storage`'s answer.
+   */
+  get: <T>(key: string) => T | undefined
+  /** Publish a value to this window and every other window running this driver. Not persisted. */
+  set: <T>(key: string, value: T) => void
+  /** Publish a removal, under the same version rules. A later write still wins. */
+  remove: (key: string) => void
+  /** Fires for this window's own writes and for accepted writes from another window. */
+  watch: <T>(key: string, handler: (value: T | undefined) => void) => Unsubscribe
+  /**
+   * Ask every window holding this key to report what it has.
+   *
+   * The request carries this window's entry (if any), and every holder answers by **broadcasting** the entry it
+   * holds — the same value, the same version — which each receiver applies with the ordinary newer-wins rule. No
+   * read creates a version, so a sync repairs a window that missed a write or opened late without letting a reader
+   * outrank an editor. One round settles every window that receives the messages on the maximum entry; a lost report
+   * leaves only its own sender behind until the next sync or write.
+   *
+   * This is a repair, not a merge: when two windows hold different *edits*, the version order picks one and the other
+   * is discarded exactly as an ordinary concurrent write would be.
+   */
+  sync: (key: string) => void
 }
 
 /** Which kind of pointer event this is. */
@@ -71,6 +135,20 @@ export enum RendererPointerType {
   UNKNOWN = 'unknown',
 }
 
+/**
+ * Which of the host's two measurements a position came from.
+ *
+ * One physical cursor can be measured twice: by the browser event on the mount's element, and by the platform pointing
+ * at the same screen point. They do not agree exactly (the browser measures the content area, the platform measures the
+ * screen), so a renderer that steers something with the cursor has to pick one — see `RendererPointerEvent.source`.
+ */
+export enum RendererPointerSource {
+  /** Measured on the mount's own element, from a pointer event the browser delivered. */
+  ELEMENT = 'element',
+  /** Taken from the platform's cursor and converted against the mount's box; still answers outside the element. */
+  PLATFORM = 'platform',
+}
+
 /** How the deltas of a `RendererPointerPhase.WHEEL` event are measured. */
 export enum RendererWheelMode {
   PIXEL = 'pixel',
@@ -89,6 +167,16 @@ export enum RendererWheelMode {
  */
 export interface RendererPointerEvent {
   phase: RendererPointerPhase
+  /**
+   * Which measurement this position is.
+   *
+   * A host MAY also report the platform's cursor (Amendment 3), so one mouse can arrive twice. The two are close but
+   * not identical, and they do not have the same reach: the platform one keeps answering after the cursor leaves the
+   * element. A renderer that steers by the cursor therefore **SHOULD** follow the platform source whenever it has seen
+   * one, and fall back to the element's own events only while it has not — following both would move the drawing twice
+   * per frame by the difference between the two measurements.
+   */
+  source: RendererPointerSource
   /**
    * Pointer identity: stable for the whole down/move/up sequence of one pointer, and distinct per
    * touch point, so a renderer can tell two fingers apart instead of guessing.
@@ -374,6 +462,14 @@ export interface HostServices {
   contract: ModelDriverContractVersion
   log: HostLogger
   storage: HostStorageInterface
+  /**
+   * The live value channel: in memory in every window, never persisted.
+   *
+   * The other half of `storage`. A control writes here while it moves, every window's mount applies it at pointer
+   * rate, and the driver writes the record through `storage` when the interaction ends — so the durable write is a
+   * commit the driver chose, not a write the host scheduled behind it.
+   */
+  sharedValue: HostSharedValueInterface
   /**
    * The prompt channel: publish the prompt of the model and profile you serve.
    *

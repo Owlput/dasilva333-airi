@@ -14,7 +14,11 @@
  *     real route; a container built without one is honest about having no pointer instead of inventing coordinates;
  *   - `theme` — the accent hue and the dark flag come from an application's settings store, which this package
  *     does not have. A driver that tints by theme reads zeros, which is the documented "missing optional
- *     service is a reduction in capability" case rather than a crash.
+ *     service is a reduction in capability" case rather than a crash;
+ *   - `sharedValue` — **unless the host passes one**. The default is an in-memory hub with no channel: a value works
+ *     inside this window and nowhere else, which is the honest answer for a host that relays nothing. An adapter that
+ *     hosts several windows supplies the hub its window shares, and the values then reach every window running the
+ *     driver.
  *
  * A host with real values for either passes its own container instead of this one; the defaults are honest
  * about being defaults, and nothing pretends otherwise.
@@ -25,6 +29,7 @@ import type {
   HostLogger,
   HostPromptService,
   HostServices,
+  HostSharedValueInterface,
   HostStorageInterface,
   HostThemeService,
   HostUiService,
@@ -34,6 +39,7 @@ import type {
 import type { ModelDriverContractVersion, ModelDriverId } from '../contract/shared'
 
 import { MODEL_DRIVER_CONTRACT_VERSION } from '../contract/shared'
+import { createDriverSharedValue, createDriverSharedValueHub } from './shared-value'
 
 export interface DriverWindowServicesOptions {
   driverId: ModelDriverId
@@ -42,6 +48,14 @@ export interface DriverWindowServicesOptions {
   prompt: HostPromptService
   logger: HostLogger
   windowKind: HostWindowKind
+  /**
+   * The window's live value port, when it has one.
+   *
+   * The adapter passes the hub this window shares with every other handle of the driver. Omitted, the container
+   * builds an in-memory hub with no channel: live values work in this window and nowhere else, which is the honest
+   * answer for a single-window host rather than a channel nothing listens on.
+   */
+  sharedValue?: HostSharedValueInterface
   /**
    * This window's pointer route, when it has one (P2-D16).
    *
@@ -58,6 +72,9 @@ export function createDriverWindowServices(options: DriverWindowServicesOptions)
     // A container built without a hub is accepted and never called: there is no box to convert against.
     subscribe: () => () => {},
   }
+
+  const sharedValue: HostSharedValueInterface = options.sharedValue
+    ?? createDriverSharedValue(createDriverSharedValueHub(), options.driverId)
 
   const theme: HostThemeService = {
     accentHue: 0,
@@ -83,6 +100,7 @@ export function createDriverWindowServices(options: DriverWindowServicesOptions)
     contract: options.contract ?? MODEL_DRIVER_CONTRACT_VERSION,
     log: options.logger,
     storage: options.storage,
+    sharedValue,
     prompt: options.prompt,
     cues: options.cues,
     pointer,

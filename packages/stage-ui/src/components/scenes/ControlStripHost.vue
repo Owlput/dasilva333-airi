@@ -280,8 +280,7 @@ const emotionsQueue = createQueue<EmotionPayload>({
       }
 
       // A bound character's expression is the driver's to perform (P3-D19): the token travels verbatim, the driver
-      // projects it against its own catalogue, and an unperformable one is refused there as `unknown-key`. Returning
-      // here is what keeps the same character from being driven by the legacy store as well.
+      // projects it against its own catalogue, and an unperformable one is refused there as `unknown-key`.
       const binding = activeCard.value ? readCardBinding(activeCard.value).binding : undefined
       const cueAdapter = driverAdapter.value
       if (binding && cueAdapter) {
@@ -299,6 +298,13 @@ const emotionsQueue = createQueue<EmotionPayload>({
         })
         return
       }
+
+      // A window that can host a driver is driver-only (P3-D26): a card with no binding resolves to the unavailable
+      // state on the stage, so there is nothing here to drive and the legacy stores must not be written. The dispatch
+      // below is the no-host window's renderer, and only that. `driverHost`, not the adapter, because the adapter
+      // resolves after first paint and the window is a driver window from the moment the host is provided.
+      if (driverHost)
+        return
 
       if (stageModelRenderer.value === 'vrm') {
         debug('[Stage] VRM emotion/motion processing (standalone window active):', { name: emotionName, intensity: ctx.data.intensity, duration })

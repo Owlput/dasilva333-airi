@@ -23,6 +23,11 @@
  * listeners on that element and hands every event to the window's pointer hub addressed with this mount's id. A
  * renderer subscribes to `services.pointer` and receives the same events in its own box's coordinates, which is why a
  * second mount of the same driver is unaffected: it has its own element, its own box and its own id.
+ *
+ * These listeners are only half the pointer, because they only exist while the cursor is over the element. The window
+ * that knows where the OS cursor is reports it separately (`usePlatformCursor` → `adapter.pointer.setPlatformCursor`,
+ * P3-D31) and the hub converts it against this same box — which is why this component needs no second listener for the
+ * cursor away from the stage, and must not add one.
  */
 import type {
   ContractFailure,

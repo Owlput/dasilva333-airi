@@ -143,4 +143,20 @@ describe('driver storage namespaces', () => {
     unsubscribe()
     expect(await alpha.get('settings')).toEqual({})
   })
+
+  it('resolves a write only once the backend has it, and lets this window see it at once', async () => {
+    const { map, port } = createRecorder()
+    const hub = createDriverStorageHub()
+    const alpha = createDriverStorage({ store: port, driverId: ALPHA, hub })
+    const seen: unknown[] = []
+    alpha.watch('settings', value => seen.push(value))
+
+    const written = alpha.set('settings', { scale: 1.5 })
+
+    // The watcher is told now; the promise is the durability boundary, and both are the contract.
+    expect(seen).toEqual([{ scale: 1.5 }])
+    await written
+    expect(map.get(`${driverStoragePrefix(ALPHA)}settings`)).toEqual({ scale: 1.5 })
+    expect(await alpha.get('settings')).toEqual({ scale: 1.5 })
+  })
 })

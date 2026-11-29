@@ -4,6 +4,10 @@
  * A panel reads the driver's own storage directly — that is the contract's arrangement (§11: "a panel never writes
  * AIRI state; it edits the driver's own storage") — and never goes through the provider entry's module-level
  * helpers, so a panel costs no session and no Pixi.
+ *
+ * The body is live-first: a panel that opens while another window is mid-drag starts from what is on screen, not
+ * from the last commit (P3-D28). The record and the profile name come from storage, because they are not what a
+ * slider moves.
  */
 import type { HostServices, ModelId, ModelProfileId } from '@proj-airi/stage-renderer-sdk'
 
@@ -11,7 +15,7 @@ import type { Live2DProfileBody } from '../profile'
 import type { StoredLive2DModel, StoredLive2DProfile } from '../storage'
 
 import { normalizeProfileBody } from '../profile'
-import { readModelRecord, readProfile, writeProfileBody } from '../storage'
+import { profileBodyLiveKey, readModelRecord, readProfile } from '../storage'
 
 export interface Live2DPanelData {
   record?: StoredLive2DModel
@@ -26,27 +30,7 @@ export async function loadPanelData(
 ): Promise<Live2DPanelData> {
   const record = await readModelRecord(services.storage, modelId)
   const profile = profileId ? await readProfile(services.storage, modelId, profileId) : undefined
-  return { record, profile, body: normalizeProfileBody(profile?.body) }
-}
-
-/**
- * Persist one profile body.
- *
- * No cue is sent: a live mount in this window or another one watches the profile key and re-applies the body, which
- * is what the storage port's `watch` is for. Writing straight to storage also means a profile is editable with no
- * mount, as `saveProfile` requires (D-9).
- */
-export async function saveProfileBody(options: {
-  services: HostServices
-  modelId: ModelId
-  profileId: ModelProfileId
-  body: Live2DProfileBody
-}): Promise<boolean> {
-  const written = await writeProfileBody(
-    options.services.storage,
-    options.modelId,
-    options.profileId,
-    normalizeProfileBody(options.body),
-  )
-  return written !== undefined
+  const live = profileId ? services.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId)) : undefined
+  const body = live !== undefined ? normalizeProfileBody(live) : normalizeProfileBody(profile?.body)
+  return { record, profile, body }
 }

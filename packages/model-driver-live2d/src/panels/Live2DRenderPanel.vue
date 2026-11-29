@@ -7,8 +7,9 @@
  * other one (render scale, physics switches, blink/idle flags) belongs to the renderer and lives in
  * `services.storage`". Moving the panel here is what makes that ownership real rather than stated.
  *
- * Every control writes one key and is done. No cue, no mount call: a live mount watches the same record and applies it,
- * so this panel works with nothing mounted and reaches a stage in another window when something is.
+ * Every control writes one key. No cue, no mount call: the live value reaches every window's mount at once and the
+ * record is committed when the control is released (P3-D28), so this panel works with nothing mounted and the stage
+ * follows a drag in another window.
  */
 import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
@@ -17,7 +18,7 @@ import type { Live2DViewSettings } from '../settings'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { DEFAULT_VIEW_SETTINGS, LIVE2D_FRAME_CAPS, readViewSettings, writeViewSettings } from '../settings'
+import { commitViewSettings, DEFAULT_VIEW_SETTINGS, LIVE2D_FRAME_CAPS, previewViewSettings, readViewSettings } from '../settings'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -35,31 +36,63 @@ const frameCaps = computed(() => LIVE2D_FRAME_CAPS.map(cap => ({
 async function load() {
   error.value = undefined
   try {
-    settings.value = await readViewSettings(props.services.storage)
+    settings.value = await readViewSettings(props.services)
   }
   catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }
 }
 
-async function set<K extends keyof Live2DViewSettings>(key: K, value: Live2DViewSettings[K]) {
+/** Publish a knob to every window now; the record is written by `commit` when the control is released. */
+function preview<K extends keyof Live2DViewSettings>(key: K, value: Live2DViewSettings[K]) {
   if (!canEdit.value)
     return
   error.value = undefined
   try {
-    settings.value = await writeViewSettings(props.services.storage, { [key]: value })
+    settings.value = previewViewSettings(props.services, settings.value, { [key]: value })
   }
   catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }
 }
 
+async function commit() {
+  if (!canEdit.value)
+    return
+  try {
+    await commitViewSettings(props.services)
+  }
+  catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
+/** A discrete control: the value and its record in one step. */
+async function set<K extends keyof Live2DViewSettings>(key: K, value: Live2DViewSettings[K]) {
+  preview(key, value)
+  await commit()
+}
+
+/**
+ * One axis of the eye offset (P3-D31).
+ *
+ * A number input fires `input` per keystroke and `change` on blur or Enter, which is the two-step rule exactly
+ * (P3-D28). A half-typed value (`-`, `1e`) is not a value: it is skipped rather than previewed as `0`, so the field
+ * can hold the text the user is still writing instead of being overwritten by the normalized record.
+ */
+function previewEyeOffset(axis: 'x' | 'y', event: Event) {
+  const text = (event.target as HTMLInputElement).value
+  const value = Number(text)
+  if (text.trim() === '' || !Number.isFinite(value))
+    return
+  preview('eyeOffset', { ...settings.value.eyeOffset, [axis]: value })
+}
+
 async function reset() {
-  await set('shadow', DEFAULT_VIEW_SETTINGS.shadow)
-  await set('autoBlink', DEFAULT_VIEW_SETTINGS.autoBlink)
-  await set('mouseTracking', DEFAULT_VIEW_SETTINGS.mouseTracking)
-  await set('followSpeed', DEFAULT_VIEW_SETTINGS.followSpeed)
-  await set('maxFps', DEFAULT_VIEW_SETTINGS.maxFps)
+  if (!canEdit.value)
+    return
+  settings.value = previewViewSettings(props.services, settings.value, { ...DEFAULT_VIEW_SETTINGS })
+  await commit()
 }
 
 onMounted(() => {
@@ -130,10 +163,31 @@ onMounted(() => {
         </span>
         <input
           type="range" min="0.01" max="1" step="0.01" :value="settings.followSpeed" :disabled="!canEdit"
-          class="w-full" @input="set('followSpeed', Number(($event.target as HTMLInputElement).value))"
+          class="w-full" @input="preview('followSpeed', Number(($event.target as HTMLInputElement).value))" @change="commit()"
         >
         <span class="text-neutral-500">{{ t('model-drivers.live2d.render.follow-speed-hint') }}</span>
       </label>
+
+      <div v-if="settings.mouseTracking" class="grid gap-1">
+        <span>{{ t('model-drivers.live2d.render.eye-offset') }}</span>
+        <span class="flex items-center gap-2">
+          <input
+            type="number" step="1" min="-100" max="100"
+            :value="settings.eyeOffset.x" :disabled="!canEdit"
+            :aria-label="t('model-drivers.live2d.render.eye-offset-x')"
+            class="w-20 rounded bg-neutral-800 px-2 py-1"
+            @input="previewEyeOffset('x', $event)" @change="commit()"
+          >
+          <input
+            type="number" step="1" min="-100" max="100"
+            :value="settings.eyeOffset.y" :disabled="!canEdit"
+            :aria-label="t('model-drivers.live2d.render.eye-offset-y')"
+            class="w-20 rounded bg-neutral-800 px-2 py-1"
+            @input="previewEyeOffset('y', $event)" @change="commit()"
+          >
+        </span>
+        <span class="text-neutral-500">{{ t('model-drivers.live2d.render.eye-offset-hint') }}</span>
+      </div>
     </section>
 
     <button type="button" class="self-start rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit" @click="reset">

@@ -45,6 +45,7 @@ import {
 import { createHostCore } from '../core/host'
 import { createMemoryStoragePort } from '../core/storage'
 import { createSilentLogger } from '../logging'
+import { createDriverSharedValue, createDriverSharedValueHub } from '../shared-value'
 import { createStubDriverState, createStubManagerFactory, createStubMount, createStubRendererHalf, STUB_DRIVER_ID, STUB_MANAGER_SPECIFIER, STUB_MANIFEST, STUB_MANIFEST_SPECIFIER } from './stub-driver'
 
 /** A clock whose time only moves when a test moves it. */
@@ -218,6 +219,9 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       contract: MODEL_DRIVER_CONTRACT_VERSION,
       log: logger,
       storage: core.driverStorage(STUB_DRIVER_ID),
+      // One hub per harness window, as a real window would have: the in-process harness is two windows in one
+      // process, and module state is shared between them, so a hub here must not be (P1-D29).
+      sharedValue: createDriverSharedValue(createDriverSharedValueHub(), STUB_DRIVER_ID),
       prompt: core.promptService(STUB_DRIVER_ID),
       cues: cueChannel,
       pointer: { subscribe: () => () => {} },

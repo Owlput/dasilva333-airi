@@ -669,8 +669,8 @@ Cancellation stops work, not state. Handing applied state back is `reset` (§9.5
 
 ### 10.1 What is injected
 
-A runtime is handed one container at activation: a logger, driver-namespaced storage, the prompt
-channel, the cue channel, pointer input, host theme, user-facing messaging, localization, ambient
+A runtime is handed one container at activation: a logger, driver-namespaced storage, live values, the
+prompt channel, the cue channel, pointer input, host theme, user-facing messaging, localization, ambient
 runtime facts, an optional platform bridge and an optional diagnostics sink.
 
 The container is the pull side of the contract. It carries ambient facts that cannot change while an
@@ -1016,4 +1016,90 @@ empty prompt and never a migration gate.
 Capture remains a cue, not a query (§8.6). A mount remains independent, with no state scope and no
 snapshot. Speech stays latest-wins observation and never travels as a cue (§12). Panels still never
 write AIRI state (§11.1), and settings remain separate from selection (§11.2).
+
+## Amendment 2 — contract `0.1` (Phase 3): live values
+
+This amendment is normative and additive: no symbol above changes shape, and a driver that ignores it is
+unaffected. It records the second half of the storage port, which the body of this RFC did not have room
+for because §10.2 only describes durable per-driver storage.
+
+### A2.1 A live value is a host service, and it is not storage
+
+`HostServices` gains **`sharedValue`**. The port is isolated per driver exactly as storage is, and its
+keys are the driver's own (they may be the same dotted strings as the durable records they mirror).
+
+A live value is held **in memory** and is never persisted. It is read synchronously in the window that
+holds it, so a renderer can follow an interaction at the rate the input arrives rather than at the rate
+of a durable backend.
+
+The split is the driver's to use: the live value is the value while an interaction is in progress, and
+`storage` is the commit that ends it. The host **MUST NOT** schedule, delay or coalesce a storage write
+on the driver's behalf — "when the record is written" is the driver's decision.
+
+### A2.2 A value that crosses a window boundary carries a version
+
+A host MAY carry a live value to other windows running the same driver (cross-window sync is a host
+capability; a window without it still has the value locally). When it does:
+
+1. the value travels with a **version** that is comparable at the receiver, and the receiver **MUST**
+   apply a write only when it is newer than the value it holds;
+2. two writes of one version **MUST** resolve to the same value in every window (a deterministic
+   tie-break, not arrival order), so concurrent writers converge instead of each keeping its own copy;
+3. a message the receiver cannot decode **MUST** be dropped whole rather than applied in part, and the
+   wire **MUST** carry its own revision so an incompatible encoder is refused before any field is read;
+4. a host **MUST NOT** persist a live value, and a window that has just opened holds none: a mount seeds
+   itself from `storage`;
+5. a host that offers a repair exchange (a request for the current value, answered by the holders) **MUST**
+   retransmit the entry each participant already holds, with its existing version, and **MUST NOT** mint a
+   version for asking or answering. The exchange therefore converges every participant that receives the
+   messages on the same maximum; a repair that bumped the version would make the last responder win, which
+   is not an edit.
+
+A live value is therefore not a state channel: it is the transient half of an edit. A driver that needs
+a value to survive a reload writes it to `storage`.
+
+## Amendment 3 — contract `0.1` (Phase 3): the pointer has two sources
+
+This amendment is normative and additive: no symbol above changes shape, and a renderer that only ever
+sees DOM-derived events is unaffected. It fills in the promise §10.3 already makes — "pointer events that
+happen outside of the renderer window can only be listened on the service" — which the body of this RFC
+never said how a host keeps.
+
+### A3.1 A position may come from the platform rather than from an event
+
+A host MAY deliver a pointer position that did not originate in a pointer event on the mount's element, for
+example by polling the operating system's cursor. When it does:
+
+1. it **MUST** deliver that position through the same per-mount subscription, converted against the same
+   container box and in the same CSS-pixel space as §10.3, and **MUST NOT** require the renderer to convert
+   a window or screen coordinate itself;
+2. it **MUST** deliver it as a `move`, because that is what it is: there is no separate phase;
+3. it **MUST** say which measurement the event is, through `source` (`RendererPointerSource`). One cursor can
+   be measured twice — by the browser event and by the platform — and the two do not agree exactly, so a
+   renderer **MUST** be able to pick one rather than average two numbers that differ by the window frame;
+4. it MAY deliver a point outside the container's box, unclamped, exactly as §10.3 permits for a captured
+   gesture. A renderer clamps what it draws, not what it receives.
+
+A renderer that steers something by the cursor **SHOULD** follow `source: 'platform'` once it has seen one,
+and fall back to `source: 'element'` only until then, because the platform measurement is the one that keeps
+arriving after the cursor leaves the element. Which source is available is the host's: a browser window has
+none, so it keeps the element stream it always had.
+
+### A3.2 A `leave` is not a position
+
+A `leave` or `cancel` means **there is no pointer**, not "the pointer is where it last was". A renderer that
+derives position or orientation from the pointer **MUST NOT** keep using the last received position after
+either phase. What it does instead — rest, continue its own idle motion, look at a cue target — is the
+renderer's business.
+
+The phase is a property of the element, so a renderer that has switched to the platform source is not obliged
+to clear on it: the platform cursor still knows where it is, and the element leaving is exactly what that
+source exists for. A renderer that follows `source: 'element'` has no such source and **MUST** clear.
+
+### A3.3 The platform source is not a second pointer
+
+The two sources describe one cursor. A host **MUST NOT** deliver a platform position for a mount that has
+none (no registered box), and **SHOULD** report a platform position to a mount that has just subscribed, so
+that a renderer loading under a resting cursor has a pointer instead of none. Delivery is a snapshot, never
+a replay: a renderer is not owed the positions it missed while it was not subscribed.
 

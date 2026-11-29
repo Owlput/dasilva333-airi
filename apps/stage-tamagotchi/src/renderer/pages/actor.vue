@@ -4,6 +4,8 @@ import { resolveAtmosphereComponent } from '@proj-airi/stage-layouts/components/
 import { StageConfigOverlay, WhisperDock } from '@proj-airi/stage-ui/components'
 import { RendererStage } from '@proj-airi/stage-ui/components/scenes'
 import { useProducer, useSpeechCaptionPlayer } from '@proj-airi/stage-ui/composables'
+import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
+import { usePlatformCursor } from '@proj-airi/stage-ui/libs/model-drivers/platform-cursor'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores'
 import { useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
@@ -84,6 +86,10 @@ const positioningStore = usePositioningStore()
 
 const windowStore = useWindowStore()
 const { live2dLookAtX, live2dLookAtY } = storeToRefs(windowStore)
+
+// The actor window is a transparent, click-through overlay: DOM pointer events only exist while the cursor is over
+// this window, so the gaze would freeze every time it is not (P3-D31).
+usePlatformCursor(useModelDriverHost(), () => ({ x: live2dLookAtX.value, y: live2dLookAtY.value }))
 
 const controlsIslandStore = useSettingsControlsIsland()
 const { fadeOnHoverEnabled } = storeToRefs(controlsIslandStore)

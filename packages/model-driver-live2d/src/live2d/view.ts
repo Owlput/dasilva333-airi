@@ -25,7 +25,7 @@ import { Live2DModel } from 'pixi-live2d-display/cubism4'
 
 import { computeFit, normalizeProfileBody } from '../profile'
 import { DEFAULT_VIEW_SETTINGS } from '../settings'
-import { createSaccade, normalizePointerTarget, stepSaccade } from './focus'
+import { createSaccade, gazeAnchor, normalizePointerTarget, stepSaccade } from './focus'
 import { installRenderPipeline } from './pipeline'
 import { shadowColor } from './theme-shadow'
 
@@ -89,6 +89,8 @@ export class Live2DView {
   private shadowFilter?: DropShadowFilter
   /** Where the model was last fitted, which is what a pointer is measured against. */
   private anchor = { x: 0, y: 0 }
+  /** How big the model is drawn after the fit, in CSS pixels — the denominator of a percentage eye offset. */
+  private rendered = { width: 1, height: 1 }
   /** The last pointer inside this mount's box, in box-relative CSS pixels. */
   private pointer?: { x: number, y: number }
   private readonly saccade = createSaccade()
@@ -261,15 +263,17 @@ export class Live2DView {
   }
 
   /**
-   * The pointer as a gaze, measured against the model's own centre.
+   * The pointer as a gaze, measured against the model's own centre — or against the eyes, when an offset says so.
    *
    * Computed on demand rather than on every move: a resize or a profile change moves the anchor, and a target captured
-   * with the old one would point somewhere the model no longer is.
+   * with the old one would point somewhere the model no longer is. No pointer means no target, which is what lets the
+   * pipeline fall back to the drift instead of holding a gaze at the last place the cursor was seen.
    */
   private pointerTarget(): FocusTarget | undefined {
     if (!this.pointer)
       return undefined
-    return normalizePointerTarget(this.pointer, { width: this.cssWidth, height: this.cssHeight }, this.anchor)
+    const anchor = gazeAnchor(this.anchor, this.rendered, this.settings.eyeOffset)
+    return normalizePointerTarget(this.pointer, { width: this.cssWidth, height: this.cssHeight }, anchor)
   }
 
   /**
@@ -576,19 +580,22 @@ export class Live2DView {
     const model = this.model
     model.update(0)
     const bounds = model.getLocalBounds()
+    const content = {
+      width: Math.max(1, bounds.width || model.internalModel.width),
+      height: Math.max(1, bounds.height || model.internalModel.height),
+    }
     const fit = computeFit({
       box: { width: this.cssWidth, height: this.cssHeight },
-      content: {
-        width: Math.max(1, bounds.width || model.internalModel.width),
-        height: Math.max(1, bounds.height || model.internalModel.height),
-      },
+      content,
       body: this.profile,
     })
     model.scale.set(fit.scale)
     model.position.set(fit.x, fit.y)
     model.alpha = fit.opacity
-    // The pointer is measured from the model's own centre, so the fit is also the gaze's origin.
+    // The pointer is measured from the model's own centre, so the fit is also the gaze's origin, and the size it is
+    // drawn at is what turns a percentage eye offset into the same pixels.
     this.anchor = { x: fit.x, y: fit.y }
+    this.rendered = { width: content.width * fit.scale, height: content.height * fit.scale }
   }
 
   private layoutCaption(): void {

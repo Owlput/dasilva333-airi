@@ -752,8 +752,14 @@ Two more pieces live outside web storage:
 - **Driver storage** (renderer only) — one localforage instance `airi-driver.{driverId}` for payloads,
   and a namespaced key space for small values behind `HostStorageInterface`. That namespace is composed
   by the renderer adapter from the window's storage primitives (`airi-driver.{driverId}.…`, above the
-  app's `local:` prefix); `keys()` is scoped to one driver and `watch` fans out inside one window only —
-  there is no cross-window relay. AIRI never reads these keys and never interprets their values.
+  app's `local:` prefix); `keys()` is scoped to one driver and `watch` fans out inside one window only.
+  AIRI never reads these keys and never interprets their values.
+
+  **Live values are not in this catalog, deliberately** (P3-D27, P3-D28): `HostServices.sharedValue` is the
+  in-memory half of the pair — the value under a moving control, carried across windows on
+  `airi:model-driver:{driverId}:shared` with a version, and never written to IndexedDB. Only the commit is
+  persisted, through this namespace, when the driver decides the interaction is over. The full lifecycle is
+  `packages/stage-renderer-sdk/SHARED-VALUES.md`.
 
   **Dots, not slashes** (P3-D24): `.` separates namespaces, and each namespace is letters, digits, `_` and `-`;
   no `/`, and no empty namespace (nothing leading, trailing or doubled). `unstorage` rewrites every `/` in a key to
@@ -768,10 +774,10 @@ Two more pieces live outside web storage:
   | :--- | :--- | :--- |
   | `model.{modelId}` | `StoredLive2DModel` | Name, `byteSize`, `settingsFile`, profiles, the parsed expression/motion/hit-area catalog the provider reports as capabilities, and `preview` — a small WebP data URL written by the first mount that rendered the model (P3-D21). Absent means nobody has seen the model yet, not a blank image. |
   | `model.{modelId}.bytes` | base64 string | The imported `.zip`. **Base64, not bytes**: the host's storage port JSON-serializes values, so a `Uint8Array` would silently arrive as numeric-keyed object. A binary setter belongs to the Phase 7 transfer work. |
-  | `model.{modelId}.profile.{profileId}` | `StoredLive2DProfile` | `{ profileId, name, body }`; the body is driver-defined and opaque to AIRI (D-9). Live2D's body is `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }`, applied by the driver's view and clamped on read. |
+  | `model.{modelId}.profile.{profileId}` | `StoredLive2DProfile` | `{ profileId, name, body }`; the body is driver-defined and opaque to AIRI (D-9). Live2D's body is `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }`, applied by the driver's view and clamped on read. Written only when the appearance panel's **Save** is pressed (P3-D29): a drag is a live value (`sharedValue`, not persisted), so this record is the look the user kept, not a transcript of the tuning. |
   | `model.{modelId}.profile.{profileId}.prompt` | `StoredLive2DPrompt` | `{ text, tokens, version, publishedAt }` — the driver's **own** copy of the prompt it published, and its version history pointer. AIRI's copy lives at `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` (above); the two are compared, never merged, and an arbitrated pair is written back here through `prompt.onResolution` so the driver's next publication is strictly newer. |
   | `legacy.{modelId}` | `StoredLive2DLegacyEntry` | The retained pre-contract entry for a migrated model (P3-D20): `legacyModelId`, `meta`, `settings`, `values`, `placement`, `outfits`, `prompt`, `url`, and the files/assets as base64. Written by the driver's `migrate`, read back by `restoreLegacy`. **Only the byte payload** moves into `model.{modelId}.bytes` at import; the metadata stays so a revert can name the legacy identity again. |
-  | `settings.view` | `Live2DViewSettings` | The renderer's own knobs, one record per driver: `{ maxFps, shadow, autoBlink, mouseTracking, followSpeed }`. These were AIRI settings (`live2d/max-fps`, `live2d/shadow-enabled`, …) until the model-settings panel moved into the driver (P3-D25); the contract already said they belong to the renderer. Written by the panel, read and followed by every mount. |
+  | `settings.view` | `Live2DViewSettings` | The renderer's own knobs, one record per driver: `{ maxFps, shadow, autoBlink, mouseTracking, followSpeed, eyeOffset }` (`eyeOffset` is `{ x, y }`, percent of the model's drawn size from the fit centre, P3-D31). These were AIRI settings (`live2d/max-fps`, `live2d/shadow-enabled`, …) until the model-settings panel moved into the driver (P3-D25); the contract already said they belong to the renderer. Published live while a control moves and written here when it is released (P3-D28), read and followed by every mount. |
   | `settings.model.{modelId}.parameters` | `Record<string, number>` | Cubism parameter ids to values, applied after the motion update on every frame, so a pinned value wins over a motion curve. Per model because parameter vocabularies differ; the trailing `.parameters` segment is what keeps `model_1` from prefixing `model_10` in a scan. |
 
   Removing a model removes its bytes, every profile body and every stored prompt under it, **and its retained

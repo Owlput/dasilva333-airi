@@ -2,7 +2,7 @@
 import type { RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import type { PromptConflict } from '@proj-airi/stage-renderer-sdk/host'
 
-import { RendererMountReadinessState as Readiness, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { CueKind, CueSource, RendererMountReadinessState as Readiness, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { debug } from '@proj-airi/stage-shared'
 import { Live2DScene, useLive2d } from '@proj-airi/stage-ui-live2d'
 import { MMDScene, useMmd } from '@proj-airi/stage-ui-mmd'
@@ -126,12 +126,15 @@ const live2dActiveModelId = computed(() => stageModelRenderer.value === 'live2d'
 useLive2DStageAmbientMotion({ modelId: live2dActiveModelId })
 
 /**
- * The new path, when this card has one (§5.6).
+ * What this stage renders, and the one switch that decides it (P3-D26).
  *
- * A card that carries `extensions.airi.avatar` is rendered by the driver that owns it — not by the legacy scene
- * selected from `modules.displayModelId`, which stays frozen (D10) and is only what an *unbound* card renders. The
- * two branches are mutually exclusive on purpose: a card can hold both fields during the reversal window, and
- * rendering both would draw the character twice.
+ * A window **with** a driver adapter is driver-only: the card's `extensions.airi.avatar` names the mount, and a card
+ * without one resolves to §5.6 row 3 (`legacy-unavailable`) — the unavailable view, not the frozen
+ * `modules.displayModelId`, which stays frozen at cutover (D10).
+ *
+ * A window **without** an adapter (web, Pocket) cannot host driver code at all, so the legacy scene is the only
+ * renderer it will ever have and stays exactly as it was. That is the whole of the legacy renderer's remaining scope:
+ * it is no longer a fallback for a card, only the renderer of a window that has no driver.
  *
  * The classification is `resolveAvatarState`, fed with facts this window gathered: a bound card whose model the
  * driver no longer holds (row 5) or whose profile it never had (row 7) renders the unavailable view, not an empty
@@ -145,12 +148,15 @@ const promptService = computed(() => driverHost?.prompts.value)
 const avatar = useCardAvatarState({
   card: () => activeCard.value,
   adapter: () => driverAdapter.value,
-  // Every format's legacy branch is still in this build (D9), so a card without a binding still has something to draw.
-  legacyRendererAvailable: () => true,
+  // The legacy renderer survives as the **no-adapter** path: a window that can host no driver (web, Pocket) still has
+  // to draw something, and it is the only renderer that window will ever have. In a window with an adapter the legacy
+  // path is gone, so an unbound card is row 3 — unavailable, not silently drawn by the frozen `displayModelId`.
+  // The switch is the *host*, not the adapter: the adapter resolves after first paint, and until it does the window is
+  // still a driver window — falling back to the legacy scene for that moment would flash a model the driver will not
+  // draw.
+  legacyRendererAvailable: () => !driverHost,
 })
 
-/** Whether this card is on the new path at all — `avatar` present, valid or not. */
-const newPath = computed(() => Boolean(avatar.read.value?.binding || avatar.read.value?.invalid))
 const driverId = computed(() => avatar.read.value?.binding?.driverId)
 /** The pair the mount is addressed with; a stable object, so an unrelated card write cannot re-send the load. */
 const driverModelKey = computed(() => {
@@ -286,7 +292,37 @@ function readRenderTargetRegionAtClientPoint(clientX: number, clientY: number, r
   return vrmViewerRef.value?.readRenderTargetRegionAtClientPoint?.(clientX, clientY, radius) ?? null
 }
 
-async function captureFrame() {
+async function captureFrame(): Promise<Blob | null> {
+  // Driver windows capture through the contract: `capture` is a cue kind because a host must not hold a driver's
+  // canvas. The legacy refs below are the no-adapter path's, and only it.
+  const adapter = driverAdapter.value
+  const driver = driverId.value
+  const model = driverModel.value
+  if (adapter && driver && model) {
+    const sent = await adapter.cues.send({
+      cues: [{ kind: CueKind.CAPTURE }],
+      source: CueSource.HOST,
+      override: true,
+      // This window's own stage mount: another window's stage must not answer a selfie.
+      target: {
+        modelDriverId: driver,
+        surface: RendererMountSurfaceKind.STAGE,
+        purpose: RendererMountPurpose.STAGE,
+      },
+    })
+    if (!sent.ok)
+      return null
+
+    const settled = await sent.value.settled
+    if (!settled.ok)
+      return null
+
+    const captured = settled.value.results.find(result => result.status === 'resolved' && result.value.kind === CueKind.CAPTURE)
+    if (!captured || captured.status !== 'resolved' || captured.value.kind !== CueKind.CAPTURE)
+      return null
+    return new Blob([captured.value.data], { type: captured.value.mime })
+  }
+
   debug('[RendererStage] captureFrame() called. stageModelRenderer:', stageModelRenderer.value)
   debug('[RendererStage] live2dSceneRef.value:', live2dSceneRef.value)
   debug('[RendererStage] vrmViewerRef.value:', vrmViewerRef.value)
@@ -299,7 +335,7 @@ async function captureFrame() {
       return null
     }
     debug('[RendererStage] Invoking captureFrame() on Live2D scene')
-    return live2dSceneRef.value.captureFrame()
+    return live2dSceneRef.value.captureFrame() ?? null
   }
   else if (stageModelRenderer.value === 'vrm') {
     if (!vrmViewerRef.value) {
@@ -307,7 +343,7 @@ async function captureFrame() {
       return null
     }
     debug('[RendererStage] Invoking captureFrame() on Three (VRM) scene')
-    return vrmViewerRef.value.captureFrame()
+    return vrmViewerRef.value.captureFrame() ?? null
   }
   else if (stageModelRenderer.value === 'spine') {
     if (!spineViewerRef.value) {
@@ -315,7 +351,7 @@ async function captureFrame() {
       return null
     }
     debug('[RendererStage] Invoking captureFrame() on Spine scene')
-    return spineViewerRef.value.captureFrame()
+    return spineViewerRef.value.captureFrame() ?? null
   }
   else if (stageModelRenderer.value === 'mmd') {
     if (!mmdViewerRef.value) {
@@ -323,7 +359,7 @@ async function captureFrame() {
       return null
     }
     debug('[RendererStage] Invoking captureFrame() on MMD scene')
-    return mmdViewerRef.value.captureFrame()
+    return mmdViewerRef.value.captureFrame() ?? null
   }
   debug('[RendererStage] Cannot capture: unsupported renderer format:', stageModelRenderer.value)
   return null
@@ -568,7 +604,12 @@ defineExpose({
     @pointerdown="onStagePointerDown"
     @contextmenu="onStageContextMenu"
   >
-    <template v-if="!newPath">
+    <!--
+      No host, no driver: this window's only renderer. It is selected by `stageModelRenderer` and drawn from the frozen
+      `modules.displayModelId`, which is exactly what it was before the driver existed. A window that provided a host is
+      driver-only from that moment, even while its adapter is still bootstrapping (P3-D26).
+    -->
+    <template v-if="!driverHost">
       <Live2DScene
         v-if="stageModelRenderer === 'live2d'"
         ref="live2dSceneRef"
@@ -692,9 +733,8 @@ defineExpose({
     </template>
     <template v-else>
       <!--
-        The new path: one driver mount, addressed by the card's binding. A card can hold both `avatar` and the frozen
-        `modules.displayModelId` during the reversal window, so this branch and the legacy one are exclusive — the
-        character is drawn once.
+        Driver-only: one mount, addressed by the card's binding. There is no legacy branch behind it to fall back to, so
+        a card that cannot resolve to a renderable binding gets the §5.6 verdict instead of a second renderer.
       -->
       <MountHost
         v-if="driverAdapter && driverId && driverModel && avatar.state.value?.renders"

@@ -110,11 +110,13 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
     const elapsed = lastAt === undefined ? 0 : Math.max(0, Math.min(250, (seconds - lastAt) * 1_000))
     lastAt = seconds
 
-    // Gaze: the pointer while tracking is on, this mount's own drift while it is off. `instant` because the smoothing
-    // belongs to `stepFocus`, and two springs in series would lag visibly.
-    const targetPoint = settings.mouseTracking
-      ? options.pointerTarget() ?? NEUTRAL_FOCUS
-      : options.driftTarget(seconds)
+    // Gaze: the pointer while tracking is on **and there is a pointer**, this mount's own drift otherwise. A cursor
+    // that has never been inside this box, or one that just left it, is not a reason to stare dead ahead — and with
+    // tracking on the pointer target is the only thing that can cancel the drift, so falling back is the whole of the
+    // "an idle face stays alive" rule (P3-D31). `instant` because the smoothing belongs to `stepFocus`, and two
+    // springs in series would lag visibly.
+    const pointer = settings.mouseTracking ? options.pointerTarget() : undefined
+    const targetPoint = pointer ?? options.driftTarget(seconds)
     gaze = stepFocus(gaze, targetPoint, settings.followSpeed)
     target.focusController?.focus(gaze.x, gaze.y, true)
 

@@ -438,9 +438,10 @@ pages:
           action: Migrate
         legacy-unavailable:
           title: Model unavailable
-          body: The renderer that served this model has been removed. The character itself
-            is fine — migrate it now to give it a body again.
-          action: Migrate now
+          body: This build renders through model drivers, and the old catalog is not one
+            of them. Import the model again from its archive, or choose one the
+            driver already holds.
+          action: Choose or import a model
         bound:
           title: Model unavailable
           body: The model could not be rendered right now. The binding is intact; try

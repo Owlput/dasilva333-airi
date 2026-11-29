@@ -17,6 +17,8 @@ import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-
 import { WidgetStage } from '@proj-airi/stage-ui/components/scenes'
 import { useAudioRecorder } from '@proj-airi/stage-ui/composables/audio/audio-recorder'
 import { createVoiceInputBinding } from '@proj-airi/stage-ui/libs/audio'
+import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
+import { usePlatformCursor } from '@proj-airi/stage-ui/libs/model-drivers/platform-cursor'
 import { useVAD } from '@proj-airi/stage-ui/stores/ai/models/vad'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useLive2d } from '@proj-airi/stage-ui/stores/live2d'
@@ -369,7 +371,18 @@ async function handleApplySizePreset(e: Event) {
 
 const hearingDialogOpen = ref(false)
 const whisperDockOpen = ref(false)
-const { x: relativeMouseX, y: relativeMouseY } = useElectronRelativeMouse()
+const { x: relativeMouseX, y: relativeMouseY, sourceType: relativeMouseSource } = useElectronRelativeMouse()
+
+// The mounted model's gaze follows the OS cursor, not only the pointer events this window happens to receive: a
+// click-through stage forwards moves at best, and a cursor over a sibling overlay or outside the window produces no
+// event at all. The host converts it against the mount's box exactly like a DOM move (P3-D31).
+//
+// `null` is VueUse's "nothing has been seen yet", whose coordinates are `0, 0` — the window's corner. Feeding that
+// would park the gaze in the corner until the first real mouse move, so the platform has no position until it really
+// has one.
+usePlatformCursor(useModelDriverHost(), () => relativeMouseSource.value === null
+  ? undefined
+  : { x: relativeMouseX.value, y: relativeMouseY.value })
 
 function applyTransparencyState() {
   const isNotchMode = autoHideMode.value && collapsed.value && !hoverExpanded.value && !activePopover.value

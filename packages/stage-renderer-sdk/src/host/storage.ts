@@ -51,11 +51,11 @@ export interface PromptSink {
  * In-process fan-out for one driver's storage writes.
  *
  * Deliberately per driver rather than per window: a driver gets one handle per mount, panel, picker and provider
- * instance, all addressing the same namespace, so a write through one handle has to reach the others in this
- * window.
+ * instance, all addressing the same namespace, so a write through one handle has to reach the others in this window.
  *
- * A write reaching a *different* window is a transport question this package does not answer: there is no
- * cross-window relay today, so `watch` fans out inside the window that hosts the adapter and nowhere else.
+ * This is the *record* half of the driver's storage. A write reaches a different window through `sharedValue`
+ * (`host/shared-value.ts`), not through here: a storage write is durable and made when the driver decides to make it,
+ * while a value under a moving control is a live value and is a different port (P3-D28).
  */
 export interface DriverStorageHub {
   subscribe: (driverId: string, key: string, handler: (value: unknown) => void) => () => void
@@ -66,31 +66,34 @@ export function createDriverStorageHub(): DriverStorageHub {
   const handlers = new Map<string, Set<(value: unknown) => void>>()
   const id = (driverId: string, key: string) => `${driverId}\u0000${key}`
 
+  /** This window's watchers for one key. Never throws: one buggy watcher must not make storage unwritable. */
+  function publish(driverId: string, key: string, value: unknown): void {
+    const bucket = handlers.get(id(driverId, key))
+    if (!bucket)
+      return
+    for (const handler of [...bucket]) {
+      try {
+        handler(value)
+      }
+      catch {
+        // A watcher that throws must not break the write that triggered it.
+      }
+    }
+  }
+
   return {
     subscribe(driverId, key, handler) {
-      const bucket = handlers.get(id(driverId, key)) ?? new Set()
+      const slot = id(driverId, key)
+      const bucket = handlers.get(slot) ?? new Set()
       bucket.add(handler)
-      handlers.set(id(driverId, key), bucket)
+      handlers.set(slot, bucket)
       return () => {
         bucket.delete(handler)
         if (bucket.size === 0)
-          handlers.delete(id(driverId, key))
+          handlers.delete(slot)
       }
     },
-    publish(driverId, key, value) {
-      const bucket = handlers.get(id(driverId, key))
-      if (!bucket)
-        return
-      for (const handler of [...bucket]) {
-        try {
-          handler(value)
-        }
-        catch {
-          // A watcher that throws must not break the write that triggered it, or one buggy panel would make a
-          // driver's storage unwritable.
-        }
-      }
-    },
+    publish,
   }
 }
 
@@ -135,6 +138,12 @@ export interface DriverStorageOptions {
  *
  * A key the driver passes is a relative dotted key; the root and the separator are added on the way in and stripped
  * on the way out, and `keys()` lists only what is below it.
+ *
+ * **A write is durable and immediate.** `set` hands the value to the backend and resolves when it is stored; this
+ * window's watchers hear it at the same moment. There is no delay and no queue: a value that changes while a control
+ * moves does not belong here, it goes through `sharedValue`, and the driver writes the record with a `set` once the
+ * interaction is over (P3-D28). A control that called this per pointer move would be asking the backend to keep up
+ * with the pointer, and the host would no longer be doing what it was told when it was told.
  */
 export function createDriverStorage(options: DriverStorageOptions): HostStorageInterface {
   const { driverId, hub, store } = options
@@ -148,13 +157,15 @@ export function createDriverStorage(options: DriverStorageOptions): HostStorageI
     get<T>(key: string) {
       return store.get<T>(absolute(key))
     },
-    async set<T>(key: string, value: T) {
-      await store.set(absolute(key), value)
+    set<T>(key: string, value: T) {
+      // Watchers first, so a panel's own mount sees the value without waiting for the backend to answer — the same
+      // split as the live port, one write behind.
       hub?.publish(driverId, key, value)
+      return store.set(absolute(key), value)
     },
-    async remove(key: string) {
-      await store.remove(absolute(key))
+    remove(key: string) {
       hub?.publish(driverId, key, undefined)
+      return store.remove(absolute(key))
     },
     async keys() {
       // `prefix`, not `root`: the separator is what proves a key belongs to this driver and not to a longer id.

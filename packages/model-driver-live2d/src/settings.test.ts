@@ -1,32 +1,49 @@
 /**
- * The driver's own settings: normalization, the merge write, and the layout of the keys.
+ * The driver's own settings: normalization, the live/durable split, and the layout of the keys.
  *
- * Two kinds of case live here. The *normalization* cases are the ones that would otherwise appear as "the avatar
+ * Three kinds of case live here. The *normalization* cases are the ones that would otherwise appear as "the avatar
  * stopped blinking after an update" — a stored record from an older build, a hand-edited value, a `NaN` that would
- * poison every later parameter write. The *layout* cases are the P3-D24 rule applied to this driver's third root:
+ * poison every later parameter write. The *two-port* cases are P3-D28: a preview is visible in every window and
+ * touches no record, a commit writes the live value exactly once, and a read prefers the live value so a mount that
+ * loads mid-drag starts from the screen. The *layout* cases are the P3-D24 rule applied to this driver's third root:
  * `settings.` keys are dotted, never slashed, and a per-model record is namespaced under the model id so a scan for
  * one model cannot see another's.
  */
 import type { HostStorageInterface } from '@proj-airi/stage-renderer-sdk'
 
+import { createDriverSharedValue, createDriverSharedValueHub } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
 import {
+  commitModelParameters,
+  commitViewSettings,
   DEFAULT_VIEW_SETTINGS,
   modelParametersKey,
   modelSettingsPrefix,
   normalizeParameterOverrides,
   normalizeViewSettings,
+  previewModelParameters,
+  previewViewSettings,
   readModelParameters,
   readViewSettings,
   setModelParameter,
   VIEW_SETTINGS_KEY,
+  watchModelParameters,
+  watchViewSettings,
   writeViewSettings,
 } from './settings'
 
-function memoryStorage(): HostStorageInterface & { dump: () => Record<string, unknown> } {
+const DRIVER = 'ai.moeru.airi.test.settings'
+
+/**
+ * The two ports, over one memory map plus one in-memory hub — and a `dump` that proves which port a helper wrote.
+ *
+ * The hub has no channel here: the cross-window part is the SDK's, and this suite is about what the driver puts on
+ * each of the two ports in any window.
+ */
+function memoryStore() {
   const values = new Map<string, unknown>()
-  return {
+  const storage: HostStorageInterface = {
     get: <T>(key: string) => Promise.resolve(values.get(key) as T | undefined),
     set: async <T>(key: string, value: T) => {
       values.set(key, value)
@@ -37,8 +54,9 @@ function memoryStorage(): HostStorageInterface & { dump: () => Record<string, un
     },
     keys: () => Promise.resolve([...values.keys()]),
     watch: () => () => {},
-    dump: () => Object.fromEntries(values),
   }
+  const sharedValue = createDriverSharedValue(createDriverSharedValueHub(), DRIVER)
+  return { storage, sharedValue, dump: () => Object.fromEntries(values) }
 }
 
 describe('live2d view settings', () => {
@@ -56,13 +74,25 @@ describe('live2d view settings', () => {
       autoBlink: false,
       mouseTracking: false,
       followSpeed: 0.2,
+      eyeOffset: { x: 5, y: -25 },
     })).toEqual({
       maxFps: 30,
       shadow: false,
       autoBlink: false,
       mouseTracking: false,
       followSpeed: 0.2,
+      eyeOffset: { x: 5, y: -25 },
     })
+  })
+
+  it('normalizes the gaze origin one axis at a time', () => {
+    // A record written before the setting existed is the fit centre, which is what the library itself uses.
+    expect(normalizeViewSettings({}).eyeOffset).toEqual({ x: 0, y: 0 })
+    expect(normalizeViewSettings({ eyeOffset: 'view' }).eyeOffset).toEqual({ x: 0, y: 0 })
+    // A hand-edited axis loses only itself, and an offset outside the drawing is a typo rather than an intent.
+    expect(normalizeViewSettings({ eyeOffset: { x: 12, y: 'up' } }).eyeOffset).toEqual({ x: 12, y: 0 })
+    expect(normalizeViewSettings({ eyeOffset: { x: 900, y: -900 } }).eyeOffset).toEqual({ x: 100, y: -100 })
+    expect(normalizeViewSettings({ eyeOffset: { x: Number.NaN, y: 3 } }).eyeOffset).toEqual({ x: 0, y: 3 })
   })
 
   it('clamps the two numbers and rounds a frame cap', () => {
@@ -75,12 +105,46 @@ describe('live2d view settings', () => {
   })
 
   it('a merge write changes one knob and leaves the others alone', async () => {
-    const storage = memoryStorage()
-    await writeViewSettings(storage, { maxFps: 60 })
-    const next = await writeViewSettings(storage, { shadow: false })
+    const store = memoryStore()
+    const first = await writeViewSettings(store, DEFAULT_VIEW_SETTINGS, { maxFps: 60 })
+    const next = await writeViewSettings(store, first, { shadow: false })
 
     expect(next).toEqual({ ...DEFAULT_VIEW_SETTINGS, maxFps: 60, shadow: false })
-    expect(await readViewSettings(storage)).toEqual(next)
+    expect(await readViewSettings(store)).toEqual(next)
+  })
+
+  it('a preview reaches every window and writes no record', () => {
+    const store = memoryStore()
+    const seen: unknown[] = []
+    watchViewSettings(store, value => seen.push(value))
+
+    const next = previewViewSettings(store, DEFAULT_VIEW_SETTINGS, { followSpeed: 0.9 })
+
+    expect(store.sharedValue.get(VIEW_SETTINGS_KEY)).toEqual(next)
+    expect(seen).toEqual([next])
+    // The whole point of the split: the drag is live and the backend has not been touched.
+    expect(store.dump()).toEqual({})
+  })
+
+  it('a commit writes the live value once, and does nothing without one', async () => {
+    const store = memoryStore()
+
+    await commitViewSettings(store)
+    expect(store.dump()).toEqual({})
+
+    const live = previewViewSettings(store, DEFAULT_VIEW_SETTINGS, { autoBlink: false })
+    await commitViewSettings(store)
+    expect(store.dump()).toEqual({ [VIEW_SETTINGS_KEY]: live })
+  })
+
+  it('reads the live value first, so a mount that loads mid-drag matches the screen', async () => {
+    const store = memoryStore()
+    await writeViewSettings(store, DEFAULT_VIEW_SETTINGS, { maxFps: 30 })
+    // A drag that has not been committed yet: newer than the record, and the record must not win.
+    const live = previewViewSettings(store, { ...DEFAULT_VIEW_SETTINGS, maxFps: 30 }, { maxFps: 60 })
+
+    expect(await readViewSettings(store)).toEqual(live)
+    expect(store.dump()).toEqual({ [VIEW_SETTINGS_KEY]: { ...DEFAULT_VIEW_SETTINGS, maxFps: 30 } })
   })
 })
 
@@ -101,17 +165,31 @@ describe('live2d per-model parameters', () => {
   })
 
   it('answers an empty record for a model that has none, rather than inventing one', async () => {
-    const storage = memoryStorage()
-    expect(await readModelParameters(storage, 'model_1')).toEqual({})
+    const store = memoryStore()
+    expect(await readModelParameters(store, 'model_1')).toEqual({})
   })
 
   it('sets and clears one parameter without disturbing the others', async () => {
-    const storage = memoryStorage()
-    await setModelParameter(storage, 'model_1', 'ParamAngleX', 10)
-    await setModelParameter(storage, 'model_1', 'ParamAngleY', 5)
-    const cleared = await setModelParameter(storage, 'model_1', 'ParamAngleX', undefined)
+    const store = memoryStore()
+    const one = await setModelParameter(store, 'model_1', {}, 'ParamAngleX', 10)
+    const two = await setModelParameter(store, 'model_1', one, 'ParamAngleY', 5)
+    const cleared = await setModelParameter(store, 'model_1', two, 'ParamAngleX', undefined)
 
     expect(cleared).toEqual({ ParamAngleY: 5 })
+  })
+
+  it('previews a pin without a record, and commits it in one write', async () => {
+    const store = memoryStore()
+    const seen: unknown[] = []
+    watchModelParameters(store, 'model_1', value => seen.push(value))
+
+    const live = previewModelParameters(store, 'model_1', { ParamAngleX: 12 })
+    expect(seen).toEqual([live])
+    expect(store.dump()).toEqual({})
+    expect(await readModelParameters(store, 'model_1')).toEqual(live)
+
+    await commitModelParameters(store, 'model_1')
+    expect(store.dump()).toEqual({ [modelParametersKey('model_1')]: live })
   })
 })
 
@@ -125,12 +203,12 @@ describe('live2d settings layout', () => {
   })
 
   it('gives a model a trailing-dot namespace, so one id cannot prefix another', async () => {
-    const storage = memoryStorage()
-    await setModelParameter(storage, 'model_1', 'ParamAngleX', 1)
-    await setModelParameter(storage, 'model_10', 'ParamAngleX', 2)
+    const store = memoryStore()
+    await setModelParameter(store, 'model_1', {}, 'ParamAngleX', 1)
+    await setModelParameter(store, 'model_10', {}, 'ParamAngleX', 2)
 
     const prefix = modelSettingsPrefix('model_1')
-    const model1Keys = Object.keys(storage.dump()).filter(key => key.startsWith(prefix))
+    const model1Keys = Object.keys(store.dump()).filter(key => key.startsWith(prefix))
 
     // `model_10` starts with `model_1`, so a prefix without its trailing separator would have swept it up here.
     expect(prefix).toBe('settings.model.model_1.')

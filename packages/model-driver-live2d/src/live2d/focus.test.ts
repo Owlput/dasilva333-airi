@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createSaccade,
+  gazeAnchor,
   NEUTRAL_FOCUS,
   normalizePointerTarget,
   randomSaccadeInterval,
@@ -38,6 +39,27 @@ describe('live2d pointer mapping', () => {
 
   it('clamps a pointer captured outside the box', () => {
     expect(normalizePointerTarget({ x: 9_000, y: -9_000 }, box, { x: 200, y: 100 })).toEqual({ x: 1, y: 1 })
+  })
+})
+
+describe('live2d gaze origin', () => {
+  it('answers the fit centre when there is no offset', () => {
+    expect(gazeAnchor({ x: 200, y: 300 }, { width: 400, height: 600 }, { x: 0, y: 0 })).toEqual({ x: 200, y: 300 })
+  })
+
+  it('moves the origin by a percentage of the model\'s drawn size', () => {
+    // Eyes a quarter of the way up a 600 px model: -25 % of its height, which is 150 px above the centre.
+    expect(gazeAnchor({ x: 200, y: 300 }, { width: 400, height: 600 }, { x: 0, y: -25 })).toEqual({ x: 200, y: 150 })
+    expect(gazeAnchor({ x: 200, y: 300 }, { width: 400, height: 600 }, { x: 10, y: 0 })).toEqual({ x: 240, y: 300 })
+  })
+
+  it('changes which way the model looks, not only where it pivots', () => {
+    const pointer = { x: 200, y: 150 }
+    const box = { width: 400, height: 600 }
+    // A pointer held at the eyes is "straight ahead" once the origin is the eyes, and "above" while it is the chest.
+    expect(normalizePointerTarget(pointer, box, gazeAnchor({ x: 200, y: 300 }, { width: 400, height: 600 }, { x: 0, y: -25 })))
+      .toEqual({ x: 0, y: 0 })
+    expect(normalizePointerTarget(pointer, box, { x: 200, y: 300 }).y).toBeCloseTo(0.5, 6)
   })
 })
 

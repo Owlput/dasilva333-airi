@@ -29,6 +29,9 @@
 import type { HostStorageInterface, ModelId, ModelProfileId, Unsubscribe } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DProfileBody } from './profile'
+import type { Live2DStore } from './settings'
+
+import { normalizeProfileBody } from './profile'
 
 export interface StoredLive2DExpression {
   /** Stable across sessions: the expression's `Name` from the model's settings, or the file basename. */
@@ -146,6 +149,8 @@ export async function writeProfile(storage: HostStorageInterface, modelId: Model
 }
 
 export async function removeProfile(storage: HostStorageInterface, modelId: ModelId, profileId: ModelProfileId): Promise<void> {
+  // A structural change, not a live edit: a mount showing this profile is re-pointed by the next profile cue, so
+  // nothing is published on the live channel for it (P3-D28).
   await storage.remove(modelProfileKey(modelId, profileId))
 }
 
@@ -170,19 +175,80 @@ export async function writeProfileBody(
 }
 
 /**
- * Observe one profile.
+ * The live key for one profile body: the record key plus the member the view draws.
  *
- * This is the cross-window route the storage port exists for: a panel in the settings window writes a slider, and
- * the mount in the actor window re-applies it without either knowing about the other. The mount only listens while
- * that profile is the one it shows.
+ * Derived from `modelProfileKey` so the two can never name different profiles. The shared port carries the body, not
+ * the record: the name belongs to the record and changes on a different cadence, and the view draws only the body
+ * (P3-D28).
  */
-export function watchProfile(
-  storage: HostStorageInterface,
+export const profileBodyLiveKey = (modelId: ModelId, profileId: ModelProfileId) => `${modelProfileKey(modelId, profileId)}.body`
+
+/**
+ * Publish a profile body to every window now, without touching the backend.
+ *
+ * An appearance slider fires `input` on every pointer move; this is what the mount in any window follows, and it is
+ * why a drag does not become an IndexedDB transaction per pixel. `commitProfileBody` writes the record when the user
+ * saves (P3-D29).
+ */
+export function previewProfileBody(
+  store: Live2DStore,
   modelId: ModelId,
   profileId: ModelProfileId,
-  handler: (profile: StoredLive2DProfile | undefined) => void,
+  body: Live2DProfileBody,
+): Live2DProfileBody {
+  const next = normalizeProfileBody(body)
+  store.sharedValue.set(profileBodyLiveKey(modelId, profileId), next)
+  return next
+}
+
+/**
+ * Write the live body into the profile record, answering the body that was written.
+ *
+ * `undefined` when nothing was previewed or the profile is gone — a commit is the end of an edit, and it must not
+ * turn a read into a write or resurrect a removed profile. The caller gets the body back rather than a boolean so it
+ * can adopt exactly what the record now holds instead of assuming its own copy won.
+ */
+export async function commitProfileBody(
+  store: Live2DStore,
+  modelId: ModelId,
+  profileId: ModelProfileId,
+): Promise<Live2DProfileBody | undefined> {
+  const live = store.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId))
+  if (live === undefined)
+    return undefined
+  const body = normalizeProfileBody(live)
+  const written = await writeProfileBody(store.storage, modelId, profileId, body)
+  return written === undefined ? undefined : body
+}
+
+/** The body a mount should draw now: live while a panel is moving it, stored otherwise. */
+export async function readProfileBody(
+  store: Live2DStore,
+  modelId: ModelId,
+  profileId: ModelProfileId,
+): Promise<Live2DProfileBody | undefined> {
+  const live = store.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId))
+  if (live !== undefined)
+    return normalizeProfileBody(live)
+  return (await readProfile(store.storage, modelId, profileId))?.body
+}
+
+/**
+ * Follow one profile body as it is edited, in this window or another.
+ *
+ * A removal is not delivered: removing the live value means "nothing is editing this profile", and a mount keeps the
+ * look it already applied rather than falling back to a default mid-session.
+ */
+export function watchProfileBody(
+  store: Live2DStore,
+  modelId: ModelId,
+  profileId: ModelProfileId,
+  handler: (body: Live2DProfileBody) => void,
 ): Unsubscribe {
-  return storage.watch<StoredLive2DProfile | undefined>(modelProfileKey(modelId, profileId), value => handler(value))
+  return store.sharedValue.watch<unknown>(profileBodyLiveKey(modelId, profileId), (value) => {
+    if (value !== undefined)
+      handler(normalizeProfileBody(value))
+  })
 }
 
 /** Delete every byte this driver persisted. `purge` is the only complete deletion path (RFC §5.10). */

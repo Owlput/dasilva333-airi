@@ -91,6 +91,25 @@ export function isProfileBodyEmpty(body: Live2DProfileBody): boolean {
 }
 
 /**
+ * Whether two bodies describe the same appearance.
+ *
+ * Compared after normalization and member by member, where absent is a value of its own: an explicit `scale: 1` and
+ * no `scale` draw the same, but they are different records, and a panel that treated them as equal would refuse to
+ * save the record it is actually showing (P3-D29). Normalization first means two bodies written under different
+ * shapes — a hand-edited record, an older build's clamp — compare by what the view would draw.
+ */
+export function isProfileBodyEqual(left: Live2DProfileBody, right: Live2DProfileBody): boolean {
+  const a = normalizeProfileBody(left)
+  const b = normalizeProfileBody(right)
+  return a.scale === b.scale
+    && a.offsetX === b.offsetX
+    && a.offsetY === b.offsetY
+    && a.anchorY === b.anchorY
+    && a.opacity === b.opacity
+    && a.expression === b.expression
+}
+
+/**
  * Fit the model inside the box, with the profile's placement applied.
  *
  * `0.95` is breathing room: a model scaled exactly to the box clips its own outline, which reads as a renderer

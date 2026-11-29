@@ -111,6 +111,17 @@ describe('live2d render pipeline', () => {
     model.uninstall()
   })
 
+  it('drifts while tracking is on but there is no pointer, instead of staring dead ahead', () => {
+    // The cursor has never entered this mount, or has just left it. Holding `NEUTRAL_FOCUS` there is the "frozen
+    // gaze" bug: a pointer target always outranks the drift, so the fallback is the only thing that can keep the
+    // face alive (P3-D31).
+    const model = fakeModel({ settings: { mouseTracking: true }, pointer: undefined })
+    model.target.motionManager!.update!({}, 1)
+
+    expect(model.focusCalls.at(-1)).toEqual({ x: 0.2, y: 0, instant: true })
+    model.uninstall()
+  })
+
   it('writes the parameter overrides every frame, and skips a NaN', () => {
     const model = fakeModel({
       overrides: { ParamAngleX: 12, ParamCheek: Number.NaN },

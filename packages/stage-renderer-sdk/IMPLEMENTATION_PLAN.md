@@ -914,8 +914,8 @@ imported by nothing new. Shipped in the slice:
   into a host canvas.
 - **Profiles** are `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }` with the fit maths in one pure
   `computeFit`; the view applies that body after `load`, on a `PROFILE` cue, on `ResetScope.PROFILE` and on
-  `ResetScope.ALL`, and a `persistent: false` cue is a try-on that is applied but not adopted. Live edits arrive
-  through `storage.watch`, not through a cue per slider move.
+  `ResetScope.ALL`, and a `persistent: false` cue is a try-on that is applied but not adopted. Live edits arrive as
+  live values, not through a cue per slider move.
 - **Prompts** are generated from the catalogue (expressions/motions/hit areas, with the exact
   `<|ACT:emotion="…"|>` / `<|ACT:motion="…"|>` tokens), stored per model **and profile**, authored in the prompt
   panel, and published at activation, at import commit and on profile creation. An arbitrated pair is recorded
@@ -923,6 +923,26 @@ imported by nothing new. Shipped in the slice:
 - Driver storage is `model/{id}` (record + catalog), `model/{id}/bytes` (base64, because the host's storage port
   JSON-serializes values), `model/{id}/profile/{profileId}` (the appearance body) and
   `model/{id}/profile/{profileId}/prompt`; documented in `docs/data-catalog.md`.
+- **Two storage ports (P3-D27, P3-D28).** `HostServices.storage` is the durable record: one backend write per `set`,
+  `watch` inside the writing window, written when the driver decides the edit is over. `HostServices.sharedValue` is
+  the live value: in memory in every window, synchronous to read, carried across windows on
+  `airi:model-driver:{driverId}:shared` with a version per key (wall time, advanced past everything seen) and a
+  writer-id tie-break, and never persisted. A driver's mount follows the live value and seeds from storage, so a drag is
+  visible in the `/actor` stage at pointer rate and a commit is one write; `storage.watch` is per window (the adapter's
+  hub is per window) and is not the cross-window answer. Each panel picks its commit point: the render and parameters
+  panels commit on release, and the appearance body is a draft with a dirty state and an explicit Save (P3-D29), because
+  a look assembled from six controls is one decision rather than six writes. A receiver applies each accepted value as
+  it arrives, so a window that falls behind replays the backlog; coalescing it on the frame and re-syncing a suspended
+  window are designed but deferred (P3-D30, `SHARED-VALUES.md` §9).
+- **The pointer has a platform source too (P3-D31).** `MountHost`'s listeners only produce events while the cursor is
+  over the mount's element, which on the desktop stage is the exception; `PointerHub.setPlatformCursor` lets the window
+  report the OS cursor it already polls (`usePlatformCursor` from the stage pages), and the hub converts it against the
+  same box into the same box-relative stream, stamped `source: PLATFORM` (`RendererPointerEvent.source`, Amendment 3).
+  The two measurements of one cursor do not agree exactly, so the mount follows the platform one from its first
+  position and the element's own only until then; a `leave` is not a position, so a mount still on the element source
+  clears its gaze and the pipeline drifts instead of holding the last point forever. The gaze pivots about
+  `settings.view.eyeOffset` (percent of the model's drawn size, `0,0` = the fit centre), because the library turns the
+  model about its centre and a bust's eyes are not there.
 - **Import is a fifth entry kind, not a manager method.** `ModelDriverEntryKind.IMPORT` resolves to
   `LIVE2D_IMPORT_SPECIFIER`; the adapter imports it through its loader table and `importEntry(driverId)` builds it
   with this window's container. The loader table is now kind-keyed and single-path (`resolve`/`specifiers`), so a
@@ -934,22 +954,23 @@ imported by nothing new. Shipped in the slice:
   route `/devtools/model-driver-live2d`, which mounts the host import panel, the driver's **own picker and panels**
   around one `MountHost` over one adapter. `DriverPickerHost` opens that same panel when the picker calls
   `requestImport` (offered only when `importEntry` answers), and selects the committed pair.
-- **The real stage renders the new path (P3-D18).** `App.vue` starts the window's adapter after first paint and
-  provides it through `provideModelDriverHost`; `RendererStage.vue` branches on the active card: a card that parses to
-  an `AvatarBinding` is drawn by a `MountHost` for that driver, a card without one keeps the legacy branch untouched,
-  and the two are exclusive so a card holding both fields during the reversal window cannot be drawn twice. The
-  verdict is `resolveAvatarState` over host facts — driver status from `hostState()`, model and profile from a
-  `pullRows()` for the binding's ids (`libs/model-drivers/avatar-state.ts`), so a model the driver no longer holds
-  renders `UnavailableModelView` rather than an empty mount. `DriverModelDialog` is the one mounted binding write:
-  it mounts the chosen driver's picker, offers the import fork through the same frame, and persists
+- **The real stage is driver-only wherever a driver can run (P3-D18, P3-D26).** `App.vue` starts the window's
+  adapter after first paint and provides it through `provideModelDriverHost`. `RendererStage.vue` branches on **the
+  driver host**, not on the card: a window with a host draws the binding through a `MountHost` and gives every other
+  card the §5.6 verdict; a window without one (web, Pocket) draws the legacy scene, because it can host no driver at
+  all. The verdict is `resolveAvatarState` over host facts — driver status from `hostState()`, model and profile from
+  a `pullRows()` for the binding's ids (`libs/model-drivers/avatar-state.ts`) — so a model the driver no longer holds
+  renders `UnavailableModelView` rather than an empty mount, and a card still on `modules.displayModelId` is
+  `legacy-unavailable` (row 3) rather than a silently drawn frozen model. `DriverModelDialog` is the one mounted
+  binding write: it mounts the chosen driver's picker, offers the import fork through the same frame, and persists
   `extensions.airi.avatar` with `withCardBinding`; it is reached from Settings → Model and from the stage's
   unavailable view, and `modules.displayModelId` is never touched.
 - **ACT tokens are executed by the driver (P3-D19).** The manifest declares `CueKind.ACT`; `./act` projects a token
   against the stored catalogue (`emotion` → expression, `motion` → `group#index`, anything else `unknown-key`) and the
   mount applies the same code path an `ExpressionCue`/`MotionCue` uses, including `animation-finished` echoing the
   transaction. The host side is one rule: `ControlStripHost` sends an `ActCue` when the active card is bound and this
-  window has an adapter, and its legacy four-way store dispatch runs only otherwise — the same condition the stage uses
-  to pick what renders, so one character is never driven twice.
+  window has an adapter; in a host window with no binding it sends nothing and writes no legacy store, because no
+  renderer is there to receive it; the legacy four-way dispatch runs only in a window with no host (P3-D26).
 - **Migration retains and restores (P3-D20).** `migrate` writes the handover under `legacy.{modelId}` (bytes base64),
   answers `retained: true`, names every member it will not interpret in `unused`, and is a no-op on replay; a different
   legacy id under the same minted `modelId` is `model-id-conflict`. `restoreLegacy` answers the legacy id plus the same
@@ -987,15 +1008,25 @@ landed with them, and the Live2D driver's own records ship inside its package (`
 for the app to merge, which discharges P2-D12 for the placed surfaces (P3-D22, P3-D23).
 `DriverPanelHost` is placed in Settings → Model for a bound character; the panels were already built and are the
 authoring surface for appearance and prompt. That placement became a **slot** on 2026-11-28 (P3-D25): the settings page
-renders `DriverPanelHost` and a `MountHost` preview for a bound card and the legacy per-format panel for a card still on
-`modules.displayModelId`, the driver grew `parameters` and `render` panels, and the knobs they edit moved into the
-driver's own storage (`settings.view`, `settings.model.{modelId}.parameters`) where its view honours them. Ambient
-motion is the one part of that page that did not move — it needs an AR-HMM engine and a speaking signal the host does
-not yet provide (speech frames, above), so its toggles were dropped rather than shipped dead.
+renders `DriverPanelHost` and a `MountHost` preview for a bound card, the driver grew `parameters` and `render` panels,
+and the knobs they edit moved into the driver's own storage (`settings.view`,
+`settings.model.{modelId}.parameters`) where its view honours them. Ambient motion is the one part of that page that
+did not move — it needs an AR-HMM engine and a speaking signal the host does not yet provide (speech frames, above),
+so its toggles were dropped rather than shipped dead.
+**The desktop cutover landed on 2026-11-29 (P3-D26).** The settings page's legacy per-format panel and the stage's
+legacy branch are no longer selected by a card; they are selected by **the window** — `legacyRendererAvailable` is
+`() => !driverHost`, so a desktop card on `modules.displayModelId` is row 3 and the page shows the unavailable state,
+while web and Pocket keep the only renderer they can ever have. The cutover also moved the selfie path onto the
+`CAPTURE` cue. It is deliberately **not** Phase 8: the legacy implementation still ships for the no-host windows, so
+Phase 8 now needs a web/Pocket host in addition to the four cutovers, and the row-3 action opens the picker/import
+because `MigrationScreen` is still unplaced. Two consequences are recorded rather than hidden: onboarding's finale
+still writes `modules.displayModelId` (so a brand-new character shows the unavailable state until bound from that
+state's action or from Settings), and the legacy authoring surfaces (`chat_rehearsal`, `EmotionCalibrationStudio`,
+`ModelCustomizer`, the H/L-HACK inspectors) still write stores no driver window renders.
 The panels/picker/prompt/profile slice closed on 2026-11-28 and is recorded in P3-D12…D15; the import surface and the
 two event orders are P3-D16 and P3-D17; where the new path renders and who binds it is P3-D18; ACT and migration
 retention are P3-D19 and P3-D20; picker placement and the i18n pass are P3-D22, where a driver's records live is
-P3-D23, and where its *settings* live is P3-D25.
+P3-D23, where its *settings* live is P3-D25, and the host-vs-card cutover is P3-D26.
 
 
 ### 6.4 Phase 6 — VRM
@@ -1135,7 +1166,9 @@ All must hold:
 1. every format’s cutoff has passed: `legacy-retention/{driverId}` exists for installs that had legacy data, and `removeAfterRelease` is at least three published releases after the cutover;
 2. the repository has published those releases — a fact checked at PR time against release history, never derived from per-user state, because a fresh install has no retention record at all;
 3. a backup created after Phase 7 exists, including driver bundles and records;
-4. the release notes state that un-migrated avatars are unavailable and how to migrate.
+4. the release notes state that un-migrated avatars are unavailable and how to migrate;
+5. **every shipping host has a driver adapter.** Since P3-D26 the legacy renderer is selected by the window, not by the card: it is the only renderer web and Pocket have. Deleting it is therefore also gated on a `provideModelDriverHost` for those entries (or on dropping them from the release set), which this plan did not previously require because the phase order assumed the Electron app was the only host that mattered;
+6. `MigrationScreen` is placed and the round trip works, so row 3's action has somewhere to go. Today it opens the picker/import path instead (P3-D26).
 
 Whether the user already deleted the host legacy copies is **not** a condition: deletion is offered per driver, is never required before removal, and a user who never answered keeps their copies until they do.
 
@@ -1143,7 +1176,9 @@ Whether the user already deleted the host legacy copies is **not** a condition: 
 
 ### 8.2 Deferred per-format deletions
 
-Nothing was deleted in Phases 3–6 (D9). Phase 8 removes, per format:
+Nothing was deleted in Phases 3–6 (D9). P3-D26 changed *which* windows reach these — a driver window never does — but
+not whether the code is present: each format's renderer is still the no-host window's, so this table is unchanged.
+Phase 8 removes, per format:
 
 | Format | Delete |
 | :--- | :--- |

@@ -30,6 +30,7 @@ import type {
   RendererMountPurpose,
   RendererMountReadinessState,
   RendererMountSurfaceKind,
+  RendererPointerEvent,
   RendererQualityHint,
 
   Unsubscribe,
@@ -42,6 +43,9 @@ import {
   CueKind,
   CueRejection,
   RendererMountReadinessState as Readiness,
+  RendererPointerPhase,
+  RendererPointerSource,
+  RendererPointerType,
   ResetScope,
 } from '@proj-airi/stage-renderer-sdk'
 import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -50,8 +54,8 @@ import { parseLive2DActToken } from '../act'
 import { Live2DView } from '../live2d/view'
 import { LIVE2D_DRIVER_ID } from '../manifest'
 import { live2dSession } from '../session'
-import { readModelParameters, readViewSettings, watchModelParameters, watchViewSettings } from '../settings'
-import { base64ToBytes, readModelBytes, readModelRecord, readProfile, watchProfile, writeModelPreview } from '../storage'
+import { modelParametersKey, readModelParameters, readViewSettings, VIEW_SETTINGS_KEY, watchModelParameters, watchViewSettings } from '../settings'
+import { base64ToBytes, profileBodyLiveKey, readModelBytes, readModelRecord, readProfileBody, watchProfileBody, writeModelPreview } from '../storage'
 
 const props = defineProps<{
   modelDriverId?: string
@@ -84,6 +88,14 @@ let readiness: RendererMountReadinessState = Readiness.UNMOUNTED
 let loaded = false
 let pointerSubscription: (() => void) | undefined
 let lastArea: string | null = null
+/**
+ * Whether this mount has heard a platform-cursor position (P3-D31).
+ *
+ * One cursor can be measured twice — by this element's own events and by the platform — and the two disagree by the
+ * window frame. Once the platform has a position, it is the one this mount follows: it is the measurement that keeps
+ * answering outside the window, and steering by both would move the head twice per frame by the difference.
+ */
+let followsPlatform = false
 /** Which model and profile this mount shows, so a profile cue can be resolved without repeating a model id. */
 let currentModelId: ModelId | undefined
 let currentProfileId: ModelProfileId | undefined
@@ -121,6 +133,9 @@ function rejected(reason: CueRejection, message: string): CueOutcome {
  * contract says AIRI must not decompose a profile (D-9). `adopt` is false for a `persistent: false` try-on — the
  * look is applied but the mount's own state still names the saved profile, so a reset puts that one back.
  *
+ * The seed is live-first (P3-D28): a mount that loads while the settings panel is dragging starts from what the
+ * drag has produced, not from the last commit, and the subscription then carries every later frame.
+ *
  * Resolves `false` when the profile does not exist, which the caller reports as `unknown-key`.
  */
 async function applyProfile(
@@ -128,26 +143,30 @@ async function applyProfile(
   profileId: ModelProfileId,
   options: { adopt: boolean } = { adopt: true },
 ): Promise<boolean> {
-  const store = live2dSession.hostServices()?.storage
+  const services = live2dSession.hostServices()
   const renderer = view.value
-  if (!store || !renderer)
+  if (!services || !renderer)
     return false
 
-  const profile = await readProfile(store, modelId, profileId)
-  renderer.applyProfile(profile?.body)
+  const body = await readProfileBody(services, modelId, profileId)
+  renderer.applyProfile(body)
 
   if (!options.adopt)
-    return profile !== undefined
+    return body !== undefined
 
   currentModelId = modelId
   currentProfileId = profileId
-  // A panel in another window edits this body; re-applying is how a slider becomes visible without a cue per pixel.
+  // One live channel, from whichever window is dragging: a slider becomes visible without a cue per pixel and
+  // without either side knowing about the other.
   unwatchProfile?.()
-  unwatchProfile = watchProfile(store, modelId, profileId, (value) => {
+  unwatchProfile = watchProfileBody(services, modelId, profileId, (value) => {
     if (currentProfileId === profileId)
-      view.value?.applyProfile(value?.body)
+      view.value?.applyProfile(value)
   })
-  return profile !== undefined
+  // Hydrate from any window still holding a draft: the subscription is live, and the request only asks holders to
+  // retransmit what they already have (P3-D27).
+  services.sharedValue.sync(profileBodyLiveKey(modelId, profileId))
+  return body !== undefined
 }
 
 /** Stop following a profile, and forget which one this mount shows. */
@@ -160,9 +179,9 @@ function releaseProfile(): void {
 /**
  * Point this mount at the driver's own settings.
  *
- * Read once, then followed: a panel in the settings window writes a knob and this mount re-applies it, without either
+ * Read once, then followed: a panel in any window publishes a live value and this mount applies it, without either
  * side knowing about the other. The theme is a service rather than storage (the host owns the accent), so it arrives
- * through `onChange` instead of a key watch.
+ * through `onChange` instead of a watch.
  */
 async function bindSettings(): Promise<void> {
   const services = live2dSession.hostServices()
@@ -171,10 +190,12 @@ async function bindSettings(): Promise<void> {
     return
 
   renderer.setTheme({ accentHue: services.theme.accentHue, isDark: services.theme.isDark })
-  renderer.applyViewSettings(await readViewSettings(services.storage))
+  renderer.applyViewSettings(await readViewSettings(services))
 
   unwatchViewSettings?.()
-  unwatchViewSettings = watchViewSettings(services.storage, value => view.value?.applyViewSettings(value))
+  unwatchViewSettings = watchViewSettings(services, value => view.value?.applyViewSettings(value))
+  // A window that was not listening when the knob moved holds the record, not the drag; one request repairs that.
+  services.sharedValue.sync(VIEW_SETTINGS_KEY)
 
   unwatchTheme?.()
   unwatchTheme = services.theme.onChange(() => {
@@ -192,9 +213,10 @@ async function bindParameters(modelId: ModelId): Promise<void> {
   const services = live2dSession.hostServices()
   if (!services)
     return
-  view.value?.applyParameterOverrides(await readModelParameters(services.storage, modelId))
+  view.value?.applyParameterOverrides(await readModelParameters(services, modelId))
   unwatchParameters?.()
-  unwatchParameters = watchModelParameters(services.storage, modelId, value => view.value?.applyParameterOverrides(value))
+  unwatchParameters = watchModelParameters(services, modelId, value => view.value?.applyParameterOverrides(value))
+  services.sharedValue.sync(modelParametersKey(modelId))
 }
 
 function releaseSettings(): void {
@@ -439,21 +461,8 @@ async function handle(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
 
 const sink: CueSink = { handle }
 
-/**
- * Edge-triggered hit-area changes.
- *
- * The host owns the pointer and converts it once per mount; this subscription is how a *renderer*-caused change is
- * noticed — the model turned, and the region under a still pointer is no longer the same one. Only edges are
- * emitted, never a per-move stream (RFC §8.5, D-3).
- */
-function onPointer(event: { point: RendererMountPoint }): void {
-  const current = view.value
-  if (!current)
-    return
-  // The view keeps the point and moves its gaze toward it in its own frame loop: the stream is the input, the value it
-  // interpolates is the renderer's (`RendererPointerService`).
-  current.setPointer(event.point)
-  const area = current.hitTest(event.point)?.areaId ?? null
+/** Enter or leave one hit area, edge-triggered: only a change is reported, never the stream that caused it. */
+function setHitArea(area: string | null): void {
   if (area === lastArea)
     return
   if (lastArea)
@@ -461,6 +470,47 @@ function onPointer(event: { point: RendererMountPoint }): void {
   if (area)
     emit('hit-area-change', { areaId: area, entered: true })
   lastArea = area
+}
+
+/**
+ * Pointer input: the gaze, and the edge-triggered hit-area changes.
+ *
+ * The host owns the pointer and converts it once per mount; this subscription is how a *renderer*-caused change is
+ * noticed — the model turned, and the region under a still pointer is no longer the same one. Only edges are
+ * emitted, never a per-move stream (RFC §8.5, D-3).
+ *
+ * One cursor, one measurement. The platform cursor and this element's own mouse events describe the same physical
+ * pointer and do not agree exactly, so as soon as the platform has reported a position this mount ignores the
+ * element's mouse positions entirely — and with them its `leave`, because the cursor leaving the element is precisely
+ * when the platform source is the only one still answering (P3-D31). Touch and pen have no platform cursor, so they
+ * always pass: a finger is not the mouse this preference is about.
+ *
+ * Until then — a browser window, or a desktop window whose platform source has not fired yet — the element's events
+ * are the input, and a leave is not a position: it clears the gaze rather than keeping the last one. Without that, the
+ * model would look at the place the cursor used to be forever, and never drift again, because a pointer target always
+ * outranks the drift.
+ */
+function onPointer(event: RendererPointerEvent): void {
+  const current = view.value
+  if (!current)
+    return
+
+  const fromPlatform = event.source === RendererPointerSource.PLATFORM
+  if (fromPlatform)
+    followsPlatform = true
+  else if (followsPlatform && event.pointerType === RendererPointerType.MOUSE)
+    return
+
+  if (event.phase === RendererPointerPhase.LEAVE || event.phase === RendererPointerPhase.CANCEL) {
+    current.setPointer(undefined)
+    setHitArea(null)
+    return
+  }
+
+  // The view keeps the point and moves its gaze toward it in its own frame loop: the stream is the input, the value it
+  // interpolates is the renderer's (`RendererPointerService`).
+  current.setPointer(event.point)
+  setHitArea(current.hitTest(event.point)?.areaId ?? null)
 }
 
 const binding: Live2DMountBinding = {
@@ -525,6 +575,7 @@ onUnmounted(() => {
   view.value = undefined
   loaded = false
   lastArea = null
+  followsPlatform = false
   moveTo(Readiness.UNMOUNTED)
   emit('disposed')
 })

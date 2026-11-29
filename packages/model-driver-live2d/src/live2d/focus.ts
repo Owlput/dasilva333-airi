@@ -46,6 +46,24 @@ export function normalizePointerTarget(
 }
 
 /**
+ * Where the gaze turns about: the fit's centre, moved to the eyes (P3-D31).
+ *
+ * The library's focus controller rotates the model about its own centre, which for a bust that fills the box is the
+ * chest. `eyeOffset` is a percentage of the model's **rendered** size, so this is the one place the two vocabularies
+ * meet: the anchor is in the mount's CSS pixels, the offset is in percent of the drawing.
+ */
+export function gazeAnchor(
+  anchor: { x: number, y: number },
+  rendered: { width: number, height: number },
+  eyeOffset: { x: number, y: number },
+): { x: number, y: number } {
+  return {
+    x: anchor.x + (eyeOffset.x / 100) * rendered.width,
+    y: anchor.y + (eyeOffset.y / 100) * rendered.height,
+  }
+}
+
+/**
  * One step of the first-order follow the pointer uses.
  *
  * `followSpeed` is the legacy panel's number: a fraction of the remaining distance covered per rendered frame, so the

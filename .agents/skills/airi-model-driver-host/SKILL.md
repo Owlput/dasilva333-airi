@@ -24,7 +24,7 @@ Read the source of truth before changing behaviour:
 | Concern | Path |
 | :--- | :--- |
 | Contract types, validators, compatibility | `packages/stage-renderer-sdk/src/{contract/,validate.ts,compatibility.ts}` |
-| Renderer adapter (transport-free) | `packages/stage-renderer-sdk/src/host/adapter.ts`, `client.ts`, `loaders.ts`, `storage.ts`, `services.ts` |
+| Renderer adapter (transport-free) | `packages/stage-renderer-sdk/src/host/adapter.ts`, `client.ts`, `loaders.ts`, `storage.ts` (durable records), `shared-value.ts` (live values across windows, P3-D27; lifecycle in `packages/stage-renderer-sdk/SHARED-VALUES.md`), `services.ts` |
 | Host core: registry, broker, mounts, records, prompts | `packages/stage-renderer-sdk/src/host/core/` |
 | Prompt reconciliation / arbitration, avatar table | `src/host/core/prompt-service.ts`, `src/host/core/binding.ts` |
 | Pointer conversion (box measured per dispatch, per mount) | `src/host/core/pointer.ts`; the element and listeners are `MountHost.vue` |
@@ -33,9 +33,9 @@ Read the source of truth before changing behaviour:
 | Stub driver, harness, in-process host, fixture components | `src/host/testing/` (`./testing` is Vue-free; components are `./testing/components`) |
 | Electron resources (windows, IPC, `state.json`) | `apps/stage-tamagotchi/src/main/services/model-drivers/`, `src/shared/model-drivers-eventa.ts` |
 | Renderer wiring and loader table | `apps/stage-tamagotchi/src/renderer/libs/model-drivers/` |
-| Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path and raises `PromptArbitrationDialog` at activation, `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card, the legacy per-format panel otherwise (P3-D25) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
+| Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path and raises `PromptArbitrationDialog` at activation, `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card, and the legacy per-format panel only in a window with no adapter (P3-D25, P3-D26) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
 | Card binding and prompt seam, migration service | `packages/stage-ui/src/libs/model-drivers/{binding,prompt,migration}.ts` |
-| First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/settings.ts` (the renderer's own knobs: `settings.view`, `settings.model.{modelId}.parameters`), `src/live2d/{view,pipeline,blink,focus,theme-shadow}.ts` (per-instance Pixi; the per-frame motion seam; blink timing; gaze mapping + drift; shadow colour), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue`, `src/panels/` (appearance, parameters, render, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
+| First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/settings.ts` (the renderer's own knobs: `settings.view`, `settings.model.{modelId}.parameters`; `preview*` publishes the live value, `commit*` writes the record — P3-D28), `src/live2d/{view,pipeline,blink,focus,theme-shadow}.ts` (per-instance Pixi; the per-frame motion seam; blink timing; gaze mapping + drift; shadow colour), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue`, `src/panels/` (appearance, parameters, render, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
 | Guards | `scripts/assert-model-driver-guards.mjs`, `scripts/architecture-guards/legacy-patterns.json`, `scripts/assert-main-dom-free.mjs` |
 
 ## Load-bearing invariants
@@ -67,13 +67,25 @@ Read the source of truth before changing behaviour:
 11. **Pointer input is converted once, per mount.** The element's box is read at dispatch time (a mount moves), the
     hub is keyed by registry mount id, points are not clamped and not DPR-scaled, and a mount that unregisters
     releases its subscriptions before the host is asked (P2-D16). A renderer that converts `clientX` itself is
-    the violation; the contract says consume `services.pointer`.
+    the violation; the contract says consume `services.pointer`. There are two **sources** of that one stream: the
+    element's DOM events and the platform cursor a window reports with `usePlatformCursor` →
+    `adapter.pointer.setPlatformCursor`, because a DOM event stops existing when the cursor leaves the mount (P3-D31).
+    The event's `source` names which one it is, and a renderer that steers by the cursor follows `PLATFORM` once it has
+    seen one — the two measurements of one cursor differ by the window frame, so following both moves the drawing
+    twice. A platform point outside the box arrives unclamped, and a `leave` means "no pointer" only for a renderer
+    still on the element source.
 12. **The renderer's settings are the renderer's (P3-D25).** Frame cap, shadow, blink, pointer follow and per-model
     parameter overrides live in the driver's storage (`settings.view`, `settings.model.{modelId}.parameters`) and are
-    written by the driver's own panels. AIRI's Model settings page is a **slot**: a bound card renders
-    `DriverPanelHost` and `MountHost` (the preview); a card on `modules.displayModelId` keeps the legacy per-format
-    panel. A knob the driver does not honour must not ship — a control that changes nothing is worse than a missing
-    one.
+    written by the driver's own panels. An edit is two steps (P3-D28): the live value on `input`, the durable record on
+    `change` — except the profile body, which is a draft saved explicitly (P3-D29). AIRI's Model settings page is a
+    **slot**: a bound card renders `DriverPanelHost` and `MountHost` (the preview). A knob the driver does not honour
+    must not ship — a control that changes nothing is worse than a missing one.
+13. **The legacy renderer is the no-adapter path, not a per-card fallback (P3-D26).** The switch is
+    the driver host, not the card: `RendererStage.vue` and `model-settings/index.vue` pass
+    `legacyRendererAvailable: () => !driverHost` and guard their legacy template with the same value. A card
+    on `modules.displayModelId` in a host window is §5.6 row 3 (`legacy-unavailable`), never a silently drawn
+    frozen model. The legacy implementation stays in the tree because web and Pocket have no `provideModelDriverHost`
+    and it is the only renderer they will ever have; deleting it is Phase 8's job and now needs a web/Pocket host too.
 
 ## Workflows
 
@@ -85,17 +97,17 @@ window runs the code) → `adapter.mountComponent` (manager names the specifier;
 `MountHost` also registers the element's box with `adapter.pointer` and forwards capture-phase events; the renderer
 reads them through `services.pointer.subscribe(mountId, …)` (P2-D16).
 
-**Render the new path on the stage.** `RendererStage.vue` reads the active card (`readCardBinding`): a card that
-parses to an `AvatarBinding` renders a `MountHost` for that driver, a card without one keeps every legacy scene
-branch. The two are exclusive — a card can hold both fields during the reversal window — and the verdict comes from
-`resolveAvatarState` over host facts (`libs/model-drivers/avatar-state.ts`: `hostState()` for the driver status,
-`pullRows()` for the model and profile), so a model the driver no longer holds shows `UnavailableModelView` rather
-than an empty mount. The stage imports no app module: the adapter arrives through `provideModelDriverHost`, provided by
-the app entry (`App.vue`) after first paint, and an undefined adapter means `driver-missing` (web/Pocket). The same
-injection carries the window's `HostPromptService`, which the binding dialog uses to reconcile the card's prompt
-snapshot in the same write (§5.4). User actions that need to bind a model open `DriverModelDialog`, which is the only
-mounted caller of `bindCardModel`/`withCardBinding`; it writes `extensions.airi.avatar` and never
-`modules.displayModelId` (P3-D18).
+**Render the new path on the stage.** `RendererStage.vue` branches on **the driver host, not the card** (P3-D26): a
+window with one renders the card's `AvatarBinding` through `MountHost`, and every other card gets the §5.6 verdict
+(`libs/model-drivers/avatar-state.ts`: `hostState()` for the driver status, `pullRows()` for the model and profile),
+so a model the driver no longer holds, or a card still on `modules.displayModelId`, shows `UnavailableModelView`
+rather than an empty mount or a frozen legacy model. A window **without** an adapter (web/Pocket, where `App.vue`
+never calls `provideModelDriverHost`) keeps the legacy scene branch: it can host no driver at all, so that branch is
+its only renderer. The same injection carries the window's `HostPromptService`, which the binding dialog uses to
+reconcile the card's prompt snapshot in the same write (§5.4). User actions that need to bind a model open
+`DriverModelDialog`, which is the only mounted caller of `bindCardModel`/`withCardBinding`; it writes
+`extensions.airi.avatar` and never `modules.displayModelId` (P3-D18). Selfies go through the contract on this path:
+`captureFrame` sends `CueKind.CAPTURE` to this window's `stage/stage` mount instead of reading a legacy canvas ref.
 
 **Add a driver entry kind or specifier.** Both halves must agree: the manager's `entry` in the driver package, the
 app's static `shared/model-driver-specifiers.ts`, and the renderer loader table. The registry refuses a manifest
@@ -141,18 +153,27 @@ but nothing can obtain `confirmImport` without a probe over files, so `migrate` 
 **Drive a bound character with ACT.** `ActCue` carries the token verbatim; the driver owns the meaning. The Live2D
 manifest declares `CueKind.ACT`, `./act` projects the published forms (`<|ACT:emotion="…"|>`, `<|ACT:motion="…"|>`) and
 the mount applies them through the same code path as an expression/motion cue. The host sends the cue only when the
-active card is bound and this window has an adapter (`ControlStripHost`), and its legacy four-way store dispatch runs
-otherwise — the same condition the stage uses to pick what renders, so one character is never driven twice. A token the
-catalogue does not name is refused as `unknown-key`; it is never guessed into a fallback motion.
+active card is bound and this window has an adapter (`ControlStripHost`). In a host window with no binding it sends
+nothing and writes no legacy store — no renderer is there to receive it; its legacy four-way store dispatch runs only
+in a window with no adapter (P3-D26), which is the same rule the stage uses to pick what renders, so one character is
+never driven twice. A token the catalogue does not name is refused as `unknown-key`; it is never guessed into a fallback
+motion.
 
 **Move a renderer setting into its driver (P3-D25).** Four steps, and skipping the third is how a dead control ships:
 
 1. **Store it in the driver**, not in AIRI: a dotted key under the driver's namespace (`settings.view` for
    driver-wide knobs, `settings.model.{modelId}.<field>` when it is per model — the trailing field keeps `model_1` from
-   prefixing `model_10`). Normalize on read (`NaN`, a string, a hand-edited record → the default), merge on write, and
-   keep a `watch*` helper so a panel in one window reaches a mount in another.
-2. **Expose it from a panel**, not from a host component: the panel writes storage and sends nothing; the mount is
-   already following the key.
+   prefixing `model_10`). Normalize on read (`NaN`, a string, a hand-edited record → the default). **Two ports, one
+   edit** (P3-D28): a control's `input` publishes a live value through `services.sharedValue`, its `change` commits the
+   record through `services.storage.set`, and a discrete control does both — except the appearance body, which is a
+   draft whose Save button commits (P3-D29). That is the cross-window answer (P3-D27):
+   the SDK owns one `BroadcastChannel` per driver per window, carries the value with a version per key (wall time,
+   advanced past everything seen) and the writer id as tie-break, and never persists it — because
+   `HostServices.storage.watch` stops at the window boundary,
+   so a mount in the actor window would otherwise keep whatever it loaded with, and because a durable write per
+   pointer move is the stutter this split exists to remove.
+2. **Expose it from a panel**, not from a host component: the panel publishes and commits and sends nothing; every
+   window's mount follows the live value already, and one that loads mid-drag seeds from it (`read*` is live-first).
 3. **Make the view honour it.** A per-frame setting belongs in `live2d/pipeline.ts` (it patches
    `internalModel.motionManager.update`, the seam after the motion advance and before `saveParameters()`); a
    per-frame-rate or filter setting belongs in `view.ts` (PIXI's own `ticker.maxFPS`, `DropShadowFilter` with the hue
@@ -168,7 +189,7 @@ change that fixes its violation (the check fails on a stale entry).
 
 ```bash
 # the contract, adapter, host core, host service, host UI logic and the fixture
-pnpm -F @proj-airi/stage-renderer-sdk test      # 23 suites / 327 tests
+pnpm -F @proj-airi/stage-renderer-sdk test      # 24 suites / 348 tests
 pnpm -F @proj-airi/stage-renderer-sdk typecheck
 pnpm -F @proj-airi/model-driver-live2d typecheck
 pnpm -F @proj-airi/stage-ui typecheck
@@ -177,7 +198,7 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's fifteen suites (103 assertions) run without `vitest` through the fallback runner, because they are
+The Live2D driver's fifteen suites (113 assertions) run without `vitest` through the fallback runner, because they are
 pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM):
 
 ```bash
@@ -210,7 +231,8 @@ pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types -
   ../../packages/stage-ui/src/libs/model-drivers/prompt.test.ts \
   ../../packages/stage-ui/src/libs/model-drivers/migration.test.ts \
   ../../packages/stage-ui/src/libs/model-drivers/avatar-state.test.ts \
-  ../../packages/stage-ui/src/libs/model-drivers/reason.test.ts
+  ../../packages/stage-ui/src/libs/model-drivers/reason.test.ts \
+  ../../packages/stage-ui/src/libs/model-drivers/platform-cursor.test.ts
 ```
 
 If `vitest` cannot start (sandbox without child-process stdio), the package ships
@@ -224,7 +246,14 @@ bundles `electron.vite.config.ts` with esbuild), so an app build has to run outs
 Manual smoke that no suite replaces: the Electron eventa hop (`webContents` identity, `emitTo`, `state.json` on disk),
 the shared background window, and the dev routes (`/devtools/model-driver-stub`,
 `/devtools/model-driver-vrm-spike`, and `/devtools/model-driver-live2d`, which mounts the real Live2D mount, panels
-and picker around one `MountHost`).
+and picker around one `MountHost`). For the P3-D26 switch specifically: in Electron a card with **no** `avatar` must
+show `UnavailableModelView` on the stage (never the frozen `displayModelId`) and Settings → Model must show the slot's
+unavailable state, not a per-format panel; a selfie must capture the driver's frame through the `CAPTURE` cue; and
+`stage-web` must still draw the legacy scene, because it has no host. For P3-D27/P3-D28: with Settings and the `/actor` window
+both open, drag an appearance slider (and change a render knob) and watch the actor stage follow at pointer rate — the
+preview alone is not evidence, because it shares a window with the panel and would update even with no transport at
+all. Then **release** the slider and reload `/actor`: the committed record must survive, which is what shows the
+`change` half ran and the live value was not the only write.
 
 ## Pitfalls seen in practice
 
@@ -257,6 +286,11 @@ and picker around one `MountHost`).
   give a *new* host-frame event a camelCase name (`noPicker` in `DriverPickerHost`) instead of extending the exception.
 - A Vue prop declared as bare `String`/`Object` resolves to `string`/`Record<string, any>`, so a component whose
   contract wants an enum or `HostServices` silently becomes unassignable — use `PropType<T>` (P2-D17).
+- **Branch on the host, not on the resolved adapter.** `useModelDriverHost()` answers synchronously at `provide` time,
+  but `adapter` is a `ShallowRef` that fills in after the bootstrap resolves. A surface that tests `adapter` to decide
+  "driver window or legacy window" therefore takes the legacy branch for that first window and flashes a model the
+  driver is about to replace. `legacyRendererAvailable` and both template guards use `!driverHost` (P3-D26); the
+  adapter is only what gets passed into `MountHost`/`DriverPanelHost`.
 - The six host frames were unplaced until the Live2D slice; "a panel renders in settings" is still only true where a
   frame is mounted. Today the placed ones are `MountHost` (in `RendererStage`, in the **Model settings preview**, and in
   the dev routes), `DriverPanelHost` in Settings → Model (as that page's slot for a bound card, P3-D25),
@@ -294,10 +328,12 @@ and picker around one `MountHost`).
 - `adapter.servicesFor(driverId)` reads a plain `Map`, so a `computed` that calls it **before** `ensureEntry` resolves
   caches `undefined` for that frame's whole life and the picker never mounts. Read it after the entry starts and put
   it in a `ref` (`DriverPickerHost` does).
-- A card can hold both `extensions.airi.avatar` and the frozen `modules.displayModelId` during the reversal window:
-  the stage branches on the binding and must not also render the legacy scene, or the character is drawn twice
-  (P3-D18). The same rule governs actions: a bound card's ACT tokens go over the cue channel and must not also reach
-  `live2dStore.triggerEmotion`/`triggerMotion` (P3-D19).
+- A card can hold both `extensions.airi.avatar` and the frozen `modules.displayModelId` during the reversal window.
+  Since P3-D26 the stage does not choose between them by their presence — it chooses by whether this window has an
+  adapter — so the rule is: a window that provided a host must **never** fall through to the legacy scene for an unbound
+  card (`legacyRendererAvailable: () => !driverHost`), or the frozen model is drawn behind the unavailable state.
+  The same rule governs actions: a bound card's ACT tokens go over the cue channel, and a host window's unbound
+  card gets no legacy store write (P3-D19, P3-D26).
 - A driver's `migrate` retains; it does not import. Importing there would leave a row behind when the host records a
   refusal and would make the host's check-then-skip (§6.5 step 4) skip a model the host never marked (P3-D20).
 - **A preview is a driver product, written by the mount that rendered the model** (P3-D21). `writeModelPreview` is a
@@ -318,12 +354,53 @@ and picker around one `MountHost`).
   `prompt.onResolution` instead of republishing it (P3-D13).
 - **A profile body is driver state, applied through one pure function.** `computeFit` is the placement rule; the view is
   its only drawing caller. A `PROFILE` cue with `persistent: false` is a try-on — apply it, but do not adopt it as the
-  mount's saved profile, or `ResetScope.PROFILE` will restore the try-on. Live edits arrive through `storage.watch`, not
-  a cue per slider move (P3-D14).
+  mount's saved profile, or `ResetScope.PROFILE` will restore the try-on. Live edits arrive as live values
+  (`sharedValue`) — never a cue per slider move (P3-D14, P3-D27).
 - **`HostServices.storage` JSON-serializes values.** It is unstorage over IndexedDB, so a `Uint8Array` stored through
   it comes back as a numeric-keyed object, silently. The Live2D driver stores its `.zip` as base64 for that reason
   (`packages/model-driver-live2d/src/storage.ts`); a driver that needs real binary needs a raw setter or its own
   blob store, not `set()`.
+- **`storage` is a commit the driver chooses; a drag belongs on `sharedValue` (P3-D28).** `services.storage.set` is one
+  backend write that resolves when the value is stored — there is no write-behind queue and no implicit delay, because
+  an SDK that schedules writes is an SDK deciding when the driver's record changes. A control's `input` publishes the
+  live value (`services.sharedValue`, synchronous, every window), its `change` commits the record, and a discrete
+  control does both. A driver that calls `storage.set` per pointer move re-creates the IndexedDB stutter the split
+  exists to remove; a driver that only previews and never commits makes the record revert on reload. The commit is a
+  no-op when nothing was previewed, and a hard kill inside an interaction loses the last live frame, not a record.
+  The exception is a **composed** record: the appearance body is a draft that commits on an explicit Save, with the
+  panel showing `isProfileBodyEqual(draft, stored)` as "unsaved changes" (P3-D29) — a look assembled from six controls is
+  one decision, not six.
+- **`watch` is scoped to one window; cross-window live values are the SDK's second port (P3-D27).** The adapter builds
+  one `DriverStorageHub` per window (`host/adapter.ts`), so a write in the Settings window notifies the preview mount
+  beside it and nothing in the actor window. The symptom is precise: the settings **preview** (same window as the
+  panel) follows a slider and the **stage** in another window does not, until it reloads. The answer is
+  `HostServices.sharedValue` (`host/shared-value.ts`): the SDK owns one `BroadcastChannel` per driver per window, names
+  it `airi:model-driver:{driverId}:shared`, carries the **value** with a version per key (wall time, advanced past
+  everything seen) and the writer id as tie-break, and applies only a newer write — so a late message cannot undo a
+  newer one and two same-tick writes leave every window on the same winner. A `v: 1` wire revision is checked before
+  any field. A window that missed a write calls `sync(key)`: the request carries its own entry and each holder
+  **broadcasts** the entry it already has, so the round converges everyone on the maximum without minting a version —
+  asking must never outrank an editor, which is why this is not on `get`. A driver does not own a `BroadcastChannel`
+  for this any more (`src/sync.ts` was removed): two transports are two orderings for one value. Only the driver names
+  keys; AIRI never reads one. The lifecycle is `packages/stage-renderer-sdk/SHARED-VALUES.md`.
+- **A slow window replays the backlog, and a suspended one is not repaired (P3-D30).** Nothing in `sharedValue`
+  coalesces: `apply` runs the watcher once per accepted entry, and the profile body's watcher costs a `fit()` plus a
+  forced `app.render()`, so a window that was busy re-renders every intermediate value and blocks the same queue that
+  is delivering them. A window that runs no main thread misses writes outright — no sender retries, and nothing
+  listens for `visibilitychange` — so it converges at the next hydration or write; until then it keeps *shadowing*
+  the record, because reads are live-first. A receiver-side coalescer and a resume `sync` were both designed and are
+  not in the tree: the record is written only on save, and a live value is a best-effort sample
+  (`SHARED-VALUES.md` §9). Do not "fix" a lagging stage by making the hub persist or retry — that moves the decision
+  to save away from the user.
+- **The pointer a mount receives is not where the cursor is (P3-D31).** `MountHost` listens on the mount's element, so
+  a `pointermove` exists only while the cursor is over it: outside the stage window, or over an overlay that is not a
+  descendant of the mount, there is no event at all and the gaze holds its last point. Two things fix it and both are
+  needed — the window reports the OS cursor it already polls
+  (`usePlatformCursor(useModelDriverHost(), () => ({ x, y }))` in `pages/index.vue` and `pages/actor.vue`), and the
+  mount **prefers** that source (`event.source === PLATFORM` sets `followsPlatform`, and the element's mouse events are
+  ignored from then on, `leave` included — otherwise two measurements fight and the head jumps by the window-frame
+  offset). Symptom of dropping the first: the head stops the moment the cursor leaves the window. Symptom of mixing
+  both: the head moves twice per frame, and only in the desktop app.
 - **A prefix scan through the app's storage port is the one storage operation that can lie.** Writes and single-key
   reads compose the mount and the driver's `base` correctly; the scan does not. `unstorage/drivers/indexedb`'s
   `getKeys()` ignores its `base` argument and returns `idb-keyval` keys already prefixed with `airi-local:`, and

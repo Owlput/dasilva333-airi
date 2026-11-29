@@ -9,7 +9,9 @@
  * A window without one is not an error: stage-web and stage-pocket do not run driver code yet, so `undefined` is the
  * honest answer there and every consumer renders its legacy path. That is why the adapter is a ref and not a value:
  * the app provides it before bootstrapping and fills it in when the bootstrap resolves, and a surface that mounted
- * first re-renders when it appears.
+ * first re-renders when it appears. **Presence of this key, not the resolved adapter, is what makes a window a driver
+ * window** (P3-D26): a surface that switched on `adapter` would fall back to the legacy renderer for the bootstrap
+ * window and flash a model the driver is about to replace.
  */
 import type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
 import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
