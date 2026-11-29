@@ -16,8 +16,20 @@ export type GunslingerStance = 'off' | 'cat' | 'blk' | 'gray'
 // from a superseded generation. See docs/project-hmr-resilience-architecture.md.
 let stageModelEpoch = 0
 
+/**
+ * Whether this window is the Control Strip — the frameless floating bar, not a stage surface.
+ *
+ * The strip mirrors window state and draws no character, so it never resolves a stage model. Detected with the
+ * predicate this module has always used (Electron plus the root hash); on the web build the root window renders the
+ * stage, so `window.electron` keeps it out of the Control Strip branch there.
+ */
+export function isControlStripWindow(): boolean {
+  return typeof window !== 'undefined'
+    && Boolean((window as any).electron)
+    && (window.location.hash === '#/' || window.location.hash === '')
+}
+
 export const useSettingsStageModel = defineStore('settings-stage-model', () => {
-  const displayModelsStore = useDisplayModelsStore()
   let stageModelUpdateQueue: Promise<void> = Promise.resolve()
   const stageModelStorageKey = 'settings/stage/model'
   const gunslingerStanceStorageKey = 'settings/stage/gunslinger-stance'
@@ -125,43 +137,16 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
       return
     }
 
+    // NOTICE: The Control Strip draws no stage. The Actor Stage window resolves and mounts the character itself
+    // through the model-driver host, so resolving it here only pulled the display-model catalog — and, for an
+    // imported model, the model binary — into a window whose only use of the result was a renderer label. The
+    // return sits above the catalog access so that window never even instantiates the display-model store.
+    if (isControlStripWindow())
+      return
+
     try {
+      const displayModelsStore = useDisplayModelsStore()
       const model = await displayModelsStore.getDisplayModel(selectedModelId)
-
-      const isControlStrip = typeof window !== 'undefined' && (window as any).electron && (
-        window.location.hash === '#/'
-        || window.location.hash === ''
-      )
-
-      if (isControlStrip) {
-        if (model) {
-          switch (model.format) {
-            case DisplayModelFormat.Live2dZip:
-              stageModelRenderer.value = 'live2d'
-              break
-            case DisplayModelFormat.VRM:
-              stageModelRenderer.value = 'vrm'
-              break
-            case DisplayModelFormat.SpineZip:
-              stageModelRenderer.value = 'spine'
-              break
-            case DisplayModelFormat.PMXZip:
-            case DisplayModelFormat.PMXDirectory:
-            case DisplayModelFormat.PMD:
-              stageModelRenderer.value = 'mmd'
-              break
-            default:
-              stageModelRenderer.value = 'disabled'
-              break
-          }
-          stageModelSelectedDisplayModel.value = model
-        }
-        else {
-          stageModelSelectedDisplayModel.value = undefined
-          stageModelRenderer.value = 'disabled'
-        }
-        return
-      }
 
       console.log('[StageModel:performUpdateStageModel] Fetched model from displayModelsStore:', {
         selectedModelId,

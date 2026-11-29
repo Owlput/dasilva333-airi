@@ -6,7 +6,7 @@ import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { refManualReset } from '@vueuse/core'
 import { generateSpeech } from '@xsai/generate-speech'
 import { defineStore, storeToRefs } from 'pinia'
-import { computed, onMounted, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { toXml } from 'xast-util-to-xml'
 import { x } from 'xastscript'
 
@@ -186,13 +186,11 @@ export const useSpeechStore = defineStore('speech', () => {
     activeSpeechProvider.value = 'speech-noop'
   }
 
-  onMounted(() => {
-    loadVoicesForProvider(activeSpeechProvider.value).then(() => {
-      if (activeSpeechVoiceId.value) {
-        activeSpeechVoice.value = availableVoices.value[activeSpeechProvider.value]?.find(voice => voice.id === activeSpeechVoiceId.value)
-      }
-    })
-  })
+  // NOTICE: Voices are not listed here at startup. The listing runs a provider validation and, for a remote provider,
+  // an HTTP round-trip — work that only the voice picker consumes, and that the Control Strip (which instantiates this
+  // store on boot) has no use for until the popover opens. Synthesis does not depend on it either: a missing voice
+  // object is rebuilt from `activeSpeechVoiceId` (`ControlStripHost`'s playback path). The picker calls
+  // `loadVoicesForProvider()` when it opens, and provider switches already reload it in the watcher above.
 
   const updateActiveVoice = () => {
     const voiceId = activeSpeechVoiceId.value

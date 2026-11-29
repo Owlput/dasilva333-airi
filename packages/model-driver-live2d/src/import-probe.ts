@@ -14,7 +14,7 @@ import JSZip from 'jszip'
 
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
-import { bytesToBase64, writeModelBytes, writeModelRecord, writeProfile } from './storage'
+import { writeModelBytes, writeModelRecord, writeProfile } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
 const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
@@ -189,7 +189,6 @@ interface CommitOptions {
 async function commitLive2DImport(options: CommitOptions): Promise<ContractResult<ModelImportCommit>> {
   const { archive, inspection, storage, driverId, selections, notify } = options
   const bytes = new Uint8Array(await archive.arrayBuffer())
-  const encoded = bytesToBase64(bytes)
   const entries: ModelImportCommitEntry[] = []
 
   for (const selection of selections) {
@@ -206,7 +205,7 @@ async function commitLive2DImport(options: CommitOptions): Promise<ContractResul
         hitAreas: inspection.hitAreas,
       }
       // Write the record last: a half-written import that never appears in `listModels` is the safe failure.
-      await writeModelBytes(storage, selection.modelId, encoded)
+      await writeModelBytes(storage, selection.modelId, bytes)
       await writeProfile(storage, selection.modelId, {
         profileId: selection.profileId,
         name: 'Default',

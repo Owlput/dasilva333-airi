@@ -28,6 +28,13 @@ function memoryStorage(): HostStorageInterface & { dump: () => Record<string, un
     set: async <T>(key: string, value: T) => {
       values.set(key, value)
     },
+    getBytes: (key: string) => {
+      const value = values.get(key)
+      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+    },
+    setBytes: async (key: string, bytes: Uint8Array) => {
+      values.set(key, bytes)
+    },
     remove: (key: string) => {
       values.delete(key)
       return Promise.resolve()
@@ -163,8 +170,8 @@ describe('restoring a legacy entry', () => {
   it('re-emits from the imported row once the model exists, because that is the live copy', async () => {
     const storage = memoryStorage()
     await migrateLive2DEntry(storage, handover())
-    // 'UEsDBA==' decodes to the same four bytes, but from `model.{id}.bytes` rather than the retained payload.
-    await writeModelBytes(storage, 'model_new', 'UEsDBA==')
+    // The same four bytes as the retained payload, but from `model.{id}.bytes` rather than the retained entry.
+    await writeModelBytes(storage, 'model_new', new Uint8Array([80, 75, 3, 4]))
 
     const restored = await restoreLive2DLegacyPayload(storage, 'model_new')
     expect(restored.ok).toBe(true)

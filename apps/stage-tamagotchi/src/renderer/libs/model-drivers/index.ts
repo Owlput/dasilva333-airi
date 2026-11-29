@@ -28,6 +28,7 @@ import { createRendererHostStorage } from './storage'
 
 export * from './eventa-client'
 export * from './loaders'
+export * from './preload'
 export * from './storage'
 
 export type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'

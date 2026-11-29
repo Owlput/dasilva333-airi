@@ -22,6 +22,7 @@ import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import { electron, electronApplySizePreset, electronStageToggleVisibility, electronStartDraggingWindow } from '../../shared/eventa'
+import { reportStageModelReady } from '../libs/stage-window-boot'
 import { useWindowStore } from '../stores/window'
 
 const toggleStageVisibility = useElectronEventaInvoke(electronStageToggleVisibility)
@@ -331,6 +332,9 @@ watch(stageState, (val) => {
   console.log('[Actor Window] stageState changed:', val)
   if (val === 'mounted') {
     broadcastModelReady('ready')
+    // This window's own boot waits on this one, not on the app-wide broadcast: another window's mounted stage must
+    // not end this window's deferral (P3-D33, `libs/stage-window-boot.ts`).
+    reportStageModelReady()
   }
 }, { immediate: true })
 
@@ -455,6 +459,10 @@ async function handleGetSuggestions(guidance: string) {
   actorSuggestions.value = []
 
   try {
+    // This dock is the one place in the stage window that reads chat history, and the stage window defers its chat
+    // stores until the model is on screen (P3-D33). `initialize` is idempotent, so the wait belongs here — a user
+    // action — rather than in front of the first frame.
+    await chatSessionStore.initialize()
     const characterNameVal = cardStore.activeCard?.name || 'Companion'
     const messagesVal = chatSessionStore.messages || []
 

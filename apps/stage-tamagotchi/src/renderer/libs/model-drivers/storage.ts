@@ -47,6 +47,16 @@ const LOCAL_DRIVER_BASE = 'airi-local'
 export interface UnstorageLike {
   getItem: <T = unknown>(key: string) => Promise<T | null>
   setItem: (key: string, value: unknown) => Promise<void>
+  /**
+   * The backend's unserialized pair.
+   *
+   * `unstorage` gives them to a driver that has them: `unstorage/drivers/indexedb` implements both over `idb-keyval`,
+   * so a value written this way is stored as the value itself (a `Uint8Array` stays a `Uint8Array` in IndexedDB)
+   * rather than as a serialized string. A driver without them makes `unstorage` fall back to `base64:`-prefixed
+   * strings, which is correct and 33% larger.
+   */
+  getItemRaw: <T = unknown>(key: string) => Promise<T | null>
+  setItemRaw: (key: string, value: unknown) => Promise<void>
   removeItem: (key: string) => Promise<void>
   getKeys: (base?: string) => Promise<string[]>
 }
@@ -115,6 +125,25 @@ export function createUnstoragePort(backend: UnstorageLike, options: UnstoragePo
 
     async set<T>(key: string, value: T) {
       await backend.setItem(toBackendKey(key), value)
+    },
+
+    /**
+     * Read a driver's archive as bytes, without the base64 round trip.
+     *
+     * The app's `local:` mount is `indexedDbDriver`, which implements `getItemRaw`/`setItemRaw` over `idb-keyval`:
+     * IndexedDB stores a `Uint8Array` through structured clone, so the array comes back as an array and never
+     * becomes a string. That is the whole reason this pair exists — a 30 MB Live2D archive base64s to 40 MB, and
+     * the decode allocates the binary string *and* the copy on the same thread that then parses the model.
+     */
+    async getBytes(key: string) {
+      const value = await backend.getItemRaw<unknown>(toBackendKey(key))
+      // A key an older release wrote as a base64 string is not bytes. Answering `undefined` is what lets the driver
+      // fall back to its own decoder; answering the string would put a `string` where the contract promises an array.
+      return value instanceof Uint8Array ? value : undefined
+    },
+
+    async setBytes(key: string, bytes: Uint8Array) {
+      await backend.setItemRaw(toBackendKey(key), bytes)
     },
 
     async remove(key: string) {

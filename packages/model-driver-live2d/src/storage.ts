@@ -6,7 +6,7 @@
  *
  * ```text
  * model.{modelId}                  StoredLive2DModel — name, byte size, profiles, parsed capability catalog
- * model.{modelId}.bytes            the `.zip` the user imported, base64 (see the note below)
+ * model.{modelId}.bytes            the `.zip` the user imported, as raw bytes (see the note below)
  * model.{modelId}.profile.{id}     a profile body (JSON-safe, driver-defined)
  * ```
  *
@@ -20,11 +20,13 @@
  * The prompt's own key (`model.{modelId}.profile.{profileId}.prompt`) is declared in `prompt.ts`, beside the code
  * that reads and writes it.
  *
- * **Why base64.** `HostServices.storage` is unstorage over IndexedDB, and its `set` path JSON-serializes values:
- * a `Uint8Array` would arrive as `{ "0": 12, "1": 34, … }` — corrupted, and silently so. The adapter exposes no
- * raw/binary setter, so the safe encode is the honest one at this contract revision. The cost is ~33% on disk and
- * a transient string while decoding; a dedicated blob store belongs to the transfer/backup work (Phase 7), where the
- * bundle format is specified, not to this slice.
+ * **Why the bytes key is not base64 (P3-D32).** A model archive is the one value here that is not JSON, and the port's
+ * `set` serializes: a `Uint8Array` would arrive as `{ "0": 12, "1": 34, … }` — corrupted, silently. The first version
+ * of this driver therefore base64'd it, which cost ~33% on disk and, on every load, a stored string plus the
+ * `atob` binary string plus the copied `Uint8Array` — two full-size allocations on the thread that then unzips and
+ * parses the model. The contract now carries `getBytes`/`setBytes` for exactly this, and the app's port implements
+ * them over `unstorage`'s raw pair, so IndexedDB stores the array natively (Amendment 4). `readModelBytes` still
+ * decodes a base64 string when it finds one, because a model imported before the change is still a valid record.
  */
 import type { HostStorageInterface, ModelId, ModelProfileId, Unsubscribe } from '@proj-airi/stage-renderer-sdk'
 
@@ -110,12 +112,24 @@ export async function removeModelRecord(storage: HostStorageInterface, modelId: 
   }
 }
 
-export async function readModelBytes(storage: HostStorageInterface, modelId: ModelId): Promise<string | undefined> {
-  return storage.get<string>(modelBytesKey(modelId))
+/**
+ * The model's archive, as bytes.
+ *
+ * Byte-first: the port hands back the array IndexedDB stored, so a load is one read. A record written before the
+ * byte pair existed holds a base64 string, which `getBytes` refuses (it answers `undefined` rather than a string
+ * cast to bytes) — so the fallback below decodes it, and the next import writes bytes. The fallback is a read path
+ * only: writing both forms would double every archive on disk, which is the cost this change removes.
+ */
+export async function readModelBytes(storage: HostStorageInterface, modelId: ModelId): Promise<Uint8Array | undefined> {
+  const bytes = await storage.getBytes(modelBytesKey(modelId))
+  if (bytes)
+    return bytes
+  const encoded = await storage.get<string>(modelBytesKey(modelId))
+  return encoded ? base64ToBytes(encoded) : undefined
 }
 
-export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, base64: string): Promise<void> {
-  await storage.set(modelBytesKey(modelId), base64)
+export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, bytes: Uint8Array): Promise<void> {
+  await storage.setBytes(modelBytesKey(modelId), bytes)
 }
 
 /**

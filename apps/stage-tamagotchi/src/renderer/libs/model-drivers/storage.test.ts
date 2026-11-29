@@ -54,6 +54,15 @@ class IndexedDbShapedBackend implements UnstorageLike {
     this.data.set(this.makeKey(key), value)
   }
 
+  /** `indexedb` implements both natively: same store, no serialization either way. */
+  async getItemRaw<T>(key: string): Promise<T | null> {
+    return this.getItem<T>(key)
+  }
+
+  async setItemRaw(key: string, value: unknown): Promise<void> {
+    return this.setItem(key, value)
+  }
+
   async removeItem(key: string): Promise<void> {
     this.data.delete(this.makeKey(key))
   }
@@ -82,6 +91,14 @@ class HonestBackend implements UnstorageLike {
 
   async setItem(key: string, value: unknown): Promise<void> {
     this.data.set(this.makeKey(key), value)
+  }
+
+  async getItemRaw<T>(key: string): Promise<T | null> {
+    return this.getItem<T>(key)
+  }
+
+  async setItemRaw(key: string, value: unknown): Promise<void> {
+    return this.setItem(key, value)
   }
 
   async removeItem(key: string): Promise<void> {
@@ -175,6 +192,30 @@ for (const [label, createBackend] of BACKENDS) {
       }
     })
 
+    it('carries an archive as bytes, and does not hand a base64 record back as one', async () => {
+      const { backend, port } = await seeded()
+      const archive = new Uint8Array([80, 75, 3, 4, 0, 255, 128])
+
+      await port.setBytes('airi-driver.ai.moeru.airi.live2d.model.a.bytes', archive)
+
+      // Bytes survive the whole layer unchanged — the backend stored the array, not a string, and no base64 prefix
+      // appears anywhere in what it holds.
+      const restored = await port.getBytes('airi-driver.ai.moeru.airi.live2d.model.a.bytes')
+      expect(Array.from(restored as Uint8Array)).toEqual([80, 75, 3, 4, 0, 255, 128])
+      expect((await backend.getItemRaw('local:airi-driver.ai.moeru.airi.live2d.model.a.bytes')) instanceof Uint8Array).toBe(true)
+
+      // The old encoding is not silently upgraded: a key an earlier release wrote as base64 answers "no bytes", so
+      // the driver reads it with `get` and decodes it itself.
+      await port.set('airi-driver.ai.moeru.airi.live2d.model.b.bytes', 'UEsDBA==')
+      expect(await port.getBytes('airi-driver.ai.moeru.airi.live2d.model.b.bytes')).toBeUndefined()
+
+      // A byte key is still a listed key, so a driver's own enumeration (and its `purge`) reaches it.
+      expect((await port.keys('airi-driver.ai.moeru.airi.live2d.')).sort()).toEqual([
+        'airi-driver.ai.moeru.airi.live2d.model.a.bytes',
+        'airi-driver.ai.moeru.airi.live2d.model.b.bytes',
+      ])
+    })
+
     it('gives one driver only its own keys, under the root the adapter adds', async () => {
       const { backend, port } = await seeded()
       const driver = createDriverStorage({ store: port, driverId: DRIVER_ID })
@@ -225,6 +266,12 @@ describe('createUnstoragePort with an explicit namespace', () => {
         return (store.get(key) as T | undefined) ?? null
       },
       async setItem(key, value) {
+        store.set(key, value)
+      },
+      async getItemRaw<T>(key: string) {
+        return (store.get(key) as T | undefined) ?? null
+      },
+      async setItemRaw(key, value) {
         store.set(key, value)
       },
       async removeItem(key) {

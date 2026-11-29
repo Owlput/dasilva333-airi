@@ -43,6 +43,17 @@ function registerPixiRuntime(): void {
   extensions.add(TickerPlugin)
 }
 
+/**
+ * A byte view the `File` constructor accepts: it requires an `ArrayBuffer`-backed view, and the contract's bytes are
+ * `Uint8Array<ArrayBufferLike>` (a `SharedArrayBuffer` cannot be a `BlobPart`). A storage read always produces an
+ * `ArrayBuffer`-backed array, so the copy below is the never-taken path, not the load path.
+ */
+function arrayBufferView(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes.buffer instanceof ArrayBuffer)
+    return bytes as Uint8Array<ArrayBuffer>
+  return new Uint8Array(bytes)
+}
+
 export interface Live2DViewCallbacks {
   /** The first real frame was presented; the host uses it to hide loading UI. */
   onFirstFrame?: () => void
@@ -153,7 +164,7 @@ export class Live2DView {
    * A previous model is destroyed first: a `LoadCue` on a live mount is a model swap, and the mount survives it
    * (`MountHost` re-arms the load rather than remounting). The view only reaches `model-loaded` after the swap.
    */
-  async load(bytes: Uint8Array<ArrayBuffer>, name = 'model.zip'): Promise<void> {
+  async load(bytes: Uint8Array, name = 'model.zip'): Promise<void> {
     if (!this.app) {
       this.start()
     }
@@ -168,7 +179,7 @@ export class Live2DView {
     }
 
     // A `File` (not a blob URL) is what routes the library to its ZipLoader; the zip name is what it keys on.
-    const archive = new File([bytes], name.endsWith('.zip') ? name : `${name}.zip`, { type: 'application/zip' })
+    const archive = new File([arrayBufferView(bytes)], name.endsWith('.zip') ? name : `${name}.zip`, { type: 'application/zip' })
     const model = await Live2DModel.from([archive], { autoInteract: false, autoUpdate: false })
 
     // The mount may have been disposed while the model was parsing; destroying here is the only leak-free exit.

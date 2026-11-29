@@ -46,7 +46,8 @@ const colorMode = useColorMode()
 const controlStripStore = useSettingsControlStrip()
 const { orientation, buttons, stageEnabled, stageMateEnabled, chatOpen, captionOpen, backgroundTint, stageMode, collapsed, dockedEdge, selfieIncludeBg } = storeToRefs(controlStripStore)
 const isHoveredHandle = ref(false)
-const displayModelsStore = useDisplayModelsStore()
+// NOTICE: The display-model catalog is read lazily below (avatar picker only) instead of at setup: instantiating the
+// store starts an IndexedDB catalog scan, and this window draws no stage, so the strip's boot never pays for it.
 const datingSimStore = useDatingSimStore()
 
 const autoHideMode = computed(() => dockedEdge.value !== null)
@@ -117,12 +118,14 @@ watch([avatarSearch, avatarTypeFilter], () => {
 const favoritesByCharacter = useLocalStorageManualReset<Record<string, string[]>>('settings/control-strip/avatar-favorites-by-char', {})
 
 const characterFavorites = computed(() => {
+  const displayModelsStore = useDisplayModelsStore()
   const charId = activeCardId.value || 'global'
   const ids = favoritesByCharacter.value[charId] || []
   return displayModelsStore.displayModels.filter(m => ids.includes(m.id))
 })
 
 const filteredAvatars = computed(() => {
+  const displayModelsStore = useDisplayModelsStore()
   let list = displayModelsStore.displayModels
 
   // Search filter (matches name or tags partially)
@@ -754,7 +757,6 @@ const presetAlignment = computed(() => alignmentChosen.value ? selectedAlignment
 const monitorCount = ref(1)
 
 onMounted(async () => {
-  void displayModelsStore.loadDisplayModelsFromIndexedDB(true)
   if (isElectron.value && (window as any).electron?.ipcRenderer) {
     try {
       monitorCount.value = await (window as any).electron.ipcRenderer.invoke('eventa:invoke:electron:windows:get-monitor-count')
@@ -910,7 +912,14 @@ const containerStyle = computed(() => {
 
 watch(activePopover, (newVal) => {
   if (newVal === 'actor-avatars') {
-    void displayModelsStore.loadDisplayModelsFromIndexedDB(true)
+    // First touch of the catalog in this window: the picker lists presets and imported models, so open it fresh.
+    void useDisplayModelsStore().loadDisplayModelsFromIndexedDB(true)
+  }
+  if (newVal === 'gemini-voice' && activeSpeechProvider.value) {
+    // The voice list is provider-validated and, for a remote provider, an HTTP round-trip. It used to run at store
+    // mount; it now runs the first time a surface can actually show it.
+    void speechStore.loadVoicesForProvider(activeSpeechProvider.value)
+    void providersStore.fetchModelsForProvider(activeSpeechProvider.value)
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('control-strip:popover-changed', {

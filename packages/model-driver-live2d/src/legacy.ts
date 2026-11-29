@@ -267,7 +267,7 @@ export async function restoreLive2DLegacyPayload(
 
   const rowBytes = await readModelBytes(storage, modelId)
   const files = rowBytes
-    ? [{ name: `${retained.legacyModelId}.zip`, bytes: base64ToBytes(rowBytes) }]
+    ? [{ name: `${retained.legacyModelId}.zip`, bytes: rowBytes }]
     : (retained.files ?? []).map(fromStoredFile)
 
   return ok({

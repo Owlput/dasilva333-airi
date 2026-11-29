@@ -55,7 +55,7 @@ import { Live2DView } from '../live2d/view'
 import { LIVE2D_DRIVER_ID } from '../manifest'
 import { live2dSession } from '../session'
 import { modelParametersKey, readModelParameters, readViewSettings, VIEW_SETTINGS_KEY, watchModelParameters, watchViewSettings } from '../settings'
-import { base64ToBytes, profileBodyLiveKey, readModelBytes, readModelRecord, readProfileBody, watchProfileBody, writeModelPreview } from '../storage'
+import { profileBodyLiveKey, readModelBytes, readModelRecord, readProfileBody, watchProfileBody, writeModelPreview } from '../storage'
 
 const props = defineProps<{
   modelDriverId?: string
@@ -266,8 +266,8 @@ async function handle(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
       if (!storage)
         return failLoad(ContractFailureCode.DRIVER_UNAVAILABLE, 'The Live2D provider entry is not activated in this window')
 
-      const encoded = await readModelBytes(storage, cue.modelId)
-      if (!encoded) {
+      const bytes = await readModelBytes(storage, cue.modelId)
+      if (!bytes) {
         moveTo(Readiness.MODEL_ERROR)
         return failLoad(ContractFailureCode.ASSET_MISSING, `No Live2D model \`${cue.modelId}\` in this driver's storage`)
       }
@@ -280,7 +280,7 @@ async function handle(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
 
       moveTo(Readiness.LOADING_MODEL)
       try {
-        await current.load(base64ToBytes(encoded), `${cue.modelId}.zip`)
+        await current.load(bytes, `${cue.modelId}.zip`)
         loaded = true
         currentModelId = cue.modelId
         releaseProfile()

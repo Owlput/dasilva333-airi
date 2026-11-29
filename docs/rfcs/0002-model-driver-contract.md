@@ -1103,3 +1103,32 @@ none (no registered box), and **SHOULD** report a platform position to a mount t
 that a renderer loading under a resting cursor has a pointer instead of none. Delivery is a snapshot, never
 a replay: a renderer is not owed the positions it missed while it was not subscribed.
 
+## Amendment 4 — contract `0.1` (Phase 3): bytes are a storage method
+
+This amendment is normative and additive: no symbol above changes shape and no existing key changes meaning. It
+fills in §10.2, which said what a driver stores but not what it may store *bytes* in, and it retires a workaround
+(P3-D32): a base64 string in place of the archive.
+
+### A4.1 `HostStorageInterface` carries a byte pair
+
+1. The interface gains `getBytes(key)` and `setBytes(key, bytes)`. They address the same driver-scoped key space as
+   `get`/`set`, are subject to the same isolation, and appear in the same `keys()` enumeration; only the encoding
+   differs. A driver **MAY** keep an archive and its record side by side.
+2. `setBytes` stores the array as bytes. A host **MUST NOT** serialize it, encode it, or hand it back as a string.
+3. `getBytes` answers `undefined` when the key holds no byte value. That includes a key written as a serialized
+   (for example base64) string by an older revision: a host **MUST NOT** guess a decode. A driver that changes its
+   own encoding therefore reads with `get` and decodes what it finds, and **SHOULD** write only the new form.
+4. `get`/`set` are unchanged and remain the serialized pair. A value that is not JSON-safe (a `Uint8Array`, a
+   `Blob`, a `Map`) still belongs on the byte pair or in a driver-chosen encoding; this amendment does not make
+   `set` a general container.
+5. A host **MUST** implement both methods for every driver it hosts, including in-process and test hosts. The
+   reason is layering rather than convenience: only the host knows what its backend can store natively, so only
+   the host can decide whether the byte pair costs a copy or a base64 round trip.
+
+### A4.2 What this amendment does not change
+
+The contract version stays `0.1`, because nothing above is a breaking change: a driver that keeps using `get`/`set`
+for everything still works, and a host that stores bytes natively is indistinguishable to it. The prompt, the
+profiles, the cues and the mount lifecycle are untouched. Byte *transfer* across a device boundary — a backup
+bundle, a driver's `driverTransfer` payload — remains Phase 7's format, and is not specified here.
+

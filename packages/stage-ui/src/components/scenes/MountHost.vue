@@ -216,11 +216,26 @@ function detachPointerListeners(): void {
 async function start() {
   failure.value = undefined
 
-  const registered = await props.adapter.registerMount({
-    driverId: props.driverId,
-    surface: props.surface,
-    purpose: props.purpose,
-  })
+  // Three asks that share no input, so one round of waiting rather than three.
+  //
+  // Registering the mount (a host round trip), starting the driver's entry (a round trip *and* a module import) and
+  // importing this mount's component (a round trip and the heaviest import in the window: Pixi and the model
+  // runtime) were awaited in sequence, which put every one of them in front of the first frame of a cold window.
+  // The order only matters for reporting, so it is the order the results are checked in below.
+  const [registered, entry, component] = await Promise.all([
+    props.adapter.registerMount({
+      driverId: props.driverId,
+      surface: props.surface,
+      purpose: props.purpose,
+    }),
+    props.adapter.ensureEntry(props.driverId),
+    props.adapter.mountComponent({
+      driverId: props.driverId,
+      surface: props.surface,
+      purpose: props.purpose,
+    }),
+  ])
+
   if (!registered.ok) {
     fail(ContractFailureCode.DRIVER_UNAVAILABLE, `The host refused to register a \`${props.surface}/${props.purpose}\` mount: ${registered.reason}`)
     return
@@ -231,18 +246,12 @@ async function start() {
 
   // This window must be the one running the driver's code before it can receive a load for the mount it just
   // registered. A refused entry is reported, not swallowed: the mount would otherwise stay empty forever.
-  const entry = await props.adapter.ensureEntry(props.driverId)
   if (!entry.ok) {
     failure.value = entry.error
     emit('error', entry.error)
     return
   }
 
-  const component = await props.adapter.mountComponent({
-    driverId: props.driverId,
-    surface: props.surface,
-    purpose: props.purpose,
-  })
   if (!component.ok) {
     failure.value = component.error
     emit('error', component.error)

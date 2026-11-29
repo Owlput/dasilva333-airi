@@ -48,6 +48,13 @@ function memoryStore() {
     set: async <T>(key: string, value: T) => {
       values.set(key, value)
     },
+    getBytes: (key: string) => {
+      const value = values.get(key)
+      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+    },
+    setBytes: async (key: string, bytes: Uint8Array) => {
+      values.set(key, bytes)
+    },
     remove: (key: string) => {
       values.delete(key)
       return Promise.resolve()

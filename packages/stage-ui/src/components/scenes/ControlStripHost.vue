@@ -211,7 +211,6 @@ const activeCardId = computed(() => activeCard.value?.name ?? 'default')
 const speechRuntimeStore = useSpeechRuntimeStore()
 const discordStore = useDiscordStore()
 const artistryAutonomousStore = useAutonomousArtistryStore()
-const displayModelsStore = useDisplayModelsStore()
 
 const resizeStateEventName = useElectronWindowResizeStateEvent()
 const isWindowResizing = ref(false)
@@ -228,34 +227,41 @@ useEventListener(typeof window !== 'undefined' ? window : null, 'vrm-node-visibi
 
 const { currentMotion } = storeToRefs(live2dStore)
 
-const activeModelMetadata = computed(() => {
-  return displayModelsStore.displayModels.find(m => m.id === stageModelSelected.value)
-})
+// NOTICE: In Electron this host draws no stage — the Actor Stage window renders the character, and `RendererStage`
+// below is the web-only path. The mappings synced here are consumed by the renderer stores of the window that draws
+// the model, which are empty here, so the sync is skipped in Electron: it was the only reason this window
+// instantiated the display-model catalog at setup. The driver owns expression/motion projection for the actor window.
+if (!isElectron.value) {
+  const displayModelsStore = useDisplayModelsStore()
+  const activeModelMetadata = computed(() => {
+    return displayModelsStore.displayModels.find(m => m.id === stageModelSelected.value)
+  })
 
-watch(activeModelMetadata, (model) => {
-  if (model) {
-    const motionMap: Record<string, string> = {}
-    if (model.motionCapabilities) {
-      for (const m of model.motionCapabilities) {
-        if (m.label)
-          motionMap[m.rawKey] = m.label
+  watch(activeModelMetadata, (model) => {
+    if (model) {
+      const motionMap: Record<string, string> = {}
+      if (model.motionCapabilities) {
+        for (const m of model.motionCapabilities) {
+          if (m.label)
+            motionMap[m.rawKey] = m.label
+        }
       }
-    }
-    const emotionMap: Record<string, string> = {}
-    if (model.expressionCapabilities) {
-      for (const e of model.expressionCapabilities) {
-        if (e.label && e.label !== e.rawKey)
-          emotionMap[e.rawKey] = e.label
+      const emotionMap: Record<string, string> = {}
+      if (model.expressionCapabilities) {
+        for (const e of model.expressionCapabilities) {
+          if (e.label && e.label !== e.rawKey)
+            emotionMap[e.rawKey] = e.label
+        }
       }
+      live2dStore.motionMap = motionMap
+      live2dStore.emotionMappings = emotionMap
+      debug('[Stage Host] Synced active model mappings to live2dStore:', {
+        emotions: Object.keys(emotionMap).length,
+        motions: Object.keys(motionMap).length,
+      })
     }
-    live2dStore.motionMap = motionMap
-    live2dStore.emotionMappings = emotionMap
-    debug('[Stage Host] Synced active model mappings to live2dStore:', {
-      emotions: Object.keys(emotionMap).length,
-      motions: Object.keys(motionMap).length,
-    })
-  }
-}, { deep: true, immediate: true })
+  }, { deep: true, immediate: true })
+}
 
 // Animation scheduling has been decoupled
 
@@ -351,7 +357,7 @@ const emotionsQueue = createQueue<EmotionPayload>({
           else {
             // New fallback: try to find motion by name in availableMotions (Ground Truth)
             const displayModelId = (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId
-            const activeModel = displayModelId ? displayModelsStore.displayModels.find(m => m.id === displayModelId) : null
+            const activeModel = displayModelId ? useDisplayModelsStore().displayModels.find(m => m.id === displayModelId) : null
             const motionCapabilities = activeModel?.motionCapabilities || []
 
             // Normalize helper for robust key matching across dynamic suffixes/directories
@@ -549,7 +555,7 @@ const autonomousCues = useAutonomousCues({
   activeModelId: computed(() => (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId || null),
   expressionCapabilities: computed(() => {
     const displayModelId = (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId
-    const activeModel = displayModelId ? displayModelsStore.displayModels.find(m => m.id === displayModelId) : null
+    const activeModel = displayModelId ? useDisplayModelsStore().displayModels.find(m => m.id === displayModelId) : null
     return activeModel?.expressionCapabilities || []
   }),
   actuateEmotion: (rawKey, meta) => {
@@ -1163,8 +1169,11 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
     if (actorId) {
       debug('[Stage:TTS] Actor swap detected — prefetching model/voice in background', actorId)
       const resolved = artistryAutonomousStore.resolveSpeechConfigForActor(actorId)
-      if (resolved && resolved.modelId) {
+      // NOTICE: In Electron the actor's model lives in the Actor Stage window; warming the catalog here would only
+      // pull a model binary this window cannot draw with. The web build renders the stage in this host, so it warms.
+      if (!isElectron.value && resolved && resolved.modelId) {
         debug('[Stage:TTS] Warming model cache for displayModelId:', resolved.modelId)
+        const displayModelsStore = useDisplayModelsStore()
         void displayModelsStore.getDisplayModel(resolved.modelId).then(async (model) => {
           if (model && (model.format === DisplayModelFormat.PMXZip || model.format === DisplayModelFormat.PMD)) {
             void displayModelsStore.getDisplayModelTextures(model.id).catch(() => {})

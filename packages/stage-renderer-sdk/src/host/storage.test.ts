@@ -23,6 +23,13 @@ function createRecorder() {
     async set(key, value) {
       map.set(key, value)
     },
+    async getBytes(key) {
+      const value = map.get(key)
+      return value instanceof Uint8Array ? value : undefined
+    },
+    async setBytes(key, bytes) {
+      map.set(key, bytes)
+    },
     async remove(key) {
       map.delete(key)
     },
@@ -158,5 +165,35 @@ describe('driver storage namespaces', () => {
     await written
     expect(map.get(`${driverStoragePrefix(ALPHA)}settings`)).toEqual({ scale: 1.5 })
     expect(await alpha.get('settings')).toEqual({ scale: 1.5 })
+  })
+
+  it('carries bytes as bytes, unprefixed and unencoded, and lists the key like any other', async () => {
+    const { map, port } = createRecorder()
+    const alpha = createDriverStorage({ store: port, driverId: ALPHA })
+
+    const bytes = new Uint8Array([80, 75, 3, 4, 0, 255])
+    await alpha.setBytes('model.a.bytes', bytes)
+
+    // What landed is the array itself, not a base64 string and not a numeric-keyed object — the failure mode a JSON
+    // port produces silently. `Array.from` because a `Uint8Array` from the recorder is a different reference.
+    expect(Array.from(map.get(`${driverStoragePrefix(ALPHA)}model.a.bytes`) as Uint8Array)).toEqual([80, 75, 3, 4, 0, 255])
+    expect(Array.from((await alpha.getBytes('model.a.bytes')) as Uint8Array)).toEqual([80, 75, 3, 4, 0, 255])
+    expect(await alpha.keys()).toEqual(['model.a.bytes'])
+  })
+
+  it('answers "no bytes" for a key that holds a serialized value', async () => {
+    const { port } = createRecorder()
+    const alpha = createDriverStorage({ store: port, driverId: ALPHA })
+
+    await alpha.set('settings', { scale: 1 })
+    await alpha.setBytes('model.a.bytes', new Uint8Array([1, 2, 3]))
+
+    // Two questions, not two formats of one answer. A driver that changed its own encoding reads with `getBytes`
+    // first and gets `undefined` for the archive it wrote before the change, which is what lets it fall back to its
+    // old decoder instead of being handed a string it would have to sniff. `get` is not that decoder either: it
+    // answers with the value as stored, whatever it is.
+    expect(await alpha.getBytes('settings')).toBeUndefined()
+    expect(await alpha.get('settings')).toEqual({ scale: 1 })
+    expect(Array.from((await alpha.get('model.a.bytes')) as unknown as Uint8Array)).toEqual([1, 2, 3])
   })
 })

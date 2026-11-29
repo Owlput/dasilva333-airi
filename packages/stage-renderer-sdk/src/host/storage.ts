@@ -3,7 +3,7 @@
  *
  * Three layers, and each one only knows the one below it:
  *
- *   1. **the application's primitives** — `WindowStorage`: get, set, remove, a prefix scan. It knows nothing
+ *   1. **the application's primitives** — `WindowStorage`: get, set, a byte pair, remove, a prefix scan. It knows nothing
  *      about drivers, records or layout, which is what lets any other subsystem in the same window reuse it;
  *   2. **the adapter** — `createDriverStorage`: binds one primitives object to one driver id, adds the prefix
  *      on the way in, strips it on the way out, scopes `keys()`, and routes `watch` through a per-window hub.
@@ -32,6 +32,19 @@ import type { ContractResult, ModelDriverId } from '../contract/shared'
 export interface WindowStorage {
   get: <T = unknown>(key: string) => Promise<T | undefined>
   set: (key: string, value: unknown) => Promise<void>
+  /**
+   * Read one value as raw bytes.
+   *
+   * A separate pair from `get`/`set` because the two answer different questions at the backend: `set` serializes a
+   * value (the real one is `unstorage`, which stores JSON), while a renderer's archive goes to disk as bytes. The
+   * app's port implements this with the backend's own raw primitives, which for IndexedDB means the array is stored
+   * natively — no base64, no second copy (`createUnstoragePort` in `apps/stage-tamagotchi`).
+   *
+   * `undefined` means the key holds no bytes; a key holding a serialized value is that case, not an error.
+   */
+  getBytes: (key: string) => Promise<Uint8Array | undefined>
+  /** Write one value as raw bytes, bypassing serialization entirely. */
+  setBytes: (key: string, bytes: Uint8Array) => Promise<void>
   remove: (key: string) => Promise<void>
   keys: (prefix?: string) => Promise<string[]>
 }
@@ -162,6 +175,15 @@ export function createDriverStorage(options: DriverStorageOptions): HostStorageI
       // split as the live port, one write behind.
       hub?.publish(driverId, key, value)
       return store.set(absolute(key), value)
+    },
+    getBytes(key: string) {
+      return store.getBytes(absolute(key))
+    },
+    setBytes(key: string, bytes: Uint8Array) {
+      // Published like any other write: a mount that watches its own archive key is unusual, but the rule is that a
+      // write through this facade reaches this window's watchers, and a byte write is a write.
+      hub?.publish(driverId, key, bytes)
+      return store.setBytes(absolute(key), bytes)
     },
     remove(key: string) {
       hub?.publish(driverId, key, undefined)

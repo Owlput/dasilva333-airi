@@ -51,6 +51,21 @@ export interface HostLogger {
 export interface HostStorageInterface {
   get: <T>(key: string) => MaybePromise<T | undefined>
   set: <T>(key: string, value: T) => MaybePromise<void>
+  /**
+   * Read one **byte** value: a model archive, an image, whatever a renderer has to hand to a parser as bytes.
+   *
+   * The byte form exists because a renderer's largest value is exactly that: a `.zip`, a `.glb`, a `.pmx`. A JSON
+   * port cannot carry one — a `Uint8Array` is not serializable, and an `ArrayBuffer` comes back as a plain object —
+   * so a driver that used `get`/`set` for its archive would have to base64 it itself: 33% more bytes on disk and two
+   * extra full copies per load, on the same thread that is also parsing the model.
+   *
+   * `undefined` means "this key holds no bytes", which covers both a key that does not exist and a key an older
+   * release wrote as a base64 string. A driver that changed its own format therefore reads with `get` and decodes
+   * what it finds; the port does not guess.
+   */
+  getBytes: (key: string) => MaybePromise<Uint8Array | undefined>
+  /** Write one byte value as raw bytes: no serialization, no base64, no size inflation. */
+  setBytes: (key: string, bytes: Uint8Array) => MaybePromise<void>
   remove: (key: string) => MaybePromise<void>
   keys: () => MaybePromise<string[]>
   /** Observe writes to one key in this driver's namespace, from **this window**. Cross-window values are `sharedValue`. */

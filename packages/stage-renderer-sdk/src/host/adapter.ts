@@ -523,22 +523,64 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     }
   }
 
+  /**
+   * One imported mount module per address, so the second ask is not a second round trip.
+   *
+   * The same address is asked for more than once in a real window: a driver change remounts, Settings mounts a
+   * preview beside the stage, and a host may preload the address it knows the stage will need. Each ask would
+   * otherwise repeat an `resolveEntrypoint` IPC and an `import()` — cheap individually, but they sit in front of the
+   * first frame of a cold window. The *promise* is memoized, so two concurrent asks share one resolution.
+   *
+   * A refusal is forgotten rather than cached: "this driver ships no provider" today can be "it is disabled" or
+   * "the manager has not started" a moment later, and a cached refusal would outlive the condition. A loaded module
+   * — including the honest `null` for a driver with no mount of this address — is final for the window's lifetime
+   * (so a development reload of a driver's mount module is picked up by reloading the window, not by editing it).
+   */
+  const mountModules = new Map<string, Promise<ContractResult<RendererMountComponentModule | null>>>()
+
+  const loadMountModule = (input: {
+    driverId: ModelDriverId
+    surface: RendererMountSurfaceKind
+    purpose: RendererMountPurpose
+  }): Promise<ContractResult<RendererMountComponentModule | null>> => {
+    const key = `${input.driverId}\u0000${input.surface}\u0000${input.purpose}`
+    const existing = mountModules.get(key)
+    if (existing)
+      return existing
+
+    const loading = (async () => {
+      const loaded = await loadEntryModule({
+        driverId: input.driverId,
+        kind: ModelDriverEntryKind.MOUNT,
+        surface: input.surface,
+        purpose: input.purpose,
+      })
+      if (!loaded.ok)
+        return loaded
+      if (loaded.value === null)
+        return { ok: true as const, value: null }
+      return { ok: true as const, value: loaded.value as RendererMountComponentModule }
+    })()
+
+    mountModules.set(key, loading)
+    void loading.then((result) => {
+      if (!result.ok)
+        mountModules.delete(key)
+    })
+    return loading
+  }
+
   const mountComponent = async (input: {
     driverId: ModelDriverId
     surface: RendererMountSurfaceKind
     purpose: RendererMountPurpose
   }): Promise<ContractResult<RendererMountComponent | null>> => {
-    const loaded = await loadEntryModule({
-      driverId: input.driverId,
-      kind: ModelDriverEntryKind.MOUNT,
-      surface: input.surface,
-      purpose: input.purpose,
-    })
+    const loaded = await loadMountModule(input)
     if (!loaded.ok)
       return loaded
     if (loaded.value === null)
       return { ok: true, value: null }
-    return { ok: true, value: (loaded.value as RendererMountComponentModule).default }
+    return { ok: true, value: loaded.value.default }
   }
 
   const panelDeclarations = async (driverId: ModelDriverId): Promise<ContractResult<ModelDriverPanelDeclaration[]>> => {

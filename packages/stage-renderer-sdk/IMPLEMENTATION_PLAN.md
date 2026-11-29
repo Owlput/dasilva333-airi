@@ -943,6 +943,23 @@ imported by nothing new. Shipped in the slice:
   clears its gaze and the pipeline drifts instead of holding the last point forever. The gaze pivots about
   `settings.view.eyeOffset` (percent of the model's drawn size, `0,0` = the fit centre), because the library turns the
   model about its centre and a bust's eyes are not there.
+- **An archive is stored as bytes, not base64 (P3-D32).** `HostServices.storage` gained `getBytes`/`setBytes`
+  (Amendment 4) and the app's port implements them over `unstorage`'s raw pair, which `indexedb` serves natively: the
+  `.zip` goes into IndexedDB as a `Uint8Array` and comes back as one, so a load costs a read instead of a read, an
+  `atob` and a copy on the thread that then parses the model. P3-D2's base64 encoding was the correct call for a port
+  without a byte method and is replaced rather than patched: `writeModelBytes` writes bytes always, and
+  `readModelBytes` decodes the old string when it finds one, which is a read path only.
+- **A stage window boots the stage first (P3-D33).** The actor window ran the whole app boot — server-channel config
+  and its WebSocket, the IndexedDB restore scan, chat/STMM hydration, analytics, the orchestrator — on the same thread
+  as the renderer's chunk import and Cubism parse, and its first frame waited for all of it. `App.vue` now extracts
+  that chain into `bootWindow()` and a `#/actor` window runs it after its **own** model report
+  (`renderer/libs/stage-window-boot.ts`, which the actor page raises when its mount is `mounted`) — deliberately not
+  the app-wide `airi-stage-model-ready` broadcast, which any window with a stage can answer — capped at five seconds,
+  because a window with no model never reports it; the whisper dock, the one consumer of the deferred stores there,
+  initializes `chatSessionStore` when it generates suggestions. The same change removes the serialization in
+  front of the mount: `MountHost` asks for the mount registration, the entry and the component concurrently,
+  `mountComponent` memoizes the imported module per address, and `preloadBoundStage` starts both imports as soon as the
+  window knows the bound driver. What remains in front of the first frame is the archive read and the parse.
 - **Import is a fifth entry kind, not a manager method.** `ModelDriverEntryKind.IMPORT` resolves to
   `LIVE2D_IMPORT_SPECIFIER`; the adapter imports it through its loader table and `importEntry(driverId)` builds it
   with this window's container. The loader table is now kind-keyed and single-path (`resolve`/`specifiers`), so a

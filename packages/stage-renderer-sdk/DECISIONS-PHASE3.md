@@ -40,7 +40,8 @@ and to the plan's implementation status; this record says what is true and why, 
 | P3-D29 | The profile body is a draft with an explicit save, and the panel shows when it differs |
 | P3-D30 | Live values are sampled, not queued: no coalescing and no resume repair (deferred) |
 | P3-D31 | The pointer has a platform source, a leave is not a position, and the gaze turns about the eyes |
-| P3-D30 | Live values are sampled, not queued: no coalescing and no resume repair (deferred) |
+| P3-D32 | Bytes are a storage port, not a base64 convention (supersedes P3-D2's encoding) |
+| P3-D33 | A stage window boots the stage first and the rest of the app after the first model |
 
 ## P3-D1 — order and package placement
 
@@ -59,9 +60,14 @@ The provider uses `HostServices.storage`, not a private IndexedDB. The service i
 facade, so isolation is structural and `purge`/backup can find the keys later.
 
 The port's `set` path JSON-serializes values. A `Uint8Array` therefore arrives as a numeric-keyed object — silently —
-and a `Blob` as `{}`. Since the adapter exposes no raw/binary setter at contract `0.1`, the driver stores the
-imported zip as a base64 string. Cost: ~33% on disk and one transient string per load. A dedicated binary store is
-Phase 7 transfer work, where the bundle format is specified; inventing one here would be a second storage contract.
+and a `Blob` as `{}`. Since the adapter exposed no raw/binary setter at contract `0.1`, the driver stored the imported
+zip as a base64 string. Cost: ~33% on disk and one transient string per load. A dedicated binary store was Phase 7
+transfer work, where the bundle format is specified; inventing one here would be a second storage contract.
+
+**Superseded in part by P3-D32:** the port now carries a byte pair (`getBytes`/`setBytes`), so the encoding is gone
+and the zip is stored as bytes. What stands from this decision is the *choice of port* — the driver still uses
+`HostServices.storage` and never a private IndexedDB, which is what keeps isolation structural and `purge` able to
+find the keys.
 
 ## P3-D3 — capabilities declared narrowly
 
@@ -942,3 +948,70 @@ it found is kept, and it is three separate defects plus one knob.
    per-mount subscription. Idle-eye and idle-motion switches are unnecessary: the drift is already the renderer's own
    timer and is cancelled by a pointer, never layered with it. VRM's near-plane mapping is out of scope until a VRM
    driver exists; the legacy three scene keeps its own copy.
+
+## P3-D32 — bytes are a storage port, not a base64 convention
+
+P3-D2 encoded the imported zip as base64 because `HostServices.storage.set` serializes: a `Uint8Array` arrives as a
+numeric-keyed object, silently. That was the right call for contract `0.1` as it stood, and the cost was understood —
+~33% on disk, and per load a stored string, an `atob` binary string and the copied array. What made it worth revisiting
+is where the cost lands: every load pays two full-size allocations **on the thread that then unzips and parses the
+model**, which is the same frame budget the stage window's startup work is competing for.
+
+**The contract now carries the pair.** `HostStorageInterface.getBytes`/`setBytes` (and the same two on `WindowStorage`)
+read and write one value as raw bytes. `getBytes` answers `undefined` for a key that holds a serialized value — which
+is what lets a driver that changed its own format read the old form with `get` and decode it, instead of being handed
+a string where the contract promises an array.
+
+1. **The port, not the driver, decides how bytes reach the backend.** The app's port implements the pair over
+   `unstorage`'s own raw methods, and `unstorage/drivers/indexedb` implements *those* over `idb-keyval` — IndexedDB
+   stores a `Uint8Array` through structured clone, so the array goes in and comes back as an array. A backend without
+   raw methods (the memory driver) makes `unstorage` fall back to `base64:`-prefixed strings, which is correct and
+   costs what P3-D2 cost; no driver code changes either way. This is why the fix belongs at the port: it is the only
+   layer that knows what its backend can do.
+2. **The fallback is a read path only.** `readModelBytes` asks for bytes, then for a string, and decodes it
+   (`base64ToBytes`). `writeModelBytes` writes bytes, always. Writing both forms "for compatibility" would double every
+   archive on disk, which is the cost this decision removes; a model imported before the change converges the next
+   time it is imported.
+3. **Records stay JSON.** Only the archive is bytes. The record, the profiles, the prompt and the settings are still
+   `set`/`get`, because they are small structured values and a port that forced bytes on them would push every driver
+   into hand-rolling JSON.
+4. **The retained legacy entry keeps base64.** `legacy.ts` stores the handover's `files`/`assets` inside one JSON
+   document, where a JSON-safe string is the point of the format; that payload is opaque host data, written once at
+   migration and read on a revert, not a hot load path. Its round trip is still asserted, so the helper cannot rot.
+5. **One thing this does not solve.** A raw value is opaque to every JSON enumeration in the app (the sync engine,
+   the backup exporter): they read it with the raw accessor and ship it as-is, and a JSON reader that JSON-parses it
+   fails. Nothing in the tree does that today — `get` hands the array back unchanged rather than parsing it — but a
+   future enumeration that assumes every `local:` value is JSON would be the place to look first.
+
+## P3-D33 — a stage window boots the stage first and the rest of the app after the first model
+
+The actor window (`#/actor`) is a transparent overlay whose entire user-visible surface is one avatar, and it ran the
+same `onMounted` chain as the Control Strip: server-channel config and the WebSocket client, the IndexedDB restore
+scan, the context bridge, chat-session and short-term-memory hydration, analytics, the character orchestrator. Every
+one of those is real work the app needs **somewhere**, and none of it is needed to draw the first frame. On a cold
+window they ran on the same single thread as the renderer's chunk import, the archive read and the Cubism parse — and
+the window had to finish them before anyone could tell whether the model was slow or the boot was.
+
+1. **The stage window defers the rest until its model is on screen.** `App.vue` extracts the chain into
+   `bootWindow()` and a stage window runs it after **its own** model report (`libs/stage-window-boot.ts`) — not after
+   the app-wide `airi-stage-model-ready` broadcast, which means "an avatar is up anywhere" and is answered by any
+   window with a mounted stage (the chat window renders one), so it would end the deferral before this window's model
+   exists. The wait is capped at five seconds, because a window with no model (an unbound card, a failed load, a web
+   build) must still finish booting. The Control Strip and every other window run the same function exactly where they
+   ran it before; the code did not move, only this window's starting point.
+2. **What a stage window therefore loses, and why it is safe.** The stores the chain hydrates are read by exactly
+   two things in that window: the whisper dock's producer suggestions (`chatSessionStore.messages`) and nothing else.
+   The dock now calls the idempotent `chatSessionStore.initialize()` when it generates suggestions, so the wait is a
+   user action instead of a startup cost. The deferred chain still runs in that window after the model loads, so an
+   unread store converges rather than staying empty.
+3. **The two imports are warmed, not reordered.** `MountHost` used to await `registerMount`, then `ensureEntry`, then
+   `mountComponent` — three round trips where the first two are not inputs to the third, in front of the first frame.
+   They run concurrently now (the order only decides which failure is reported first), `mountComponent` memoizes the
+   imported module per address, and a stage window calls `preloadBoundStage` as soon as it knows the bound driver, so
+   the provider module and the Pixi/Live2D chunk are already imported when the mount asks. The prefetch is silent: a
+   failure there is a cold start, not a verdict — `MountHost` still decides whether a stage can render.
+4. **What is deliberately not done.** The model is still requested by `LoadCue` **after** the mount reports
+   `ready-for-model`; nothing loads from the binding directly. That ordering is the contract's (a mount is
+   addressed by the host and learns its model through a cue), and the win available here was the work in front of it,
+   not the cue. A future change in the same area should measure first: with the boot deferred and the imports warm,
+   what remains is the archive read and the Cubism parse.

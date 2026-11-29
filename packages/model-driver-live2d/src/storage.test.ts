@@ -1,8 +1,13 @@
 /**
  * Storage layout and binary round-tripping.
  *
- * The base64 encode exists because the host's storage port JSON-serializes values; a test that only stored a string
- * would not prove the bytes survive. These use a memory implementation of the port, so they run in Node.
+ * Two encodings are covered on purpose. The **byte pair** (`getBytes`/`setBytes`, P3-D32) is how an archive is
+ * stored now and how a load reads it: the test proves the bytes survive the port untouched, and that the key holds an
+ * array rather than a string. The **base64 pair** is still exercised because it is what the legacy retention entry
+ * carries (`legacy.ts`) — an opaque handover payload, where a JSON-safe string is the point — and because it is the
+ * format a model imported before the change is still stored in.
+ *
+ * These use a memory implementation of the port, so they run in Node.
  *
  * The layout is dotted (`model.{id}`, `model.{id}.bytes`, `model.{id}.profile.{pid}`) rather than slashed, because
  * `unstorage` — the window's real backend — rewrites every `/` in a key to `:`, so a slashed key comes back as a
@@ -38,6 +43,13 @@ function memoryStorage(): HostStorageInterface & { dump: () => Record<string, un
     set: async <T>(key: string, value: T) => {
       values.set(key, value)
     },
+    getBytes: (key: string) => {
+      const value = values.get(key)
+      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+    },
+    setBytes: async (key: string, bytes: Uint8Array) => {
+      values.set(key, bytes)
+    },
     remove: (key: string) => {
       values.delete(key)
       return Promise.resolve()
@@ -61,7 +73,33 @@ const RECORD: StoredLive2DModel = {
 }
 
 describe('live2d storage', () => {
-  it('round-trips bytes through base64 without corrupting them', () => {
+  it('round-trips an archive through the byte pair, unchanged and unencoded', async () => {
+    const storage = memoryStorage()
+    const bytes = new Uint8Array(70_000)
+    for (let index = 0; index < bytes.length; index++)
+      bytes[index] = index % 251
+
+    await writeModelBytes(storage, RECORD.modelId, bytes)
+
+    // What landed is the array itself, not a base64 string and not a numeric-keyed object — the silent corruption a
+    // JSON port produces. This is the load path: one read, no decode.
+    const stored = storage.dump()[modelBytesKey(RECORD.modelId)]
+    expect(stored instanceof Uint8Array).toBe(true)
+    expect(await readModelBytes(storage, RECORD.modelId)).toEqual(bytes)
+  })
+
+  it('still reads a model written as base64 before the byte pair existed', async () => {
+    const storage = memoryStorage()
+    const bytes = new Uint8Array([80, 75, 3, 4])
+    // Exactly what the previous release wrote: `set`, with a base64 string value.
+    await storage.set(modelBytesKey(RECORD.modelId), bytesToBase64(bytes))
+
+    // The fallback is a read, not a write: re-encoding on the way out would leave both forms on disk.
+    expect(await readModelBytes(storage, RECORD.modelId)).toEqual(bytes)
+    expect(typeof storage.dump()[modelBytesKey(RECORD.modelId)]).toBe('string')
+  })
+
+  it('round-trips bytes through base64 without corrupting them, for the retained-entry payload', () => {
     const bytes = new Uint8Array(70_000)
     for (let index = 0; index < bytes.length; index++)
       bytes[index] = index % 251
@@ -74,7 +112,7 @@ describe('live2d storage', () => {
   it('namespaces its keys with dots, so no separator is left for the storage layer to rewrite', async () => {
     const storage = memoryStorage()
     await writeModelRecord(storage, RECORD)
-    await writeModelBytes(storage, RECORD.modelId, 'AAAA')
+    await writeModelBytes(storage, RECORD.modelId, new Uint8Array([1, 2, 3, 4]))
     await storage.set(modelProfileKey(RECORD.modelId, 'profile_1'), { profileId: 'profile_1' })
 
     expect((await storage.keys()).sort()).toEqual([
@@ -90,20 +128,20 @@ describe('live2d storage', () => {
   it('lists records but never the namespaced bytes or profile keys', async () => {
     const storage = memoryStorage()
     await writeModelRecord(storage, RECORD)
-    await writeModelBytes(storage, RECORD.modelId, 'AAAA')
+    await writeModelBytes(storage, RECORD.modelId, new Uint8Array([1, 2, 3, 4]))
     await storage.set(modelProfileKey(RECORD.modelId, 'profile_1'), { profileId: 'profile_1' })
 
     const records = await listModelRecords(storage)
     expect(records).toHaveLength(1)
     expect(records[0].modelId).toBe(RECORD.modelId)
-    expect(await readModelBytes(storage, RECORD.modelId)).toBe('AAAA')
+    expect(await readModelBytes(storage, RECORD.modelId)).toEqual(new Uint8Array([1, 2, 3, 4]))
     expect(Object.keys(storage.dump())).toContain(modelBytesKey(RECORD.modelId))
   })
 
   it('removes a model and everything namespaced under it, prompts included', async () => {
     const storage = memoryStorage()
     await writeModelRecord(storage, RECORD)
-    await writeModelBytes(storage, RECORD.modelId, 'AAAA')
+    await writeModelBytes(storage, RECORD.modelId, new Uint8Array([1, 2, 3, 4]))
     await storage.set(modelProfileKey(RECORD.modelId, 'profile_1'), { profileId: 'profile_1' })
     // `prompt.ts` nests its own key under the profile; the sweep has to reach it or a removed model leaves a prompt
     // behind that belongs to no address.
@@ -118,7 +156,7 @@ describe('live2d storage', () => {
   it('purge deletes every key in the driver namespace', async () => {
     const storage = memoryStorage()
     await writeModelRecord(storage, RECORD)
-    await writeModelBytes(storage, RECORD.modelId, 'AAAA')
+    await writeModelBytes(storage, RECORD.modelId, new Uint8Array([1, 2, 3, 4]))
     await purgeAll(storage)
     expect(await storage.keys()).toEqual([])
   })

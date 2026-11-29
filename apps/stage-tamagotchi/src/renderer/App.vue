@@ -10,6 +10,7 @@ import { themeColorFromValue, useThemeColor } from '@proj-airi/stage-layouts/com
 import { debug } from '@proj-airi/stage-shared'
 import { ToasterRoot } from '@proj-airi/stage-ui/components'
 import { getGPUCoordinator } from '@proj-airi/stage-ui/libs/inference'
+import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { provideModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { useBackupStore } from '@proj-airi/stage-ui/stores/backup'
@@ -68,7 +69,8 @@ import {
   pluginProtocolListProviders,
   pluginProtocolListProvidersEventName,
 } from '../shared/eventa'
-import { bootstrapModelDriverAdapter, modelDriverPrompts } from './libs/model-drivers'
+import { bootstrapModelDriverAdapter, modelDriverPrompts, preloadBoundStage } from './libs/model-drivers'
+import { whenStageModelReady } from './libs/stage-window-boot'
 import { useServerChannelSettingsStore } from './stores/settings/server-channel'
 import { useStageWindowLifecycleStore } from './stores/stage-window-lifecycle'
 import { builtinTools } from './stores/tools/builtin'
@@ -232,6 +234,41 @@ const isSplashWindow = computed(() => {
     return false
   return window.location.hash.startsWith('#/splash')
 })
+
+/**
+ * Whether this window exists only to draw the stage (`#/actor`).
+ *
+ * Such a window renders from the card store — which loads itself — from its own model-driver adapter and from its
+ * lifecycle bridge. It holds no chat session, connects no server-channel client and has no Control Strip to restore
+ * settings for, so the boot steps that exist for those are deferred until the model is on screen (P3-D33). The
+ * deferral is not cosmetic: every deferred step is an IndexedDB scan or a socket handshake on the same single thread
+ * that imports Pixi, unzips the archive and parses the model, so a cold stage window paid for all of it before its
+ * first frame.
+ */
+const isStageWindow = computed(() => {
+  if (typeof window === 'undefined')
+    return false
+  return window.location.hash.startsWith('#/actor')
+})
+
+/**
+ * Warm the driver a bound card's stage is about to mount (§4.7). Only the two windows that draw a stage do this: a
+ * chat or settings window would pay for a mount chunk it will never render.
+ *
+ * Keyed on both the adapter and the binding, because either can arrive first — the adapter resolves after first
+ * paint, and the card store loads in parallel — and the call is idempotent (the adapter keeps the running entry and
+ * memoizes the imported module per address).
+ */
+const boundDriverId = computed(() => readCardBinding(activeCard.value ?? {}).binding?.driverId)
+watch(
+  () => [modelDriverHost.value, boundDriverId.value] as const,
+  ([adapter, driverId]) => {
+    if (!adapter || !driverId || (!isMainWindow.value && !isStageWindow.value))
+      return
+    preloadBoundStage(adapter, activeCard.value)
+  },
+  { immediate: true },
+)
 
 // NOTICE: Tier-2 deep standby (extended lock/suspend). The Inference Leader
 // (main window, the only renderer hosting physical WebGPU workers) evicts idle
@@ -406,7 +443,9 @@ async function runStageActorStep() {
       await reportStartupMilestone('stage-actor', 'skipped')
       return
     }
-    await settingsStore.initializeStageModel()
+    // NOTICE: The stage model is resolved by the window that draws it. The actor window selects and mounts it through
+    // the model-driver host; warming `initializeStageModel()` here made the Control Strip read the display-model
+    // catalog (and, for an imported model, the model binary) to mirror a renderer name it no longer renders.
 
     // Hold milestone completion until the 3D VRM/Live2D model finishes loading into WebGL
     await modelReadyPromise
@@ -452,6 +491,35 @@ onMounted(async () => {
 
   logStep('onMounted start')
 
+  // A stage window's first frame needs the card store (which loads itself), this window's adapter and its lifecycle
+  // bridge — none of the work below. So it waits for the model and then runs the same boot, instead of making the
+  // model wait for the boot (P3-D33). The signal is this window's own report (`stage-window-boot.ts`), not the
+  // app-wide `airi-stage-model-ready` broadcast: another window's mounted stage must not end this window's deferral.
+  // The cap matters for a card with no model, a failed load, or a window that renders no stage — those still boot.
+  if (isStageWindow.value) {
+    logStep('Stage window: deferring the boot the first frame does not need')
+    void whenStageModelReady(5000).then(async (hadModel) => {
+      logStep(`Stage window: running the deferred boot (model ready: ${hadModel})`)
+      await bootWindow(startupAt)
+    })
+    return
+  }
+
+  await bootWindow(startupAt)
+})
+
+/**
+ * The rest of the window's startup: everything the app needs that the first frame does not.
+ *
+ * Extracted unchanged from `onMounted` so a stage window can run it later (see the call above); the Control Strip and
+ * every other window run it exactly where it ran before. The Control Strip-only steps inside keep their own
+ * `isMainWindow` guards.
+ */
+async function bootWindow(startupAt: number): Promise<void> {
+  const logStep = (label: string) => {
+    console.info(`[PipelineTTS:App] ${label} (+${Math.round(performance.now() - startupAt)}ms)`)
+  }
+
   // Load server channel config at the very beginning so the token is correct before any WebSocket client initializes
   logStep('Requesting server channel config')
   const serverChannelConfig = await runCoreServicesStep()
@@ -478,10 +546,12 @@ onMounted(async () => {
 
   logStep('Initializing Analytics & Card stores')
   analyticsStore.initialize()
-  if (isMainWindow.value) {
-    await textJournalStore.load()
-  }
-
+  // NOTICE: The long-term text journal is deliberately not loaded here. Only the Control Strip reaches this branch,
+  // and the strip draws no journal surface — while `load()` is not a cheap read: it awaits `layeredMemory.init()`,
+  // which spawns the search worker and pulls transformers.js + onnxruntime-web into a window that never searches,
+  // then fires `backgroundIndexAll()` and loads the bge embedding model. That was 34.5 s of the splash on a cold dev
+  // start. Every journal reader (chat input, journal preview, the `text_journal` tool, dream-state promotion) calls
+  // `load()` itself, and it is idempotent per user.
   logStep('Initializing chat session')
   await runCharacterCardStep()
   logStep('Chat session initialized')
@@ -547,7 +617,7 @@ onMounted(async () => {
       ;(window as any).electron.ipcRenderer.removeAllListeners('dating-sim-toggle')
     }
   }
-})
+}
 
 watch([themeColorsHue, themeColorsChromaMultiplier], ([hue, multiplier]) => {
   const currentHue = hue ?? 220.44

@@ -1,8 +1,8 @@
 /**
  * The in-memory storage backend used by the tests and the harness.
  *
- * The host core no longer defines its own storage shape. The primitive (`WindowStorage`: get, set, remove, a
- * prefix scan) lives in the contract package, because the renderer adapter composes driver namespaces from it and
+ * The host core no longer defines its own storage shape. The primitive (`WindowStorage`: get, set, a byte pair, remove,
+ * a prefix scan) lives in the contract package, because the renderer adapter composes driver namespaces from it and
  * the host core reads its records from the same object — one shape, one place. What stays here is the map
  * implementation, which is only ever a test backend.
  *
@@ -30,6 +30,14 @@ export function createMemoryStoragePort(initial: Record<string, unknown> = {}): 
     },
     async set(key: string, value: unknown): Promise<void> {
       map.set(key, cloneValue(value))
+    },
+    async getBytes(key: string): Promise<Uint8Array | undefined> {
+      const value = map.get(key)
+      // Copied, for the same reason `get` clones: a caller must not be able to mutate what is stored.
+      return value instanceof Uint8Array ? new Uint8Array(value) : undefined
+    },
+    async setBytes(key: string, bytes: Uint8Array): Promise<void> {
+      map.set(key, new Uint8Array(bytes))
     },
     async remove(key: string): Promise<void> {
       map.delete(key)

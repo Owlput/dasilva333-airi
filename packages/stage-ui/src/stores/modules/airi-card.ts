@@ -33,7 +33,7 @@ import { useChatSessionStore } from '../chat/session-store'
 import { useDatingSimStore } from '../dating-sim'
 import { DisplayModelFormat, useDisplayModelsStore } from '../display-models'
 import { useShortTermMemoryStore } from '../memory-short-term'
-import { useSettingsStageModel } from '../settings/stage-model'
+import { isControlStripWindow, useSettingsStageModel } from '../settings/stage-model'
 import { useArtistryStore } from './artistry'
 import { useConsciousnessStore } from './consciousness'
 import { useSpeechStore } from './speech'
@@ -452,7 +452,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   const consciousnessStore = useConsciousnessStore()
   const speechStore = useSpeechStore()
   const stageModelStore = useSettingsStageModel()
-  const displayModelsStore = useDisplayModelsStore()
   const live2dStore = useLive2d()
   const vrmStore = useModelStore()
   const backgroundStore = useBackgroundStore()
@@ -858,38 +857,43 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       // Surgical sync of model-local parameters if they belong to the active model.
       // Gated on the (now change-only) model block having run: when the model is
       // speech-gated we still refresh these only if they belong to the current model.
-      const selectedModel = await displayModelsStore.getDisplayModel(stageModelStore.stageModelSelected)
-      if (seq !== syncCardStateSequence)
-        return
+      // NOTICE: The Control Strip draws no stage — the emotion maps below feed the
+      // stores of the window that renders the character, which are empty there. So
+      // the strip never resolves the display model, and never instantiates its catalog.
+      if (!isControlStripWindow()) {
+        const selectedModel = await useDisplayModelsStore().getDisplayModel(stageModelStore.stageModelSelected)
+        if (seq !== syncCardStateSequence)
+          return
 
-      const newModelId = extension.active_state?.displayModelId ?? extension.modules?.displayModelId
-      const modelChanged = newModelId && newModelId !== stageModelStore.stageModelSelected
-      if (selectedModel) {
-        const emotionMap: Record<string, string> = {}
-        if (selectedModel.expressionCapabilities) {
-          for (const item of selectedModel.expressionCapabilities) {
-            if (item.label && item.label !== item.rawKey)
-              emotionMap[item.rawKey] = item.label
+        const newModelId = extension.active_state?.displayModelId ?? extension.modules?.displayModelId
+        const modelChanged = newModelId && newModelId !== stageModelStore.stageModelSelected
+        if (selectedModel) {
+          const emotionMap: Record<string, string> = {}
+          if (selectedModel.expressionCapabilities) {
+            for (const item of selectedModel.expressionCapabilities) {
+              if (item.label && item.label !== item.rawKey)
+                emotionMap[item.rawKey] = item.label
+            }
           }
-        }
 
-        if (selectedModel.format === DisplayModelFormat.Live2dZip) {
-          live2dStore.emotionMappings = emotionMap
-          if (force || modelChanged) {
-            live2dStore.shouldUpdateView()
+          if (selectedModel.format === DisplayModelFormat.Live2dZip) {
+            live2dStore.emotionMappings = emotionMap
+            if (force || modelChanged) {
+              live2dStore.shouldUpdateView()
+            }
           }
-        }
-        else if (selectedModel.format === DisplayModelFormat.VRM) {
-          vrmStore.emotionMappings = emotionMap
-          if (force || modelChanged) {
-            vrmStore.shouldUpdateView()
+          else if (selectedModel.format === DisplayModelFormat.VRM) {
+            vrmStore.emotionMappings = emotionMap
+            if (force || modelChanged) {
+              vrmStore.shouldUpdateView()
+            }
           }
-        }
-        else if (selectedModel.format === DisplayModelFormat.PMXZip || selectedModel.format === DisplayModelFormat.PMD || selectedModel.format === DisplayModelFormat.PMXDirectory) {
-          const mmdStore = await import('@proj-airi/stage-ui-mmd/stores/mmd').then(m => m.useMmd())
-          mmdStore.morphMappings = emotionMap
-          if (force || modelChanged) {
-            mmdStore.shouldUpdateView()
+          else if (selectedModel.format === DisplayModelFormat.PMXZip || selectedModel.format === DisplayModelFormat.PMD || selectedModel.format === DisplayModelFormat.PMXDirectory) {
+            const mmdStore = await import('@proj-airi/stage-ui-mmd/stores/mmd').then(m => m.useMmd())
+            mmdStore.morphMappings = emotionMap
+            if (force || modelChanged) {
+              mmdStore.shouldUpdateView()
+            }
           }
         }
       }

@@ -57,6 +57,13 @@ function createMemoryWindowStorage() {
     async set(key, value) {
       map.set(key, value)
     },
+    async getBytes(key) {
+      const value = map.get(key)
+      return value instanceof Uint8Array ? value : undefined
+    },
+    async setBytes(key, bytes) {
+      map.set(key, bytes)
+    },
     async remove(key) {
       map.delete(key)
     },

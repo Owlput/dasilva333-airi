@@ -189,7 +189,7 @@ change that fixes its violation (the check fails on a stale entry).
 
 ```bash
 # the contract, adapter, host core, host service, host UI logic and the fixture
-pnpm -F @proj-airi/stage-renderer-sdk test      # 24 suites / 348 tests
+pnpm -F @proj-airi/stage-renderer-sdk test      # 24 suites; two of them cannot run under the fallback runner (below)
 pnpm -F @proj-airi/stage-renderer-sdk typecheck
 pnpm -F @proj-airi/model-driver-live2d typecheck
 pnpm -F @proj-airi/stage-ui typecheck
@@ -198,7 +198,7 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's fifteen suites (113 assertions) run without `vitest` through the fallback runner, because they are
+The Live2D driver's fifteen suites (115 assertions) run without `vitest` through the fallback runner, because they are
 pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM):
 
 ```bash
@@ -211,9 +211,10 @@ pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types -
 The IPC contract has two suites in the app that run over a real `broadcast-channel` eventa pair, so neither needs
 Electron: `src/main/services/model-drivers/handlers.test.ts` (the invoke table) and
 `src/renderer/libs/model-drivers/eventa-client.test.ts` (the `HostClient` mapping). A third app suite,
-`src/renderer/libs/model-drivers/storage.test.ts` (the `unstorage` → `WindowStorage` port, 14 assertions), needs no
+`src/renderer/libs/model-drivers/storage.test.ts` (the `unstorage` → `WindowStorage` port, 16 assertions), needs no
 transport at all — it runs two fake backends, one reproducing `indexedb`'s unhonoured `getKeys(base)` and one
-honouring it, and is the guard in front of every prefix scan the host does. Run all three from the repo root:
+honouring it, and is the guard in front of every prefix scan the host does and in front of the byte pair
+(`getBytes`/`setBytes`, which must not hand a base64 record back as bytes). Run all three from the repo root:
 
 ```bash
 node --experimental-transform-types --no-warnings packages/stage-renderer-sdk/scripts/run-suites.mjs \
@@ -356,10 +357,27 @@ all. Then **release** the slider and reload `/actor`: the committed record must 
   its only drawing caller. A `PROFILE` cue with `persistent: false` is a try-on — apply it, but do not adopt it as the
   mount's saved profile, or `ResetScope.PROFILE` will restore the try-on. Live edits arrive as live values
   (`sharedValue`) — never a cue per slider move (P3-D14, P3-D27).
-- **`HostServices.storage` JSON-serializes values.** It is unstorage over IndexedDB, so a `Uint8Array` stored through
-  it comes back as a numeric-keyed object, silently. The Live2D driver stores its `.zip` as base64 for that reason
-  (`packages/model-driver-live2d/src/storage.ts`); a driver that needs real binary needs a raw setter or its own
-  blob store, not `set()`.
+- **A cold stage window pays for the app, not for the model (P3-D33).** The `#/actor` window used to run the whole
+  `App.vue` boot — server-channel config and its WebSocket, the IndexedDB restore scan, chat/STMM hydration,
+  analytics, the orchestrator — before its first frame, on the same thread as the mount chunk import and the Cubism
+  parse. `bootWindow()` is now deferred in that window until **its own** model reports mounted
+  (`renderer/libs/stage-window-boot.ts`), capped at 5 s. Do not wait on `airi-stage-model-ready` there: it is the
+  app-wide "an avatar is up somewhere" broadcast, and the chat window renders a stage too, so it answers immediately
+  and the deferral silently stops working. A boot step added above the `isStageWindow` branch runs before the first
+  frame; one added inside `bootWindow()` runs after it.
+- **`MountHost`'s three setup asks run concurrently, and a mount module is memoized (P3-D33).** `registerMount`,
+  `ensureEntry` and `mountComponent` share no input, so they are one round of waiting rather than three; the adapter
+  caches the imported mount module per `driverId|surface|purpose` and forgets only a *refusal*, so a driver enabled
+  later is retried while a loaded module (including "this driver ships no mount here") is final for the window. A
+  dev HMR edit of a mount module needs a window reload, and `preloadBoundStage` (app) uses the same caches, which is
+  why calling it twice is free.
+- **A driver's archive goes through `getBytes`/`setBytes`, not `set` (P3-D32).** `set` JSON-serializes: a `Uint8Array`
+  stored through it comes back as a numeric-keyed object, silently. The byte pair is the contract's answer (Amendment 4)
+  and the app's port implements it over `unstorage`'s raw pair, which `indexedb` serves natively — IndexedDB stores the
+  array through structured clone, so there is no base64 and no second copy. The Live2D driver wrote its `.zip` as base64
+  before that pair existed and now writes bytes; `readModelBytes` still decodes an old string, as a read path only.
+  `getBytes` answers `undefined` for a key holding a serialized value, which is what makes that fallback possible —
+  never widen it to return the string.
 - **`storage` is a commit the driver chooses; a drag belongs on `sharedValue` (P3-D28).** `services.storage.set` is one
   backend write that resolves when the value is stored — there is no write-behind queue and no implicit delay, because
   an SDK that schedules writes is an SDK deciding when the driver's record changes. A control's `input` publishes the
