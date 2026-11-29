@@ -10,12 +10,16 @@
  * does not — and a save writes the body the user is looking at. That is the difference between a slider that updates
  * the avatar and a slider that edits the avatar; committing per pointer move would make the record a transcript of the
  * drag. The panel never sends a cue, and it does not know whether anything is mounted at all.
+ *
+ * The controls are AIRI's own primitives (`@proj-airi/ui`), the same ones the legacy per-format panel used, so a
+ * driver's settings look like the host's settings without the driver depending on the host's package.
  */
 import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DProfileBody } from '../profile'
 import type { StoredLive2DModel } from '../storage'
 
+import { Button, Callout, FieldInput, FieldRange, Section, Select } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -48,6 +52,63 @@ const canEdit = computed(() => !props.readOnly && props.profileId !== undefined)
  * the UI can do about a value that is live but not durable.
  */
 const dirty = computed(() => !isProfileBodyEqual(body.value, stored.value))
+
+/**
+ * The controls, as getters over the draft and setters that publish it.
+ *
+ * One write path: a slider's `input` reaches `apply`, and `apply` publishes the live body. Nothing here writes the
+ * record, which is what the Save button and only the Save button does.
+ */
+const scale = computed<number>({
+  get: () => body.value.scale ?? 1,
+  set: value => apply('scale', value),
+})
+const anchorY = computed<number>({
+  get: () => body.value.anchorY ?? 0.5,
+  set: value => apply('anchorY', value),
+})
+const opacity = computed<number>({
+  get: () => body.value.opacity ?? 1,
+  set: value => apply('opacity', value),
+})
+/** `undefined` is what a half-typed number field holds; it is not a draft, and it must not become `0`. */
+const offsetX = computed<number | undefined>({
+  get: () => body.value.offsetX ?? 0,
+  set: (value) => {
+    if (typeof value === 'number' && Number.isFinite(value))
+      apply('offsetX', value)
+  },
+})
+const offsetY = computed<number | undefined>({
+  get: () => body.value.offsetY ?? 0,
+  set: (value) => {
+    if (typeof value === 'number' && Number.isFinite(value))
+      apply('offsetY', value)
+  },
+})
+const expression = computed<string | number>({
+  get: () => body.value.expression ?? '',
+  set: (value) => {
+    const key = String(value)
+    // The select is editable: a typed key this model does not declare is not an expression (D5 — never a guess).
+    if (key !== '' && !expressions.value.some(candidate => candidate.key === key))
+      return
+    apply('expression', key === '' ? undefined : key)
+  },
+})
+
+/**
+ * The expressions this model declares.
+ *
+ * "No expression" is the select's placeholder and its Clear button, not a row: reka-ui reserves the empty string for
+ * "nothing selected" and throws on an item whose value is `''`. A model that declares an expression with an empty key
+ * is dropped here for the same reason — a malformed catalogue must not take the panel host down with it.
+ */
+const expressionOptions = computed(() => expressions.value
+  .filter(candidate => candidate.key.length > 0)
+  .map(candidate => ({ label: candidate.label, value: candidate.key })))
+
+const twoDecimals = (value: number) => value.toFixed(2)
 
 let unwatchLive: Unsubscribe | undefined
 
@@ -149,6 +210,11 @@ function reset() {
   publish()
 }
 
+/** Back to "keep the last cue": no resting expression at all. */
+function clearExpression() {
+  apply('expression', undefined)
+}
+
 onMounted(() => {
   void load()
 })
@@ -162,99 +228,128 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-xs">
-    <p v-if="error" class="rounded bg-red-500/10 p-2 text-red-300">
-      {{ error }}
-    </p>
+  <Section :title="t('model-drivers.live2d.panel.appearance')" icon="i-solar:user-circle-bold-duotone" size="sm">
+    <div class="flex flex-col gap-3">
+      <Callout v-if="error" theme="orange" :label="error" />
+      <Callout
+        v-else-if="!props.profileId"
+        theme="primary"
+        :label="t('model-drivers.live2d.appearance.no-profile')"
+      />
 
-    <p v-else-if="!props.profileId" class="rounded p-2 text-neutral-400">
-      {{ t('model-drivers.live2d.appearance.no-profile') }}
-    </p>
+      <template v-else>
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="text-neutral-500 dark:text-neutral-400">
+            {{ t('model-drivers.live2d.appearance.profile') }} <code>{{ props.profileId }}</code>
+            <template v-if="isProfileBodyEmpty(body)">
+              — {{ t('model-drivers.live2d.appearance.default') }}
+            </template>
+          </span>
+          <span v-if="saved && !dirty" class="text-emerald-600 dark:text-emerald-400">
+            {{ t('model-drivers.live2d.appearance.saved') }}
+          </span>
+        </div>
 
-    <template v-else>
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-neutral-400">
-          {{ t('model-drivers.live2d.appearance.profile') }} <code>{{ props.profileId }}</code>
-          <template v-if="isProfileBodyEmpty(body)">
-            — {{ t('model-drivers.live2d.appearance.default') }}
-          </template>
-        </span>
-        <span v-if="saved && !dirty" class="text-emerald-400">{{ t('model-drivers.live2d.appearance.saved') }}</span>
-      </div>
+        <FieldRange
+          v-model="scale"
+          :min="0.1"
+          :max="3"
+          :step="0.05"
+          :format-value="twoDecimals"
+          :label="t('model-drivers.live2d.appearance.scale')"
+          :disabled="!canEdit"
+        />
 
-      <label class="grid gap-1">
-        <span class="flex justify-between"><span>{{ t('model-drivers.live2d.appearance.scale') }}</span><code>{{ body.scale ?? 1 }}</code></span>
-        <input
-          type="range" min="0.1" max="3" step="0.05" :value="body.scale ?? 1" :disabled="!canEdit"
-          class="w-full" @input="apply('scale', Number(($event.target as HTMLInputElement).value))"
+        <FieldRange
+          v-model="anchorY"
+          :min="0"
+          :max="1"
+          :step="0.01"
+          :format-value="twoDecimals"
+          :label="t('model-drivers.live2d.appearance.anchor')"
+          :disabled="!canEdit"
+        />
+
+        <FieldRange
+          v-model="opacity"
+          :min="0"
+          :max="1"
+          :step="0.01"
+          :format-value="twoDecimals"
+          :label="t('model-drivers.live2d.appearance.opacity')"
+          :disabled="!canEdit"
+        />
+
+        <div class="grid grid-cols-2 gap-2">
+          <FieldInput
+            v-model="offsetX"
+            type="number"
+            :step="1"
+            :label="t('model-drivers.live2d.appearance.offset-x')"
+            :disabled="!canEdit"
+          />
+          <FieldInput
+            v-model="offsetY"
+            type="number"
+            :step="1"
+            :label="t('model-drivers.live2d.appearance.offset-y')"
+            :disabled="!canEdit"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-neutral-500 dark:text-neutral-400">
+            {{ t('model-drivers.live2d.appearance.resting-expression') }}
+          </span>
+          <Select
+            v-model="expression"
+            :options="expressionOptions"
+            :placeholder="t('model-drivers.live2d.appearance.keep-last-cue')"
+            :disabled="!canEdit"
+          />
+        </div>
+
+        <Button
+          v-if="expression !== ''"
+          class="self-start"
+          size="sm"
+          variant="secondary"
+          :disabled="!canEdit"
+          @click="clearExpression"
         >
-      </label>
+          {{ t('model-drivers.live2d.appearance.clear-expression') }}
+        </Button>
 
-      <label class="grid gap-1">
-        <span class="flex justify-between"><span>{{ t('model-drivers.live2d.appearance.anchor') }}</span><code>{{ body.anchorY ?? 0.5 }}</code></span>
-        <input
-          type="range" min="0" max="1" step="0.01" :value="body.anchorY ?? 0.5" :disabled="!canEdit"
-          class="w-full" @input="apply('anchorY', Number(($event.target as HTMLInputElement).value))"
-        >
-      </label>
-
-      <label class="grid gap-1">
-        <span class="flex justify-between"><span>{{ t('model-drivers.live2d.appearance.opacity') }}</span><code>{{ body.opacity ?? 1 }}</code></span>
-        <input
-          type="range" min="0" max="1" step="0.01" :value="body.opacity ?? 1" :disabled="!canEdit"
-          class="w-full" @input="apply('opacity', Number(($event.target as HTMLInputElement).value))"
-        >
-      </label>
-
-      <div class="grid grid-cols-2 gap-2">
-        <label class="grid gap-1">
-          <span>{{ t('model-drivers.live2d.appearance.offset-x') }}</span>
-          <input
-            type="number" step="1" :value="body.offsetX ?? 0" :disabled="!canEdit"
-            class="rounded bg-neutral-800 px-2 py-1" @change="apply('offsetX', Number(($event.target as HTMLInputElement).value))"
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="primary"
+            :disabled="!canEdit || saving || !dirty"
+            @click="save"
           >
-        </label>
-        <label class="grid gap-1">
-          <span>{{ t('model-drivers.live2d.appearance.offset-y') }}</span>
-          <input
-            type="number" step="1" :value="body.offsetY ?? 0" :disabled="!canEdit"
-            class="rounded bg-neutral-800 px-2 py-1" @change="apply('offsetY', Number(($event.target as HTMLInputElement).value))"
+            {{ t('model-drivers.live2d.appearance.action-save') }}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            :disabled="!canEdit"
+            @click="reset"
           >
-        </label>
-      </div>
+            {{ t('model-drivers.live2d.appearance.reset') }}
+          </Button>
+          <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
+            {{ t('model-drivers.live2d.appearance.unsaved') }}
+          </span>
+        </div>
 
-      <label class="grid gap-1">
-        <span>{{ t('model-drivers.live2d.appearance.resting-expression') }}</span>
-        <select
-          class="rounded bg-neutral-800 px-2 py-1" :value="body.expression ?? ''" :disabled="!canEdit"
-          @change="apply('expression', ($event.target as HTMLSelectElement).value || undefined)"
-        >
-          <option value="">
-            {{ t('model-drivers.live2d.appearance.keep-last-cue') }}
-          </option>
-          <option v-for="expression in expressions" :key="expression.key" :value="expression.key">
-            {{ expression.label }}
-          </option>
-        </select>
-      </label>
+        <p v-if="notice" class="text-xs text-red-600 dark:text-red-400">
+          {{ notice }}
+        </p>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit || saving || !dirty" @click="save">
-          {{ t('model-drivers.live2d.appearance.action-save') }}
-        </button>
-        <button type="button" class="rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit" @click="reset">
-          {{ t('model-drivers.live2d.appearance.reset') }}
-        </button>
-        <span v-if="dirty" class="text-amber-300">{{ t('model-drivers.live2d.appearance.unsaved') }}</span>
-      </div>
-
-      <p v-if="notice" class="text-red-300">
-        {{ notice }}
-      </p>
-
-      <p v-if="props.readOnly" class="text-neutral-500">
-        {{ t('model-drivers.live2d.appearance.read-only') }}
-      </p>
-    </template>
-  </div>
+        <p v-if="props.readOnly" class="text-xs text-neutral-500">
+          {{ t('model-drivers.live2d.appearance.read-only') }}
+        </p>
+      </template>
+    </div>
+  </Section>
 </template>

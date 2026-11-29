@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useModelStore } from '@proj-airi/stage-ui-three'
-import { Button, Callout, Checkbox, FieldRange, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, Checkbox, FieldRange, Section, SelectTab } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,7 +11,6 @@ import VRMExpressions from './vrm-expressions.vue'
 
 import { usePositioningStore } from '../../../../stores/settings/positioning'
 import { useVHackStore } from '../../../../stores/vhack'
-import { Section } from '../../../layouts'
 
 defineProps<{
   palette: string[]

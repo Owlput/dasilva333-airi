@@ -18,6 +18,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredLive2DPrompt } from '../prompt'
 import type { StoredLive2DModel } from '../storage'
 
+import { Button, Callout, FieldInput, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -116,56 +117,70 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-xs">
-    <p v-if="error" class="rounded bg-red-500/10 p-2 text-red-300">
-      {{ error }}
-    </p>
+  <Section :title="t('model-drivers.live2d.panel.prompt')" icon="i-solar:document-text-bold-duotone" size="sm">
+    <div class="flex flex-col gap-3">
+      <Callout v-if="error" theme="orange" :label="error" />
 
-    <template v-else>
-      <p class="text-neutral-400">
-        <template v-if="stored">
-          {{ t('model-drivers.live2d.prompt.stored', {
-            version: stored.version,
-            tokens: stored.tokens.length,
-            date: new Date(stored.publishedAt).toLocaleString(),
-          }) }}
-        </template>
-        <template v-else>
-          {{ t('model-drivers.live2d.prompt.nothing') }}
-        </template>
-      </p>
+      <template v-else>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+          <template v-if="stored">
+            {{ t('model-drivers.live2d.prompt.stored', {
+              version: stored.version,
+              tokens: stored.tokens.length,
+              date: new Date(stored.publishedAt).toLocaleString(),
+            }) }}
+          </template>
+          <template v-else>
+            {{ t('model-drivers.live2d.prompt.nothing') }}
+          </template>
+        </p>
 
-      <textarea
-        v-model="draft" rows="14" spellcheck="false" :disabled="!canEdit"
-        class="w-full rounded bg-neutral-900 p-2 text-[11px] text-neutral-200 font-mono"
-        :placeholder="t('model-drivers.live2d.prompt.placeholder')"
-      />
+        <FieldInput
+          v-model="draft"
+          :single-line="false"
+          :label="t('model-drivers.live2d.prompt.editor')"
+          :description="t('model-drivers.live2d.prompt.footnote')"
+          :placeholder="t('model-drivers.live2d.prompt.placeholder')"
+          :disabled="!canEdit"
+          input-class="min-h-56 font-mono"
+        />
 
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit || busy || !dirty" @click="save">
-          {{ t('model-drivers.live2d.prompt.action-save') }}
-        </button>
-        <button type="button" class="rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit || busy" @click="regenerate">
-          {{ t('model-drivers.live2d.prompt.action-regenerate') }}
-        </button>
-        <span v-if="dirty" class="text-amber-300">{{ t('model-drivers.live2d.prompt.unsaved') }}</span>
-        <span v-if="notice" class="text-neutral-300">{{ notice }}</span>
-      </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="primary"
+            :disabled="!canEdit || busy || !dirty"
+            @click="save"
+          >
+            {{ t('model-drivers.live2d.prompt.action-save') }}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            :disabled="!canEdit || busy"
+            @click="regenerate"
+          >
+            {{ t('model-drivers.live2d.prompt.action-regenerate') }}
+          </Button>
+          <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
+            {{ t('model-drivers.live2d.prompt.unsaved') }}
+          </span>
+          <span v-if="notice" class="text-xs text-neutral-500 dark:text-neutral-400">
+            {{ notice }}
+          </span>
+        </div>
 
-      <section v-if="stored && stored.tokens.length > 0" class="flex flex-col gap-1">
-        <h3 class="text-neutral-300 font-semibold">
-          {{ t('model-drivers.live2d.prompt.tokens-heading') }}
-        </h3>
-        <ul class="flex flex-col gap-1 text-neutral-400 font-mono">
-          <li v-for="token in stored.tokens" :key="token">
-            {{ token }}
-          </li>
-        </ul>
-      </section>
-
-      <p class="text-neutral-500">
-        {{ t('model-drivers.live2d.prompt.footnote') }}
-      </p>
-    </template>
-  </div>
+        <div v-if="stored && stored.tokens.length > 0" class="flex flex-col gap-1">
+          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
+            {{ t('model-drivers.live2d.prompt.tokens-heading') }}
+          </span>
+          <ul class="flex flex-col gap-1 text-xs text-neutral-500 font-mono dark:text-neutral-400">
+            <li v-for="token in stored.tokens" :key="token">
+              {{ token }}
+            </li>
+          </ul>
+        </div>
+      </template>
+    </div>
+  </Section>
 </template>

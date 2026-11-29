@@ -6,15 +6,20 @@
  * model happened to be loaded. Here the model is the axis: overrides are stored per model id, the vocabulary is Cubism's
  * own parameter ids, and a pinned value outlives a model swap only for the model it was pinned on.
  *
- * The seven sliders are the ones the legacy "Head & Face" tab offered, because those are the ones a user reaches for;
+ * The named sliders are the ones the legacy "Head & Face" tab offered, because those are the ones a user reaches for;
  * the free-form row below them is what makes "all of a model's parameters" reachable without this driver having to know
  * what a model declares. Anything pinned is written after the motion update every frame (`live2d/pipeline.ts`), so it
  * wins over a motion curve — which is the point of pinning — while the library's own gaze stays additive.
+ *
+ * Two steps per edit (P3-D28): a slider's `input` publishes the live value and its `change` commits the record, so a
+ * drag is one backend write, not one per pixel. A typed value is a draft until it is committed — an empty field is not
+ * `0`.
  */
 import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DParameterOverrides } from '../settings'
 
+import { Button, Callout, FieldInput, FieldRange, Input, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -52,15 +57,24 @@ const SLIDERS: ParameterSlider[] = [
 ]
 
 const pinned = ref<Live2DParameterOverrides>({})
+/**
+ * The free-form rows' text, which is not the record.
+ *
+ * A field is committed on `change`, so what the user is typing lives here until then: binding the record directly
+ * would publish a pin per keystroke and write one per keystroke.
+ */
+const drafts = ref<Record<string, number | undefined>>({})
 const error = ref<string>()
 const customId = ref('')
-const customValue = ref('0')
+const customValue = ref<number | undefined>()
 const canEdit = computed(() => !props.readOnly)
 
 /** Everything the user pinned that is not one of the named sliders, so a free-form value stays removable. */
 const customEntries = computed(() => Object.entries(pinned.value)
   .filter(([id]) => !SLIDERS.some(slider => slider.id === id))
   .sort(([left], [right]) => left.localeCompare(right)))
+
+const twoDecimals = (value: number) => String(Math.round(value * 100) / 100)
 
 async function load() {
   error.value = undefined
@@ -109,14 +123,24 @@ async function set(id: string, value: number | undefined) {
   }
 }
 
+/** Commit one free-form row, or put its text back when what is in it is not a number. */
+function commitDraft(id: string) {
+  const value = drafts.value[id]
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    drafts.value[id] = pinned.value[id]
+    return
+  }
+  void set(id, value)
+}
+
 async function addCustom() {
   const id = customId.value.trim()
-  const value = Number(customValue.value)
-  if (!id || !Number.isFinite(value))
+  const value = customValue.value
+  if (!id || value === undefined || !Number.isFinite(value))
     return
   await set(id, value)
   customId.value = ''
-  customValue.value = '0'
+  customValue.value = undefined
 }
 
 async function reset() {
@@ -135,81 +159,116 @@ onMounted(() => {
 })
 
 watch(() => props.modelId, () => void load())
+
+// Every write replaces the record, so the rows' text follows it.
+watch(pinned, (value) => {
+  drafts.value = { ...value }
+}, { immediate: true })
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-xs">
-    <p v-if="error" class="rounded bg-red-500/10 p-2 text-red-300">
-      {{ error }}
-    </p>
+  <div class="flex flex-col gap-2">
+    <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
-      <p class="text-neutral-500">
-        {{ t('model-drivers.live2d.parameters.intro', { modelId: props.modelId }) }}
-      </p>
+      <Section
+        :title="t('model-drivers.live2d.panel.parameters')"
+        icon="i-solar:slider-vertical-bold-duotone"
+        size="sm"
+      >
+        <div class="flex flex-col gap-3">
+          <p class="text-xs text-neutral-500 dark:text-neutral-400">
+            {{ t('model-drivers.live2d.parameters.intro', { modelId: props.modelId }) }}
+          </p>
 
-      <label v-for="slider in SLIDERS" :key="slider.id" class="grid gap-1">
-        <span class="flex justify-between gap-2">
-          <span>{{ t(slider.labelKey) }}</span>
-          <code class="text-neutral-400">{{ valueOf(slider.id) }}</code>
-        </span>
-        <input
-          type="range" :min="slider.min" :max="slider.max" :step="slider.step"
-          :value="valueOf(slider.id)" :disabled="!canEdit"
-          class="w-full"
-          @input="preview(slider.id, Number(($event.target as HTMLInputElement).value))" @change="commit()"
-        >
-      </label>
+          <FieldRange
+            v-for="slider in SLIDERS"
+            :key="slider.id"
+            :model-value="valueOf(slider.id)"
+            :min="slider.min"
+            :max="slider.max"
+            :step="slider.step"
+            :format-value="twoDecimals"
+            :label="t(slider.labelKey)"
+            :disabled="!canEdit"
+            @update:model-value="value => preview(slider.id, value)"
+            @change="commit()"
+          />
+        </div>
+      </Section>
 
-      <section class="flex flex-col gap-2 border-t border-neutral-800 pt-3">
-        <h3 class="text-neutral-300 font-semibold">
-          {{ t('model-drivers.live2d.parameters.other') }}
-        </h3>
+      <Section
+        :title="t('model-drivers.live2d.parameters.other')"
+        icon="i-solar:tuning-2-bold-duotone"
+        size="sm"
+      >
+        <div class="flex flex-col gap-2">
+          <p v-if="customEntries.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+            {{ t('model-drivers.live2d.parameters.other-empty') }}
+          </p>
 
-        <p v-if="customEntries.length === 0" class="text-neutral-500">
-          {{ t('model-drivers.live2d.parameters.other-empty') }}
-        </p>
-
-        <div v-for="[id, value] in customEntries" :key="id" class="flex items-center justify-between gap-2">
-          <code class="text-neutral-300">{{ id }}</code>
-          <span class="flex items-center gap-2">
-            <input
-              type="number" step="0.1" :value="value" :disabled="!canEdit"
-              class="w-20 rounded bg-neutral-800 px-2 py-1"
-              @change="set(id, Number(($event.target as HTMLInputElement).value))"
+          <div v-for="[id] in customEntries" :key="id" class="flex items-center gap-2">
+            <code class="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">{{ id }}</code>
+            <div class="w-24 shrink-0">
+              <Input
+                v-model="drafts[id]"
+                type="number"
+                step="0.1"
+                :disabled="!canEdit"
+                @change="commitDraft(id)"
+              />
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              :disabled="!canEdit"
+              @click="set(id, undefined)"
             >
-            <button type="button" class="rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit" @click="set(id, undefined)">
               {{ t('model-drivers.live2d.parameters.remove') }}
-            </button>
-          </span>
-        </div>
+            </Button>
+          </div>
 
-        <div class="flex items-end gap-2">
-          <label class="grid flex-1 gap-1">
-            <span>{{ t('model-drivers.live2d.parameters.parameter-id') }}</span>
-            <input
-              v-model="customId" type="text" placeholder="ParamHairFront" :disabled="!canEdit"
-              class="rounded bg-neutral-800 px-2 py-1"
+          <div class="flex flex-wrap items-end gap-2 border-t border-neutral-200 pt-2 dark:border-neutral-800">
+            <div class="min-w-32 flex-1">
+              <FieldInput
+                v-model="customId"
+                placeholder="ParamHairFront"
+                :label="t('model-drivers.live2d.parameters.parameter-id')"
+                :disabled="!canEdit"
+              />
+            </div>
+            <div class="w-24 shrink-0">
+              <FieldInput
+                v-model="customValue"
+                type="number"
+                :step="0.1"
+                :label="t('model-drivers.live2d.parameters.value')"
+                :disabled="!canEdit"
+              />
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              :disabled="!canEdit || customId.trim().length === 0"
+              @click="addCustom"
             >
-          </label>
-          <label class="grid w-20 gap-1">
-            <span>{{ t('model-drivers.live2d.parameters.value') }}</span>
-            <input v-model="customValue" type="number" step="0.1" :disabled="!canEdit" class="rounded bg-neutral-800 px-2 py-1">
-          </label>
-          <button
-            type="button" class="rounded bg-neutral-800 px-2 py-1"
-            :disabled="!canEdit || customId.trim().length === 0" @click="addCustom"
-          >
-            {{ t('model-drivers.live2d.parameters.add') }}
-          </button>
+              {{ t('model-drivers.live2d.parameters.add') }}
+            </Button>
+          </div>
         </div>
-      </section>
+      </Section>
 
-      <button type="button" class="self-start rounded bg-neutral-800 px-2 py-1" :disabled="!canEdit" @click="reset">
+      <Button
+        class="self-start"
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit"
+        @click="reset"
+      >
         {{ t('model-drivers.live2d.parameters.reset') }}
-      </button>
+      </Button>
 
-      <p v-if="props.readOnly" class="text-neutral-500">
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
         {{ t('model-drivers.live2d.parameters.read-only') }}
       </p>
     </template>

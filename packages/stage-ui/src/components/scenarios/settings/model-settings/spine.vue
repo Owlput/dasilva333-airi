@@ -2,7 +2,7 @@
 import { useSpine } from '@proj-airi/stage-ui-spine'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
-import { FieldRange } from '@proj-airi/ui'
+import { FieldRange, Section } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +10,6 @@ import { useI18n } from 'vue-i18n'
 import ModelCustomizerSkeleton from './components/ModelCustomizerSkeleton.vue'
 
 import { useSettingsSpine } from '../../../../stores/settings/spine'
-import { Section } from '../../../layouts'
 import { ColorPalette } from '../../../widgets'
 
 const props = withDefaults(defineProps<{

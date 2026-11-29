@@ -2216,6 +2216,9 @@ importers:
       '@proj-airi/stage-renderer-sdk':
         specifier: workspace:^
         version: link:../stage-renderer-sdk
+      '@proj-airi/ui':
+        specifier: workspace:^
+        version: link:../ui
       jszip:
         specifier: ^3.10.1
         version: 3.10.1

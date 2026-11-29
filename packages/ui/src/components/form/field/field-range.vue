@@ -7,6 +7,7 @@ const props = withDefaults(defineProps<{
   step?: number
   label?: string
   description?: string
+  disabled?: boolean
   formatValue?: (value: number) => string
   as?: 'label' | 'div'
   /**
@@ -59,6 +60,7 @@ function resetToDefault() {
         :min="min || 0"
         :max="max || 1"
         :step="step || 0.01"
+        :disabled="disabled"
         :class="['w-full']"
       />
     </div>

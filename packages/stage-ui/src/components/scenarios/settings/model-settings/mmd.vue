@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useMmd } from '@proj-airi/stage-ui-mmd/stores/mmd'
-import { Checkbox, FieldRange } from '@proj-airi/ui'
+import { Checkbox, FieldRange, Section } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +10,6 @@ import ModelSceneSettings from './components/ModelSceneSettings.vue'
 
 import { useSettings } from '../../../../stores/settings'
 import { usePositioningStore } from '../../../../stores/settings/positioning'
-import { Section } from '../../../layouts'
 
 const props = withDefaults(defineProps<{
   palette: string[]

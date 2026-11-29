@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Section from './section.vue'
+import { Section } from '@proj-airi/ui'
 </script>
 
 <template>

@@ -13,6 +13,7 @@ const props = withDefaults(defineProps<{
   type?: InputType
   inputClass?: string
   singleLine?: boolean
+  disabled?: boolean
 }>(), {
   singleLine: true,
 })
@@ -41,6 +42,7 @@ const modelValue = defineModel<T>({ required: false })
         v-model.number="modelValue"
         :type="props.type"
         :placeholder="props.placeholder"
+        :disabled="props.disabled"
         :class="props.inputClass"
       />
       <Input
@@ -48,6 +50,7 @@ const modelValue = defineModel<T>({ required: false })
         v-model="modelValue"
         :type="props.type"
         :placeholder="props.placeholder"
+        :disabled="props.disabled"
         :class="props.inputClass"
       />
       <textarea
@@ -55,6 +58,7 @@ const modelValue = defineModel<T>({ required: false })
         v-model="modelValue as string | undefined"
         :type="props.type"
         :placeholder="props.placeholder"
+        :disabled="props.disabled"
         :class="[
           props.inputClass,
           'focus:primary-300 dark:focus:primary-400/50 border-2 border-solid border-neutral-100 dark:border-neutral-900',

@@ -36,6 +36,7 @@
     "@pixi/text": "^6.5.10",
     "@pixi/ticker": "^6.5.10",
     "@proj-airi/stage-renderer-sdk": "workspace:^",
+    "@proj-airi/ui": "workspace:^",
     "jszip": "^3.10.1",
     "pixi-filters": "4",
     "pixi-live2d-display": "^0.4.0",

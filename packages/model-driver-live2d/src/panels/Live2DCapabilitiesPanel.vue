@@ -12,6 +12,7 @@ import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredLive2DModel } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
+import { Button, Callout, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -86,68 +87,73 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-xs">
-    <p v-if="error" class="rounded bg-red-500/10 p-2 text-red-300">
-      {{ error }}
-    </p>
+  <div class="flex flex-col gap-2">
+    <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
-      <p class="text-neutral-400">
+      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
         {{ t('model-drivers.live2d.capabilities.readiness') }} <code>{{ props.readiness }}</code>
-        <span v-if="outcome" class="ml-2 text-neutral-300">· {{ outcome }}</span>
+        <span v-if="outcome" class="ml-2 text-neutral-600 dark:text-neutral-300">· {{ outcome }}</span>
       </p>
 
-      <section class="flex flex-col gap-1">
-        <h3 class="text-neutral-300 font-semibold">
-          {{ t('model-drivers.live2d.capabilities.expressions', { count: expressions.length }) }}
-        </h3>
-        <p v-if="expressions.length === 0" class="text-neutral-500">
+      <Section
+        :title="t('model-drivers.live2d.capabilities.expressions', { count: expressions.length })"
+        icon="i-solar:emoji-funny-circle-bold-duotone"
+        size="sm"
+      >
+        <p v-if="expressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.live2d.capabilities.no-expressions') }}
         </p>
         <div v-else class="flex flex-wrap gap-1">
-          <button
-            v-for="expression in expressions" :key="expression.key" type="button"
-            class="rounded bg-neutral-800 px-2 py-1 hover:bg-neutral-700"
+          <Button
+            v-for="expression in expressions"
+            :key="expression.key"
+            size="sm"
+            variant="secondary"
             @click="cueExpression(expression.key)"
           >
             {{ expression.label }}
-          </button>
+          </Button>
         </div>
-      </section>
+      </Section>
 
-      <section class="flex flex-col gap-1">
-        <h3 class="text-neutral-300 font-semibold">
-          {{ t('model-drivers.live2d.capabilities.motions', { count: motions.length }) }}
-        </h3>
-        <p v-if="motions.length === 0" class="text-neutral-500">
+      <Section
+        :title="t('model-drivers.live2d.capabilities.motions', { count: motions.length })"
+        icon="i-solar:running-round-bold-duotone"
+        size="sm"
+      >
+        <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.live2d.capabilities.no-motions') }}
         </p>
         <div v-else class="flex flex-wrap gap-1">
-          <button
-            v-for="motion in motions" :key="motion.key" type="button"
-            class="rounded bg-neutral-800 px-2 py-1 hover:bg-neutral-700"
+          <Button
+            v-for="motion in motions"
+            :key="motion.key"
+            size="sm"
+            variant="secondary"
             @click="cueMotion(motion.key)"
           >
             {{ motion.group }} #{{ motion.index }}
-          </button>
+          </Button>
         </div>
-      </section>
+      </Section>
 
-      <section class="flex flex-col gap-1">
-        <h3 class="text-neutral-300 font-semibold">
-          {{ t('model-drivers.live2d.capabilities.hit-areas', { count: hitAreas.length }) }}
-        </h3>
-        <p v-if="hitAreas.length === 0" class="text-neutral-500">
+      <Section
+        :title="t('model-drivers.live2d.capabilities.hit-areas', { count: hitAreas.length })"
+        icon="i-solar:cursor-bold-duotone"
+        size="sm"
+      >
+        <p v-if="hitAreas.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.live2d.capabilities.no-hit-areas') }}
         </p>
-        <ul v-else class="list-disc list-inside text-neutral-400">
+        <ul v-else class="list-disc list-inside text-xs text-neutral-500 dark:text-neutral-400">
           <li v-for="area in hitAreas" :key="area">
             {{ area }}
           </li>
         </ul>
-      </section>
+      </Section>
 
-      <p class="text-neutral-500">
+      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
         {{ t('model-drivers.live2d.capabilities.footnote') }}
       </p>
     </template>
