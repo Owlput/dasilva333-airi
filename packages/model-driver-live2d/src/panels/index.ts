@@ -3,8 +3,14 @@
  *
  * The declarations are a function rather than a constant because the adapter accepts either, and a function keeps
  * each panel's component out of the window's first paint: `component()` is the lazy import the host calls only when
- * that tab is active. Three panels is the whole of this driver's settings UI — appearance, prompt, capabilities —
- * and the host decides where they appear; the driver only says what it has.
+ * that tab is active. Five panels are the whole of this driver's settings UI — appearance, parameters, render, prompt
+ * and capabilities — and the host decides where they appear; the driver only says what it has.
+ *
+ * The labels are **i18n keys**, not the English words. The declaration is built outside any component instance, so it
+ * cannot call `useI18n()`; a key is the only form that lets the host render a translated tab (the contract's rule:
+ * "Host will attempt to resolve it with i18n service and fallback to raw value"). The records travel with this package
+ * (P3-D23), so the tab reads correctly in a host that merged the driver's bundle and falls back to the key otherwise —
+ * visibly wrong rather than invisibly wrong.
  */
 import type { ModelDriverPanelDeclaration } from '@proj-airi/stage-renderer-sdk'
 
@@ -12,18 +18,28 @@ export function declarations(): ModelDriverPanelDeclaration[] {
   return [
     {
       id: 'live2d-appearance',
-      label: 'Appearance',
+      label: 'model-drivers.live2d.panel.appearance',
       // A profile is a stage-shaped thing; a settings page with no stage still edits it, so no `surfaces` filter.
       component: () => import('./Live2DAppearancePanel.vue'),
     },
     {
+      id: 'live2d-parameters',
+      label: 'model-drivers.live2d.panel.parameters',
+      component: () => import('./Live2DParametersPanel.vue'),
+    },
+    {
+      id: 'live2d-render',
+      label: 'model-drivers.live2d.panel.render',
+      component: () => import('./Live2DRenderPanel.vue'),
+    },
+    {
       id: 'live2d-prompt',
-      label: 'Prompt',
+      label: 'model-drivers.live2d.panel.prompt',
       component: () => import('./Live2DPromptPanel.vue'),
     },
     {
       id: 'live2d-capabilities',
-      label: 'Capabilities',
+      label: 'model-drivers.live2d.panel.capabilities',
       component: () => import('./Live2DCapabilitiesPanel.vue'),
     },
   ]

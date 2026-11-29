@@ -490,6 +490,13 @@ pages:
           hand this panel. Open a stage first, or re-enable the driver in
           Settings → Data.
         no-panel: This driver contributes no panel for this surface.
+      action:
+        choose-model: Choose Driver Model…
+        change-model: Change Driver Model…
+        extract-colors: Extract Theme Colours
+      slot:
+        title: Driver model
+        summary: '{driver} · {model} · {profile}'
   scene:
     title: Stage Backgrounds
     description: Customize virtual backdrops and stage wallpaper images for your characters.

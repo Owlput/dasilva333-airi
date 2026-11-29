@@ -27,7 +27,9 @@ const COMPONENTS = [
   '../picker/Live2DPicker.vue',
   '../panels/Live2DAppearancePanel.vue',
   '../panels/Live2DCapabilitiesPanel.vue',
+  '../panels/Live2DParametersPanel.vue',
   '../panels/Live2DPromptPanel.vue',
+  '../panels/Live2DRenderPanel.vue',
 ]
 
 /** The roots a merged tree may have; anything else would land outside the driver's namespace in the host. */

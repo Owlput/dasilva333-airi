@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { DisplayModel } from '../../../../stores/display-models'
 
-import { ModelDriverPanelHostSurface, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { useMmd } from '@proj-airi/stage-ui-mmd/stores'
 import { useSpine } from '@proj-airi/stage-ui-spine/stores'
 import { Button, Callout } from '@proj-airi/ui'
 import { useLocalStorage, useMouse } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
+import MountHost from '../../../scenes/MountHost.vue'
 import DriverModelDialog from '../model-drivers/DriverModelDialog.vue'
 import DriverPanelHost from '../model-drivers/DriverPanelHost.vue'
 
@@ -48,6 +50,7 @@ const HackerPanel = defineAsyncComponent(() => import('./vrm-vhack/HackerPanel.v
 const LHackerPanel = defineAsyncComponent(() => import('./live2d-lhack/LHackerPanel.vue'))
 
 const router = useRouter()
+const { t } = useI18n()
 const modelSelectorOpen = ref(false)
 const modelSelectorTab = ref<'library' | 'explore' | 'cloud'>(props.initialTab || 'library')
 
@@ -114,6 +117,39 @@ const driverAdapter = computed(() => driverHost?.adapter.value)
 const driverPickerOpen = ref(false)
 const currentBinding = computed(() => activeCard.value ? readCardBinding(activeCard.value).binding : undefined)
 
+/**
+ * The driver mount for this card's binding, when the card has one.
+ *
+ * This page is where the two paths finally look different. A card bound to a driver model renders **the driver's own
+ * mount** as the preview and **the driver's own panels** as its settings; a card on the legacy `modules.displayModelId`
+ * keeps the legacy scene and its per-format panel. They are exclusive, for the same reason the stage's two branches
+ * are: a card holds both fields during the reversal window, and drawing both would be two avatars (P3-D18).
+ *
+ * A settings window still needs a mount of its own — an appearance edit with no preview is a slider that moves nothing
+ * (the "authoring is blind" gap). `MountHost` gives this window a `preview` mount, which is what the panels' writes
+ * land in and what `captureFrame` addresses.
+ */
+const previewMount = computed(() => {
+  const adapter = driverAdapter.value
+  const binding = currentBinding.value
+  if (!adapter || !binding)
+    return undefined
+  return {
+    adapter,
+    driverId: binding.driverId,
+    model: { modelId: binding.modelId, profileId: binding.profileId },
+  }
+})
+
+/**
+ * What the viewport's badge says: the driver id's last namespace segment for a bound card (`ai.moeru.airi.live2d` →
+ * `live2d`), so the badge reads the same way it did when the value was the legacy renderer's name.
+ */
+const viewportFormat = computed(() => {
+  const driverId = previewMount.value?.driverId
+  return driverId ? driverId.split('.').pop() ?? driverId : stageModelRenderer.value
+})
+
 const { resolveActiveIdleAnimations } = useIdleAnimations()
 
 const resolvedIdleAnimations = computed(() => {
@@ -143,7 +179,39 @@ onMounted(async () => {
 
 defineExpose({
   openModelSelector,
+  /**
+   * One frame of whatever this page is previewing, for the theme-colour extraction beside it.
+   *
+   * A bound card is captured through the driver's own `CAPTURE` cue and not by reaching into a renderer: `capture` is
+   * a cue kind precisely because a host must not hold a driver's canvas. The legacy branches keep their refs.
+   */
   captureFrame: async () => {
+    const mount = previewMount.value
+    if (mount) {
+      const sent = await mount.adapter.cues.send({
+        cues: [{ kind: CueKind.CAPTURE }],
+        source: CueSource.USER,
+        override: true,
+        // Addressed to this window's preview mount: another window's stage must not be the one that answers.
+        target: {
+          modelDriverId: mount.driverId,
+          surface: RendererMountSurfaceKind.PREVIEW,
+          purpose: RendererMountPurpose.PREVIEW,
+        },
+      })
+      if (!sent.ok)
+        return null
+
+      const settled = await sent.value.settled
+      if (!settled.ok)
+        return null
+
+      const captured = settled.value.results.find(result => result.status === 'resolved' && result.value.kind === CueKind.CAPTURE)
+      if (!captured || captured.status !== 'resolved' || captured.value.kind !== CueKind.CAPTURE)
+        return null
+      return new Blob([captured.value.data], { type: captured.value.mime })
+    }
+
     if (stageModelRenderer.value === 'live2d') {
       return (live2dRef.value as any)?.captureFrame()
     }
@@ -212,11 +280,35 @@ function handleOffsetChange(offset: { x: number, y: number }) {
       <!-- Format Badge -->
       <div class="pointer-events-none absolute bottom-2 left-2 z-20 flex items-center gap-1.5 border border-white/10 rounded-full bg-neutral-900/70 px-2.5 py-1 text-[10px] text-neutral-300 font-semibold tracking-wider uppercase shadow-sm backdrop-blur-md">
         <div class="size-1.5 animate-pulse rounded-full bg-primary-400" />
-        <span>{{ stageModelRenderer }}</span>
+        <span>{{ viewportFormat }}</span>
       </div>
 
+      <!--
+        The driver's own mount, as this page's preview.
+
+        Bound card only, and exclusive with the legacy branches below: the same verdict the stage makes, so what a user
+        edits here is what the stage will draw. `paused` is deliberately not passed — this is the one mount that exists
+        to be looked at while its settings are being changed.
+      -->
+      <MountHost
+        v-if="previewMount"
+        :key="`${previewMount.driverId}/${previewMount.model.modelId}/${previewMount.model.profileId}`"
+        :adapter="previewMount.adapter"
+        :driver-id="previewMount.driverId"
+        :surface="RendererMountSurfaceKind.PREVIEW"
+        :purpose="RendererMountPurpose.PREVIEW"
+        :character-id="activeCardId"
+        :model="previewMount.model"
+      />
+
+      <!--
+        The legacy branches. Each is guarded by `!previewMount` as well as by the renderer, so the two paths are
+        exclusive without nesting: a bound card's avatar is the driver's to draw, and a second one behind it would be
+        the "drawn twice" bug the stage's own branch avoids (P3-D18).
+      -->
+
       <!-- Live2D component for 2D stage view -->
-      <template v-if="stageModelRenderer === 'live2d'">
+      <template v-if="!previewMount && stageModelRenderer === 'live2d'">
         <div class="absolute inset-0 h-full w-full" :class="[...(props.live2dSceneClass ? (typeof props.live2dSceneClass === 'string' ? [props.live2dSceneClass] : props.live2dSceneClass) : [])]">
           <Live2DScene
             :paused="modelSelectorOpen"
@@ -243,7 +335,7 @@ function handleOffsetChange(offset: { x: number, y: number }) {
       </template>
 
       <!-- VRM component for 3D stage view -->
-      <template v-if="stageModelRenderer === 'vrm'">
+      <template v-if="!previewMount && stageModelRenderer === 'vrm'">
         <div class="absolute inset-0 h-full w-full" :class="[...(props.vrmSceneClass ? (typeof props.vrmSceneClass === 'string' ? [props.vrmSceneClass] : props.vrmSceneClass) : [])]">
           <ThreeScene
             ref="threeSceneRef"
@@ -257,7 +349,7 @@ function handleOffsetChange(offset: { x: number, y: number }) {
       </template>
 
       <!-- Spine component for 2D stage view -->
-      <template v-if="stageModelRenderer === 'spine'">
+      <template v-if="!previewMount && stageModelRenderer === 'spine'">
         <div class="absolute inset-0 h-full w-full" :class="[...(props.live2dSceneClass ? (typeof props.live2dSceneClass === 'string' ? [props.live2dSceneClass] : props.live2dSceneClass) : [])]">
           <SpineScene
             :paused="modelSelectorOpen"
@@ -273,7 +365,7 @@ function handleOffsetChange(offset: { x: number, y: number }) {
       </template>
 
       <!-- MMD component for 3D stage view -->
-      <template v-if="stageModelRenderer === 'mmd'">
+      <template v-if="!previewMount && stageModelRenderer === 'mmd'">
         <div class="absolute inset-0 h-full w-full" :class="[...(props.vrmSceneClass ? (typeof props.vrmSceneClass === 'string' ? [props.vrmSceneClass] : props.vrmSceneClass) : [])]">
           <MMDScene
             :paused="modelSelectorOpen"
@@ -305,7 +397,7 @@ function handleOffsetChange(offset: { x: number, y: number }) {
           : []),
       ]"
     >
-      <div v-if="!modelSupportCalloutDismissed" class="relative">
+      <div v-if="!previewMount && !modelSupportCalloutDismissed" class="relative">
         <Callout label="We support both 2D and 3D models">
           <p>
             Click <button type="button" class="cursor-pointer font-semibold underline hover:text-primary-600 dark:hover:text-primary-300" @click="openModelSelector('library')">
@@ -325,7 +417,11 @@ function handleOffsetChange(offset: { x: number, y: number }) {
         />
       </div>
 
-      <div :class="['flex w-full gap-2']">
+      <!--
+        The legacy path's own controls. Hidden for a bound card: `Select Model` chooses a `displayModelId` the stage would
+        not draw while the binding stands, and offering it would be a control that does nothing (P3-D18).
+      -->
+      <div v-if="!previewMount" :class="['flex w-full gap-2']">
         <ModelSelectorDialog v-model:show="modelSelectorOpen" :selected-model="currentSelectedDisplayModel" :initial-tab="modelSelectorTab" @pick="handleModelPick">
           <Button variant="secondary" class="flex-1">
             Select Model
@@ -346,9 +442,16 @@ function handleOffsetChange(offset: { x: number, y: number }) {
         </ModelAssignmentModal>
       </div>
 
-      <div v-if="driverAdapter" class="w-full flex gap-2">
+      <div v-if="driverAdapter" :class="['flex w-full gap-2']">
         <Button variant="secondary" class="flex-1" @click="driverPickerOpen = true">
-          Choose Driver Model...
+          {{ previewMount ? t('settings.pages.models.model-drivers.action.change-model') : t('settings.pages.models.model-drivers.action.choose-model') }}
+        </Button>
+        <!--
+          Theme extraction is AIRI's, not the driver's: the palette tints this app's accent, and the driver has no notion
+          of a theme. So it sits in the host chrome beside the slot, and captures through the driver's `CAPTURE` cue.
+        -->
+        <Button v-if="previewMount" variant="secondary" class="flex-1" @click="$emit('extractColorsFromModel')">
+          {{ t('settings.pages.models.model-drivers.action.extract-colors') }}
         </Button>
       </div>
 
@@ -362,50 +465,68 @@ function handleOffsetChange(offset: { x: number, y: number }) {
       />
 
       <!--
-        The driver's own panels for this character's model (P2-D18, P3-D15). This is the first place one is reachable
-        outside the dev route: a settings window with no stage still has the container the panels edit through, and
-        they are the only authoring surface for the appearance and the prompt.
+        The slot. A card bound to a driver model gets the driver's own panels and nothing else: the model's settings are
+        the driver's to define, the same way its mount is the driver's to draw. The host supplies the chrome and the
+        window's `services`; the driver supplies every body (P2-D18, P3-D15).
       -->
-      <DriverPanelHost
-        v-if="driverAdapter && currentBinding"
-        :adapter="driverAdapter"
-        :driver-id="currentBinding.driverId"
-        :model-id="currentBinding.modelId"
-        :profile-id="currentBinding.profileId"
-        :surface="RendererMountSurfaceKind.PREVIEW"
-        :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-        :readiness="RendererMountReadinessState.UNMOUNTED"
-      />
+      <div v-if="previewMount" class="flex flex-col gap-2">
+        <div class="flex flex-col gap-0.5 px-1">
+          <span class="text-[10px] text-neutral-400 font-bold tracking-widest uppercase">
+            {{ t('settings.pages.models.model-drivers.slot.title') }}
+          </span>
+          <span class="text-xs text-neutral-500 font-mono">
+            {{ t('settings.pages.models.model-drivers.slot.summary', {
+              driver: previewMount.driverId,
+              model: previewMount.model.modelId,
+              profile: previewMount.model.profileId,
+            }) }}
+          </span>
+        </div>
 
+        <DriverPanelHost
+          :adapter="previewMount.adapter"
+          :driver-id="previewMount.driverId"
+          :model-id="previewMount.model.modelId"
+          :profile-id="previewMount.model.profileId"
+          :surface="RendererMountSurfaceKind.PREVIEW"
+          :host-surface="ModelDriverPanelHostSurface.SETTINGS"
+          :readiness="RendererMountReadinessState.UNMOUNTED"
+        />
+      </div>
+
+      <!--
+        The legacy per-format panel, which is now exactly what it says: the panel for a renderer AIRI still draws itself.
+        A driver-owned model never reaches it, because the driver's panels are its settings UI.
+      -->
       <Live2D
-        v-if="stageModelRenderer === 'live2d'"
+        v-if="!previewMount && stageModelRenderer === 'live2d'"
         ref="live2dRef"
         :palette="palette"
         :model-id="stageModelSelected"
         @extract-colors-from-model="$emit('extractColorsFromModel')"
       />
       <VRM
-        v-if="stageModelRenderer === 'vrm'"
-        ref="vrmRef"
+        v-if="!previewMount && stageModelRenderer === 'vrm'"
         :palette="palette"
         :model-id="stageModelSelected"
         @extract-colors-from-model="$emit('extractColorsFromModel')"
       />
       <Spine
-        v-if="stageModelRenderer === 'spine'"
+        v-if="!previewMount && stageModelRenderer === 'spine'"
         :palette="palette"
         :model-id="stageModelSelected"
         @extract-colors-from-model="$emit('extractColorsFromModel')"
       />
       <MMD
-        v-if="stageModelRenderer === 'mmd'"
+        v-if="!previewMount && stageModelRenderer === 'mmd'"
         :palette="palette"
         :model-id="stageModelSelected"
         @extract-colors-from-model="$emit('extractColorsFromModel')"
       />
     </div>
 
-    <HackerPanel v-if="stageModelRenderer === 'vrm'" />
-    <LHackerPanel v-if="stageModelRenderer === 'live2d'" />
+    <!-- The legacy inspectors read a renderer AIRI drew itself; a driver's model has no such instance to inspect. -->
+    <HackerPanel v-if="!previewMount && stageModelRenderer === 'vrm'" />
+    <LHackerPanel v-if="!previewMount && stageModelRenderer === 'live2d'" />
   </div>
 </template>

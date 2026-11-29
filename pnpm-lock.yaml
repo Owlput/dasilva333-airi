@@ -2219,6 +2219,9 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.1
+      pixi-filters:
+        specifier: '4'
+        version: 4.2.0(5af797a0b5bd919a06578c24a7479046)
       pixi-live2d-display:
         specifier: ^0.4.0
         version: 0.4.0(patch_hash=fe957d02ee79f8ff3f2b8eaa4b3f2b4586a8182f002f1bf12d6a70df58cd4af4)(0736f5bd67d2e4de7e9fff36ad63fa2e)

@@ -639,3 +639,47 @@ convention underneath, and changing the convention is the decision:
 
 
 
+
+## P3-D25 — the renderer settings are the driver's, and AIRI's model settings is a panel slot
+
+The Model settings page held a per-format panel for each renderer (`stage-ui`'s `live2d.vue`, `vrm.vue`, `spine.vue`,
+`mmd.vue`), and the Live2D one configured a dozen knobs — frame cap, shadow, blink, mouse tracking, follow speed,
+head/face parameters — out of AIRI's settings store. The contract had already decided the other way where it lists what
+does *not* belong in `HostThemeService`: "every other one (render scale, physics switches, blink/idle flags) belongs to
+the renderer and lives in `services.storage`". A driver that owns its mount also owns the knobs that shape it, so:
+
+1. **The knobs moved into the driver's own storage.** `settings.view` (`maxFps`, `shadow`, `autoBlink`,
+   `mouseTracking`, `followSpeed`) and `settings.model.{modelId}.parameters` (Cubism ids to values) in
+   `packages/model-driver-live2d/src/settings.ts`. One record, one driver; the former AIRI keys
+   (`live2d/max-fps`, `live2d/auto-blink-enabled`, `settings/live2d/parameters`, …) are not read — the same "no shim"
+   rule as P3-D24, and the legacy renderer keeps its own copy while it still exists.
+2. **The driver honours them, or they are not settings.** A setting that changes nothing is worse than a missing one.
+   `live2d/pipeline.ts` patches the model's `motionManager.update` — the one seam after the motion advance and before
+   `saveParameters()` — and writes the blink, the parameter overrides and the gaze there; `view.ts` applies the frame
+   cap through PIXI's own `ticker.maxFPS` and the shadow through a `DropShadowFilter` tinted from
+   `services.theme.accentHue`. Two knobs were *dropped* rather than ported because they have no meaning here:
+   "force auto blink" (this driver always drives the blink itself, so "on" and "forced" are the same state) and
+   "custom parameter replay" (there is no global parameter store to replay; overrides are explicit).
+3. **The panels are the settings UI, and AIRI's page is a slot.** `panels/index.ts` grew `parameters` and `render`
+   beside `appearance`, `prompt` and `capabilities`, and the model-settings page renders `DriverPanelHost` for a bound
+   card instead of a `stageModelRenderer` branch. A card still on `modules.displayModelId` keeps the legacy panel,
+   because no driver has a model for it — the same verdict, and the same exclusivity, as the stage (P3-D18).
+4. **The preview is a mount, not a scene.** The settings viewport renders `MountHost` (`surface`/`purpose` `PREVIEW`)
+   for a bound card, so an appearance edit lands in a live mount in the window where it is made. Theme-colour extraction
+   stays AIRI's — it tints this app — and captures through the driver's `CAPTURE` cue instead of a component ref.
+5. **A declaration cannot translate itself, so it carries a key.** `ModelDriverPanelDeclaration.label` is now
+   `model-drivers.live2d.panel.*`, and `DriverPanelHost` resolves it with `te()`/`t()`, falling back to the raw value as
+   the contract already specifies. A driver ships its own records (P3-D23), so a host that merged the bundle reads
+   words; one that did not reads a key, which is visibly missing rather than silently wrong.
+6. **Ambient motion did not move, and that is stated rather than implied.** The "Natural Ambient Motion" tab drives an
+   AR-HMM generator (`model-driver-magic-live2d` + `motion-driver-magic`, ~1 470 lines of pure TS) over 1.36 MiB of
+   training data, and switches between an idle and a speaking profile on a *speaking* signal that only the host has
+   (speech is plugin-level, `HostSpeechAnalyzerService`, and has no producer yet). Shipping its toggles without the
+   engine would be exactly the dead control this decision removes, so the driver carries no motion settings until that
+   port lands — and a bound card has no ambient motion today either, so nothing regressed.
+7. **The suites pin what can be pinned without a GPU.** `settings.test.ts` (normalization, merge write, key layout),
+   `live2d/blink.test.ts` (the 200 ms halves, the ease-out/ease-in shape, the 3–8 s delay), `live2d/focus.test.ts`
+   (the rectangle mapping, the follow lerp, the drift bounds), `live2d/pipeline.test.ts` (motion advance before our
+   writes, the gaze on the controller and not on a parameter, `handled` when the eyes are written), and
+   `live2d/theme-shadow.test.ts` (hue wrap, the two mode points). What no Node suite covers is the drawing: the filter,
+   the ticker cap and the mount are the dev route's and the app's smoke test.

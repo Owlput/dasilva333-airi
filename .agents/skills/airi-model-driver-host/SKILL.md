@@ -33,9 +33,9 @@ Read the source of truth before changing behaviour:
 | Stub driver, harness, in-process host, fixture components | `src/host/testing/` (`./testing` is Vue-free; components are `./testing/components`) |
 | Electron resources (windows, IPC, `state.json`) | `apps/stage-tamagotchi/src/main/services/model-drivers/`, `src/shared/model-drivers-eventa.ts` |
 | Renderer wiring and loader table | `apps/stage-tamagotchi/src/renderer/libs/model-drivers/` |
-| Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path and raises `PromptArbitrationDialog` at activation, and `AiriModelPicker` is the binding dialog's fallback source — `MigrationScreen` is the only frame still unplaced, P2-D18. `ModelImportPanel` is mounted by the dev route, by Settings → Model through the dialog, and on `requestImport` by `DriverPickerHost`. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
+| Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path and raises `PromptArbitrationDialog` at activation, `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card, the legacy per-format panel otherwise (P3-D25) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
 | Card binding and prompt seam, migration service | `packages/stage-ui/src/libs/model-drivers/{binding,prompt,migration}.ts` |
-| First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue` + `src/live2d/view.ts` (per-instance Pixi), `src/panels/` (appearance, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
+| First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/settings.ts` (the renderer's own knobs: `settings.view`, `settings.model.{modelId}.parameters`), `src/live2d/{view,pipeline,blink,focus,theme-shadow}.ts` (per-instance Pixi; the per-frame motion seam; blink timing; gaze mapping + drift; shadow colour), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue`, `src/panels/` (appearance, parameters, render, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
 | Guards | `scripts/assert-model-driver-guards.mjs`, `scripts/architecture-guards/legacy-patterns.json`, `scripts/assert-main-dom-free.mjs` |
 
 ## Load-bearing invariants
@@ -68,6 +68,12 @@ Read the source of truth before changing behaviour:
     hub is keyed by registry mount id, points are not clamped and not DPR-scaled, and a mount that unregisters
     releases its subscriptions before the host is asked (P2-D16). A renderer that converts `clientX` itself is
     the violation; the contract says consume `services.pointer`.
+12. **The renderer's settings are the renderer's (P3-D25).** Frame cap, shadow, blink, pointer follow and per-model
+    parameter overrides live in the driver's storage (`settings.view`, `settings.model.{modelId}.parameters`) and are
+    written by the driver's own panels. AIRI's Model settings page is a **slot**: a bound card renders
+    `DriverPanelHost` and `MountHost` (the preview); a card on `modules.displayModelId` keeps the legacy per-format
+    panel. A knob the driver does not honour must not ship — a control that changes nothing is worse than a missing
+    one.
 
 ## Workflows
 
@@ -139,6 +145,21 @@ active card is bound and this window has an adapter (`ControlStripHost`), and it
 otherwise — the same condition the stage uses to pick what renders, so one character is never driven twice. A token the
 catalogue does not name is refused as `unknown-key`; it is never guessed into a fallback motion.
 
+**Move a renderer setting into its driver (P3-D25).** Four steps, and skipping the third is how a dead control ships:
+
+1. **Store it in the driver**, not in AIRI: a dotted key under the driver's namespace (`settings.view` for
+   driver-wide knobs, `settings.model.{modelId}.<field>` when it is per model — the trailing field keeps `model_1` from
+   prefixing `model_10`). Normalize on read (`NaN`, a string, a hand-edited record → the default), merge on write, and
+   keep a `watch*` helper so a panel in one window reaches a mount in another.
+2. **Expose it from a panel**, not from a host component: the panel writes storage and sends nothing; the mount is
+   already following the key.
+3. **Make the view honour it.** A per-frame setting belongs in `live2d/pipeline.ts` (it patches
+   `internalModel.motionManager.update`, the seam after the motion advance and before `saveParameters()`); a
+   per-frame-rate or filter setting belongs in `view.ts` (PIXI's own `ticker.maxFPS`, `DropShadowFilter` with the hue
+   from `services.theme`). If the driver cannot honour it yet, do not ship the control — say so and defer the setting.
+4. **Leave AIRI's key unread.** No dual-read shim: the legacy renderer keeps its own copy while it exists, and the
+   driver's record is the one its panels and mounts use.
+
 **Add a guard.** Patterns go only in `scripts/architecture-guards/legacy-patterns.json`; run
 `node scripts/assert-model-driver-guards.mjs --update` to freeze them, and delete an allowlist entry in the same
 change that fixes its violation (the check fails on a stale entry).
@@ -156,12 +177,13 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's ten suites (63 assertions) run without `vitest` through the fallback runner, because they are
+The Live2D driver's fifteen suites (103 assertions) run without `vitest` through the fallback runner, because they are
 pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM):
 
 ```bash
 pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types --no-warnings \
-  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act}.test.ts \
+  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act,settings}.test.ts \
+  ../../packages/model-driver-live2d/src/live2d/{blink,focus,pipeline,theme-shadow}.test.ts \
   ../../packages/model-driver-live2d/src/locales/locales.test.ts
 ```
 
@@ -236,12 +258,29 @@ and picker around one `MountHost`).
 - A Vue prop declared as bare `String`/`Object` resolves to `string`/`Record<string, any>`, so a component whose
   contract wants an enum or `HostServices` silently becomes unassignable — use `PropType<T>` (P2-D17).
 - The six host frames were unplaced until the Live2D slice; "a panel renders in settings" is still only true where a
-  frame is mounted. Today the placed ones are `MountHost` (in `RendererStage` and the dev routes), `DriverPanelHost`
-  in Settings → Model, `DriverPickerHost` plus `AiriModelPicker` through `DriverModelDialog` (the dialog switches to
-  AIRI's list when the driver frame emits `noPicker`), `PromptArbitrationDialog` from `RendererStage` at activation,
-  and `ModelImportPanel` through the dialog and the picker's `requestImport`; `MigrationScreen` is not mounted
-  anywhere real. An empty panel list looks identical to a working one, so check the mount site before believing a
-  surface works (P2-D18, P3-D18, P3-D22).
+  frame is mounted. Today the placed ones are `MountHost` (in `RendererStage`, in the **Model settings preview**, and in
+  the dev routes), `DriverPanelHost` in Settings → Model (as that page's slot for a bound card, P3-D25),
+  `DriverPickerHost` plus `AiriModelPicker` through `DriverModelDialog` (the dialog switches to AIRI's list when the
+  driver frame emits `noPicker`), `PromptArbitrationDialog` from `RendererStage` at activation, and `ModelImportPanel`
+  through the dialog and the picker's `requestImport`; `MigrationScreen` is not mounted anywhere real. An empty panel
+  list looks identical to a working one, so check the mount site before believing a surface works (P2-D18, P3-D18,
+  P3-D22).
+- **Panel tab labels are keys, and the host resolves them.** A declaration is built outside any component instance, so
+  it cannot call `useI18n()`: `label` is `model-drivers.{driver}.panel.*` and `DriverPanelHost` does
+  `te(label) ? t(label) : label`. A driver that ships English literals still works, but it cannot be translated at all.
+- **The per-frame seam is `motionManager.update`, not the ticker.** `model.update(delta)` only accumulates time; the
+  parameter work happens inside `internalModel.update()` during the PIXI render pass, and `saveParameters()` runs right
+  after the motion advance. Writing from the ticker lands before that snapshot, so a motion curve wins — which is why
+  `packages/model-driver-live2d/src/live2d/pipeline.ts` patches the motion manager and reports the frame as `handled`
+  when it wrote the eyes (that return value is what suppresses the library's own blink).
+- **`baseAngleX + current` is a double count.** The legacy renderer added the motion's own head angle back on top of
+  the value it had just read, and `updateFocus()` then added the gaze on top of *that*: the head turned twice. Set the
+  focus controller and let `updateFocus()` apply the gain (`±30°` head, `±1` eyeball, `xy·−30` roll, `x·10` body) once.
+- **A driver setting that needs a new dependency is still the driver's.** Honouring the shadow meant adding
+  `pixi-filters` to `packages/model-driver-live2d/package.json` (the repo has `shamefully-hoist=true`, so resolution
+  works before the lockfile entry is installed, but the lockfile importer block and `package.json` both need the entry).
+  Guard 4 (`format-settings-keys`) matches the *text* `settings/live2d/` anywhere in a driver file, so even a comment
+  that names a legacy settings path fails the build — describe the old keys in prose instead of quoting them.
 - **Driver UI text ships in the driver package, and the host merges it.** A driver's components are mounted by
   whatever host wants them, so their records live with the driver — `packages/model-driver-live2d/src/locales/{en,index}.ts`,
   exported as `./locales`, namespaced `model-drivers.{driver}.*` — not in `packages/i18n`, whose `base`/`settings`/`stage`
@@ -250,8 +289,8 @@ and picker around one `MountHost`).
   (`renderer/libs/model-drivers/locales.ts` lists them, `modules/i18n.ts` calls `mergeLocaleMessage` before mount). A
   host that mounts driver UI without merging renders key strings — visibly wrong, not broken. A driver's Node suites
   stay DOM-free and never load these components, so the fallback runner is unaffected. Panel tab labels come from the
-  driver's declarations, which are built outside a component instance and cannot call `useI18n()` — they stay
-  driver-declared names (P3-D22, P3-D23).
+  driver's declarations, which are built outside a component instance and cannot call `useI18n()` — they are **keys**
+  the host resolves (P3-D22, P3-D23, P3-D25).
 - `adapter.servicesFor(driverId)` reads a plain `Map`, so a `computed` that calls it **before** `ensureEntry` resolves
   caches `undefined` for that frame's whole life and the picker never mounts. Read it after the entry starts and put
   it in a `ref` (`DriverPickerHost` does).

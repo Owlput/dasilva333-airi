@@ -11,15 +11,23 @@
 import type { RendererMountHitArea, RendererMountPoint } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DProfileBody } from '../profile'
+import type { Live2DParameterOverrides, Live2DViewSettings } from '../settings'
+import type { FocusTarget } from './focus'
+import type { ShadowTheme } from './theme-shadow'
 
 import { Application } from '@pixi/app'
 import { extensions } from '@pixi/extensions'
 import { Text } from '@pixi/text'
 import { Ticker, TickerPlugin } from '@pixi/ticker'
 import { GazeMode, ResetScope } from '@proj-airi/stage-renderer-sdk'
+import { DropShadowFilter } from 'pixi-filters'
 import { Live2DModel } from 'pixi-live2d-display/cubism4'
 
 import { computeFit, normalizeProfileBody } from '../profile'
+import { DEFAULT_VIEW_SETTINGS } from '../settings'
+import { createSaccade, normalizePointerTarget, stepSaccade } from './focus'
+import { installRenderPipeline } from './pipeline'
+import { shadowColor } from './theme-shadow'
 
 import './zip-loader'
 
@@ -68,6 +76,23 @@ export class Live2DView {
   private profile: Live2DProfileBody = {}
   private disposed = false
   private readonly resolution = 2
+  /**
+   * The renderer's own settings, read per frame by the pipeline rather than copied into it.
+   *
+   * A panel edits these while a mount runs, and the storage watch that delivers an edit lands here as a plain
+   * assignment: the pipeline asks for the current value on every frame, so there is nothing to invalidate.
+   */
+  private settings: Live2DViewSettings = DEFAULT_VIEW_SETTINGS
+  /** Parameter overrides for the model this view shows, also read per frame. */
+  private overrides: Live2DParameterOverrides = {}
+  private theme: ShadowTheme = { accentHue: 0, isDark: false }
+  private shadowFilter?: DropShadowFilter
+  /** Where the model was last fitted, which is what a pointer is measured against. */
+  private anchor = { x: 0, y: 0 }
+  /** The last pointer inside this mount's box, in box-relative CSS pixels. */
+  private pointer?: { x: number, y: number }
+  private readonly saccade = createSaccade()
+  private uninstallPipeline?: () => void
 
   constructor(container: HTMLElement, callbacks: Live2DViewCallbacks = {}) {
     this.container = container
@@ -113,6 +138,9 @@ export class Live2DView {
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(this.container)
 
+    // A cap stored from a previous run applies before the first frame, so a mount never starts uncapped and then slows.
+    app.ticker.maxFPS = this.settings.maxFps > 0 ? this.settings.maxFps : 0
+
     app.render()
     this.callbacks.onFirstFrame?.()
   }
@@ -131,6 +159,7 @@ export class Live2DView {
       throw new Error('The Live2D view is not running')
 
     if (this.model) {
+      this.releasePipeline()
       this.app.stage.removeChild(this.model)
       this.model.destroy()
       this.model = undefined
@@ -153,6 +182,11 @@ export class Live2DView {
     model.anchor.set(0.5, 0.5)
     model.update(0)
     this.fit()
+
+    // The pipeline patches this model's motion manager, so it is installed once per load and released with the model:
+    // a patch left behind would keep writing blink and gaze into a renderer that no longer exists.
+    this.installPipeline()
+    this.applyShadow()
 
     if (!this.caption) {
       this.caption = new Text('', CAPTION_STYLE)
@@ -194,6 +228,97 @@ export class Live2DView {
       this.app.ticker.stop()
     else
       this.app.ticker.start()
+  }
+
+  /**
+   * Apply the renderer's own settings.
+   *
+   * The frame cap is PIXI's own: `ticker.maxFPS` throttles the whole ticker, which is what a cap means here — the
+   * host's pause and this cap are the only two things that may slow a mount down, and both belong to either side of
+   * the contract on purpose.
+   */
+  applyViewSettings(settings: Live2DViewSettings): void {
+    this.settings = settings
+    if (this.app)
+      this.app.ticker.maxFPS = settings.maxFps > 0 ? settings.maxFps : 0
+    this.applyShadow()
+  }
+
+  /** Apply the parameter overrides the user pinned for this model. */
+  applyParameterOverrides(overrides: Live2DParameterOverrides): void {
+    this.overrides = overrides
+  }
+
+  /** Follow the host's accent, for the shadow colour. */
+  setTheme(theme: ShadowTheme): void {
+    this.theme = theme
+    this.applyShadow()
+  }
+
+  /** Where the pointer is, in this mount's box. `undefined` means it has never been inside. */
+  setPointer(point: { x: number, y: number } | undefined): void {
+    this.pointer = point
+  }
+
+  /**
+   * The pointer as a gaze, measured against the model's own centre.
+   *
+   * Computed on demand rather than on every move: a resize or a profile change moves the anchor, and a target captured
+   * with the old one would point somewhere the model no longer is.
+   */
+  private pointerTarget(): FocusTarget | undefined {
+    if (!this.pointer)
+      return undefined
+    return normalizePointerTarget(this.pointer, { width: this.cssWidth, height: this.cssHeight }, this.anchor)
+  }
+
+  /**
+   * Attach, recolour or remove the drop shadow.
+   *
+   * `filterArea` is the whole screen on purpose: a filter clips to the model's own bounds otherwise, and a silhouette
+   * offset by `distance` is outside them by definition — the legacy renderer carried the same fix.
+   */
+  private applyShadow(): void {
+    const model = this.model
+    const app = this.app
+    if (!model || !app)
+      return
+
+    if (!this.settings.shadow) {
+      this.shadowFilter = undefined
+      model.filters = []
+      return
+    }
+
+    const filter = this.shadowFilter
+      ?? (this.shadowFilter = new DropShadowFilter({ alpha: 0.2, blur: 0, distance: 20, rotation: 45 }))
+    filter.color = shadowColor(this.theme)
+    model.filters = [filter]
+    model.filterArea = app.renderer.screen
+  }
+
+  /** The blink, gaze and parameter pipeline for the model that is loaded, if any. */
+  private installPipeline(): void {
+    this.uninstallPipeline?.()
+    this.uninstallPipeline = undefined
+
+    const model = this.model
+    if (!model)
+      return
+
+    const internal = model.internalModel as unknown as Parameters<typeof installRenderPipeline>[0]
+    this.uninstallPipeline = installRenderPipeline(internal, {
+      settings: () => this.settings,
+      overrides: () => this.overrides,
+      pointerTarget: () => this.pointerTarget(),
+      driftTarget: seconds => stepSaccade(this.saccade, seconds),
+    })
+  }
+
+  /** Detach the pipeline from the model that is about to be replaced or destroyed. */
+  private releasePipeline(): void {
+    this.uninstallPipeline?.()
+    this.uninstallPipeline = undefined
   }
 
   setVisible(visible: boolean): void {
@@ -415,10 +540,12 @@ export class Live2DView {
 
   destroy(): void {
     this.disposed = true
+    this.releasePipeline()
     this.resizeObserver?.disconnect()
     this.resizeObserver = undefined
     this.caption?.destroy()
     this.caption = undefined
+    this.shadowFilter = undefined
     this.model?.destroy()
     this.model = undefined
     // `true` removes the view; the canvas was appended by this class and must not outlive it.
@@ -460,6 +587,8 @@ export class Live2DView {
     model.scale.set(fit.scale)
     model.position.set(fit.x, fit.y)
     model.alpha = fit.opacity
+    // The pointer is measured from the model's own centre, so the fit is also the gaze's origin.
+    this.anchor = { x: fit.x, y: fit.y }
   }
 
   private layoutCaption(): void {

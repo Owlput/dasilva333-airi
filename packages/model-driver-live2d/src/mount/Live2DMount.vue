@@ -50,6 +50,7 @@ import { parseLive2DActToken } from '../act'
 import { Live2DView } from '../live2d/view'
 import { LIVE2D_DRIVER_ID } from '../manifest'
 import { live2dSession } from '../session'
+import { readModelParameters, readViewSettings, watchModelParameters, watchViewSettings } from '../settings'
 import { base64ToBytes, readModelBytes, readModelRecord, readProfile, watchProfile, writeModelPreview } from '../storage'
 
 const props = defineProps<{
@@ -87,6 +88,10 @@ let lastArea: string | null = null
 let currentModelId: ModelId | undefined
 let currentProfileId: ModelProfileId | undefined
 let unwatchProfile: Unsubscribe | undefined
+/** The three subscriptions the driver's own settings ride on: view knobs, this model's parameters, and the theme. */
+let unwatchViewSettings: Unsubscribe | undefined
+let unwatchParameters: Unsubscribe | undefined
+let unwatchTheme: Unsubscribe | undefined
 
 function moveTo(next: RendererMountReadinessState): void {
   readiness = next
@@ -153,6 +158,55 @@ function releaseProfile(): void {
 }
 
 /**
+ * Point this mount at the driver's own settings.
+ *
+ * Read once, then followed: a panel in the settings window writes a knob and this mount re-applies it, without either
+ * side knowing about the other. The theme is a service rather than storage (the host owns the accent), so it arrives
+ * through `onChange` instead of a key watch.
+ */
+async function bindSettings(): Promise<void> {
+  const services = live2dSession.hostServices()
+  const renderer = view.value
+  if (!services || !renderer)
+    return
+
+  renderer.setTheme({ accentHue: services.theme.accentHue, isDark: services.theme.isDark })
+  renderer.applyViewSettings(await readViewSettings(services.storage))
+
+  unwatchViewSettings?.()
+  unwatchViewSettings = watchViewSettings(services.storage, value => view.value?.applyViewSettings(value))
+
+  unwatchTheme?.()
+  unwatchTheme = services.theme.onChange(() => {
+    view.value?.setTheme({ accentHue: services.theme.accentHue, isDark: services.theme.isDark })
+  })
+}
+
+/**
+ * Follow one model's pinned parameters.
+ *
+ * Per model, so it is re-pointed on every load rather than at mount: the parameters a user tuned for the last model are
+ * not the ones this one understands, and leaving the old subscription live would keep writing them.
+ */
+async function bindParameters(modelId: ModelId): Promise<void> {
+  const services = live2dSession.hostServices()
+  if (!services)
+    return
+  view.value?.applyParameterOverrides(await readModelParameters(services.storage, modelId))
+  unwatchParameters?.()
+  unwatchParameters = watchModelParameters(services.storage, modelId, value => view.value?.applyParameterOverrides(value))
+}
+
+function releaseSettings(): void {
+  unwatchViewSettings?.()
+  unwatchViewSettings = undefined
+  unwatchParameters?.()
+  unwatchParameters = undefined
+  unwatchTheme?.()
+  unwatchTheme = undefined
+}
+
+/**
  * Fill in this model's thumbnail once, from the mount that rendered it (D-8).
  *
  * Fire-and-forget: `ready-for-model` must not wait on an encode, and a preview is cosmetic. Written only when the
@@ -215,6 +269,8 @@ async function handle(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
         else
           current.applyProfile(undefined)
         moveTo(Readiness.MODEL_LOADED)
+        // Settings are per model where they are per model: the overrides follow the load, the view knobs do not.
+        void bindParameters(cue.modelId).catch(() => {})
         // A thumbnail is cosmetic and must never delay the ready handshake, so it is generated after the move.
         void ensurePreview(storage, cue.modelId, current).catch(() => {})
         results.push(resolved(CueKind.LOAD))
@@ -394,6 +450,9 @@ function onPointer(event: { point: RendererMountPoint }): void {
   const current = view.value
   if (!current)
     return
+  // The view keeps the point and moves its gaze toward it in its own frame loop: the stream is the input, the value it
+  // interpolates is the renderer's (`RendererPointerService`).
+  current.setPointer(event.point)
   const area = current.hitTest(event.point)?.areaId ?? null
   if (area === lastArea)
     return
@@ -451,12 +510,14 @@ onMounted(() => {
 
   live2dSession.registerMount(binding)
   pointerSubscription = live2dSession.hostServices()?.pointer.subscribe(props.mountId, onPointer)
+  void bindSettings().catch(() => {})
   moveTo(Readiness.READY_FOR_MODEL)
 })
 
 onUnmounted(() => {
   pointerSubscription?.()
   pointerSubscription = undefined
+  releaseSettings()
   releaseProfile()
   currentModelId = undefined
   live2dSession.unregisterMount(props.mountId)

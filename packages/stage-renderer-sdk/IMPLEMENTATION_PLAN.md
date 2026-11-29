@@ -906,7 +906,7 @@ imported by nothing new. Shipped in the slice:
   publication and resolution, cue fan-out to mounts, `queryMount`/`commandMount`, `migrate`/`restoreLegacy`),
   `./mount` (per-instance Pixi view: load, ACT/expression/motion, gaze, caption, reset, capture, one-shot thumbnail,
   `occupiesPoint`/`hitTest`, edge-triggered `hit-area-change`), `./legacy` (retention for a revert), `./act` (token
-  projection), `./panels` (appearance, prompt, capabilities), `./picker` (lists the driver's models and
+  projection), `./panels` (appearance, parameters, render, prompt, capabilities), `./picker` (lists the driver's models and
   profiles, proposes an existing pair only on the user's explicit selection action, and calls the host-supplied
   `requestImport({ files })` callback, which resolves when the import panel closes; a row shows the model's real
   thumbnail once some mount has rendered it, and a deterministic tone until then) and `./import`
@@ -979,18 +979,23 @@ decision still to take), the host-side migration ports (legacy collector, `build
 markers) and the `MigrationScreen` placement, transfer, **speech frames** (deferred by the user on 2026-11-28: the
 contract puts them at plugin level, and `HostServices` deliberately carries none, so the driver half needs either a
 recorded amendment or the plugin path — not started), an interaction mode, capability discovery beyond the stored
-catalogue, and the English copy still left in the one unplaced surface (`MigrationScreen`) plus the driver's static
-panel labels — P3-D22 names each one; every placed frame's chrome is keyed as of this round.
+catalogue, and the English copy still left in the one unplaced surface (`MigrationScreen`) — every placed frame's
+chrome is keyed as of this round, and the driver's panel labels are keys the host resolves (P3-D22, P3-D25).
 `PromptArbitrationDialog` and `AiriModelPicker` are placed as of 2026-11-28: the stage raises the dialog at
 activation, and the binding dialog offers AIRI's own list when a driver reports `noPicker` — the two frames' keys
 landed with them, and the Live2D driver's own records ship inside its package (`./locales`, `model-drivers.live2d.*`)
 for the app to merge, which discharges P2-D12 for the placed surfaces (P3-D22, P3-D23).
 `DriverPanelHost` is placed in Settings → Model for a bound character; the panels were already built and are the
-authoring surface for appearance and prompt.
+authoring surface for appearance and prompt. That placement became a **slot** on 2026-11-28 (P3-D25): the settings page
+renders `DriverPanelHost` and a `MountHost` preview for a bound card and the legacy per-format panel for a card still on
+`modules.displayModelId`, the driver grew `parameters` and `render` panels, and the knobs they edit moved into the
+driver's own storage (`settings.view`, `settings.model.{modelId}.parameters`) where its view honours them. Ambient
+motion is the one part of that page that did not move — it needs an AR-HMM engine and a speaking signal the host does
+not yet provide (speech frames, above), so its toggles were dropped rather than shipped dead.
 The panels/picker/prompt/profile slice closed on 2026-11-28 and is recorded in P3-D12…D15; the import surface and the
 two event orders are P3-D16 and P3-D17; where the new path renders and who binds it is P3-D18; ACT and migration
-retention are P3-D19 and P3-D20; picker placement and the i18n pass are P3-D22, and where a driver's records live is
-P3-D23.
+retention are P3-D19 and P3-D20; picker placement and the i18n pass are P3-D22, where a driver's records live is
+P3-D23, and where its *settings* live is P3-D25.
 
 
 ### 6.4 Phase 6 — VRM

@@ -52,7 +52,19 @@ const activeId = ref<string>()
 const body = shallowRef<unknown>()
 const error = ref<string>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
+
+/**
+ * Resolve one tab label.
+ *
+ * A declaration is built outside any component instance, so it cannot call `useI18n()` itself: the contract says the
+ * label is "tab title's i18n key or a raw name" and the host resolves it, falling back to the raw value. A driver ships
+ * its own records (P3-D23), so a host that merged that bundle gets words and one that did not shows the key — visibly
+ * missing rather than silently wrong.
+ */
+function labelFor(declaration: ModelDriverPanelDeclaration): string {
+  return te(declaration.label) ? t(declaration.label) : declaration.label
+}
 
 const services = ref<HostServices>()
 
@@ -141,7 +153,7 @@ onMounted(() => {
         :class="declaration.id === activeId ? 'bg-neutral-700 text-white' : 'bg-neutral-800/60 text-neutral-300'"
         @click="activeId = declaration.id"
       >
-        {{ declaration.label }}
+        {{ labelFor(declaration) }}
       </button>
     </div>
 
