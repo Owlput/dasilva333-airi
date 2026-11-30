@@ -1,15 +1,8 @@
 /**
- * The stub driver's window half, as a real provider entry (§4.8).
+ * The stub driver's window half, as a real provider entry.
  *
- * The manager half is in main and the window half is here; they share no state, only the manager channel. That
- * separation is the whole point of the fixture — it proves the transport instead of simulating both ends in one
- * object — so this module starts a real `createStubRendererHalf`, activates its runtime against the services the
- * adapter supplies, and answers the manager over `send`.
- *
- * **Stateless on purpose.** The session it creates is handed to `onSession` rather than kept in a module map: in
- * a single process two windows can host the same driver, and a module-level map keyed by driver would let the
- * second window's session overwrite the first's. The application keeps the map where its module instance is per
- * window (`renderer/libs/model-drivers/stub-entry.ts`); the in-process harness keys it by window id.
+ * The manager half is in main and this half is in the window; they share no state, only the manager
+ * channel. It is stateless: the session goes to `onSession`, because two windows can host one driver.
  */
 import type {
   HostServices,
@@ -36,6 +29,7 @@ export interface StubWindowSession {
   openMount: (input: { surface: RendererMountSurfaceKind, purpose: RendererMountPurpose }) => StubMount
 }
 
+/** What the provider entry is started with. */
 export interface StubProviderEntryOptions {
   driverId: ModelDriverId
   services: HostServices
@@ -48,16 +42,10 @@ export interface StubProviderEntryOptions {
   publishEmpty?: boolean
 }
 
-/**
- * The stub session this module instance's window hosts, by driver.
- *
- * **Only the fixture's Vue components read this**, through `registerStubWindowSession` called by the app's
- * per-window entry. It is deliberately not populated by `startStubProviderEntry`, because the in-process harness
- * runs two "windows" in one module instance and an automatically populated map would let the second overwrite the
- * first (P1-D29). A real window's module instance is per window, which is what makes the map correct there.
- */
+/** The session a window's entry registered, by driver; only the fixture's Vue components read it. */
 const windowSessions = new Map<ModelDriverId, StubWindowSession>()
 
+/** Register a window's session; the returned function removes it again. */
 export function registerStubWindowSession(session: StubWindowSession): () => void {
   windowSessions.set(session.driverId, session)
   return () => {
@@ -71,7 +59,7 @@ export function stubWindowSession(driverId: ModelDriverId): StubWindowSession | 
   return windowSessions.get(driverId)
 }
 
-/** One driver's window half, ready to answer the manager. */
+/** Start this window's runtime half and answer the manager over `send`. */
 export function startStubProviderEntry(options: StubProviderEntryOptions): DriverProviderEntry {
   const state = createStubDriverState()
   for (const model of options.models ?? [])
@@ -103,8 +91,7 @@ export function startStubProviderEntry(options: StubProviderEntryOptions): Drive
   services = options.services
   options.onSession?.(session)
 
-  // A prompt-capable driver publishes on activation (D5); the publication goes through the adapter's prompt
-  // sink, so a test sees the real store rather than a mock of it.
+  // A prompt-capable driver publishes on activation, through the adapter's prompt sink.
   void half.runtime.activate(options.services).then((report) => {
     activated = report.ok
     if (!report.ok)

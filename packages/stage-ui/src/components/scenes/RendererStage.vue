@@ -308,9 +308,11 @@ function readRenderTargetRegionAtClientPoint(clientX: number, clientY: number, r
   return vrmViewerRef.value?.readRenderTargetRegionAtClientPoint?.(clientX, clientY, radius) ?? null
 }
 
+/** A capture encodes the whole canvas, so it gets a deadline; without one a hung driver blocks the selfie. */
+const CAPTURE_TIMEOUT_MS = 10_000
+
 async function captureFrame(): Promise<Blob | null> {
-  // Driver windows capture through the contract: `capture` is a cue kind because a host must not hold a driver's
-  // canvas. The legacy refs below are the no-adapter path's, and only it.
+  // Drivers capture through the contract; the legacy refs below are the no-adapter path's.
   const adapter = driverAdapter.value
   const driver = driverId.value
   const model = driverModel.value
@@ -325,7 +327,7 @@ async function captureFrame(): Promise<Blob | null> {
         surface: RendererMountSurfaceKind.STAGE,
         purpose: RendererMountPurpose.STAGE,
       },
-    })
+    }, { timeoutMs: CAPTURE_TIMEOUT_MS })
     if (!sent.ok)
       return null
 
@@ -336,7 +338,13 @@ async function captureFrame(): Promise<Blob | null> {
     const captured = settled.value.results.find(result => result.status === 'resolved' && result.value.kind === CueKind.CAPTURE)
     if (!captured || captured.status !== 'resolved' || captured.value.kind !== CueKind.CAPTURE)
       return null
-    return new Blob([captured.value.data], { type: captured.value.mime })
+
+    // The host checks this too; here it is the last point before the payload becomes an image.
+    const data = captured.value.data
+    if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data))
+      return null
+
+    return new Blob([data], { type: captured.value.mime })
   }
 
   debug('[RendererStage] captureFrame() called. stageModelRenderer:', stageModelRenderer.value)

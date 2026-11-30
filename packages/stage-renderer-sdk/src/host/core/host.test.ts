@@ -1,9 +1,5 @@
 /**
- * The host as a whole: two windows, one bus, registry-issued identities.
- *
- * The broker suite covers the transaction table; this one covers the *host* decisions around it — that a
- * mount's window comes from the sender and not from the request, that two windows are really two
- * participants in one bus, and that a cue addressed to `acting` reaches the acting window and nothing else.
+ * The host as a whole: two windows on one bus, registry-issued identities, and one cue target.
  */
 import type { CueEnvelope } from '../../contract'
 
@@ -102,9 +98,7 @@ describe('host core', () => {
     await first.mount({ surface: 'acting', purpose: 'acting' })
     await second.mount({ surface: 'stage', purpose: 'stage' })
 
-    // `HostServices` exists only once a window has run the driver's provider entry: it is the entry that
-    // receives them. Two windows hosting the same driver therefore get two services objects over one
-    // namespace — which is the property under test.
+    // `HostServices` exists only once a window has run the driver's provider entry.
     await first.openEntry({ driverId: STUB_DRIVER_ID })
     await second.openEntry({ driverId: STUB_DRIVER_ID })
 
@@ -114,7 +108,7 @@ describe('host core', () => {
     expect(servicesB).toBeDefined()
 
     await servicesA!.storage.set('settings/scale', 2)
-    // One namespace per driver, not per mount: a panel in one window writes and a mount in another reads.
+    // One namespace per driver, not per mount.
     expect(await servicesB!.storage.get('settings/scale')).toBe(2)
     expect(servicesA!.contract).toEqual(servicesB!.contract)
   })
@@ -140,14 +134,13 @@ describe('host core', () => {
     unwrap(await host.core.registry.refreshRows(STUB_DRIVER_ID))
     expect(first.requests).toHaveLength(1)
 
-    // A window that exists before the close, so the next request has somewhere to go.
+    // A window that exists before the close, so the retry has somewhere to go.
     const second = host.openWindow('two')
     await second.mount({ surface: 'stage', purpose: 'stage' })
 
     await first.close()
 
-    // The channel died with its window, so this resolves only because the manager was told, dropped its copy
-    // and asked again — the recovery `requestRenderer` describes (P1-D23).
+    // The channel died with `first`, so the retry must reach `second`.
     unwrap(await host.core.registry.refreshRows(STUB_DRIVER_ID))
     expect(second.requests).toHaveLength(1)
     expect(first.requests).toHaveLength(1)

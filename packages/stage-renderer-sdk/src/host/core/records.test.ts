@@ -1,10 +1,5 @@
 /**
  * The host's own records: models, profiles, prompts, markers, driver storage, id minting and the backup.
- *
- * Everything here is what AIRI must still know with **no driver installed, no window open and no model
- * mounted** — so these are the assertions that a catalogue, a card chip and the unavailable-model view
- * depend on. The prompt cases are the ones worth reading twice: "nothing published" and "published nothing"
- * are different states, and collapsing them is the bug the store exists to prevent.
  */
 import type { HostNamedModelRecord, ModelPromptPublication } from '../../contract'
 
@@ -97,8 +92,7 @@ describe('host records', () => {
     await host.core.records.pending.put(payload)
 
     const [listed] = await host.core.records.pending.list()
-    // No `modelId` and no `profileId`: a `LoadCue` needs a `ModelId`, so a payload that was never imported
-    // cannot construct one (C12).
+    // No `modelId`: an unimported payload cannot construct a `LoadCue`.
     expect('modelId' in listed).toBe(false)
     expect('profileId' in listed).toBe(false)
     expect(listed.legacyModelId).toBe('display-model-old')
@@ -166,8 +160,7 @@ describe('prompt store', () => {
     unwrap(await host.core.prompts.publish(publication({ version: 1, text: 'First.' })))
     unwrap(await host.core.prompts.publish(publication({ version: 2, text: 'Second.' })))
 
-    // The driver owns the trail of versions (D26). This store is the current publication only, so replacing it
-    // leaves nothing behind — and nothing for a backup to carry beyond the pair itself.
+    // The driver owns the version trail; this store holds the current publication only.
     expect((await host.core.prompts.get(STUB_DRIVER_ID, 'model_a', 'profile_a'))?.text).toBe('Second.')
     expect(await host.storage.keys(HOST_STORAGE_KEYS.prompts)).toHaveLength(1)
     expect(await host.storage.keys('model-drivers.prompt-archive.')).toHaveLength(0)
@@ -177,8 +170,7 @@ describe('prompt store', () => {
     const host = await createTestHost()
     const other = 'ai.moeru.airi.test.stub.second'
 
-    // The version is per driver, model and profile, so equal versions across two drivers are two publications
-    // rather than a stalemate — and one driver's pair can never replace another's.
+    // The version is per driver, model and profile, so equal versions across two drivers both publish.
     expect(unwrap(await host.core.prompts.publish(publication({ version: 1, text: 'one' }))).state)
       .toBe(PromptPublicationState.PUBLISHED)
     expect(unwrap(await host.core.prompts.publish(publication({ modelDriverId: other, version: 1, text: 'two' }))).state)
@@ -197,7 +189,6 @@ describe('prompt store', () => {
     unwrap(await host.core.records.models.create(model()))
     await host.storage.set(HOST_STORAGE_KEYS.pending('payload_a'), { payloadId: 'payload_a' })
     await host.storage.set(HOST_STORAGE_KEYS.modelMigrationMarker('model_a'), { at: 1 })
-    // Everything above lives under the host's root; none of it is a publication.
     expect(await host.core.prompts.list()).toEqual([])
 
     unwrap(await host.core.prompts.publish(publication()))
@@ -219,8 +210,7 @@ describe('prompt store', () => {
     const host = await createTestHost()
     unwrap(await host.core.prompts.publish(publication()))
 
-    // The flag comes from the driver's own declaration, so it outranks what happens to be in the store: a panel
-    // must not report "published" for a driver that never claimed it could publish.
+    // The declaration's flag outranks the store: a panel must not report a publication the driver never claimed.
     expect(await host.core.prompts.stateFor({ driverId: STUB_DRIVER_ID, modelId: 'model_a', profileId: 'profile_a', promptCapable: false }))
       .toBe(PromptPublicationState.NONE)
   })
@@ -272,7 +262,6 @@ describe('id minting', () => {
     expect(ids.size).toBe(50)
     expect(classifyHostId([...ids][0])).toBe('model')
     expect(classifyHostId(minter.mintProfileId())).toBe('profile')
-    // Nothing here can produce a mount id: the registry issues those.
     expect(classifyHostId('mount_1')).toBe('mount')
   })
 
@@ -281,7 +270,6 @@ describe('id minting', () => {
     const minter = createIdMinter({
       random: () => {
         calls += 1
-        // Repeats twice, then moves on: a broken source that eventually produces a new value.
         return calls <= 2 ? 'same' : `value-${calls}`
       },
     })
@@ -295,8 +283,7 @@ describe('id minting', () => {
   })
 
   it('offers no path from a renderer to a mount id', () => {
-    // The contract's "no `mintMountId` on the adapter" is a fact about this module, not a sentence in a document:
-    // the registry issues mount ids, and nothing here can construct one.
+    // There is no `mintMountId` here; the registry issues mount ids.
     expect(Object.keys(createIdMinter()).sort()).toEqual(['issued', 'mintModelId', 'mintProfileId'])
   })
 
@@ -317,8 +304,7 @@ describe('id minting', () => {
   })
 
   it('still mints unique ids on a host with no `crypto.randomUUID`', () => {
-    // An older runtime, or a stripped-down test environment, may not have it. The fallback is what keeps two mints
-    // apart there — the issued set is the real guard against a repeat, but it can only help if the source varies.
+    // An older runtime may lack it; the issued set is the guard, so the fallback source must vary.
     vi.stubGlobal('crypto', {})
     try {
       const minter = createIdMinter()
@@ -350,14 +336,11 @@ describe('host key space', () => {
     ]
 
     for (const key of keys) {
-      // A record outside the root is one a backup misses and a purge leaves behind, and nothing at runtime would
-      // notice — which is why the invariant is asserted rather than assumed.
+      // A key outside the root is one a backup misses and a purge leaves behind.
       expect(key.startsWith(HOST_STORAGE_KEYS.rootPrefix)).toBe(true)
-      // `local:` belongs to the unstorage instance in the renderer. A key that hard-coded it would not survive a
-      // different backend, and this package must not know which one it is.
+      // `local:` belongs to the renderer's unstorage instance.
       expect(key).not.toContain('local:')
-      // P3-D24: `.` separates namespaces. `unstorage` turns `/` into `:`, so a slash is not a separator this key
-      // space may use, and an empty namespace (`..`, a leading or a trailing `.`) is not a namespace either.
+      // `.` separates namespaces; `/` is renamed by unstorage and an empty namespace is not a name.
       expect(key).not.toContain('/')
       expect(key.split('.')).not.toContain('')
     }
@@ -374,8 +357,7 @@ describe('host key space', () => {
     expect(HOST_STORAGE_KEYS.driverMigrationMarker(STUB_DRIVER_ID)).toBe(`${HOST_STORAGE_KEYS.driverMigrationMarkers}${STUB_DRIVER_ID}`)
     expect(HOST_STORAGE_KEYS.driverBundle(STUB_DRIVER_ID)).toBe(`${HOST_STORAGE_KEYS.driverBundles}${STUB_DRIVER_ID}`)
 
-    // Markers live inside the root on purpose (a backup and a purge stay one prefix scan each), which is a
-    // deliberate deviation from the plan's `model-migration.{id}` shorthand.
+    // Markers live inside the root, so a backup and a purge stay one prefix scan each.
     expect(HOST_STORAGE_KEYS.modelMigrationMarker('model_a').startsWith(`${HOST_STORAGE_ROOT}.markers.`)).toBe(true)
   })
 })
@@ -386,10 +368,8 @@ describe('backup and restore', () => {
     const window = host.openWindow('control-strip')
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
-    // Catalogue.
     unwrap(await host.core.records.models.create(model()))
     unwrap(await host.core.records.profiles.create({ profileId: 'profile_a', modelId: 'model_a', displayName: 'Default', createdAt: 1 }))
-    // Prompt.
     unwrap(await host.core.prompts.publish(publication({ version: 2 })))
     // An opaque bundle the host must carry without reading.
     await host.storage.set(HOST_STORAGE_KEYS.driverBundle(STUB_DRIVER_ID), new Blob(['opaque-driver-state']))

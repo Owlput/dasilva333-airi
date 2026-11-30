@@ -1,14 +1,5 @@
 /**
- * Prompt reconciliation and arbitration (§5.4) — the phase's exit criterion 5, asserted case by case.
- *
- * The interesting cases are the ones a naive implementation gets wrong:
- *
- *   - a **card-only** snapshot must seed the store with text *and* tokens and be handed back to the driver, so
- *     the driver's next publication is strictly newer rather than discarded as stale;
- *   - a **store-newer** card must be refreshed from the store, not the other way round;
- *   - a **card-newer pair** must raise a conflict, inject nothing, and — when arbitrated — write
- *     `max + 1` and hand *that* pair to the driver, which is where the losing copy's history lives (P1-D26);
- *   - assembly reads the store only, so a conflict suppresses injection without touching character data.
+ * Prompt reconciliation and arbitration: seed, refresh, conflict, foreign, and arbitration's `max + 1`.
  */
 import type { ModelPromptPublication } from '../../contract'
 import type { PromptBinding } from './prompt-service'
@@ -89,8 +80,7 @@ describe('prompt reconciliation', () => {
     expect(stored?.tokens).toEqual(['happy', 'wave'])
     expect(stored?.version).toBe(7)
 
-    // The driver is told what AIRI now holds, so its next publication continues from version 7 instead of being
-    // discarded as stale.
+    // The driver is told what AIRI now holds, so its next publication continues from version 7.
     expect(delivered).toHaveLength(1)
     expect(delivered[0]?.version).toBe(7)
   })
@@ -191,7 +181,7 @@ describe('prompt arbitration', () => {
 
     const stored = await store.get(BINDING.modelDriverId, BINDING.modelId, BINDING.profileId)
     expect(stored?.version).toBe(7)
-    // The resolved pair reaches the driver, which is where a losing publication's history lives.
+    // The resolved pair reaches the driver, including the losing publication's history.
     expect(delivered.at(-1)?.version).toBe(7)
   })
 

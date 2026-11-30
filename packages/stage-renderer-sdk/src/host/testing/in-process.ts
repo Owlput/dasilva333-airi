@@ -1,18 +1,8 @@
 /**
  * The in-process host: the real service and the real adapter wired to each other, with no Electron.
  *
- * This is the composition the application runs, minus the process boundary: one `ModelDriverHostService` playing
- * main, one `ModelDriverAdapter` per window playing a renderer, and a transport that hands a `ModelDriverHostPush`
- * straight to the adapter that pretended to receive it. Everything between them is production code — the entry
- * relay and its deadline, the registry's channel cache, the broker's transaction table, the adapter's protocol
- * handling, the stub driver's two halves — so a failure here is a failure the app would have.
- *
- * What it does **not** prove, and cannot: Electron's `webContents` identity, the eventa hop, `state.json` on disk,
- * a `BrowserWindow`, or the shared background window. Those stay embedder resources and manual smoke.
- *
- * Pushes are delivered on a microtask rather than inline. In the app an IPC event is a separate task, and inline
- * delivery would re-enter the service from inside its own call — the adapter answers an entry request by calling
- * back into `entryResult` while `requestRenderer` is still on the stack.
+ * Everything between the two is production code, so a failure here is a failure the app would have. Pushes
+ * arrive on a microtask rather than inline, so an inline push cannot re-enter the service mid-call.
  */
 import type { ContractResult, CueAck, ModelDriverId, ModelPromptPublication, ModelSummary } from '../../contract'
 import type { ModelDriverAdapter } from '../adapter'
@@ -58,6 +48,7 @@ export interface InProcessPush {
   nonce?: number
 }
 
+/** The running host service and the windows it has opened. */
 export interface InProcessHost {
   service: ModelDriverHostService
   scheduler: ReturnType<typeof createManualScheduler>
@@ -79,6 +70,7 @@ export interface InProcessHost {
   close: () => Promise<void>
 }
 
+/** What the in-process host is created with. */
 export interface InProcessHostOptions {
   /** Models every window's stub half starts with. Defaults to one demo model. */
   models?: StubModel[]
@@ -93,6 +85,7 @@ export const STUB_DEMO_MODEL: StubModel = {
   name: 'Stub model',
 }
 
+/** Create a host service and a set of adapters sharing one process and one storage. */
 export async function createInProcessHost(options: InProcessHostOptions = {}): Promise<InProcessHost> {
   const models = options.models ?? [STUB_DEMO_MODEL]
   const storage = createMemoryStoragePort()
@@ -143,8 +136,7 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
     },
     windows: {
       liveWindows: () => [...onPush.keys()],
-      // This host has no background window: every renderer here is a window the caller opened. The service's
-      // fallback is written against the port, so a host that has one supplies it and this one says it does not.
+      // This host has no background window: every renderer here is one the caller opened.
       ensureBackgroundWindow: async () => null,
       backgroundStarted: () => false,
       closeBackgroundWindow: async () => {},
@@ -223,8 +215,7 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
       })
     }
 
-    // The loader table is per window, because the provider module it resolves is where a window's session is
-    // created: the specifier is the same string in every window, and the closure is what keeps them apart.
+    // The loader table is per window: the closure is what keeps two windows' sessions apart.
     const loaders: DriverLoaderTable = {
       resolve: (kind, specifier) => {
         if (kind !== ModelDriverEntryKind.PROVIDER || specifier !== STUB_PROVIDER_SPECIFIER)
@@ -239,8 +230,7 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
           }),
         })
       },
-      // The harness has no Vue: it proves the protocol, and the fixture's component half lives behind the
-      // `./testing/components` subpath so a Node suite never loads it.
+      // No Vue here: the fixture's component half lives behind `./testing/components`.
       specifiers: kind => (kind === ModelDriverEntryKind.PROVIDER ? [STUB_PROVIDER_SPECIFIER] : []),
     }
 

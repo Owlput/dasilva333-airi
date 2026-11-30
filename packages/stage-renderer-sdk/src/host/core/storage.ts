@@ -1,14 +1,6 @@
 /**
- * The in-memory storage backend used by the tests and the harness.
- *
- * The host core no longer defines its own storage shape. The primitive (`WindowStorage`: get, set, a byte pair, remove,
- * a prefix scan) lives in the contract package, because the renderer adapter composes driver namespaces from it and
- * the host core reads its records from the same object — one shape, one place. What stays here is the map
- * implementation, which is only ever a test backend.
- *
- * It clones on read on purpose: a port is a boundary, so reading must not hand out a reference into storage, or a
- * caller that mutates a record would silently change what is persisted without a `set`. A real backend does that
- * implicitly; this one says so explicitly.
+ * The in-memory storage backend for the tests and the harness. It clones on read, so a caller cannot
+ * mutate what is persisted without a `set`.
  */
 import type { WindowStorage } from '../storage'
 
@@ -33,7 +25,7 @@ export function createMemoryStoragePort(initial: Record<string, unknown> = {}): 
     },
     async getBytes(key: string): Promise<Uint8Array | undefined> {
       const value = map.get(key)
-      // Copied, for the same reason `get` clones: a caller must not be able to mutate what is stored.
+      // Copied for the same reason `get` clones: a caller must not mutate stored bytes.
       return value instanceof Uint8Array ? new Uint8Array(value) : undefined
     },
     async setBytes(key: string, bytes: Uint8Array): Promise<void> {

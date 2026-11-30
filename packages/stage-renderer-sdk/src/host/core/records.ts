@@ -1,15 +1,6 @@
 /**
- * The records the host owns about models, profiles, pending payloads and migration progress (§4.5).
- *
- * Everything here is a **host** fact: it exists so the catalogue, a card chip and the unavailable-model
- * view can answer with no driver installed, no window open and no model mounted. Nothing in this module
- * ever holds model bytes, and nothing here mirrors a driver's storage — the driver owns the asset, the
- * host owns the name it gave it.
- *
- * The stores are thin on purpose. Each one is a key space plus the two decisions worth stating (a
- * create refuses a duplicate id; a tombstone is written beside a removal rather than inside one), and
- * they all go through {@link WindowStorage} so the same code runs in main, in a renderer and in a
- * test.
+ * The record stores the host owns: models, profiles, pending payloads, tombstones and migration markers.
+ * Each is a key space over {@link WindowStorage}; none of them stores model bytes.
  */
 import type {
   ContractResult,
@@ -28,13 +19,7 @@ function failure(code: ContractFailureCode, message: string): { ok: false, error
   return { ok: false, error: { code, message } }
 }
 
-/**
- * Rebuild the catalog filter key from the parts a record has.
- *
- * The host owns this string (it is what `HostAnnotationFields.searchKey` is for), so it is derived
- * rather than supplied: a caller that could set it could set it out of step with the fields the filter
- * actually matches. Migration passes the legacy `searchKeyInputs` and gets the same treatment (§D8).
- */
+/** Derive the catalog filter key from the fields the filter matches. */
 export function buildSearchKey(input: {
   displayName?: string
   tags?: string[]
@@ -53,36 +38,32 @@ export function buildSearchKey(input: {
     .trim()
 }
 
-/** Apply the derived `searchKey` to a record, so no caller has to remember to. */
+/** Apply the derived `searchKey` to a record. */
 export function withDerivedSearchKey<T extends { displayName: string, tags?: string[], groups?: string[] }>(record: T): T {
   return { ...record, searchKey: buildSearchKey(record) }
 }
 
+/** The named models the host knows, with their annotations. */
 export interface ModelRecordStore {
   get: (modelId: ModelId) => Promise<HostNamedModelRecord | undefined>
   has: (modelId: ModelId) => Promise<boolean>
   list: () => Promise<HostNamedModelRecord[]>
-  /**
-   * Create one record, refusing an id that already has one.
-   *
-   * The refusal is the host's duplicate-import answer (`MODEL_ID_CONFLICT`): the adapter minted a
-   * fresh id for this import, so a record that already exists under it means either the same import ran
-   * twice or the caller reused an id. Either way the import must surface a conflict rather than replace
-   * a model the user can still see.
-   */
+  /** Create one record, refusing an existing id with `MODEL_ID_CONFLICT`. */
   create: (record: HostNamedModelRecord) => Promise<ContractResult<HostNamedModelRecord>>
-  /** Update the annotation block. Upserts, because a write always follows a create the host itself did. */
+  /** Update the annotation block; upserts. */
   put: (record: HostNamedModelRecord) => Promise<HostNamedModelRecord>
   /** Patch one record in place; returns the new value, or `undefined` when there is no such record. */
   patch: (modelId: ModelId, patch: Partial<Omit<HostNamedModelRecord, 'modelId'>>) => Promise<HostNamedModelRecord | undefined>
   remove: (modelId: ModelId) => Promise<void>
 }
 
+/** The profile records the host knows, one model to many profiles. */
 export interface ProfileRecordStore {
   get: (profileId: ModelProfileId) => Promise<HostModelProfileRecord | undefined>
   has: (profileId: ModelProfileId) => Promise<boolean>
   list: () => Promise<HostModelProfileRecord[]>
   listForModel: (modelId: ModelId) => Promise<HostModelProfileRecord[]>
+  /** Create one profile, refusing an existing id as `INTERNAL`. */
   create: (record: HostModelProfileRecord) => Promise<ContractResult<HostModelProfileRecord>>
   put: (record: HostModelProfileRecord) => Promise<HostModelProfileRecord>
   remove: (profileId: ModelProfileId) => Promise<void>
@@ -90,14 +71,16 @@ export interface ProfileRecordStore {
   removeForModel: (modelId: ModelId) => Promise<number>
 }
 
+/** The durable "the user deleted this model" markers a catalog reconcile reads. */
 export interface TombstoneStore {
-  /** Write the durable "the user deleted this" marker that a catalog reconcile reads. */
+  /** Write the durable marker a catalog reconcile reads. */
   mark: (modelId: ModelId) => Promise<void>
   clear: (modelId: ModelId) => Promise<void>
   has: (modelId: ModelId) => Promise<boolean>
   list: () => Promise<ModelId[]>
 }
 
+/** Payloads a renderer holds until the host commits them. */
 export interface PendingPayloadStore {
   put: (payload: PendingModelPayload) => Promise<PendingModelPayload>
   get: (payloadId: string) => Promise<PendingModelPayload | undefined>
@@ -105,6 +88,7 @@ export interface PendingPayloadStore {
   remove: (payloadId: string) => Promise<void>
 }
 
+/** Which models and drivers a migration run has already handled. */
 export interface MigrationMarkerStore {
   hasModelMarker: (modelId: ModelId) => Promise<boolean>
   writeModelMarker: (modelId: ModelId) => Promise<void>
@@ -116,6 +100,7 @@ export interface MigrationMarkerStore {
   driverMarkers: () => Promise<string[]>
 }
 
+/** The five record stores the host core keeps. */
 export interface HostRecordStores {
   models: ModelRecordStore
   profiles: ProfileRecordStore
@@ -179,9 +164,7 @@ export function createHostRecordStores(port: WindowStorage): HostRecordStores {
     async create(record) {
       const key = HOST_STORAGE_KEYS.profile(record.profileId)
       if (await port.get(key) !== undefined) {
-        // There is no `PROFILE_ID_CONFLICT` in the contract, and it would be a lie to reuse the model
-        // one: the adapter mints a profile id exactly once per save, so a duplicate is a caller bug
-        // rather than a user-facing conflict. `INTERNAL` says that without inventing a vocabulary.
+        // There is no `PROFILE_ID_CONFLICT`; a duplicate profile id is a caller bug, so it reports `INTERNAL`.
         return failure(
           ContractFailureCode.INTERNAL,
           `A profile record already exists for \`${record.profileId}\`; profile ids are minted once and never reused`,

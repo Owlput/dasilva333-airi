@@ -1,37 +1,7 @@
 /**
- * Pointer input for the mounts in one window, converted once (§5.2, exit criterion 6, P2-D16).
- *
- * The contract says a renderer receives pointer events already in **its own box's** coordinates
- * (`RendererPointerEvent.point`, `RendererPointerService`). Something has to do that subtraction, and this module is
- * that something: the host UI that owns a mount's element measures the element and feeds the raw event here; a
- * renderer subscribes through `services.pointer` and never touches `clientX`/`getBoundingClientRect` itself.
- *
- * Four rules, and why each is a rule rather than a choice:
- *
- *   1. **Per mount, by id.** A window can host several mounts of the same driver (`acting` and `preview` side by side),
- *      each with its own box. A subscription names the mount it wants, and a dispatch names the mount it happened in,
- *      so one box's coordinates can never reach another box's drawing.
- *   2. **The box is read at dispatch time, not at subscribe time.** A mount moves and resizes while it lives — layout,
- *      scrolling, a window resize, a drag — and a box captured once would convert every later event against stale
- *      geometry.
- *   3. **No clamping and no scaling.** A point may be negative or beyond the box while a gesture is captured, which the
- *      contract explicitly permits; device-pixel-ratio scaling is the renderer's business, because the contract's
- *      space is CSS pixels.
- *   4. **A subscription for an id with no live box is accepted and never called.** That is the contract's wording for a
- *      renderer that subscribes before its host measured it, and it is also what keeps a released mount from receiving
- *      anything after its element is gone.
- *
- * There is a second **source**, not a second conversion (P3-D31). A DOM event only exists while the cursor is over the
- * page, so a gaze driven by one freezes at the last interior point the moment the cursor leaves the window — which on
- * a desktop stage is most of the time. `setPlatformCursor` lets the host report where the platform says the cursor is
- * (the desktop app polls the OS cursor in main), and the hub delivers that through the same per-mount subscription, in
- * the same box-relative space, so the only thing a renderer has to know about the difference is which source a position
- * came from: the browser's measurement of the content area, or a screen point converted against the same box. Both
- * describe one cursor and they do not agree exactly, so the contract says a renderer **SHOULD** follow the platform one
- * when it has it (Amendment 3) rather than steering by two numbers that differ by the window frame.
- *
- * This module is pure: no DOM, no Vue, no window. The element, the listeners and the measurement belong to the host UI
- * (`MountHost.vue`); everything that can be asserted about the conversion is assertable in Node.
+ * Pointer input for the mounts in one window, converted once into each mount's own box coordinates.
+ * The box is read at dispatch time; points are neither clamped nor DPR-scaled; a subscription with no
+ * live box is accepted and never called. Platform-cursor events carry `source: PLATFORM`.
  */
 import type { RendererPointerEvent, RendererPointerService } from '../../contract/host-services'
 import type { RendererMountPoint } from '../../contract/shared'
@@ -43,7 +13,7 @@ import {
   RendererWheelMode,
 } from '../../contract/host-services'
 
-/** A mount's drawing box in viewport coordinates, CSS pixels — the two numbers a conversion needs. */
+/** A mount's drawing box in viewport coordinates, CSS pixels. */
 export interface PointerBox {
   left: number
   top: number
@@ -52,12 +22,7 @@ export interface PointerBox {
 /** How the host answers "where is this mount now"; asked per dispatch, never cached. */
 export type PointerBoxSource = () => PointerBox | undefined
 
-/**
- * The subset of a DOM `PointerEvent`/`WheelEvent` this conversion reads.
- *
- * Structural rather than the DOM type so the host UI can pass the real event, a test can pass an object literal, and
- * this package does not need `lib.dom` to compile its host core.
- */
+/** The DOM event fields this conversion reads; structural, so no `lib.dom` is needed. */
 export interface RawPointerEvent {
   phase: RendererPointerPhase
   pointerId: number
@@ -69,10 +34,11 @@ export interface RawPointerEvent {
   button?: number
   wheel?: { deltaX: number, deltaY: number, deltaZ?: number, deltaMode?: number }
   modifiers?: { alt?: boolean, ctrl?: boolean, meta?: boolean, shift?: boolean }
-  /** `Event.timeStamp`, so a gesture can be timed by the platform's clock when it has one. */
+  /** `Event.timeStamp`, when the platform supplies one. */
   timeStamp?: number
 }
 
+/** Hub options: the fallback clock and the subscriber error sink. */
 export interface PointerHubOptions {
   /** The clock used when an event carries no usable timestamp. */
   now?: () => number
@@ -80,12 +46,7 @@ export interface PointerHubOptions {
   onError?: (mountId: string, error: unknown) => void
 }
 
-/**
- * The event a platform cursor is delivered as: a synthesised `MOVE`, because that is what it is.
- *
- * `pointerId: 0` is "not a pointer device this window tracks" rather than a guess at a real one, and the point is
- * supplied separately — the hub converts the platform position against the mount's box exactly like a DOM move.
- */
+/** A platform cursor arrives as a synthesised `MOVE` with `pointerId: 0`. */
 const PLATFORM_CURSOR_EVENT: RawPointerEvent = Object.freeze({
   phase: RendererPointerPhase.MOVE,
   pointerId: 0,
@@ -95,42 +56,25 @@ const PLATFORM_CURSOR_EVENT: RawPointerEvent = Object.freeze({
   buttons: 0,
 })
 
+/** The per-window pointer hub: boxes, subscribers and the platform cursor. */
 export interface PointerHub {
-  /**
-   * Tell the hub where a mount's box is.
-   *
-   * A snapshot is enough for a fixed box; a function is what a live element wants, because it is re-read per dispatch.
-   * Passing `undefined` forgets the box, which makes the mount's subscriptions inert rather than wrong.
-   */
+  /** Tell the hub where a mount's box is; `undefined` forgets it and makes its subscriptions inert. */
   setBox: (mountId: string, box: PointerBox | PointerBoxSource | undefined) => void
-  /**
-   * Deliver one raw event, addressed to the mount it happened in.
-   *
-   * A dispatch with no subscriber does nothing at all — no box read, no allocation — which matters because pointer
-   * moves arrive far more often than anything else the host handles.
-   */
+  /** Deliver one raw event, addressed to the mount it happened in. */
   dispatch: (mountId: string, event: RawPointerEvent) => void
   /**
-   * Report where the platform says the cursor is, in **viewport CSS pixels** (P3-D31).
-   *
-   * The host feeds this from a source that keeps answering outside its own window — the desktop app polls the OS
-   * cursor in main — because the DOM cannot: there is no `pointermove` once the cursor has left the page. Every mount
-   * with a box receives it as a `MOVE` in its own coordinates, marked `source: PLATFORM` so a renderer can prefer it
-   * over the element's own measurement of the same cursor; a point outside the box is delivered as-is, unclamped, like
-   * a captured gesture.
-   *
-   * `undefined` forgets the position (the source went away). It dispatches nothing: forgetting where the cursor is
-   * must not fabricate a position, and a mount that already had one keeps it until its element says it left.
+   * Report the platform cursor in viewport CSS pixels. `undefined` forgets it without dispatching.
    */
   setPlatformCursor: (point: { x: number, y: number } | undefined) => void
-  /** Drop a mount: its subscriptions stop receiving and its box is forgotten. What unmounting a mount calls. */
+  /** Drop a mount: its subscriptions stop receiving and its box is forgotten. */
   release: (mountId: string) => void
   /** The service the driver receives as `HostServices.pointer`. */
   service: RendererPointerService
-  /** Forget every mount. What disposing the adapter calls. */
+  /** Forget every mount; what disposing the adapter calls. */
   dispose: () => void
 }
 
+/** Create the hub for one window. */
 export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
   const now = options.now ?? (() => Date.now())
   const boxes = new Map<string, PointerBoxSource>()
@@ -183,8 +127,7 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
       handlers.add(handler)
       subscribers.set(mountId, handlers)
 
-      // A mount that loads while the cursor is resting somewhere never receives a DOM move until it is moved again,
-      // so it is told where the platform cursor is now: the renderer starts with a gaze instead of no gaze at all.
+      // Seed a mount that subscribes while the cursor rests; it starts with a gaze instead of none.
       const seed = platformPointFor(mountId)
       if (seed)
         deliver(mountId, new Set([handler]), seed, PLATFORM_CURSOR_EVENT, RendererPointerSource.PLATFORM)
@@ -195,8 +138,7 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
           return
         stopped = true
         handlers.delete(handler)
-        // Only drop the map entry this closure was created for: a mount that was released and re-registered has a new
-        // set, and a late unsubscribe from the old subscription must not silence the new one.
+        // Only drop this closure's set: a released and re-registered mount has a new one.
         if (handlers.size === 0 && subscribers.get(mountId) === handlers)
           subscribers.delete(mountId)
       }
@@ -259,14 +201,7 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
   }
 }
 
-/**
- * The one conversion: a raw event, the point already derived from a box and the source it was measured by become the
- * contract's event.
- *
- * Split out because every field's rule is worth asserting on its own — `button` exists only where a button changed,
- * `wheel` only on a wheel event, an unknown `pointerType` is `UNKNOWN` rather than a guess, and the source is carried
- * through untouched because only the renderer knows whether it steers by the cursor (Amendment 3).
- */
+/** The one conversion: a raw event, its derived point and source become the contract's event. */
 export function toRendererEvent(
   event: RawPointerEvent,
   point: RendererMountPoint,

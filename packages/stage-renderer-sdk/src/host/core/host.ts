@@ -1,18 +1,7 @@
 /**
- * The host core: one object that owns everything the contract needs on the host side (§4.1).
- *
- * It is the composition of the pieces below it, not a fourth implementation of them:
- *
- *   - the **registry** (declarations, managers, flags, rows, renderer requests);
- *   - the **broker** (transactions, correlation, deadlines, withdrawals, window-gone);
- *   - the **mount registry** (descriptors, registry-issued ids, readiness);
- *   - the **record, profile, prompt and marker stores** over one storage port;
- *   - the **id minter**, the cue channels, the per-driver storage facades and the backup.
- *
- * Three host shapes instantiate the same object with different ports: Electron main (an IPC renderer
- * host, no storage of its own), the shared background window and Web/Pocket (in-process renderer host,
- * IndexedDB storage). Nothing here knows which one it is in, which is what keeps a "main-only" shortcut
- * from creeping into the middle of the design.
+ * The host core: one object composing the registry, broker, mount registry, stores and minter.
+ * Electron main, the shared background window and Web/Pocket instantiate it with different ports;
+ * nothing here knows which one it is in.
  */
 import type {
   ContractResult,
@@ -47,8 +36,9 @@ import { createPromptStore } from './prompts'
 import { createHostRecordStores } from './records'
 import { createDriverRegistry } from './registry'
 
+/** What the host core needs from its embedder. */
 export interface HostCoreDependencies {
-  /** Where host records live. A renderer passes IndexedDB; main passes nothing but its own state file. */
+  /** Where host records live: a renderer passes IndexedDB, main only its own state file. */
   storage: WindowStorage
   /** What can run a driver's renderer code, and how a window is asked for it. */
   rendererHost: RendererHostPort
@@ -56,7 +46,7 @@ export interface HostCoreDependencies {
   scheduler?: BrokerScheduler
   /** Persisted host state (flags, rows, retention) read at startup. */
   state?: DriverStateSnapshot
-  /** Called whenever the persisted part of host state changes. Main writes `state.json` from this. */
+  /** Called whenever the persisted part of host state changes; main writes `state.json` from this. */
   persistState?: (snapshot: DriverStateSnapshot) => void
   /** Default transaction deadline; see `DEFAULT_CUE_TIMEOUT_MS`. */
   defaultTimeoutMs?: number
@@ -68,6 +58,7 @@ export interface HostBackupEntry {
   value: unknown
 }
 
+/** Every host record verbatim, plus the persisted `state.json` part. */
 export interface HostBackup {
   version: 1
   createdAt: number
@@ -76,28 +67,24 @@ export interface HostBackup {
   state: DriverStateSnapshot
 }
 
+/** The host-side API: stores, registry, broker and the per-window clients. */
 export interface HostCore {
   readonly mounts: ReturnType<typeof createMountRegistry>
   readonly registry: DriverRegistry
   readonly broker: ReturnType<typeof createCueBroker>
   readonly records: HostRecordStores
   readonly prompts: PromptStore
-  /** Read the table and create the managers. Called once, at startup. */
+  /** Read the table and create the managers; called once, at startup. */
   start: (entries: DriverTableEntry[]) => Promise<void>
   /** The client a renderer adapter holds. `windowId` is the sender's own, never the request's. */
   registryClient: (windowId: string) => HostRegistryClient
-  /** The cue channel a renderer adapter holds. One per window, so one bus per window. */
+  /** The cue channel a renderer adapter holds: one per window, so one bus per window. */
   cueChannel: (windowId: string) => CueChannel
   /** One driver's own storage, isolated by construction. */
   driverStorage: (driverId: ModelDriverId) => HostStorageInterface
-  /**
-   * The prompt service a driver is activated with.
-   *
-   * A thin wrapper rather than the store: the contract's `publish` returns `void`, so a rejected
-   * publication is logged here instead of being silently dropped.
-   */
+  /** The prompt service a driver is activated with; a rejected publication is logged. */
   promptService: (driverId: ModelDriverId) => HostPromptService
-  /** Mint a model id. One minter for the whole host, so two windows cannot hand out the same value. */
+  /** Mint a model id; one minter for the whole host, so two windows cannot collide. */
   mintModelId: () => string
   /** Mint a profile id, under the same rule. */
   mintProfileId: () => string
@@ -107,12 +94,13 @@ export interface HostCore {
   shutdown: () => Promise<void>
   /** Every host record plus the persisted state, verbatim. */
   backup: () => Promise<HostBackup>
-  /** Write a backup back. Leaves a live registry's flags alone; they apply on the next `start`. */
+  /** Write a backup back; a live registry's flags are left alone and apply on the next `start`. */
   restore: (backup: HostBackup) => Promise<ContractResult<void>>
   /** Observe host-level changes (declarations, flags, rows, managers). */
   onEvent: DriverRegistry['onEvent']
 }
 
+/** Create the host core over its ports. */
 export function createHostCore(deps: HostCoreDependencies): HostCore {
   const logger = deps.logger ?? createSilentLogger()
   const scheduler = deps.scheduler
@@ -128,13 +116,11 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
   const earlySettlements = new Map<string, ContractResult<CueAck>>()
   /** The promise a caller is awaiting, per window and correlation value. */
   const waiting = new Map<string, (result: ContractResult<CueAck>) => void>()
-  /** Observation sinks, per window. Never a delivery path: a mount gets its own envelope from the driver. */
+  /** Observation sinks, per window; never a delivery path, since a mount gets its own envelope. */
   const observers = new Map<string, Set<CueSink>>()
 
   let shuttingDown = false
-  // Assigned below, after the broker that refers to it: the two objects call into each other, so one of them has
-  // to be declared first without a value. The registry is the later one, which keeps `createCueBroker`'s
-  // dependency list visible before it.
+  // Assigned below, after the broker that refers to it: the two objects call into each other.
   let registry: DriverRegistry
 
   const settlementKey = (windowId: string, nonce: OperationNonce) => `${windowId}\u0000${nonce}`
@@ -165,8 +151,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
         resolve(result)
         return
       }
-      // A settlement that found nobody waiting is still kept briefly: a caller that attaches its
-      // resolver a tick late (an RPC round-trip in main) must not lose the answer.
+      // NOTICE: a settlement can arrive before its resolver attaches (an RPC round trip), so it is kept briefly.
       earlySettlements.set(key, result)
       if (earlySettlements.size > 256) {
         const oldest = earlySettlements.keys().next()
@@ -176,8 +161,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
     },
   })
 
-  // A mount changing state is what makes a queued transaction deliverable, and it is also how a
-  // readiness report becomes something a waiting caller can act on.
+  // A mount changing state is what makes a queued transaction deliverable.
   mounts.onChanged(() => broker.pump())
 
   registry = createDriverRegistry({
@@ -212,8 +196,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
           if (!registry.isEnabled(request.driverId))
             return { ok: false, reason: MountRegistrationRefusal.DRIVER_DISABLED }
 
-          // The sender's window identity wins over the request's: a renderer cannot register a mount in
-          // another window, so a forged `windowId` has no value to forge.
+          // The sender's window identity wins over the request's; a forged `windowId` has no effect.
           const descriptor = await mounts.issue({
             driverId: request.driverId,
             surface: request.surface,
@@ -236,8 +219,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
 
           const { nonce, envelope, immediate } = submitted.value
 
-          // Observers see the envelope, never its settlement: `CueChannel.subscribe` is an observation
-          // feed (RFC §9.5), and a mount receives cues from its own driver, not from this bus.
+          // Observers see the envelope, never its settlement; a mount gets cues from its own driver.
           for (const observer of observers.get(windowId) ?? []) {
             try {
               void observer.handle(envelope)
@@ -302,10 +284,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
             }
           })
         },
-        // A resolved prompt is handed back to a driver only where the host has an arbitration surface to resolve
-        // one from; that surface is Phase 2 (§5.4), and this core is the in-process host a Web or Pocket build
-        // would use. Accepted and never called until then — the same shape as `pointer` (P1-D14) — rather than
-        // absent, so the contract's channel is satisfiable by every host.
+        // A resolved prompt is handed back only where an arbitration surface exists; this core accepts and never calls.
         onResolution: () => () => {},
       }
     },
@@ -314,16 +293,11 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
     mintProfileId: () => minter.mintProfileId(),
 
     async windowClosed(windowId) {
-      // Order matters. The transactions are settled **before** the mounts are dropped, because
-      // `unregisterWindow` emits a change that pumps the broker — and a pump with no candidates would
-      // settle a queued transaction `NO_TARGET`, reporting "nothing ever matched" for work that was
-      // waiting on the very window that has just gone away.
+      // Order matters: settle before dropping the mounts, or a pump with no candidates settles queued work `NO_TARGET`.
       const affected = new Set((await mounts.findBy({ windowId })).map(mount => mount.modelDriverId))
       broker.windowClosed({ windowId, drivers: affected })
 
-      // Nobody can await a transaction whose window is gone, but a caller that still holds the promise in
-      // another context (a service in main) must not be left hanging. Anything left here was unknown to the
-      // broker, which should not happen; the honest answer is still "that window went away".
+      // A caller holding the promise elsewhere must not hang; "that window went away" is still the honest answer.
       for (const [key, resolve] of [...waiting]) {
         if (!key.startsWith(`${windowId}\u0000`))
           continue
@@ -380,8 +354,7 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
       for (const entry of backup.entries)
         await deps.storage.set(entry.key, entry.value)
 
-      // Rows are a display cache and can be restored live. Flags and retention are read by `start`, so a
-      // running registry keeps the flags the user has set since boot.
+      // Rows restore live; flags and retention are read by `start`, so a running registry keeps its own.
       registry.primeRows(backup.state.rows, backup.state.rowsUpdatedAt)
       return { ok: true, value: undefined }
     },

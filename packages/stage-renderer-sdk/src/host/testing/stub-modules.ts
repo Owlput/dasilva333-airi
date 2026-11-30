@@ -1,10 +1,6 @@
 /**
- * The stub fixture's renderer entry modules, as the loader table resolves them.
- *
- * A fourth subpath (`./testing/components`) rather than part of `./testing` for one reason: these import `vue`,
- * and the harness (`./testing`) is imported by suites that run in plain Node with no Vue at all. Keeping them
- * apart means the fixture's protocol half stays runnable everywhere and its component half is loaded only by a
- * window that will actually mount it.
+ * The stub fixture's renderer entry modules, as the loader table resolves them. A subpath of its own
+ * because they import `vue`, while `./testing` must stay runnable in plain Node.
  */
 import type { ModelPickerComponentModule } from '../../contract/components'
 import type { RendererMountComponentModule } from '../../contract/renderer-mount'

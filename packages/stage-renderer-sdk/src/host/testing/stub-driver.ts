@@ -1,18 +1,6 @@
 /**
- * The stub driver: a complete, DOM-free fake of the other half of the contract (§4.8, P1-D27).
- *
- * It exists so the host can be proven before any real renderer moves: without a driver that answers
- * `listModels`, accepts a delivery, retains a handover and refuses a cue, Phase 2's migration service and
- * all of §9.3 would have nothing to run against.
- *
- * Three properties make it a *test* fixture rather than a toy:
- *
- *   - **it is two halves.** A `ModelDriverManager` in "main" and a `ModelDriverRuntime` in a window, talking
- *     only through the `ManagerChannel` the registry hands over — so `requestRenderer`, channel messaging
- *     and row pulls are exercised, not simulated in one object;
- *   - **the channel protocol is the driver's own.** The host transports `unknown` messages and never looks
- *     inside one, so this fixture's little `call`/`result` protocol is also a demonstration of that;
- *   - **it can fail on demand**, because the interesting host behaviour is failure handling.
+ * The stub driver: a DOM-free test fixture of the driver half, split into a manager half and a window half.
+ * The two talk only through the manager channel, the protocol is the driver's own, and it can fail on demand.
  */
 import type {
   CapabilityVocabulary,
@@ -72,22 +60,18 @@ import {
   CueWithdrawalOutcome as WithdrawalOutcome,
 } from '../../contract'
 
+/** The stub driver's id, and the specifiers its declaration and manager are loaded from. */
 export const STUB_DRIVER_ID = 'ai.moeru.airi.test.stub'
 export const STUB_MANIFEST_SPECIFIER = '@proj-airi/stage-renderer-sdk/testing#stubManifest'
 export const STUB_MANAGER_SPECIFIER = '@proj-airi/stage-renderer-sdk/testing#stubManager'
-/**
- * The provider entry a manager names when it asks for renderer code (§4.7 step 3).
- *
- * `resolveEntrypoint` returns this string; the adapter's loader table maps it to the module that builds the
- * window half below. It is declared here, beside the rest of the fixture's specifiers, so the manager half
- * and the loader table cannot disagree about it.
- */
+/** The provider entry a manager names to start the window half; `stub-modules.ts` resolves it. */
 export const STUB_PROVIDER_SPECIFIER = '@proj-airi/stage-renderer-sdk/testing#stubProvider'
+/** The mount, panels and picker entries `stub-modules.ts` provides. */
 export const STUB_MOUNT_SPECIFIER = '@proj-airi/stage-renderer-sdk/testing#stubMount'
 export const STUB_PANEL_SPECIFIER = '@proj-airi/stage-renderer-sdk/testing#stubPanels'
 export const STUB_PICKER_SPECIFIER = '@proj-airi/stage-renderer-sdk/testing#stubPicker'
 
-/** The capabilities a stub declares. Complete by construction — `validateManifest` checks every key. */
+/** The capabilities the stub declares; complete, since `validateManifest` checks every key. */
 export const STUB_CAPABILITIES: ModelDriverCapabilities = {
   probe: true,
   previewModel: true,
@@ -108,11 +92,12 @@ export const STUB_CAPABILITIES: ModelDriverCapabilities = {
   dispose: true,
 }
 
+/** The declaration the stub registers. */
 export const STUB_MANIFEST: ModelDriverManifest = {
   id: STUB_DRIVER_ID,
   name: 'Stub Stage Driver',
   driverVersion: '0.1.0',
-  contractVersion: { major: 0, minor: 1 },
+  contractVersion: { major: 0, minor: 1, patch: 0 },
   capabilities: STUB_CAPABILITIES,
   requirements: { wasm: false },
   entry: { manager: STUB_MANAGER_SPECIFIER },
@@ -121,10 +106,9 @@ export const STUB_MANIFEST: ModelDriverManifest = {
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
 const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
 
-// -------------------------------------------------------------------------------------------------
-// The driver's own state (its "storage", as far as the host is concerned)
-// -------------------------------------------------------------------------------------------------
+// ---- The driver's own state (its "storage", as far as the host is concerned) ----
 
+/** One model the stub holds. */
 export interface StubModel {
   modelId: ModelId
   profileId: ModelProfileId
@@ -132,59 +116,40 @@ export interface StubModel {
   authorName?: string
 }
 
+/** The stub's own storage: what the host treats as driver state. */
 export interface StubDriverState {
   models: Map<ModelId, StubModel>
-  /** What `migrate` retained, by model id — the revert path reads from here. */
+  /** What `migrate` retained, by model id. */
   retained: Map<ModelId, ModelDriverLegacyHandoverEntry>
   modelBundles: Map<ModelId, Blob>
   driverBundle?: Blob
   publications: Map<string, ModelPromptPublication>
-  /**
-   * Publications the **host handed back** through `HostPromptService.onResolution` (§5.4, D26).
-   *
-   * The driver's own record of what AIRI now holds: a seeded card copy and an arbitrated winner both arrive here,
-   * and the fixture continues its version numbering from them — which is exactly the obligation a real driver has.
-   */
+  /** Publications the host handed back through `HostServices.prompt.onResolution`; numbering continues from them. */
   resolutions: ModelPromptPublication[]
   /** The services each window was activated with, by window id. */
   services: Map<string, HostServices>
   activations: number
   deactivations: number
   purges: number
-  /** Scripted failures: the interesting host behaviour is what happens when the driver refuses. */
+  /** Scripted failures, so a test can make the driver refuse. */
   failures: {
     listModels?: ContractFailure
     deliver?: ContractFailure
     confirmImport?: ContractFailure
     restore?: ContractFailure
     migrate?: ContractFailure
-    /**
-     * Drop a handover instead of retaining it (D8's `retained: false`).
-     *
-     * The host must then write no migration marker and delete nothing, so the fixture has to be able to refuse by
-     * reporting rather than by failing.
-     */
+    /** Drop a handover instead of retaining it (`retained: false`). */
     retain?: false
-    /**
-     * Answer an ack that names another driver or another correlation.
-     *
-     * The broker must discard it rather than settle the caller with someone else's outcome, so the fixture
-     * has to be able to produce one.
-     */
+    /** Answer an ack that names another driver or another correlation. */
     misattributeAck?: 'driver' | 'nonce'
   }
   /** Every envelope the window-side half was given, in order. */
   delivered: CueEnvelope[]
-  /**
-   * When set, a delivery blocks on this promise before answering.
-   *
-   * It is how a test holds a transaction in `running` — the broker marks a transaction running before it
-   * hands it to the driver — so `abort-current`, `abort` and `dump` have a real running transaction to
-   * address instead of a settled one.
-   */
+  /** When set, a delivery blocks on this promise before answering, holding a transaction in `running`. */
   deliverGate?: Promise<void>
 }
 
+/** An empty driver state. */
 export function createStubDriverState(): StubDriverState {
   return {
     models: new Map(),
@@ -201,44 +166,35 @@ export function createStubDriverState(): StubDriverState {
   }
 }
 
-// -------------------------------------------------------------------------------------------------
-// A mount: readiness, cue handling, hit testing, capture
-// -------------------------------------------------------------------------------------------------
+// ---- A mount: readiness, cue handling, hit testing, capture ----
 
+/** What a mount is created with. */
 export interface StubMountOptions {
   surface: RendererMountSurfaceKind
   purpose: RendererMountPurpose
-  /**
-   * A `load` this mount must fail, so a host can be shown the difference between "refused" and "broke".
-   *
-   * Reported in the result-envelope error branch, exactly as `LoadCue` requires, with readiness going to
-   * `model-error`.
-   */
+  /** A `load` this mount must fail, reported as an error with readiness going to `model-error`. */
   failLoad?: ContractFailure
+  /** Answer a `capture` with bytes that are not bytes, to exercise the host's payload check. */
+  brokenCapture?: 'string'
 }
 
-/**
- * The stub's mount.
- *
- * Not a component: Phase 1 proves the **protocol** (readiness, delivery, capture, hit testing) and Phase 2
- * is where a Vue component wraps exactly this. Keeping it a plain object is what lets the whole protocol be
- * tested in Node with no DOM.
- */
+/** The stub's mount: a plain object, so the whole protocol runs in Node with no DOM. */
 export interface StubMount {
   readonly surface: RendererMountSurfaceKind
   readonly purpose: RendererMountPurpose
   readonly modelIds: ModelId[]
   received: CueEnvelope[]
   readiness: () => RendererMountReadinessState
-  /** Move readiness, as a mount's own lifecycle would. The host validates the transition. */
+  /** Move readiness; the host validates the transition. */
   moveTo: (state: RendererMountReadinessState) => void
-  /** The fake window calls this once the host has issued the mount id, so an ack can carry it. */
+  /** Attach the registry-issued mount id, so an ack can carry it. */
   attach: (mountId: string) => void
   handle: (envelope: CueEnvelope) => Promise<ContractResult<CueAck>>
   occupiesPoint: (point: RendererMountPoint) => boolean
   hitTest: (point: RendererMountPoint) => RendererMountHitArea | null
 }
 
+/** Create a mount for one surface and purpose. */
 export function createStubMount(options: StubMountOptions, state: StubDriverState): StubMount {
   let readiness: RendererMountReadinessState = Readiness.UNMOUNTED
   let mountId: string | undefined
@@ -270,8 +226,7 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
         if (cue.kind === CueKind.LOAD) {
           if (options.failLoad) {
             readiness = Readiness.MODEL_ERROR
-            // A load that broke is the whole send's failure: the caller needs the reason, and the other
-            // slots were never going to be applied to a model that is not there.
+            // A broken load fails the whole send: the caller needs the reason.
             return { ok: false, error: options.failLoad }
           }
 
@@ -299,10 +254,12 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
         }
 
         if (cue.kind === CueKind.CAPTURE) {
+          // Shaped past the type system: this stands in for a driver's own malformed result.
+          const data: unknown = options.brokenCapture === 'string' ? 'iVBORw0KGgo=' : new ArrayBuffer(16)
           results.push({
             status: 'resolved',
-            value: { kind: CueKind.CAPTURE, mime: 'image/png', data: new ArrayBuffer(16), width: 2, height: 2 },
-          })
+            value: { kind: CueKind.CAPTURE, mime: 'image/png', data, width: 2, height: 2 },
+          } as unknown as CueOutcome)
           continue
         }
 
@@ -325,9 +282,7 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
   return mount
 }
 
-// -------------------------------------------------------------------------------------------------
-// The channel protocol (the driver's own; the host never reads it)
-// -------------------------------------------------------------------------------------------------
+// ---- The channel protocol: the driver's own, which the host never reads ----
 
 type StubCall
   = | { type: 'call', id: number, method: 'list-models' }
@@ -349,10 +304,9 @@ function isStubReply(message: unknown): message is StubReply {
   return typeof message === 'object' && message !== null && typeof (message as { type?: unknown }).type === 'string'
 }
 
-// -------------------------------------------------------------------------------------------------
-// The window half: runtime + provider
-// -------------------------------------------------------------------------------------------------
+// ---- The window half: runtime and provider ----
 
+/** What one window's runtime half is created with. */
 export interface StubRuntimeOptions {
   state: StubDriverState
   /** This window's mounts. The window-side half filters them by the envelope's target. */
@@ -362,22 +316,18 @@ export interface StubRuntimeOptions {
   /** Publish an empty pair instead of a text, to prove `('', [])` is a value. */
   publishEmpty?: boolean
   windowId?: string
-  /**
-   * Tell the manager this window's model list changed.
-   *
-   * The renderer half is the side that writes a model, so it is the side that says so; the manager forwards
-   * `model-list-changed` to the registry, which pulls. That whole path exists so the row cache is never pushed
-   * rows.
-   */
+  /** Tell the manager this window's model list changed, so the registry pulls. */
   notifyModelsChanged?: () => void
 }
 
+/** A window half: the runtime, and the channel handler that feeds it. */
 export interface StubRendererHalf {
   runtime: ModelDriverRuntime
   /** Feed one manager-channel message in. Replies go back through `reply`. */
   handleMessage: (message: unknown, reply: (message: StubReply) => void) => void
 }
 
+/** Mint the next publication for one model and profile. */
 function promptFor(state: StubDriverState, model: StubModel, empty: boolean): ModelPromptPublication {
   const key = `${model.modelId}/${model.profileId}`
   const version = (state.publications.get(key)?.version ?? 0) + 1
@@ -392,6 +342,7 @@ function promptFor(state: StubDriverState, model: StubModel, empty: boolean): Mo
   }
 }
 
+/** Build the window half for one window's state and mounts. */
 export function createStubRendererHalf(options: StubRuntimeOptions): StubRendererHalf {
   const { state, mounts } = options
   const publishOnActivate = options.publishOnActivate ?? true
@@ -416,7 +367,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
     if (state.failures.confirmImport)
       return { ok: false, error: state.failures.confirmImport }
 
-    // Per-entry settlement (C21): one bad part does not fail the commit or roll back the others.
+    // Per-entry settlement: one bad part does not fail the commit or roll back the others.
     const entries = confirm.selections.map((selection) => {
       const stored: StubModel = {
         modelId: selection.modelId,
@@ -437,7 +388,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
     list: () => ok([...state.models.values()].map(descriptorFor)),
 
     async remove(modelId) {
-      // Idempotent success: removing what is already gone is the outcome the caller asked for.
+      // Idempotent: removing what is already gone is still success.
       state.models.delete(modelId)
       state.retained.delete(modelId)
       notifyModelsChanged()
@@ -447,7 +398,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
     probe(input) {
       if (input.files.length === 0 && !input.url)
         return fail(ContractFailureCode.UNSUPPORTED_INPUT, 'The stub needs at least one file or a url')
-      // Two-phase import: `probe` writes nothing and hands back the callback that commits (C21).
+      // Two-phase import: `probe` writes nothing and hands back the commit callback.
       return ok({
         confidence: 1,
         name: input.fileNames?.[0] ?? 'Stub package',
@@ -517,15 +468,14 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       if (options.windowId)
         state.services.set(options.windowId, injected)
 
-      // The host→driver half (D26): a seeded card copy or an arbitrated winner arrives here, is recorded in the
-      // driver's own history, and becomes the version its next publication continues from.
+      // An arbitrated or seeded publication becomes the version the next one continues from.
       injected.prompt.onResolution(async (publication) => {
         state.resolutions.push(publication)
         state.publications.set(`${publication.modelId}/${publication.profileId}`, publication)
         return ok(undefined)
       })
 
-      // A prompt-capable driver MUST publish at least once per model and profile once activated (D5).
+      // A prompt-capable driver must publish once per model and profile on activation.
       if (publishOnActivate) {
         for (const model of state.models.values()) {
           const publication = promptFor(state, model, publishEmpty)
@@ -541,8 +491,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       state.deactivations += 1
     },
 
-    // Complete, and the same record the declaration carries: the stub has no resource limits to discover,
-    // which is what makes it a deterministic fixture.
+    // Complete, and the same record the declaration carries: no resource limits to discover.
     rendererCapabilities: () => ok(STUB_CAPABILITIES),
 
     export() {
@@ -572,13 +521,11 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       if (state.failures.migrate)
         return { ok: false, error: state.failures.migrate }
 
-      // A driver that cannot keep the payload says so instead of failing: the model then stays legacy-shaped and
-      // the host writes no marker (D8).
+      // A driver that cannot keep the payload says so instead of failing: no marker is written.
       if (state.failures.retain === false)
         return ok({ retained: false, warnings: ['The fixture was told not to retain this handover'] })
 
-      // Retain, never copy: the retained entry holds the *same* `Uint8Array` instances the handover carried,
-      // which is what makes "move-import" observable rather than merely claimed (D-16).
+      // Retain, never copy: the entry holds the same `Uint8Array` instances the handover carried.
       state.retained.set(entry.modelId, entry)
       return ok({ retained: true, unused: [], warnings: [] })
     },
@@ -619,7 +566,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
           reply({ type: 'error', id: call.id, error: state.failures.listModels })
           return
         }
-        // One row per model **profile**, which is what a picker offers "model X in outfit B" from.
+        // One row per model profile.
         const rows: ModelSummary[] = [...state.models.values()].map(model => ({
           modelDriverId: STUB_DRIVER_ID,
           modelId: model.modelId,
@@ -638,8 +585,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
         }
 
         const envelope = call.envelope
-        // The window resolves the target against its own mounts: a mount knows its surface and purpose,
-        // and the envelope names them. This is the fan-out the manager owns (RFC §4.2).
+        // The window resolves the target against its own mounts, by surface and purpose.
         const matched = mounts.filter((mount) => {
           if (envelope.target.surface !== undefined && mount.surface !== envelope.target.surface)
             return false
@@ -666,8 +612,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
           if (state.deliverGate)
             await state.deliverGate
 
-          // The first matching mount answers. A real driver may combine several mounts' outcomes; the
-          // contract leaves that decision to the driver, not to the host.
+          // The first matching mount answers; combining mounts' outcomes is the driver's choice.
           const answer = await matched[0].handle(envelope)
           if (answer.ok && state.failures.misattributeAck) {
             const ack: CueAck = state.failures.misattributeAck === 'driver'
@@ -724,33 +669,19 @@ function matchesSelection(mount: StubMount, selection: MountSelection): boolean 
   return true
 }
 
-// -------------------------------------------------------------------------------------------------
-// The main half: manager
-// -------------------------------------------------------------------------------------------------
+// ---- The main half: manager ----
 
+/** What one manager half is created with. */
 export interface StubManagerOptions {
   state: StubDriverState
   /** Which specifiers this stub resolves for each entry kind. `null` means "this driver ships none". */
   entries?: Partial<Record<ModelDriverEntryKind, EntrypointResolution>>
 }
 
-/**
- * Correlations for the stub's control protocol, process-wide rather than per manager.
- *
- * After a restart two manager instances can be wired to the same channel object (the window's entry is
- * reused), and each routes replies into its own `waiting` map. A per-manager counter would let the two use
- * the same id, so the released instance could consume the live one's reply. Monotonic ids make every reply
- * match exactly the call that asked for it.
- */
+/** Correlations for the stub's control protocol: process-wide, so a reply matches exactly one call after a restart. */
 let nextCallId = 0
 
-/**
- * The factory the registry calls.
- *
- * Every answer that needs model data goes through `requestRenderer` and the channel, in that order — the
- * only path a real manager has. A test that exercises this therefore also exercises the registry's renderer
- * policy, the channel transport and the row pull.
- */
+/** The factory the registry calls; every answer that needs model data goes through `requestRenderer`. */
 export function createStubManagerFactory(options: StubManagerOptions): (handle: RegistryHandle) => ModelDriverManager {
   const { state } = options
   const entries = options.entries ?? {}
@@ -758,23 +689,13 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
   return (handle): ModelDriverManager => {
     const waiting = new Map<number, { key: string, resolve: (value: unknown) => void, reject: (error: ContractFailure) => void }>()
     const handlers = new Set<() => void>()
-    /**
-     * The channels this manager holds, by `${surface}/${purpose}`.
-     *
-     * Held by the manager, not on `state`: a channel's reply routing is wired by the manager that opened it,
-     * so a main-process restart — which creates a new manager — has to ask the registry for a renderer again.
-     * A cache on `state` would hand the new instance a channel it never subscribed to, and every call on it
-     * would wait for a reply nobody routes. That is exactly what `restartManagers` promises, so the fixture
-     * must be able to show it.
-     */
+    /** The channels this manager holds, by `${surface}/${purpose}`; a restarted manager asks the registry again. */
     const channels = new Map<string, ManagerChannel>()
 
     const channelKey = (surface?: RendererMountSurfaceKind, purpose?: RendererMountPurpose) =>
       `${surface ?? '*'}/${purpose ?? '*'}`
 
-    // One in-flight request per channel, memoized. Two concurrent deliveries must not open two channels:
-    // that would give one manager two pipes to the same window, and the second pipe's answers would race
-    // the first's — which is exactly the FIFO guarantee the host is being tested for.
+    // One in-flight request per channel, memoized: two concurrent deliveries must not open two pipes.
     const opening = new Map<string, Promise<ContractResult<ManagerChannel>>>()
 
     const ensureChannel = (
@@ -825,10 +746,7 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
       return pending
     }
 
-    // A channel is the registry's object: it opened it, cached it, and it is the only party told when the
-    // window behind it died. The registry reports the address here, so the manager drops its own copy and
-    // fails whatever was already in flight on it — the next call asks for a renderer again, which is the
-    // recovery the contract's `requestRenderer` already describes (P1-D23).
+    // The registry owns the channel and reports a dead window; drop the copy and fail what was in flight.
     handle.onChange((change) => {
       if (change.kind !== 'channel-closed')
         return
@@ -893,8 +811,7 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
         if (!answer.ok)
           return answer
 
-        // The window half reports a load failure as `{ failure }` rather than as an ack, because a load
-        // that broke is the whole send's error (LoadCue).
+        // A load failure arrives as `{ failure }`, not as an ack: it fails the whole send.
         const value = answer.value as unknown as { failure?: ContractFailure }
         if (value.failure)
           return { ok: false, error: value.failure }

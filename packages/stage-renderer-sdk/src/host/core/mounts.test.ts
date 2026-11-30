@@ -1,12 +1,5 @@
 /**
- * The live mount registry: who issues a mount id, what a descriptor may change, and how a window's mounts die
- * together (§4.1, D1, §4.4 step 8).
- *
- * This is the one place a mount identity comes into existence, so the tests are about authority rather than
- * bookkeeping: ids are issued here and never reused, `mountId` and `windowId` cannot be moved by a patch, and the
- * readiness machine decides what a descriptor is allowed to record. The strict/lenient split is pinned in both
- * directions, because the difference is the whole reason the option exists: a development host refuses an illegal
- * report, a production host drops it, and neither may record a state the machine cannot reach.
+ * The live mount registry: who issues a mount id, what a patch may change, and how a window's mounts die together.
  */
 import type { MountRegistrationInput } from './mounts'
 
@@ -76,8 +69,7 @@ describe('mount registry: identity', () => {
     const { registry } = createHarness()
     const descriptor = await registry.issue(BASE)
 
-    // The type already forbids these fields. The cast is the point: the guard is at runtime too, because the
-    // descriptor is the identity the broker uses to reject a forged ack.
+    // The type forbids these fields; the cast also checks the runtime guard.
     const patched = await registry.update(descriptor.mountId, { mountId: 'mount_999', windowId: 'w9' } as never)
 
     expect(patched.ok).toBe(true)
@@ -152,12 +144,11 @@ describe('mount registry: readiness', () => {
     expect(dropped.ok).toBe(true)
     if (!dropped.ok)
       return
-    // A patch is one write. Applying the model while discarding the state that makes it true would leave the
-    // descriptor describing a mount that cannot exist.
+    // A patch is one write; applying the model without its state would describe an impossible mount.
     expect(dropped.value.readiness).toBe(Readiness.UNMOUNTED)
     expect('modelId' in dropped.value).toBe(false)
 
-    // And the strict registry refuses the same class of report outright, rather than dropping it quietly.
+    // And the strict registry refuses the same report outright rather than dropping it.
     const refused = await strict.update(strictDescriptor.mountId, { readiness: Readiness.MODEL_LOADED })
     expect(refused.ok).toBe(false)
     expect((await strict.list())[0]?.readiness).toBe(Readiness.UNMOUNTED)

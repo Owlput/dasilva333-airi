@@ -1,11 +1,5 @@
 /**
- * The driver registry: declarations before code, one manager per driver, flags, rows and renderer
- * requests.
- *
- * The tests follow §4.2's startup sequence, because that order is the thing being protected: a declaration
- * is validated *before* any driver code is loaded, and a driver this build cannot speak to never gets a
- * manager. Several of these cases exist only to prove a refusal, which is most of what a registry does on a
- * bad day.
+ * The driver registry: declarations before code, one manager per driver, flags, rows and renderer requests.
  */
 import type { RegistryHandle } from '../../contract'
 import type { StubDriverState } from '../testing/stub-driver'
@@ -78,8 +72,7 @@ describe('driver registry', () => {
     })
 
     expect(captured).toBeDefined()
-    // Main has no IndexedDB (D1), so the handle carries no storage: a manager that needs data asks for a
-    // renderer and uses the driver's storage inside it.
+    // Main has no IndexedDB, so the handle carries no storage; a manager asks a renderer for data.
     expect('storage' in (captured as unknown as Record<string, unknown>)).toBe(false)
     expect(typeof captured!.requestRenderer).toBe('function')
     expect(typeof captured!.listDrivers).toBe('function')
@@ -90,7 +83,7 @@ describe('driver registry', () => {
 
   it('refuses a declaration built against another contract revision', async () => {
     const host = await createTestHost({
-      table: tableWith({ ...STUB_MANIFEST, contractVersion: { major: 0, minor: 0 } }),
+      table: tableWith({ ...STUB_MANIFEST, contractVersion: { major: 0, minor: 0, patch: 0 } }),
     })
 
     const [driver] = host.core.registry.listDrivers()
@@ -100,7 +93,7 @@ describe('driver registry', () => {
 
     const [rejection] = host.core.registry.rejections()
     expect(rejection.error.code).toBe(ContractFailureCode.CONTRACT_VERSION_MISMATCH)
-    expect(rejection.error.message).toContain('0.0')
+    expect(rejection.error.message).toContain('0.0.0')
   })
 
   it('refuses a module whose declaration names another driver', async () => {
@@ -139,9 +132,7 @@ describe('driver registry', () => {
   })
 
   it('refuses two driver ids where one nests inside the other, because their keys would overlap', async () => {
-    // `.` separates namespaces (P3-D24), so a driver id contributes its segments to the key space. These two would
-    // share a prefix, and the shorter one's `keys()` scan would list the longer one's records — the isolation the
-    // adapter composes would be true per key but false per scan. Both are refused: neither is "the wrong one".
+    // A nested driver id would share the shorter one's scan prefix, so both are refused.
     const nested = `${STUB_DRIVER_ID}.nested`
     const host = await createTestHost({
       table: (state) => {
@@ -255,8 +246,7 @@ describe('driver registry', () => {
         events.push(event.kind)
       })
 
-      // The renderer half writes a model and says so. The signal carries no rows: the cache is written only by
-      // a pull, and the host takes that pull itself rather than waiting for a surface to ask (P1-D20).
+      // The signal carries no rows; the host takes the pull itself.
       const runtime = window.runtime()
       expect(runtime).toBeDefined()
       unwrap(await runtime!.provider.remove('model_a'))
@@ -285,8 +275,7 @@ describe('driver registry', () => {
       const after = host.core.registry.get(STUB_DRIVER_ID)
       expect(after).toBeDefined()
       expect(after).not.toBe(before)
-      // Rows are a display cache, so they survive a restart; the channel does not, so the next pull has to
-      // ask for renderer code again.
+      // Rows survive a restart; the channel does not, so the next pull asks for code.
       expect(host.core.registry.getRows(STUB_DRIVER_ID)).toHaveLength(1)
 
       unwrap(await host.core.registry.refreshRows(STUB_DRIVER_ID))
@@ -383,7 +372,6 @@ describe('driver registry', () => {
 
       const requestsAfterFirst = window.requests.length
       unwrap(await host.core.registry.refreshRows(STUB_DRIVER_ID))
-      // The second pull reuses the open channel: no second entry was started in the window.
       expect(window.requests.length).toBe(requestsAfterFirst)
     })
 
@@ -399,7 +387,6 @@ describe('driver registry', () => {
       expect(host.backgroundWindowId()).toBe('background')
       expect(host.backgroundStarts()).toBe(1)
 
-      // A second pull reuses the channel that window opened.
       unwrap(await host.core.registry.refreshRows(STUB_DRIVER_ID))
       expect(host.backgroundStarts()).toBe(1)
     })
@@ -416,12 +403,10 @@ describe('driver registry', () => {
       const puller = host.openWindow('puller')
       const actor = host.openWindow('actor')
 
-      // A window with an unrelated mount answers the row pull, so the manager's unaddressed channel points
-      // there. This is the shape of a real session: the stage window answers first because it exists first.
+      // A window with an unrelated mount answers the pull, so the unaddressed channel points there.
       const unmoved = await puller.mount({ surface: 'stage', purpose: 'stage' })
       unwrap(await host.core.registry.refreshRows(STUB_DRIVER_ID))
 
-      // Only the second window holds an acting mount.
       const acting = await actor.mount({ surface: 'acting', purpose: 'acting' })
 
       unwrap(await unwrap(await puller.cueChannel.send(envelope('acting'))).settled)
@@ -441,8 +426,7 @@ describe('driver registry', () => {
     })
 
     it('propagates an entry failure when no window can serve it', async () => {
-      // Both the live window and the background window refuse: the registry tries each in turn (§4.3) and
-      // the caller sees the refusal rather than a phantom success.
+      // Both the live window and the background window refuse.
       const host = await createTestHost({ refuseEntries: true })
       host.openWindow('control-strip')
 
@@ -457,8 +441,7 @@ describe('driver registry', () => {
       host.openWindow('control-strip', { refuseEntries: true })
 
       const result = await host.core.registry.requestRenderer({ driverId: STUB_DRIVER_ID })
-      // A window that cannot start the entry is not the driver's answer: the shared window gets the next
-      // attempt, so one busy or tearing-down renderer does not break a row pull (§4.3).
+      // A window that cannot start the entry does not answer for the driver; the background gets the next try.
       expect(result.ok).toBe(true)
       expect(host.backgroundStarts()).toBe(1)
     })
@@ -476,15 +459,13 @@ describe('driver registry', () => {
           closed.push(event)
       })
 
-      // A window that served nothing has nothing to report.
       const idle = host.openWindow('idle')
       await idle.close()
       expect(closed).toHaveLength(0)
 
       await first.close()
 
-      // The manager cannot observe a window dying and its `send` cannot fail, so the registry — which owns the
-      // channel — is the party that says which address was lost (P1-D23).
+      // The registry owns the channel, so it reports which address was lost.
       expect(closed).toEqual([{ kind: 'channel-closed', driverId: STUB_DRIVER_ID, windowId: 'one' }])
     })
   })

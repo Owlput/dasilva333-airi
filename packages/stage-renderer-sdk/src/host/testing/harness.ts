@@ -1,14 +1,8 @@
 /**
  * The test harness: fake renderer windows, a manual clock, and a host core wired to the stub driver.
  *
- * What it models, and why each piece has to exist rather than being stubbed out:
- *
- *   - **windows are real participants.** A window owns mounts, holds a cue channel and a registry client,
- *     and answers the manager's renderer requests. Without that, `registerMount`, target resolution,
- *     `NO_TARGET` and window-gone would all be untested;
- *   - **the channel is a pair of message queues**, not a direct call: a settlement that travels back must
- *     go through the same path a real IPC hop takes, so an ordering mistake shows up here;
- *   - **the clock is manual**, so a deadline is an assertion instead of a 15-second wait.
+ * The windows own mounts and answer renderer requests, the channel is a pair of message queues, and the
+ * clock only moves when a test moves it.
  */
 import type {
   ContractFailure,
@@ -54,6 +48,7 @@ export interface ManualScheduler extends BrokerScheduler {
   pending: () => number
 }
 
+/** A scheduler starting at `startAt` (default 1000) whose clock only moves on `advance`. */
 export function createManualScheduler(startAt = 1_000): ManualScheduler {
   let now = startAt
   let nextId = 1
@@ -95,16 +90,11 @@ export function createManualScheduler(startAt = 1_000): ManualScheduler {
 interface ChannelPeer {
   send: (message: unknown) => void
   onMessage: (handler: (message: unknown) => void) => () => void
-  /** The window went away: nothing this end sends is delivered any more, and nothing arrives. */
+  /** The window went away: nothing this end sends is delivered, and nothing arrives. */
   close: () => void
 }
 
-/**
- * Two ends of one channel.
- *
- * `host` is what the manager holds; `window` is what the renderer-side half holds. A message sent through
- * one arrives at the other's handlers, and nothing is shared — the same asymmetry a process boundary has.
- */
+/** Two ends of one channel: `host` is the manager's end, `window` the renderer's; nothing is shared. */
 export function createChannelPair(): { host: ManagerChannel, window: ChannelPeer } {
   const hostHandlers = new Set<(message: unknown) => void>()
   const windowHandlers = new Set<(message: unknown) => void>()
@@ -113,8 +103,7 @@ export function createChannelPair(): { host: ManagerChannel, window: ChannelPeer
 
   const host: ManagerChannel = {
     send(message) {
-      // A destroyed window drops the message without an error, which is exactly what a `void` send has to
-      // do: the manager cannot be told by the return value, which is why the loss is reported on `onChange`.
+      // A destroyed window drops the message silently; the loss is reported on `onChange`.
       if (closed)
         return
       for (const handler of [...windowHandlers])
@@ -147,21 +136,18 @@ export function createChannelPair(): { host: ManagerChannel, window: ChannelPeer
   return { host, window }
 }
 
-/**
- * What a test writes when it mounts something.
- *
- * The string literals are the contract's own values (`RendererMountSurfaceKind` and
- * `RendererMountPurpose` are string enums) and are converted below. A fixture is allowed the convenience;
- * production code is not, which is why the conversion lives here and not in the host core.
- */
+/** What a test writes when it mounts something; its string literals are converted to contract values below. */
 export interface MountOptionsInput {
   surface: 'stage' | 'preview' | 'acting' | 'rehearsal'
   purpose: 'stage' | 'acting' | 'chat' | 'rehearsal' | 'preview'
   /** The state the mount is brought to after registration. Default `ready-for-model`. */
   readiness?: 'ready-for-model' | 'model-loaded' | 'mounting'
   failLoad?: ContractFailure
+  /** Answer `capture` with a string instead of bytes. */
+  brokenCapture?: 'string'
 }
 
+/** What a fake window is created with. */
 export interface FakeWindowOptions {
   windowId: string
   core: HostCore
@@ -176,13 +162,7 @@ export interface FakeWindowOptions {
   onClosed?: () => void
 }
 
-/**
- * One renderer window.
- *
- * It holds mounts, a cue channel and a registry client, and it is what the registry's `requestRenderer`
- * reaches. It contains no Vue and no DOM: Phase 1's stub provider entry is a plain object, and Phase 2 is
- * where a component performs the same protocol.
- */
+/** One renderer window: mounts, a cue channel and a registry client, with no Vue and no DOM. */
 export interface FakeWindow {
   readonly windowId: string
   readonly mounts: StubMount[]
@@ -201,6 +181,7 @@ export interface FakeWindow {
   close: () => Promise<void>
 }
 
+/** Create one renderer window over the given host core and stub driver state. */
 export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
   const { core, driver } = options
   const mounts: StubMount[] = []
@@ -219,8 +200,7 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       contract: MODEL_DRIVER_CONTRACT_VERSION,
       log: logger,
       storage: core.driverStorage(STUB_DRIVER_ID),
-      // One hub per harness window, as a real window would have: the in-process harness is two windows in one
-      // process, and module state is shared between them, so a hub here must not be (P1-D29).
+      // One hub per harness window: two harness windows share one process and its module state.
       sharedValue: createDriverSharedValue(createDriverSharedValueHub(), STUB_DRIVER_ID),
       prompt: core.promptService(STUB_DRIVER_ID),
       cues: cueChannel,
@@ -273,7 +253,12 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       const surface = mountOptions.surface as RendererMountSurfaceKind
       const purpose = mountOptions.purpose as RendererMountPurpose
       const mount = createStubMount(
-        { surface, purpose, ...(mountOptions.failLoad ? { failLoad: mountOptions.failLoad } : {}) },
+        {
+          surface,
+          purpose,
+          ...(mountOptions.failLoad ? { failLoad: mountOptions.failLoad } : {}),
+          ...(mountOptions.brokenCapture ? { brokenCapture: mountOptions.brokenCapture } : {}),
+        },
         driver,
       )
       const registered = await registryClient.registerMount({
@@ -288,9 +273,7 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       mount.attach(registered.mountId)
       mounts.push(mount)
 
-      // A mount is unaddressable between creation and this response, and readiness does not begin before it:
-      // the descriptor starts `unmounted`, so the only legal way in is `mounting` — and any later state is
-      // reached by walking the declared transitions rather than by jumping.
+      // Readiness starts `unmounted`, so every state is reached by walking the declared transitions.
       const start = mountOptions.readiness ?? 'ready-for-model'
       const chain = start === 'mounting'
         ? [RendererMountReadinessState.MOUNTING]
@@ -312,14 +295,12 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
         return { ok: false, reason: Refusal.ENTRY_FAILED }
 
       await ensureRuntime()
-      // The channel exists only after the entry ran, which is the order the contract describes: the
-      // registry asks, the window starts the driver's code, and the channel is what comes back.
+      // The channel exists only after the entry ran.
       return { ok: true, channel: peer!.host }
     },
 
     async close() {
-      // A destroyed window is not a live one: the transport dies first, then the window leaves the renderer
-      // host, and only then is the registry told — so nothing can route a request to it in between.
+      // Close the transport first, then the window, then tell the registry.
       peer?.window.close()
       options.onClosed?.()
       await core.windowClosed(options.windowId)
@@ -327,8 +308,7 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
   }
 }
 
-/** The sink a window's `ManagerChannel` needs: it must be the *host* end, not the window end. */
-
+/** A running host core, its stub driver, and the windows a test opens. */
 export interface TestHost {
   core: HostCore
   driver: StubDriverState
@@ -342,6 +322,7 @@ export interface TestHost {
   close: () => Promise<void>
 }
 
+/** What the test host is created with. */
 export interface TestHostOptions {
   storage?: WindowStorage
   scheduler?: ManualScheduler
@@ -352,20 +333,9 @@ export interface TestHostOptions {
   /** Skip `start()`, for a test that wants to call it with its own table. */
   noStart?: boolean
   publishEmpty?: boolean
-  /**
-   * Make every window refuse a provider entry, including the shared background one.
-   *
-   * Per-window refusal is a different case from a total refusal: the registry falls back from a live window to
-   * the background window (§4.3), so a test that wants the failure to reach the caller has to refuse in both.
-   */
+  /** Make every window refuse a provider entry, including the shared background one. */
   refuseEntries?: boolean
-  /**
-   * Replace the first-party table.
-   *
-   * A registry test has to be able to hand `start()` a declaration that is *wrong* — a `0.0` contract
-   * revision, a mismatched id, a manager specifier the table does not load — so the table is a parameter
-   * rather than something the harness always builds.
-   */
+  /** Replace the first-party table, so a registry test can hand `start()` a wrong declaration. */
   table?: (state: StubDriverState) => DriverTableEntry[]
 }
 
@@ -376,6 +346,7 @@ const DEFAULT_ENTRIES = {
   picker: { specifier: '@proj-airi/stage-renderer-sdk/testing#stubPicker' },
 } as const
 
+/** Create and start a host core wired to the stub driver. */
 export async function createTestHost(options: TestHostOptions = {}): Promise<TestHost> {
   const storage = options.storage ?? createMemoryStoragePort()
   const scheduler = options.scheduler ?? createManualScheduler()
@@ -449,8 +420,7 @@ export async function createTestHost(options: TestHostOptions = {}): Promise<Tes
         ...(options.refuseEntries !== undefined ? { refuseEntries: options.refuseEntries } : {}),
         ...(options.logger ? { logger: options.logger } : {}),
         ...windowOptions,
-        // A closed window must stop being a candidate for `requestRenderer`, or a test could never show that
-        // the manager was told to ask again rather than served by the window it just lost.
+        // A closed window must stop being a `requestRenderer` candidate.
         onClosed: () => {
           windows.delete(windowId)
           windowOptions.onClosed?.()
@@ -472,12 +442,7 @@ export function managerOf(core: HostCore): ModelDriverManager | undefined {
   return core.registry.get(STUB_DRIVER_ID)
 }
 
-/**
- * A cue envelope input that needs no ceremony.
- *
- * `cues` must be non-empty (the validator enforces it), so a caller that only wants "one transaction to the
- * acting mount" writes `envelope('acting')` and gets one `act` cue addressed at the stub driver.
- */
+/** A one-`act`-cue envelope input addressed at the stub driver. */
 export function envelope(purpose: 'stage' | 'acting' | 'chat' | 'rehearsal' | 'preview' = 'acting'): CueEnvelopeInput {
   return {
     cues: [{ kind: CueKind.ACT, actToken: 'happy' }],

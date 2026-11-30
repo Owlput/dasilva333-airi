@@ -1,19 +1,6 @@
 /**
- * The live mount registry: descriptors only (§4.1, D1).
- *
- * A multi-window host was missing the centre that answers "which mounts are live, and where" without
- * holding a component reference. This is it. What it is **not**:
- *
- *   - not a record store. There is no persisted mount, no probe result and no web storage here. A mount
- *     exists for the app session and dies with its window;
- *   - not a cue router. A cue names a driver plus a surface/purpose and is delivered through the
- *     manager; `onChanged` is an observer feed, not a delivery path;
- *   - not a place a renderer can register itself. Mount ids are **issued here**, one per registration,
- *     monotonically and never reused — which is what makes `HostRegistryClient.registerMount` the only
- *     way a mount identity comes into existence.
- *
- * Every mutation stamps `updatedAt` from the injected clock, so a descriptor's age is a host fact rather
- * than a renderer's claim.
+ * The live mount registry: descriptors only, for the life of the app session. Mount ids are issued here,
+ * monotonically and never reused; every mutation stamps `updatedAt` from the injected clock.
  */
 import type {
   CharacterId,
@@ -31,6 +18,7 @@ import type {
 import { ContractFailureCode, RendererMountReadinessState } from '../../contract'
 import { assertReadinessTransition } from '../../validate'
 
+/** What a caller supplies to issue a mount. */
 export interface MountRegistrationInput {
   driverId: ModelDriverId
   surface: RendererMountSurfaceKind
@@ -41,37 +29,26 @@ export interface MountRegistrationInput {
   characterId?: CharacterId
 }
 
+/** Registry behaviour: the clock and the readiness policy. */
 export interface MountRegistryOptions {
   now?: () => number
-  /**
-   * Refuse an undeclared readiness transition instead of silently dropping it.
-   *
-   * Default `true`. The contract says a host decides *what to do* about an illegal transition; refusing
-   * the write is this implementation's answer, because a descriptor that recorded a state the machine
-   * cannot reach would make every later `readiness` reading a lie. A development host surfaces the
-   * refusal; a production host may set this to `false`, and the illegal patch is dropped instead.
-   */
+  /** Refuse an undeclared readiness transition instead of dropping it. Default `true`. */
   strictReadinessTransitions?: boolean
 }
 
+/** The live registry: the contract's read side plus `issue` and `unregisterWindow`. */
 export interface LiveMountRegistry extends ModelDriverMountRegistry {
-  /**
-   * Issue a mount id and record the descriptor.
-   *
-   * Unconditional: "is this driver enabled" and "is the app shutting down" are registry facts, so the
-   * caller checks those and this method only issues. The name differs from the contract's
-   * `registerMount` on purpose — the client-facing method, with its refusal vocabulary, belongs to the
-   * host core, and nothing in a renderer can reach this one.
-   */
+  /** Issue a mount id and record the descriptor. Unconditional: the caller checks enablement and shutdown. */
   issue: (input: MountRegistrationInput) => Promise<RendererMountDescriptor>
-  /** Every mount of one window, dropped together when the window goes away (§4.4 step 8). */
+  /** Every mount of one window, dropped together when the window goes away. */
   unregisterWindow: (windowId: string) => Promise<MountId[]>
   /** The windows that currently own at least one mount. */
   listWindows: () => string[]
-  /** Synchronous copy, for a caller inside an event handler. Never mutate the result. */
+  /** Synchronous copy for a caller inside an event handler; never mutate the result. */
   snapshot: () => RendererMountDescriptor[]
 }
 
+/** Create the registry for one host. */
 export function createMountRegistry(options: MountRegistryOptions = {}): LiveMountRegistry {
   const now = options.now ?? Date.now
   const strict = options.strictReadinessTransitions ?? true
@@ -89,7 +66,7 @@ export function createMountRegistry(options: MountRegistryOptions = {}): LiveMou
         handler(current)
       }
       catch {
-        // An observer that throws must not stop the others, or one panel would break mount tracking.
+        // An observer that throws must not stop the others.
       }
     }
   }
@@ -147,7 +124,7 @@ export function createMountRegistry(options: MountRegistryOptions = {}): LiveMou
         if (!allowed.ok) {
           if (strict)
             return { ok: false, error: allowed.error }
-          // Not strict: drop the illegal patch rather than record a state the machine cannot reach.
+          // Not strict: drop the illegal patch and return the current descriptor.
           return { ok: true, value: current }
         }
       }

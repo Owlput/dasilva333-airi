@@ -10,16 +10,7 @@ import type {
   RendererMountSurfaceKind,
 } from '../../contract'
 /**
- * The stub fixture's renderer components: a mount, a panel and a picker (§4.8, §5.2, §5.6).
- *
- * Written as render-function components rather than `.vue` files on purpose: the fixture lives in the SDK, and
- * an SFC would need a Vue SFC build in a package whose only renderer dependency is `vue` itself. Everything a
- * real driver's component does at the contract boundary — readiness, the eight emits, the exposed queries, a
- * `select` from a picker — is what these three do, and the host cannot tell them apart from a real driver's.
- *
- * The mount binds to this window's stub session (`stubWindowSession`), which is where the provider entry put the
- * models and the handover state. That is also the shape a real driver has: its component reads the services and
- * state its own entry established, not a module the host hands it.
+ * The stub fixture's renderer components: a mount, a panel and a picker.
  */
 import type { ModelDriverPanelHostSurface, ModelDriverPanelProps, ModelPickerProps } from '../../contract/components'
 import type { HostServices } from '../../contract/host-services'
@@ -34,15 +25,14 @@ import {
 } from '../../contract'
 import { stubWindowSession } from './stub-entry'
 
+/** The stub mount component: readiness, cue handling and capture over the window's stub mount. */
 export const StubMountComponent = defineComponent({
   name: 'StubModelMount',
   props: {
     modelDriverId: { type: String, required: false, default: undefined },
     mountId: { type: String, required: true },
     characterId: { type: String, required: false, default: undefined },
-    // The enum-valued props are declared with their contract type rather than `String`: a Vue `String` prop resolves
-    // to `string`, which would make this component unassignable to `RendererMountComponent` and hide a real mismatch
-    // behind a cast (P2-D6).
+    // The enum-valued props use their contract type: a Vue `String` prop resolves to `string` and needs a cast.
     purpose: { type: String as PropType<RendererMountPurpose>, required: true },
     surface: { type: String as PropType<RendererMountSurfaceKind>, required: true },
     paused: { type: Boolean, required: true },
@@ -87,14 +77,14 @@ export const StubMountComponent = defineComponent({
       emit('state-change', next)
     }
 
-    // The declared walk a stage takes: mounted, then ready to be told which model to show.
+    // The declared walk a stage takes: mounting, then ready for a model.
     moveTo(Readiness.MOUNTING)
     queueMicrotask(() => {
       moveTo(Readiness.READY_FOR_MODEL)
       emit('first-frame')
     })
 
-    // The mount survives a model change, so a load moves through `loading-model` rather than back to ready.
+    // A paused mount stops everything it is playing.
     watch(() => props.paused, (paused) => {
       if (paused)
         mounted?.stopAll?.()
@@ -159,13 +149,7 @@ export const StubMountComponent = defineComponent({
   },
 })
 
-/**
- * The stub panel.
- *
- * It proves the two things a panel must not do and the two it must: it edits the driver's own storage and
- * publishes through `services.prompt`, and it never touches host state. The `panel-note` it writes is read back
- * from the same driver namespace, which is also what shows the panel and the mount see one storage.
- */
+/** The stub panel: edits the driver's own storage and publishes a prompt, never host state. */
 export const StubPanelComponent = defineComponent({
   name: 'StubModelPanel',
   props: {

@@ -1,16 +1,12 @@
 /**
- * The broker's transaction table, from every side a caller can reach it.
- *
- * The assertions are written against §4.4's steps rather than against the implementation: an envelope is
- * validated before anything is delivered, a target resolves to the mounts that match, a settlement happens
- * exactly once, and every withdrawal kind answers per §9.7's table. Where the contract and the plan disagree
- * — `window-gone` versus `aborted` — the contract wins, and the test says which one it is asserting.
+ * The broker's transaction table: validation, routing, settlement, timeout, window loss and every withdrawal kind.
  */
 import { describe, expect, it } from 'vitest'
 
 import {
   ContractFailureCode,
   CUE_WITHDRAWAL_LIMITS,
+  CueKind,
   CueRejection,
   CueTransactionState,
   CueWithdrawalKind,
@@ -28,11 +24,7 @@ async function setup(options: Parameters<typeof createTestHost>[0] = {}) {
   return { host, window }
 }
 
-/**
- * An envelope assembled past the type system, for the validator tests.
- *
- * `source` and `override` are supplied here so each case only states what it is breaking.
- */
+/** An envelope assembled past the type system, with `source` and `override` defaulted. */
 function raw(partial: Record<string, unknown>) {
   return {
     source: 'host',
@@ -42,10 +34,7 @@ function raw(partial: Record<string, unknown>) {
 }
 
 /**
- * Hold every delivery inside `running` until the returned function is called.
- *
- * `running` is the state the withdrawal rules turn on — it is what separates `cancel` from `abort` and
- * "the running transaction" from the queue — and the stub only reaches it while `deliver` awaits this gate.
+ * Hold every delivery until the returned function is called, so the transaction stays `running`.
  */
 function holdDelivery(host: { driver: { deliverGate?: Promise<void> } }): () => void {
   let open: () => void = () => {}
@@ -75,8 +64,7 @@ describe('cue broker', () => {
     const { host, window } = await setup()
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
-    // These payloads are deliberately beyond the type system: an envelope arrives from another process, so
-    // the validator is the only thing standing between a malformed transaction and a renderer.
+    // Beyond the type system: an envelope arrives from another process, so the validator alone guards it.
     const empty = await window.cueChannel.send(raw({
       cues: [],
       target: { modelDriverId: STUB_DRIVER_ID },
@@ -84,13 +72,6 @@ describe('cue broker', () => {
     expect(empty.ok).toBe(false)
     if (!empty.ok)
       expect(empty.error.code).toBe(ContractFailureCode.INVALID_ENVELOPE)
-
-    // Capture must be alone: its failure is a whole-send error.
-    const mixed = await window.cueChannel.send(raw({
-      cues: [{ kind: 'capture' }, { kind: 'act', actToken: 'happy' }],
-      target: { modelDriverId: STUB_DRIVER_ID },
-    }))
-    expect(mixed.ok).toBe(false)
 
     // A transient load is not expressible.
     const transient = await window.cueChannel.send(raw({
@@ -101,6 +82,46 @@ describe('cue broker', () => {
     expect(transient.ok).toBe(false)
 
     expect(host.driver.delivered).toHaveLength(0)
+  })
+
+  it('delivers a capture alongside another cue and settles every slot', async () => {
+    const { host, window } = await setup()
+    await window.mount({ surface: 'acting', purpose: 'acting' })
+
+    // Capture shares an envelope now; the host only requires one settled outcome per slot.
+    const receipt = unwrap(await window.cueChannel.send(raw({
+      cues: [{ kind: 'capture' }, { kind: 'act', actToken: 'happy' }],
+      target: { modelDriverId: STUB_DRIVER_ID, purpose: 'acting' },
+    })))
+    const ack = unwrap(await receipt.settled)
+
+    expect(ack.results).toHaveLength(2)
+    expect(ack.results.map(outcome => outcome.status)).toEqual(['resolved', 'resolved'])
+    expect(ack.results[0]).toMatchObject({
+      status: 'resolved',
+      value: { kind: CueKind.CAPTURE, mime: 'image/png', width: 2, height: 2 },
+    })
+    expect(ack.results[1]).toEqual({ status: 'resolved', value: { kind: CueKind.ACT } })
+    expect(ack.handled).toBe(true)
+    expect(host.driver.delivered).toHaveLength(1)
+  })
+
+  it('refuses a capture ack whose bytes are not bytes, rather than settling it', async () => {
+    const { window } = await setup()
+    await window.mount({ surface: 'acting', purpose: 'acting', brokenCapture: 'string' })
+
+    // A base64 string serializes cleanly, so the host is the only side that can catch it.
+    const receipt = unwrap(await window.cueChannel.send(raw({
+      cues: [{ kind: 'capture' }],
+      target: { modelDriverId: STUB_DRIVER_ID, purpose: 'acting' },
+    })))
+    const settled = await receipt.settled
+
+    expect(settled.ok).toBe(false)
+    if (settled.ok)
+      return
+    expect(settled.error.code).toBe(ContractFailureCode.INTERNAL)
+    expect(settled.error.message).toContain('must be bytes')
   })
 
   it('refuses an envelope addressed to a driver the host does not know', async () => {
@@ -128,8 +149,7 @@ describe('cue broker', () => {
     const ack = unwrap(await pinned.settled)
     expect(ack.nonce).toBe(9001)
 
-    // A pinned value that is already in the table would give two transactions one correlation, so it is
-    // refused rather than silently renumbered.
+    // A duplicate pinned nonce would give two transactions one correlation, so it is refused.
     const duplicate = await window.cueChannel.send({ ...envelope('acting'), nonce: 9001 })
     expect(duplicate.ok).toBe(false)
     if (!duplicate.ok)
@@ -144,8 +164,7 @@ describe('cue broker', () => {
     unwrap(await unwrap(await window.cueChannel.send(envelope('acting'))).settled)
 
     expect(acting.mount.received).toHaveLength(1)
-    // The stage mount shares the window and the driver, and still receives nothing: `purpose` is what
-    // separates the two live stages, and nothing may fall back to "the" mount.
+    // `purpose` separates the two live stages; nothing falls back to "the" mount.
     expect(stage.mount.received).toHaveLength(0)
     expect(host.driver.delivered).toHaveLength(1)
   })
@@ -204,8 +223,7 @@ describe('cue broker', () => {
     const { host, window } = await setup()
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
-    // A driver that answers for someone else is forged or misrouted; the transaction must fail rather
-    // than report another driver's outcome to the caller.
+    // An ack for another driver is forged or misrouted, so the transaction fails.
     host.driver.failures.misattributeAck = 'driver'
     const forged = unwrap(await window.cueChannel.send(envelope('acting')))
     const settled = await forged.settled
@@ -373,7 +391,6 @@ describe('cue broker', () => {
       expect(all.results).toHaveLength(1)
       expect(all.results[0].nonce).toBe(first.nonce)
 
-      // Nothing queued and nothing named: the request answered `empty`, which is a success.
       const nothing = unwrap(await window.registryClient.withdraw({
         kind: CueWithdrawalKind.POP_ALL,
         modelDriverId: STUB_DRIVER_ID,
@@ -447,12 +464,6 @@ describe('cue broker', () => {
       expect(host.core.broker.pendingCount()).toBe(1)
       expect(host.core.broker.stateOf(receipt.nonce)).toBe(CueTransactionState.QUEUED)
     })
-
-    // ---- `abort` --------------------------------------------------------------
-    //
-    // The only kind whose running case is decided by the driver: the host asks, and the transaction
-    // settles with whatever the driver answers. §9.7 has a result row for all four states of a target,
-    // so all four are asserted.
 
     it('abort cancels work that has not started', async () => {
       const { host, window } = await setup()
@@ -537,8 +548,6 @@ describe('cue broker', () => {
       expect(host.core.broker.pendingCount()).toBe(1)
     })
 
-    // ---- `abort-current` ------------------------------------------------------
-
     it('abort-current answers empty when nothing is running, and leaves the queue in place', async () => {
       const { host, window } = await setup()
       const { mountId, mount } = await window.mount({ surface: 'acting', purpose: 'acting', readiness: 'mounting' })
@@ -564,9 +573,7 @@ describe('cue broker', () => {
       await window.mount({ surface: 'acting', purpose: 'acting' })
       const open = holdDelivery(host)
 
-      // Delivery is ordered per driver but does not wait for completion, so two transactions of one
-      // driver can be running at once. "The running transaction" then has to mean one of them, and the
-      // broker takes the oldest.
+      // Delivery is ordered but not awaited, so two transactions of one driver can run at once.
       const first = unwrap(await window.cueChannel.send(envelope('acting')))
       const second = unwrap(await window.cueChannel.send(envelope('acting')))
       expect(host.core.broker.stateOf(second.nonce)).toBe(CueTransactionState.RUNNING)
@@ -580,7 +587,6 @@ describe('cue broker', () => {
       expect(report.results).toEqual([
         { nonce: first.nonce, state: CueTransactionState.RUNNING, outcome: CueWithdrawalOutcome.REQUESTED },
       ])
-      // The second one was not asked to stop, and is still running.
       expect(host.core.broker.stateOf(second.nonce)).toBe(CueTransactionState.RUNNING)
 
       open()
@@ -589,10 +595,7 @@ describe('cue broker', () => {
     })
 
     it('abort-current answers only for the transaction that is running when the request lists others', async () => {
-      // NOTICE: §9.7's request table names `abort-current` but its result table has no row for it, and
-      // the rule above that table — "one result per target it was given or selected" — would ask for an
-      // entry per named correlation. The broker answers for the running one only. Pinned here so the
-      // reading has to change by decision rather than by drift.
+      // NOTICE: `abort-current` answers for the running transaction only, not for every correlation listed.
       const { host, window } = await setup()
       await window.mount({ surface: 'acting', purpose: 'acting', readiness: 'mounting' })
       const queued = unwrap(await window.cueChannel.send(envelope('acting')))
@@ -617,8 +620,6 @@ describe('cue broker', () => {
       expect(unwrap(await running.settled).handled).toBe(true)
     })
 
-    // ---- `pop`, `pop-all` and `dump` ------------------------------------------
-
     it('pop leaves a running transaction alone and answers empty', async () => {
       const { host, window } = await setup()
       await window.mount({ surface: 'acting', purpose: 'acting' })
@@ -641,9 +642,7 @@ describe('cue broker', () => {
 
     it('pop-all cancels the queue and leaves the running transaction alone', async () => {
       const { host, window } = await setup()
-      // Two transactions of one driver with one address: one addressed at a mount that is not ready
-      // (so it queues), one at a ready mount (so it runs). The address below matches on the purpose
-      // they share, because that is what selection reads — a rendered mount is not consulted.
+      // Two transactions with one address: one queues at an unready mount, one runs at a ready mount.
       await window.mount({ surface: 'stage', purpose: 'acting', readiness: 'mounting' })
       const queued = unwrap(await window.cueChannel.send({
         ...envelope('acting'),
@@ -698,9 +697,7 @@ describe('cue broker', () => {
     })
 
     it('dump reports a transaction that already settled, which §9.7 calls not applicable', async () => {
-      // NOTICE: §9.7's result table leaves `dump`'s terminal row "not applicable", but the broker applies
-      // one rule to every kind outside the queue and reports the state the transaction settled with.
-      // Pinned here so the divergence is visible; matching the RFC is a decision, not a cleanup.
+      // NOTICE: `dump` reports an already-settled transaction as settled.
       const { host, window } = await setup()
       await window.mount({ surface: 'acting', purpose: 'acting' })
       const receipt = unwrap(await window.cueChannel.send(envelope('acting')))

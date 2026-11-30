@@ -1,9 +1,5 @@
 /**
- * The avatar table of §5.6, one assertion per row.
- *
- * The table is normative (D4), so it is tested as a table: eight rows, and the five rules that follow from it.
- * The ones that are easy to break silently are rule 1 (`{}` ≡ absent), rule 2 (legacy detection keys on
- * `avatar.modelId`, not on the object) and rule 4 (a missing model is not an error, a missing profile is).
+ * The avatar table, one assertion per row: `{}` equals absent, legacy detection keys on `avatar.modelId`, one error case.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -134,7 +130,7 @@ describe('avatar states', () => {
   })
 
   it('row 4: a binding mounts on an enabled driver even when no record was gathered', () => {
-    // The mount's own `LOAD` answers rows 5 and 7 (P3-D34); an unasked record must not pre-judge the character.
+    // The mount's own `LOAD` answers rows 5 and 7; an unasked record must not pre-judge the character.
     const result = resolveAvatarState({
       avatar: binding,
       legacyRendererAvailable: true,

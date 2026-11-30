@@ -1,21 +1,7 @@
 /**
- * The driver registry: declarations, managers, enable flags, row cache and renderer requests (§4.2).
- *
- * This is the main-process half of the host. It holds exactly what the plan says it may hold — the
- * declarations it read, the enabled flags it persisted, the managers it created, the last successful row
- * pull — and nothing else. In particular it holds **no runtime, no probe result and no storage**: a
- * runtime only exists in a renderer window, a probe result is that window's answer, and storage lives
- * there too (D1). A manager that needs any of them asks `requestRenderer` and works in a window.
- *
- * Three rules from §4.2/§4.3 are structural here rather than documented elsewhere:
- *
- *   - **declarations are read before any driver code runs.** A manifest is validated (shape, then
- *     contract revision, then `entry.manager` against the table) *before* the manager module is loaded, so
- *     a driver this build cannot speak to never has code evaluated on its behalf;
- *   - **the registry owns one manager per driver, created once and released at shutdown.** There is no
- *     election, no lock and no ownership handoff;
- *   - **a manager gets a `RegistryHandle` and no storage.** The handle is the only way it can reach a
- *     window, which is what keeps an id, a model list and a prompt from being answered in main.
+ * The driver registry: declarations, managers, enable flags, row cache and renderer requests.
+ * Declarations are validated before any manager module is loaded, and the registry holds no
+ * runtime, probe result or storage: a manager reaches a window through `requestRenderer`.
  */
 import type {
   ContractFailure,
@@ -54,24 +40,13 @@ interface ManagerChannelEntry {
   purpose?: RendererMountPurpose
 }
 
-/**
- * A window that can run a driver's renderer code.
- *
- * The registry does not open windows: it asks. That is the whole seam between "the host decides policy"
- * and "Electron owns a `BrowserWindow`" — and it is why the same registry runs unchanged in Web/Pocket,
- * where the only window is the page itself.
- */
+/** A window that can run a driver's renderer code: the registry asks, it never opens one. */
 export interface RendererHostPort {
   /** Renderer windows that are live right now, excluding the shared background window. */
   liveWindows: () => string[]
   /** Bring the shared background window up (lazily, once) and return its id, or `null` when it cannot start. */
   ensureBackgroundWindow: () => Promise<string | null>
-  /**
-   * Run one driver's provider entry in one window and open a manager channel to it.
-   *
-   * `driver-disabled` and `shutting-down` are decided here by the registry before this is called, so an
-   * implementation only answers the two window-shaped refusals: `window-unavailable` and `entry-failed`.
-   */
+  /** Run one driver's provider entry in one window and open a manager channel to it. */
   openProviderEntry: (
     windowId: string,
     request: RendererRequest,
@@ -92,23 +67,20 @@ export interface DriverTableEntry {
   loadManager: () => Promise<ModelDriverManagerFactory>
 }
 
+/** The persisted host state: enable flags, the row cache and legacy retention. */
 export interface DriverStateSnapshot {
   version: 1
-  /** Persisted enable flags. Absent means "first run", which defaults to enabled. */
+  /** Persisted enable flags; absent means "first run", which defaults to enabled. */
   enabled: Record<ModelDriverId, boolean>
   /** The last successful row pull per driver, for display while no renderer is up. */
   rows: Record<ModelDriverId, ModelSummary[]>
   /** When each of those pulls happened. */
   rowsUpdatedAt: Record<ModelDriverId, number>
-  /**
-   * `legacy-retention/{driverId}`, owned by main's `state.json` (§4.5).
-   *
-   * Reserved here because the snapshot is the single owner of the persisted host state; migration (Phase
-   * 2) is the only writer.
-   */
+  /** `legacy-retention/{driverId}`, owned by main's `state.json`; migration is the only writer. */
   legacyRetention: Record<ModelDriverId, boolean>
 }
 
+/** An empty snapshot, as a first run reads it. */
 export function emptyDriverStateSnapshot(): DriverStateSnapshot {
   return { version: 1, enabled: {}, rows: {}, rowsUpdatedAt: {}, legacyRetention: {} }
 }
@@ -120,18 +92,7 @@ export interface DriverRejection {
   error: ContractFailure
 }
 
-/**
- * Something the registry changed or was told.
- *
- * `model-list-changed` is deliberately not `rows`: a driver saying "my list changed" carries no list, and a
- * host that could not tell the two apart would either persist a cache it never refreshed or re-pull on its own
- * completed pull and loop. `model-list-changed` means "the authoritative store moved — go read it"; `rows`
- * means "the cache was just written from a real read".
- *
- * `channel-closed` exists because the registry owns the channel: it opened it, cached it, and it is the only
- * party told when the window died. The manager that was using it cannot see that, so the loss is reported here
- * and forwarded to that manager alone (P1-D23).
- */
+/** Something the registry changed or was told; `rows` is a cache write, `model-list-changed` a re-read request. */
 export type DriverRegistryEvent
   = | { kind: 'declarations' }
     | { kind: 'flags', driverId: ModelDriverId }
@@ -146,6 +107,7 @@ export type DriverRegistryEvent
       purpose?: RendererMountPurpose
     }
 
+/** What the registry needs from its host. */
 export interface DriverRegistryDependencies {
   mounts: LiveMountRegistry
   rendererHost: RendererHostPort
@@ -153,51 +115,49 @@ export interface DriverRegistryDependencies {
   now?: () => number
 }
 
+/** The host-side driver table: load, list, enable, and reach a renderer. */
 export interface DriverRegistry {
-  /**
-   * Read the table, validate every declaration, then create the managers.
-   *
-   * Called once at startup, before anything else touches a driver. Loading is separated from creation so
-   * the "declarations before code" order is visible in one place rather than implied by call order.
-   */
+  /** Read the table, validate every declaration and create the managers, once at startup. */
   load: (entries: DriverTableEntry[], state?: DriverStateSnapshot) => Promise<void>
+  /** Every known driver, refusals included, sorted by id. */
   listDrivers: () => DriverInfo[]
+  /** The manager of one driver, when one was created. */
   get: (driverId: ModelDriverId) => ModelDriverManager | undefined
+  /** The accepted declaration of one driver. */
   manifestOf: (driverId: ModelDriverId) => ModelDriverManifest | undefined
+  /** Whether the driver is enabled; an unknown driver is not. */
   isEnabled: (driverId: ModelDriverId) => boolean
+  /** Whether this build accepted a declaration for the id. */
   isKnown: (driverId: ModelDriverId) => boolean
+  /** Enable or disable a driver, creating or releasing its manager. */
   setEnabled: (driverId: ModelDriverId, enabled: boolean) => Promise<ContractResult<void>>
-  /** Pull one driver's rows. The cache is written **only** from a successful pull. */
+  /** Pull one driver's rows; the cache is written **only** from a successful pull. */
   refreshRows: (driverId: ModelDriverId) => Promise<ContractResult<ModelSummary[]>>
+  /** The cached rows from the last successful pull. */
   getRows: (driverId: ModelDriverId) => ModelSummary[]
-  /** Cache rows the app already has (a restored snapshot). Never used as a source of truth. */
+  /** Cache rows the app already has (a restored snapshot), never a source of truth. */
   primeRows: (rows: Record<ModelDriverId, ModelSummary[]>, at?: Record<ModelDriverId, number>) => void
+  /** Open or reuse a renderer channel for one driver and address. */
   requestRenderer: (request: RendererRequest) => Promise<RequestRendererResult>
-  /**
-   * A window went away: every channel it served is gone, the next request has to open one again, and each
-   * manager that held one is told which address it lost (`channel-closed`).
-   *
-   * Window-scoped because that is the event. The caller does not have to know which drivers had channels
-   * there — and a window that served an entry without ever mounting the driver must not be missed.
-   */
+  /** A window went away: drop its channels and tell each manager which address it lost (`channel-closed`). */
   forgetManagerChannels: (windowId: string) => void
+  /** Ask a driver's manager for one of its entry points. */
   resolveEntrypoint: (request: EntrypointRequest) => Promise<ContractResult<EntrypointResolution>>
-  /** Re-create every manager, as a main-process restart does (§4.9 criterion 3). Rows survive. */
+  /** Re-create every manager as a main-process restart does; the row cache survives. */
   restartManagers: () => Promise<void>
+  /** Release every manager and channel; nothing may answer afterwards. */
   release: () => Promise<void>
-  /**
-   * Record whether the driver has retained the legacy copies of its models (`legacy-retention/{driverId}`).
-   *
-   * Reserved for migration (Phase 2). It lives in this snapshot because `state.json` is the **single
-   * owner** of that flag (§4.5): a renderer reads it over IPC and never writes it, so keeping a second
-   * copy anywhere would be a second answer.
-   */
+  /** Record whether the driver retained the legacy copies of its models (`legacy-retention/{driverId}`). */
   setLegacyRetention: (driverId: ModelDriverId, retained: boolean) => void
+  /** The persisted part of host state, for `state.json`. */
   snapshot: () => DriverStateSnapshot
+  /** Every declaration the host refused, with its reason. */
   rejections: () => DriverRejection[]
+  /** Observe registry changes; returns an unsubscribe. */
   onEvent: (handler: (event: DriverRegistryEvent) => void) => Unsubscribe
 }
 
+/** Create the registry over its ports; `load` then reads the driver table. */
 export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRegistry {
   const now = deps.now ?? Date.now
   const logger = deps.logger
@@ -211,15 +171,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
   const rowsUpdatedAt = new Map<ModelDriverId, number>()
   const legacyRetention = new Map<ModelDriverId, boolean>()
   const rejections = new Map<ModelDriverId, DriverRejection>()
-  /**
-   * Channels to renderers, keyed by window, driver **and the address the channel was opened for**.
-   *
-   * The address is part of the identity because a channel is one window's pipe, and a window is only the right
-   * pipe for a given address if it holds a mount there. A pull that asks for "any renderer" may be served by a
-   * window with no `acting` mount at all; reusing that channel for a `{ surface: 'acting' }` delivery would send
-   * the cue to a window that can only answer `NO_TARGET` while the window that does hold the mount never hears
-   * about it.
-   */
+  /** Channels to renderers, keyed by window, driver and address; the address is part of the identity. */
   const channels = new Map<string, ManagerChannelEntry>()
   const handlers = new Set<(event: DriverRegistryEvent) => void>()
   const modelSubscriptions = new Map<ModelDriverId, Unsubscribe>()
@@ -236,8 +188,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     purpose?: RendererMountPurpose,
   ) => `${windowId}\u0000${driverId}\u0000${surface ?? '*'}\u0000${purpose ?? '*'}`
 
-  // Assigned at the end of this factory: `handleFor` and the manager factory refer to the registry object itself,
-  // and the object cannot exist before the functions it is built from.
+  // Assigned at the end: a handle calls back into the registry, which cannot exist before its factory.
   let registry: DriverRegistry
 
   const emit = (event: DriverRegistryEvent) => {
@@ -265,13 +216,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     return enabled.get(driverId) ?? true
   }
 
-  /**
-   * One handle per manager instance, and the subscriptions that instance made.
-   *
-   * A manager is not given a dispose verb by the contract, so the host has to own the teardown: without this,
-   * every restart would leave the released manager subscribed to `onChange`, still reacting to channels that
-   * belong to a manager that no longer exists.
-   */
+  /** One handle per manager instance, and the subscriptions that instance made. */
   const createHandle = (driverId: ModelDriverId): { handle: RegistryHandle, dispose: () => void } => {
     const subscriptions = new Set<Unsubscribe>()
 
@@ -280,8 +225,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       requestRenderer: async request => registry.requestRenderer({ ...request, driverId }),
       listDrivers: () => registry.listDrivers(),
       isEnabled: id => isEnabled(id),
-      // A manager hears about driver-level changes and about its own lost channels, and nothing else: a row
-      // write is the host's bookkeeping, and `model-list-changed` came from this very manager.
+      // A manager hears driver-level changes and its own lost channels, nothing else.
       onChange: (handler) => {
         const unsubscribe = registry.onEvent((event) => {
           if (event.kind === 'channel-closed') {
@@ -324,6 +268,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
   /** The message of a thrown value, for a failure whose only reader is a renderer seeing `error.message`. */
   const causeMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+  /** Load a driver's manager module and create its manager; a failure is recorded, not thrown. */
   const createManagerFor = async (driverId: ModelDriverId): Promise<boolean> => {
     const entry = entries.get(driverId)
     if (!entry)
@@ -344,11 +289,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       handleDisposers.set(driverId, dispose)
       managerErrors.delete(driverId)
 
-      // A manager saying "my list changed" is a signal to pull, never a payload: the row cache is written by
-      // `refreshRows` from a successful pull only (§4.3). The re-read happens *here*, in the host core, rather
-      // than in every embedder: the window is the authority (P1-D20), a host that only re-read when some
-      // surface asked would persist a stale projection, and the pull emits `rows` rather than this event, so
-      // the read cannot start another one.
+      // `model-list-changed` is a signal to pull, never a payload; a pull writes the cache and emits `rows`.
       const unsubscribe = manager.onModelsChanged(() => {
         emit({ kind: 'model-list-changed', driverId })
         void registry.refreshRows(driverId)
@@ -382,13 +323,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     managers.delete(driverId)
   }
 
-  /**
-   * Why an entry point cannot be resolved — naming the reason, because the renderer only sees this message.
-   * Four different facts used to arrive as one string ("has no manager"): this build's table does not know the
-   * driver, its declaration was refused, the user disabled it, or no manager was created for it. They need
-   * different actions — rebuild, read the refusal in the log, enable the driver, restart — so they read
-   * differently, and a rejected declaration keeps its own code and cause.
-   */
+  /** The failure for an entry point no manager can answer, naming which of the four causes it is. */
   const missingManagerFailure = (driverId: ModelDriverId): ContractFailure => {
     const rejection = rejections.get(driverId)
     if (rejection)
@@ -421,8 +356,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
   registry = {
     async load(table, state) {
       if (loaded) {
-        // A second `load` would replace managers that windows already hold channels to. Restarting is
-        // `restartManagers`, which is explicit about it.
+        // A second `load` would replace managers that windows already hold channels to; restart explicitly.
         logger.warn('model-drivers', 'load() called twice; ignoring the second table')
         return
       }
@@ -444,8 +378,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
             specifier: entry.manifestSpecifier,
             error: {
               code: ContractFailureCode.INTERNAL,
-              // The cause goes into the message as well: a renderer asking for an entry point sees only
-              // `error.message`, and "could not load" without the underlying reason is undiagnosable there.
+              // The cause goes into the message: a renderer asking for an entry point sees only `error.message`.
               message: `Could not load the declaration of \`${entry.driverId}\`: ${causeMessage(error)}`,
               cause: error,
             },
@@ -453,8 +386,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
           continue
         }
 
-        // The table is static, so a module that is not the one the table named is refused before its
-        // manager is ever loaded.
+        // The table is static, so a module that is not the one the table named is refused.
         const validated = validateManifest(declared)
         if (!validated.ok) {
           rejections.set(entry.driverId, { driverId: entry.driverId, specifier: entry.manifestSpecifier, error: validated.error })
@@ -494,10 +426,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       }
 
       // --- 1b. dotted ids must not nest -------------------------------------------------------
-      // `.` separates namespaces (P3-D24), so a driver id contributes its own segments to the key space:
-      // `ai.moeru.airi` and `ai.moeru.airi.live2d` would share a prefix, and the shorter driver's `keys()` scan
-      // would list the longer one's records. Both are refused rather than one silently winning: the pair is a
-      // build error, and a driver whose scan can see another driver's data is not isolated.
+      // `.` separates namespaces, so two nesting driver ids would share a storage prefix; both are refused.
       for (const outer of [...manifests.keys()].sort()) {
         if (!manifests.has(outer))
           continue
@@ -530,8 +459,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       emit({ kind: 'declarations' })
 
       // --- 2. managers, for the declarations that survived --------------------------------------
-      // Only for enabled drivers: `setEnabled(false)` releases the manager, so creating one for a driver
-      // the user turned off would make the flag mean two different things depending on when it was read.
+      // Only for enabled drivers: `setEnabled(false)` releases the manager.
       for (const driverId of manifests.keys()) {
         if (enabled.get(driverId) ?? true)
           await createManagerFor(driverId)
@@ -575,9 +503,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       emit({ kind: 'flags', driverId })
 
       if (next) {
-        // Enabling a driver that failed to create a manager retries creation: the user's action is the
-        // only thing that could have changed since, and leaving a permanently broken manager registered
-        // would make the toggle a no-op.
+        // Enabling retries creation after a failure, or the toggle would be a no-op.
         if (!managers.has(driverId))
           await createManagerFor(driverId)
       }
@@ -617,8 +543,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       }
 
       if (!result.ok) {
-        // Never override `ok: false`: a failed pull leaves the previous cache in place, because a stale
-        // list is a better answer than an empty one.
+        // A failed pull leaves the previous cache: a stale list is a better answer than an empty one.
         logger.warn('model-drivers', `Listing models failed for \`${driverId}\`: ${result.error.message}`)
         return result
       }
@@ -645,9 +570,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       if (!isEnabled(request.driverId))
         return { ok: false, reason: RendererRequestRefusal.DRIVER_DISABLED }
 
-      // 1. A channel this driver already has *for this address* is the cheapest reuse there is: the entry is
-      //    running in that window and nothing has to be started. The address has to match, because the window
-      //    that answered "any renderer" for a row pull may hold no mount for the surface a cue names.
+      // 1. A channel this driver already has *for this address* is the cheapest reuse; the address must match.
       for (const cached of channels.values()) {
         if (cached.driverId !== request.driverId)
           continue
@@ -693,9 +616,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     },
 
     forgetManagerChannels(windowId) {
-      // Every address that window was serving: the entry it hosted is gone, so none of them may be reused.
-      // Collected first, then deleted, then reported — a manager reacting to the report may ask for a renderer
-      // immediately, and a new channel must not be collected by this same pass.
+      // Collected, deleted, then reported: a manager reacting to the report must not be collected by this pass.
       const closed: ManagerChannelEntry[] = []
       for (const [key, cached] of channels) {
         if (cached.windowId !== windowId)
@@ -735,8 +656,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     },
 
     async restartManagers() {
-      // A main-process restart does not lose persisted state: flags and rows stay, managers are re-created,
-      // and every channel is gone — so the next pull asks a window for the driver's code again.
+      // A restart keeps flags and rows, re-creates managers and drops every channel.
       for (const driverId of [...managers.keys()])
         releaseManager(driverId)
       channels.clear()
@@ -766,8 +686,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
         }
       }
       handleDisposers.clear()
-      // Managers have no lifecycle verb of their own (D1): `deactivate` belongs to the runtime, which lives
-      // in a window. Dropping the reference is the whole of the registry's teardown.
+      // Managers have no lifecycle verb: dropping the reference is the whole teardown.
       managers.clear()
       channels.clear()
     },

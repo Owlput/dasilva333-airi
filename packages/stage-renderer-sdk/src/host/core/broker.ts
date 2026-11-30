@@ -1,25 +1,7 @@
 /**
- * The cue broker and its transaction table (RFC 0002 §4.2, §9.3, §9.6, §9.7; plan §4.4).
- *
- * This is the piece that makes "one renderer can be mounted many times" work. A caller does not talk to
- * a mount: it sends a **transaction** addressed to a driver plus a surface/purpose, the broker mints its
- * correlation value, finds the mounts that match, and settles exactly once.
- *
- * Four separations decide the whole design:
- *
- *   - **acceptance is not settlement** (§9.3). `submit` answers immediately with a correlation value; the
- *     outcome arrives later on the endpoint's settlement channel. A caller that only wants
- *     fire-and-forget ignores the second half, and one that wants the answer awaits it — but neither ever
- *     blocks acceptance on a model load.
- *   - **addressing is not identity** (§9.2). A target names a driver and, optionally, a surface and a
- *     purpose. Nothing in this file accepts a mount id from a caller, so "a cue reached the wrong
- *     viewport" would have to be a selection this broker made.
- *   - **refusal is not failure.** `NO_TARGET`, `RENDERER_NOT_READY` and `SUPERSEDED` are settled,
- *     successful transactions with `handled: false`. An error is reserved for work that was attempted and
- *     broke — a malformed envelope, a driver with no manager, a deadline that passed.
- *   - **the broker does not fan out.** `ModelDriverManager.deliver` decides which mounts receive a
- *     transaction and how their outcomes combine (§4.4 step 5); the broker provides one ordered pipe per
- *     driver. The table therefore records a driver and a target, never a list of mounts.
+ * The cue broker and its transaction table: acceptance is not settlement, a target is an address
+ * and never a mount id, a refusal is a settled `handled: false` outcome, and the broker never fans
+ * out — `ModelDriverManager.deliver` picks the mounts.
  */
 import type {
   ContractResult,
@@ -63,58 +45,35 @@ const defaultScheduler: BrokerScheduler = {
   clearTimeout: handle => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
 }
 
-/**
- * How long a caller gets by default.
- *
- * Fifteen seconds is long enough for a model load on a slow disk and short enough that a caller which
- * forgot to pass a deadline still gets an answer instead of a promise that never settles. Capture is the
- * documented slow case and passes its own, shorter one.
- */
+/** Default transaction deadline: 15 s, long enough for a model load on a slow disk. */
 export const DEFAULT_CUE_TIMEOUT_MS = 15_000
 
-/**
- * How long a terminal transaction stays in the table.
- *
- * Kept for a while rather than dropped on settlement, because a withdrawal request or a diagnostics
- * surface may ask about a correlation that has just finished; dropped eventually, because a long-running
- * app would otherwise accumulate one record per cue forever.
- */
+/** How long a terminal transaction stays in the table: 60 s, so a late withdrawal can still read it. */
 export const TRANSACTION_RETENTION_MS = 60_000
 
 /** How many terminal transactions the table may hold before the oldest is evicted regardless of age. */
 export const TRANSACTION_TABLE_LIMIT = 512
 
+/** What the broker needs from its host. */
 export interface BrokerDependencies {
   mounts: LiveMountRegistry
   /** The manager of one driver, or `undefined` when the driver is known but has none. */
   getManager: (driverId: ModelDriverId) => ModelDriverManager | undefined
-  /** Whether the driver exists at all. Distinguishes "unknown driver" from "driver with no manager". */
+  /** Whether the driver exists at all, distinguishing "unknown driver" from "driver with no manager". */
   isDriverKnown: (driverId: ModelDriverId) => boolean
-  /**
-   * The settlement channel to the window that submitted a transaction.
-   *
-   * Called once per **later** settlement. A transaction that settles inside `submit` is returned as
-   * `immediate` and never reaches here, so a caller cannot receive the same outcome twice.
-   */
+  /** The settlement channel to the submitting window; never called for an `immediate` result. */
   deliver: (windowId: string, nonce: OperationNonce, result: ContractResult<CueAck>) => void
   scheduler?: BrokerScheduler
   defaultTimeoutMs?: number
   logger?: HostLogger
 }
 
+/** Acceptance: the correlation value and the envelope as the bus built it. */
 export interface SubmitAccepted {
   nonce: OperationNonce
-  /**
-   * The envelope as the bus built it, with the correlation value and the bus's timestamp.
-   *
-   * Returned so a channel can hand it to its own observers without reconstructing a second value that
-   * could disagree with what was delivered.
-   */
+  /** The envelope as the bus built it, with the correlation value and the bus timestamp. */
   envelope: CueEnvelope
-  /**
-   * Present when the transaction settled before `submit` returned — a `NO_TARGET`, a `dropIfNotReady`
-   * drop. An error is never immediate: it is the failure branch of `submit` itself.
-   */
+  /** Present when the transaction settled before `submit` returned; an error is never immediate. */
   immediate?: ContractResult<CueAck>
 }
 
@@ -131,22 +90,20 @@ interface Transaction {
   settledAt?: number
 }
 
+/** A window that is going away, and the drivers that had a mount in it. */
 export interface WindowClosedInput {
   windowId: string
   /** Drivers that had a mount in the window that is going away. */
   drivers: ReadonlySet<ModelDriverId>
 }
 
+/** The transaction table: submission, withdrawal and settlement. */
 export interface CueBroker {
-  /**
-   * Accept one transaction.
-   *
-   * Validation, correlation minting and target resolution all happen here, so a malformed envelope is
-   * refused before anything is delivered: no renderer ever sees a half-valid transaction.
-   */
+  /** Accept one transaction: validate it, mint its correlation value and resolve its target. */
   submit: (windowId: string, input: CueEnvelopeInput, options?: CueSendOptions) => Promise<ContractResult<SubmitAccepted>>
+  /** Withdraw transactions, asking the driver first and then the broker's own table. */
   withdraw: (request: CueWithdrawalRequest) => Promise<ContractResult<CueWithdrawalReport>>
-  /** A window went away (§4.4 step 8). */
+  /** A window went away. */
   windowClosed: (input: WindowClosedInput) => void
   /** The host is going down: every non-terminal transaction settles `aborted`. */
   shutdown: () => void
@@ -158,6 +115,7 @@ export interface CueBroker {
   pendingCount: () => number
 }
 
+/** Create the broker over its ports, with an empty transaction table. */
 export function createCueBroker(deps: BrokerDependencies): CueBroker {
   const scheduler = deps.scheduler ?? defaultScheduler
   const defaultTimeoutMs = deps.defaultTimeoutMs ?? DEFAULT_CUE_TIMEOUT_MS
@@ -191,7 +149,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     }
   }
 
-  /** Mark a transaction terminal and hand its outcome to the endpoint. Idempotent by design. */
+  /** Mark a transaction terminal and hand its outcome to the endpoint; idempotent. */
   const settle = (transaction: Transaction, result: ContractResult<CueAck>, state: CueTransactionState) => {
     if (transaction.settled)
       return
@@ -268,12 +226,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     return { ok: true, value: ack }
   }
 
-  /**
-   * Deliver one transaction to its driver, if a mount of it can take the envelope now.
-   *
-   * Returns `false` when a mount exists but none is ready — the caller then decides whether to queue or
-   * drop, which is why this is a predicate rather than a side effect.
-   */
+  /** Deliver a transaction if a mount can take it now; `false` means the caller queues or drops it. */
   const tryDeliver = (transaction: Transaction): boolean => {
     if (transaction.settled || transaction.state === CueTransactionState.RUNNING)
       return true
@@ -283,8 +236,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
 
     const manager = deps.getManager(driverId)
     if (!manager) {
-      // The driver went away between accept and delivery. Not a malformed envelope: a driver that is
-      // gone is exactly what `driver-unavailable` names.
+      // The driver went away between accept and delivery, which `driver-unavailable` names.
       settle(
         transaction,
         failure(ContractFailureCode.DRIVER_UNAVAILABLE, `No manager is registered for \`${driverId}\``),
@@ -296,8 +248,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     const candidates = matchingMounts(envelope)
 
     if (candidates.length === 0) {
-      // Nothing to wait for: this is the broker's own settled answer, delivered to the caller rather than
-      // decided by the adapter.
+      // Nothing to wait for: the broker's own settled `NO_TARGET`, not the adapter's decision.
       settle(
         transaction,
         {
@@ -328,9 +279,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
             outcome = shape
           }
           else if (shape.value.modelDriverId !== driverId || shape.value.nonce !== transaction.nonce) {
-            // An ack that names another driver or another correlation is forged or misrouted. Settling
-            // the caller with it would attribute one driver's outcome to another, so it is discarded and
-            // the transaction fails cleanly instead of waiting for its deadline.
+            // An ack naming another driver or nonce is discarded: settling with it would attribute one outcome to another.
             outcome = failure(
               ContractFailureCode.INTERNAL,
               `An acknowledgement for transaction ${transaction.nonce} named driver \`${shape.value.modelDriverId}\` and nonce ${shape.value.nonce}`,
@@ -358,7 +307,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     return true
   }
 
-  /** Apply one withdrawal to what the broker still holds, per §9.7's result table. */
+  /** Apply one withdrawal to what the broker still holds. */
   const applyLocalWithdrawal = (request: CueWithdrawalRequest): CueWithdrawalTargetResult[] => {
     const driverId = request.modelDriverId
     const results: CueWithdrawalTargetResult[] = []
@@ -434,8 +383,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
           break
 
         case CueWithdrawalKind.ABORT_CURRENT:
-          // "The running transaction" is singular and it is the oldest one still running, so a second
-          // call after it settles addresses the next one rather than repeating itself.
+          // "The running transaction" is the oldest one still running, so a second call moves to the next.
           if (running && results.every(result => result.outcome !== CueWithdrawalOutcome.REQUESTED))
             results.push({ nonce: transaction.nonce, state: transaction.state, outcome: CueWithdrawalOutcome.REQUESTED })
           break
@@ -443,8 +391,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     }
 
     if (results.length === 0) {
-      // Nothing was held. Answer per named correlation when the request named some, because "unknown"
-      // and "already settled" are different facts about a specific value.
+      // Nothing held: answer per named correlation, because "unknown" and "settled" differ for a value.
       if (request.nonces) {
         for (const nonce of request.nonces)
           results.push({ nonce, outcome: CueWithdrawalOutcome.UNKNOWN })
@@ -462,8 +409,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     local: CueWithdrawalTargetResult[],
     forwarded: CueWithdrawalReport,
   ): CueWithdrawalReport => {
-    // One entry per target: the broker's outcome wins for a nonce it held, because it is the side that
-    // observed the state; the manager's entries fill in everything the broker never saw.
+    // One entry per target: the broker's outcome wins for a nonce it held; the manager fills the rest.
     const byNonce = new Map<number, CueWithdrawalTargetResult>()
 
     for (const result of forwarded.results) {
@@ -475,11 +421,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
         byNonce.set(result.nonce, result)
     }
 
-    // Entries without a correlation value are placeholders — "nothing matched that selection" from one side
-    // or the other — so at most one of them may survive. If the broker produced any result of its own, the
-    // manager's placeholder is dropped: a second "empty" next to a real cancellation would read as a
-    // contradictory answer to the same selection. Only when the broker had nothing at all does the
-    // manager's report speak for the whole request.
+    // A placeholder survives only when the broker produced no result of its own.
     const localPlaceholders = local.filter(result => result.nonce === undefined)
     const forwardedPlaceholders = forwarded.results.filter(result => result.nonce === undefined)
     const rest = localPlaceholders.length > 0
@@ -522,9 +464,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
 
       const driverId = validated.value.target.modelDriverId
       if (!deps.isDriverKnown(driverId)) {
-        // The driver set is a host fact, so an envelope naming a driver that does not exist is not
-        // routable at all — and the contract's word for "not a transaction the host can route" is
-        // `INVALID_ENVELOPE`.
+        // A driver the host does not know is not routable, and `INVALID_ENVELOPE` is the word for it.
         return failure(
           ContractFailureCode.INVALID_ENVELOPE,
           `No driver \`${driverId}\` is registered; a transaction is addressed to exactly one driver`,
@@ -599,9 +539,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
       if (!manager)
         return failure(ContractFailureCode.DRIVER_UNAVAILABLE, `Driver \`${value.modelDriverId}\` has no manager`)
 
-      // The manager is asked first, deliberately. It owns the receiver's queue and its answer can fail;
-      // cancelling broker-held work first would leave a half-applied withdrawal behind on that failure,
-      // with no way for the caller to tell what happened.
+      // The manager is asked first: it owns the receiver's queue, so a failed forward leaves nothing half-applied.
       let forward: ContractResult<CueWithdrawalReport>
       try {
         forward = await manager.withdraw(value)
@@ -630,9 +568,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
         const delivered = transaction.state === CueTransactionState.RUNNING
 
         if (transaction.windowId === input.windowId) {
-          // The caller is gone, so there is nobody left to tell; the code still records which half of the
-          // contract applies — `window-gone` when the work had been delivered, `cancelled` when it never
-          // started.
+          // The caller is gone; `window-gone` when the work had been delivered, `cancelled` when not.
           settle(
             transaction,
             failure(
@@ -645,8 +581,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
         }
 
         if (delivered && input.drivers.has(transaction.driverId)) {
-          // A mount of the addressing driver lived in the window that just closed, and this transaction
-          // had already been handed to the driver. Nothing inside the window decided it: the window did.
+          // The window hosting the driver went away after delivery; no mount decided it.
           settle(
             transaction,
             failure(
@@ -673,8 +608,7 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     },
 
     pump() {
-      // One pass per driver, in FIFO order, without waiting for completion: envelope ordering per driver
-      // is what the contract promises, not one-at-a-time execution.
+      // One pass per driver in FIFO order; ordering is promised, not one-at-a-time execution.
       for (const driverId of [...queues.keys()]) {
         const queue = queues.get(driverId)
         if (!queue)
