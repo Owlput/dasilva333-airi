@@ -304,7 +304,7 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       return { ok: true }
     },
 
-    applyExpression: async key => view?.setExpression(key) ?? false,
+    applyExpression: async (key, options) => view?.setExpression(key, options) ?? false,
 
     playMotion: async (key, repeat) => {
       const current = view

@@ -10,6 +10,7 @@
  */
 import type { ContractResult, Cue, CueAck, CueEnvelope } from '@proj-airi/stage-renderer-sdk'
 
+import type { ExpressionHoldOptions } from '../live2d/expression'
 import type { Live2DCapture, Live2DLoadOutcome, Live2DProfileOutcome, Live2DRenderer, Live2DRendererState } from './interface'
 
 import {
@@ -24,6 +25,7 @@ import {
 } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
+import { DEFAULT_EXPRESSION_HOLD_MS } from '../live2d/expression'
 import { LIVE2D_DRIVER_ID } from '../manifest'
 import { applyCueEnvelope } from './cues'
 
@@ -49,6 +51,8 @@ interface FakeRenderer {
   renderer: Live2DRenderer
   /** One entry per call, in order, so a test can assert what the cue layer asked for. */
   calls: string[]
+  /** Each expression call with the hold the cue layer asked for — the half `calls` deliberately keeps out of the name. */
+  expressions: Array<{ key: string, options?: ExpressionHoldOptions }>
   /** The `adopt` flag of each `applyProfile` call, which is how a try-on is told from an adoption. */
   adoptions: Array<boolean | undefined>
   /** The fake's live state; `state()` hands back a copy, so this is the only way to change it mid-test. */
@@ -57,6 +61,7 @@ interface FakeRenderer {
 
 function fakeRenderer(overrides: RendererOverrides = {}): FakeRenderer {
   const calls: string[] = []
+  const expressions: Array<{ key: string, options?: ExpressionHoldOptions }> = []
   const adoptions: Array<boolean | undefined> = []
   const loaded = overrides.startLoaded ?? true
   const adopted = loaded && (overrides.adoptProfile ?? true)
@@ -84,8 +89,9 @@ function fakeRenderer(overrides: RendererOverrides = {}): FakeRenderer {
       return outcome
     },
 
-    async applyExpression(key) {
+    async applyExpression(key, options) {
       calls.push(`expression:${key}`)
+      expressions.push({ key, ...(options === undefined ? {} : { options }) })
       return overrides.expression?.(key) ?? true
     },
 
@@ -134,7 +140,7 @@ function fakeRenderer(overrides: RendererOverrides = {}): FakeRenderer {
     onChange: () => () => {},
   }
 
-  return { renderer, calls, adoptions, state }
+  return { renderer, calls, expressions, adoptions, state }
 }
 
 function envelope(cues: Cue[], options: { persistent?: boolean, nonce?: number } = {}): CueEnvelope {
@@ -265,6 +271,53 @@ describe('applyCueEnvelope', () => {
     })
     expect(rejected).toHaveLength(1)
     expect(calls).toEqual([])
+  })
+
+  it('carries an expression cue\'s intensity and hold onto the renderer', async () => {
+    const { expressions } = await run([{ kind: CueKind.EXPRESSION, key: 'happy', value: 0.4, resetAfterMs: 1200 }])
+    // The contract's `value`/`resetAfterMs` are the renderer's `intensity`/`durationMs`: one pair, two spellings.
+    expect(expressions).toEqual([{ key: 'happy', options: { intensity: 0.4, durationMs: 1200 } }])
+  })
+
+  it('gives an expression that names no hold the transient default', async () => {
+    const { expressions } = await run([{ kind: CueKind.EXPRESSION, key: 'happy' }])
+    // A face a caller set and forgot must not stay on for the rest of the session, which is the legacy 2 s default.
+    expect(expressions[0]?.options).toEqual({ durationMs: DEFAULT_EXPRESSION_HOLD_MS })
+  })
+
+  it('projects a token that carries intensity and duration', async () => {
+    const { result, calls, expressions } = await run([
+      { kind: CueKind.ACT, actToken: '<|ACT:emotion="cheerful",intensity="0.8",duration="2.5"|>' },
+    ])
+    expect(ackOf(result).handled).toBe(true)
+    expect(calls).toEqual(['expression:cheerful'])
+    // `duration` is seconds in the token language, and milliseconds everywhere the renderer holds it.
+    expect(expressions).toEqual([{ key: 'cheerful', options: { intensity: 0.8, durationMs: 2500 } }])
+  })
+
+  it('performs both actions of a combined token', async () => {
+    const { result, calls, finished } = await run([
+      { kind: CueKind.ACT, actToken: '<|ACT:emotion="happy",motion="wave",duration="3"|>' },
+    ])
+    expect(ackOf(result).handled).toBe(true)
+    expect(calls).toEqual(['expression:happy', 'motion:wave'])
+    expect(finished).toEqual([NONCE])
+  })
+
+  it('refuses a combined token whose motion half this model does not have', async () => {
+    const { result, calls, rejected } = await run(
+      [{ kind: CueKind.ACT, actToken: '<|ACT:emotion="happy",motion="wave"|>' }],
+      { motion: () => new Error('No motion `wave`') },
+    )
+    // The face was applied before the refusal: the slot reports the action that did not land, and the caller can see
+    // from the message which half it was.
+    expect(ackOf(result).results[0]).toEqual({
+      status: 'rejected',
+      reason: CueRejection.UNKNOWN_KEY,
+      message: 'No motion `wave`',
+    })
+    expect(rejected).toHaveLength(1)
+    expect(calls).toEqual(['expression:happy', 'motion:wave'])
   })
 
   it('adopts a persistent profile and only tries on a transient one', async () => {

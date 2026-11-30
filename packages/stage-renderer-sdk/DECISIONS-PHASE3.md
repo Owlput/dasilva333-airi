@@ -40,6 +40,7 @@ and source comments, so a gap is a withdrawn record, not a missing one.
 | P3-D36 | A driver manipulates its renderer through one interface: cue control and direct control are the same members |
 | P3-D37 | The inspector is the driver's own panel, and it edits the renderer it found by surface |
 | P3-D38 | The inspector reads the raw core model, and answers what P3-D37 deferred |
+| P3-D39 | An expression is the driver's to resolve, scale and hold; the library's manager is only the engine |
 
 Withdrawn: P3-D2 → P3-D32 (bytes), P3-D6 → P3-D14 (a profile cue is applied), P3-D9 → P3-D12 (the adapter mints; the
 loader table is the only importer), P3-D11 (a build incident, never a rule).
@@ -402,3 +403,54 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
   state in the archive — hiding stays live-only because the format has nowhere to put it.
 - Cost: `drawables()` is read fresh per call and carries eight extra fields per mesh; a model with several hundred
   drawables allocates that list on each sync. It is a devtool panel, and caching it would report a stale order instead.
+
+## P3-D39 — an expression is the driver's to resolve, scale and hold; the library's manager is only the engine
+
+- The library plays one expression at a time, at full strength, forever. Three things a character needs were therefore
+  missing: a key that has to be *mapped* onto a file, a partial intensity, and a hold that ends. They are
+  `packages/model-driver-live2d/src/live2d/expression.ts`, beside `blink.ts` and `focus.ts`, because they are decisions
+  the driver makes rather than drawing the library does.
+- **Where an expression may be written is not a detail.** `internalModel.update()` runs motions → `saveParameters()` →
+  `expressionManager.update()` → blink/focus/physics → `coreModel.update()` → `loadParameters()`. The driver's own
+  per-frame seam (`pipeline.ts`) is the `motionManager` patch, which is *before* the snapshot: an expression written
+  there joins the saved state, so the next frame's base is last frame's expression and an `Add` grows every frame until
+  it hits the parameter's limit. That is the temporal form of P3-D38's two-level mistake — a write that looked right on
+  one frame and was wrong on the next. The expression layer therefore patches `expressionManager.update`, the one call
+  the SDK makes in the window where a write is discarded by `loadParameters()`.
+- **Intensity is a post-pass over what the manager just wrote.** The manager applies at full weight, so the pass reads
+  every parameter before the call, calls it, and for each parameter the expression actually moved writes
+  `base + (applied − base) · intensity` — the Cubism weight semantics the SDK's own `addParameterValueById` /
+  `multiplyParameterValueById` / `setParameterValueById(…, weight)` helpers implement. A parameter the expression did not
+  touch is never rewritten, so a motion curve survives a frame that only meant to hold a face; at `1` the pass does not
+  run at all.
+- **A deviation from the legacy renderer, deliberately.** Legacy's `evaluateLive2dBlend` scaled the *target*
+  (`Overwrite` → `raw · intensity`, `Multiply` → `base · (raw · intensity)`), so at `0.5` an expression that shuts the
+  eyes shut them completely. Scaling the result is what "half an expression" means everywhere else in the contract, and it
+  agrees with legacy exactly at full strength, which is what the published tokens use.
+- **Resolution is a chain, in a fixed order**: exact name → case-insensitive name → file basename → a basename that ends
+  with the key → the legacy emotion clusters → the request containing a whole expression name. A real name always wins
+  over a cluster, because a user has to be able to predict what `happy` shows. `neutral` is not an expression; it, and a
+  hold of `0`, end the hold (legacy's flush).
+- **The legacy per-file mapping (`emotion-mappings`) is not ported.** It was a host settings record pairing an
+  expression file with a display name, edited in the model customizer; the driver has nowhere to store it and no editor
+  for it, and a driver setting no panel can write is exactly the dead control P3-D25 forbids. The cluster chain covers
+  the documented ACT vocabulary, and a model with a genuinely unpredictable name is a mapping feature to design, not a
+  switch to guess.
+- **A hold returns to the saved face, not to a blank one.** The profile's `expression` is the resting face; a transient
+  expression ends by restoring it. That is what makes `neutral` mean "stop acting" on a character whose profile has a
+  face rather than "look empty". The transient default (2 s, legacy's own) lives in the cue layer, not in the renderer:
+  a *cue* is transient, a profile's resting face is not, and one default for both would either erase the profile or make
+  a cue permanent.
+- `ExpressionCue.value`/`resetAfterMs` are the contract's spelling of the same pair as an ACT token's
+  `intensity`/`duration`, translated once in `renderer/cues.ts` so the two cannot drift into different defaults.
+- **The ACT token grammar AIRI documents is now parsed, not refused.** `<|ACT:emotion="happy",intensity="0.8",duration="3"|>`
+  and the combined `<|ACT:emotion="happy",motion="wave",duration="3"|>` used to fail the driver's single-pair regex and be
+  reported `unknown-key`. A token is a list of pairs, and one token may name two actions: both are performed, and the slot
+  is refused if any of them failed. An unknown verb refuses the whole token — half a token is a disagreement about the
+  language, not about one key. `duration` is seconds in the token language, as AIRI's own parser has it, and milliseconds
+  everywhere the renderer holds it.
+- The host half of that gap is closed too: `ControlStripHost` rebuilt every emotion cue as a bare token and dropped the
+  payload's `intensity`/`duration`. It now forwards them, and only for an emotion (a motion has nothing to scale).
+- Cost: one parameter-buffer read pair per frame **while a partial intensity is held**, none otherwise; and a model whose
+  settings declare no expressions gets no player at all, so a profile that names one keeps the face it has.
+

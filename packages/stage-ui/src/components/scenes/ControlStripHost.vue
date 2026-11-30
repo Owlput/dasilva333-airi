@@ -291,8 +291,20 @@ const emotionsQueue = createQueue<EmotionPayload>({
       const cueAdapter = driverAdapter.value
       if (binding && cueAdapter) {
         const actKind = ctx.data.kind === 'motion' ? 'motion' : 'emotion'
+        // The token carries the pair the acting prompt documents (`<|ACT:emotion="happy",intensity="0.8",duration="3"|>`),
+        // and the driver holds the expression at that intensity for that many seconds. Both are dropped when the payload
+        // named neither, which is what lets the driver's own default hold apply.
+        const parameters: string[] = []
+        if (actKind === 'emotion' && typeof intensity === 'number' && intensity < 1)
+          parameters.push(`intensity="${intensity}"`)
+        if (actKind === 'emotion' && typeof duration === 'number')
+          parameters.push(`duration="${duration}"`)
+        const actToken = parameters.length > 0
+          ? `<|ACT:${actKind}="${emotionName}",${parameters.join(',')}|>`
+          : `<|ACT:${actKind}="${emotionName}"|>`
+
         void cueAdapter.cues.send({
-          cues: [{ kind: CueKind.ACT, actToken: `<|ACT:${actKind}="${emotionName}"|>` }],
+          cues: [{ kind: CueKind.ACT, actToken }],
           source: CueSource.HOST,
           // A new expression replaces the one before it: an ACT token is a direction, not an additive layer.
           override: true,

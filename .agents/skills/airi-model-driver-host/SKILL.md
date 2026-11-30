@@ -199,15 +199,15 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's twenty-one suites (162 assertions) run without `vitest` through the fallback runner, because they are
+The Live2D driver's twenty-two suites (194 assertions) run without `vitest` through the fallback runner, because they are
 pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM;
 `src/authoring/export.test.ts` patches a real zip in memory — no PIXI; `src/live2d/geometry.test.ts` is arithmetic over
-the core's arrays):
+the core's arrays; `src/live2d/expression.test.ts` is a fake expression manager and a fake core model):
 
 ```bash
 pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types --no-warnings \
   scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act,settings}.test.ts \
-  ../../packages/model-driver-live2d/src/live2d/{blink,focus,geometry,pipeline,theme-shadow}.test.ts \
+  ../../packages/model-driver-live2d/src/live2d/{blink,expression,focus,geometry,pipeline,theme-shadow}.test.ts \
   ../../packages/model-driver-live2d/src/renderer/cues.test.ts \
   ../../packages/model-driver-live2d/src/authoring/{blueprint,edits,live,export}.test.ts \
   ../../packages/model-driver-live2d/src/locales/locales.test.ts
@@ -501,6 +501,25 @@ all. Then **release** the slider and reload `/actor`: the committed record must 
   raw model. A part has no opacity the renderer honours either: `CubismRenderer` draws each drawable with its own
   opacity and never multiplies `parts.opacities`, so hiding a part is hiding its drawables, joined through
   `parts.parentIndices` × `drawables.parentPartIndices`.
+- **An expression is written at `expressionManager.update`, never at the motion seam** (P3-D39). The frame is
+  `motionManager.update()` → `saveParameters()` → `expressionManager.update()` → blink/focus/physics → `coreModel.update()`
+  → `loadParameters()`. `pipeline.ts` patches the *first* call, so a parameter written there joins the snapshot and becomes
+  the next frame's base — an `Add` expression then grows every frame until it hits the parameter's limit. It is P3-D38's
+  mistake one axis over: a write that looks right on one frame and wrong on the next, with no error. The intensity pass
+  reads the parameters before the manager runs and scales only what it moved (`base + (applied − base) · intensity`),
+  which is the Cubism weight the SDK's own blend helpers use and which leaves a motion curve untouched; at full strength
+  the pass does not run at all.
+- **A transient expression returns to the saved face, and its default hold belongs to the cue layer** (P3-D39). The
+  profile body's `expression` is the resting face (`expression.ts`'s `rest`), so `neutral`/`duration 0` ends a hold and
+  puts it back; a transient default of 2 s lives in `renderer/cues.ts` (`DEFAULT_EXPRESSION_HOLD_MS`), because a renderer
+  default for both would either erase the profile or make every cue permanent. `ExpressionCue.value`/`resetAfterMs` and an
+  ACT token's `intensity`/`duration` are the same pair — translate them in one helper or the two drift.
+- **An ACT token is a list of pairs, not one pair.** AIRI's acting prompt documents
+  `<|ACT:emotion="happy",intensity="0.8",duration="3"|>` and the combined form with `motion=`, and its own marker parser
+  produces them; a single-pair regex refuses them as `unknown-key`. `parseLive2DActToken` returns `actions[]` plus the
+  pair, `duration` is **seconds** in the token language and milliseconds in the renderer, and a key must be quoted (it
+  may contain spaces). The host rebuilds the token from the parsed payload — if it drops the pair there, no driver-side
+  parsing can recover it (`ControlStripHost`).
 - Pinning the new driver package into the lockfile by hand (offline machine): add its importer block and the app's
   `link:../../packages/...` entry, then `pnpm install --offline --frozen-lockfile --ignore-scripts`. The offline
   store may be missing a tarball for an unrelated app; that is why frozen (no re-resolution) is required.

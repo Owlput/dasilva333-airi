@@ -29,6 +29,7 @@ import type {
   Unsubscribe,
 } from '@proj-airi/stage-renderer-sdk'
 
+import type { ExpressionHoldOptions } from '../live2d/expression'
 import type { Live2DAtlas, Live2DDrawable, Live2DParameter, Live2DPart } from '../live2d/view'
 
 /** One frame, in the shape the contract's `CAPTURE` cue carries. */
@@ -75,8 +76,14 @@ export interface Live2DRenderer {
    * direct caller calls it when its own model changes. A second call with the same model re-parses it.
    */
   load: (model: { modelId: ModelId, profileId?: ModelProfileId }) => Promise<Live2DLoadOutcome>
-  /** `false` when the model has no such expression — a refusal, not a failure. */
-  applyExpression: (key: string) => Promise<boolean>
+  /**
+   * Show one expression, resolving it against this model's own catalogue.
+   *
+   * `false` when the model declares no expression the key can name — a refusal, not a failure. `options` carries how much
+   * of it to show and how long to hold it; absent, the expression holds until the next one replaces it, and the cue layer
+   * supplies the transient default (`renderer/cues.ts`).
+   */
+  applyExpression: (key: string, options?: ExpressionHoldOptions) => Promise<boolean>
   /** Rejects when the key is not a motion this driver can play; resolves `true` when the motion finished. */
   playMotion: (key: string, repeat?: number) => Promise<boolean>
   /**

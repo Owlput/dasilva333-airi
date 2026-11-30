@@ -12,6 +12,7 @@ import type { RendererMountHitArea, RendererMountPoint } from '@proj-airi/stage-
 
 import type { Live2DProfileBody } from '../profile'
 import type { Live2DParameterOverrides, Live2DViewSettings } from '../settings'
+import type { ExpressionHoldOptions, ExpressionManagerPort, Live2DExpressionPlayer } from './expression'
 import type { FocusTarget } from './focus'
 import type { Live2DBlend, Live2DUvRect } from './geometry'
 import type { ShadowTheme } from './theme-shadow'
@@ -27,6 +28,7 @@ import { Live2DModel } from 'pixi-live2d-display/cubism4'
 
 import { computeFit, normalizeProfileBody } from '../profile'
 import { DEFAULT_VIEW_SETTINGS } from '../settings'
+import { createExpressionPlayer } from './expression'
 import { createSaccade, gazeAnchor, normalizePointerTarget, stepSaccade } from './focus'
 import { blendOf, FLAG_INVERTED_MASK, subtreeOf, uvBounds } from './geometry'
 import { installRenderPipeline } from './pipeline'
@@ -226,8 +228,8 @@ export class Live2DView {
   private resizeObserver?: ResizeObserver
   private cssWidth = 1
   private cssHeight = 1
-  /** The expression this view last applied, so a repeat is a success rather than a refusal. */
-  private appliedExpression?: string
+  /** This model's expression layer: which face is held, how strongly and for how long (`expression.ts`). */
+  private expressions?: Live2DExpressionPlayer
   /** The appearance this view is drawing: kept here because a resize has to re-apply it (`computeFit`). */
   private profile: Live2DProfileBody = {}
   private disposed = false
@@ -347,8 +349,6 @@ export class Live2DView {
     }
 
     this.model = model
-    // A replaced model carries no expression, so the next `EXPRESSION` cue must go through the manager again.
-    this.appliedExpression = undefined
     this.app.stage.addChild(model)
     model.anchor.set(0.5, 0.5)
     model.update(0)
@@ -373,8 +373,8 @@ export class Live2DView {
    * Apply one profile body: the appearance this driver stored for the profile (D-9).
    *
    * Separate from `load` because a model swap and an appearance change are independent events that can arrive in
-   * either order, and because a profile is savable with no mount at all. A body that names an expression applies it
-   * as the resting face; a body without one leaves whatever the last cue set alone, so a try-on does not erase it.
+   * either order, and because a profile is savable with no mount at all. A body that names an expression names the face
+   * every hold returns to; a body without one does not erase the face a cue is holding, so a try-on does not fight a cue.
    */
   applyProfile(body: Live2DProfileBody | undefined): void {
     this.profile = normalizeProfileBody(body)
@@ -383,12 +383,12 @@ export class Live2DView {
 
     this.fit()
     const expression = this.profile.expression
-    if (expression && expression !== this.appliedExpression) {
-      // A resting expression the model does not have is not a failed profile: the model keeps the face it has.
-      void this.setExpression(expression).catch((error) => {
-        console.error('[live2d] the profile expression could not be applied', error)
-      })
-    }
+    // A resting expression the model cannot show is not a failed profile: the model keeps the face it has, which is why
+    // this is a report rather than a refusal.
+    void this.expressions?.rest(expression).then((resolved) => {
+      if (!resolved && expression)
+        console.error(`[live2d] the profile expression \`${expression}\` could not be applied`)
+    })
     this.app.render()
   }
 
@@ -474,6 +474,7 @@ export class Live2DView {
   private installPipeline(): void {
     this.uninstallPipeline?.()
     this.uninstallPipeline = undefined
+    this.releaseExpressions()
 
     const model = this.model
     if (!model)
@@ -486,12 +487,45 @@ export class Live2DView {
       pointerTarget: () => this.pointerTarget(),
       driftTarget: seconds => stepSaccade(this.saccade, seconds),
     })
+    this.installExpressions(model)
+  }
+
+  /**
+   * Attach the expression layer to the model that is loaded.
+   *
+   * One player per model, because the manager it patches is per model: a player left behind by a swap would keep a timer
+   * that resets a face on a core that is gone.
+   *
+   * The cast is the library's declaration, not this driver's choice — `ExpressionManager.update` is `protected` in
+   * `pixi-live2d-display`'s types and is nevertheless the seam the SDK calls between `saveParameters()` and
+   * `loadParameters()`, which is the only window an expression may be written in (`expression.ts`). Calling it through
+   * the public surface would put the write before the snapshot, where an additive expression compounds every frame.
+   */
+  private installExpressions(model: Live2DModel): void {
+    const manager = model.internalModel.motionManager.expressionManager
+    if (!manager)
+      return
+
+    this.expressions = createExpressionPlayer({
+      manager: manager as unknown as ExpressionManagerPort,
+      onChange: () => this.app?.render(),
+    })
+    // A model swap keeps the profile, so the saved face comes back with it, exactly as the staged atlas edits do.
+    if (this.profile.expression)
+      void this.expressions.rest(this.profile.expression)
+  }
+
+  /** Detach the expression layer from the model that is about to be replaced or destroyed. */
+  private releaseExpressions(): void {
+    this.expressions?.dispose()
+    this.expressions = undefined
   }
 
   /** Detach the pipeline from the model that is about to be replaced or destroyed. */
   private releasePipeline(): void {
     this.uninstallPipeline?.()
     this.uninstallPipeline = undefined
+    this.releaseExpressions()
   }
 
   setVisible(visible: boolean): void {
@@ -520,23 +554,16 @@ export class Live2DView {
   }
 
   /**
-   * Apply one expression by name. Returns `false` when the model has no such expression.
+   * Show one expression, at an intensity and for a hold (`expression.ts`). Returns `false` when the model has no such
+   * expression — a resolution failure, not a renderer failure.
    *
-   * `Live2DModel.expression()` resolves `false` both for "that is already the current expression" and for a failed
-   * asset load, so this view remembers what it applied instead of reporting a repeat as a refusal.
+   * `neutral`, and a hold of `0`, end the hold and put the saved face back. An expression with no `durationMs` holds
+   * until the next one replaces it, which is what a profile's resting face is.
    */
-  async setExpression(key: string): Promise<boolean> {
-    if (!this.model)
+  async setExpression(key: string, options: ExpressionHoldOptions = {}): Promise<boolean> {
+    if (!this.expressions)
       return false
-    if (key === this.appliedExpression)
-      return true
-    const manager = this.model.internalModel.motionManager.expressionManager
-    if (!manager || manager.getExpressionIndex(key) < 0)
-      return false
-    if (!await this.model.expression(key))
-      return false
-    this.appliedExpression = key
-    return true
+    return this.expressions.set(key, options)
   }
 
   /** Point the model's gaze. Modes this driver cannot express return `false`. */
@@ -572,10 +599,9 @@ export class Live2DView {
       return false
     const internal = this.model.internalModel
     const resetMotion = () => internal.motionManager.stopAllMotions()
-    const resetExpression = () => {
-      internal.motionManager.expressionManager?.resetExpression()
-      this.appliedExpression = undefined
-    }
+    // The saved face, not a blank one: an expression reset ends the hold, and the profile's resting expression is what
+    // this renderer's saved state means.
+    const resetExpression = () => this.expressions?.clear()
 
     switch (scope) {
       case ResetScope.MOTION:

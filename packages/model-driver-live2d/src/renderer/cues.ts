@@ -27,6 +27,7 @@ import type {
   OperationNonce,
 } from '@proj-airi/stage-renderer-sdk'
 
+import type { ExpressionHoldOptions } from '../live2d/expression'
 import type { Live2DLoadRefusal, Live2DRenderer } from './interface'
 
 import {
@@ -38,6 +39,7 @@ import {
 } from '@proj-airi/stage-renderer-sdk'
 
 import { parseLive2DActToken } from '../act'
+import { DEFAULT_EXPRESSION_HOLD_MS } from '../live2d/expression'
 import { LIVE2D_DRIVER_ID } from '../manifest'
 
 /** What the cue layer needs from its caller to answer the host. */
@@ -65,6 +67,20 @@ function resolved(kind: Exclude<CueKind, CueKind.CAPTURE>): CueOutcome {
   // A union discriminant is not assignable to the contract's distributed `{ kind: K }` union, so the value is
   // narrowed once here rather than cast at each call site.
   return { status: 'resolved', value: { kind } as CueResult }
+}
+
+/**
+ * How a cue's expression is held, in the shape the renderer takes.
+ *
+ * One helper for the two cue kinds that carry the pair — `ExpressionCue` as `value`/`resetAfterMs`, an ACT token as
+ * `intensity`/`duration` — so the two cannot drift into different defaults. A hold that names no length gets the
+ * driver's transient default: an expression a caller set and forgot would otherwise stay on the face for good.
+ */
+function expressionOptions(intensity: number | undefined, durationMs: number | undefined): ExpressionHoldOptions {
+  return {
+    ...(intensity === undefined ? {} : { intensity }),
+    durationMs: durationMs ?? DEFAULT_EXPRESSION_HOLD_MS,
+  }
 }
 
 /**
@@ -113,7 +129,10 @@ export async function applyCueEnvelope(
 
     switch (cue.kind) {
       case CueKind.EXPRESSION: {
-        const applied = await renderer.applyExpression(cue.key)
+        // `value` is the intensity and `resetAfterMs` the hold, exactly as an ACT token's `intensity`/`duration` are.
+        // A cue that names neither still gets a hold: an expression a caller sets and forgets would otherwise stay on the
+        // face forever, where the legacy renderer returned to neutral on its own (`DEFAULT_EXPRESSION_HOLD_MS`).
+        const applied = await renderer.applyExpression(cue.key, expressionOptions(cue.value, cue.resetAfterMs))
         if (applied)
           results.push(resolved(cue.kind))
         else
@@ -146,26 +165,37 @@ export async function applyCueEnvelope(
           break
         }
 
-        if (act.kind === 'emotion') {
-          const applied = await renderer.applyExpression(act.key)
-          if (applied)
-            results.push(resolved(cue.kind))
-          else
-            refuse(index, cue.kind, CueRejection.UNKNOWN_KEY, `No expression \`${act.key}\``)
+        // One token may name a face and a motion (the documented combined form). Every action has to land for the slot to
+        // count as performed: a caller told "handled" while the body never moved would have no way to tell.
+        let failure: string | undefined
+        let finished = false
+        const options = expressionOptions(act.intensity, act.durationMs)
+
+        for (const action of act.actions) {
+          if (action.kind === 'emotion') {
+            if (!await renderer.applyExpression(action.key, options) && failure === undefined)
+              failure = `No expression \`${action.key}\``
+            continue
+          }
+
+          try {
+            // A motion finished; the nonce is the envelope's, not the motion's (D-2). A motion that was replaced never
+            // reaches here, which is why this is recorded after the await.
+            finished = await renderer.playMotion(action.key) || finished
+          }
+          catch (error) {
+            failure ??= error instanceof Error ? error.message : String(error)
+          }
+        }
+
+        if (failure !== undefined) {
+          refuse(index, cue.kind, CueRejection.UNKNOWN_KEY, failure)
           break
         }
 
-        try {
-          const finished = await renderer.playMotion(act.key)
-          results.push(resolved(cue.kind))
-          // A motion started by a token still echoes the transaction, so a caller can tell two in-flight motions apart
-          // (D-2); it is the same `animation-finished` a `MotionCue` emits.
-          if (finished)
-            hooks.onAnimationFinished?.(envelope.nonce)
-        }
-        catch (error) {
-          refuse(index, cue.kind, CueRejection.UNKNOWN_KEY, error instanceof Error ? error.message : String(error))
-        }
+        results.push(resolved(cue.kind))
+        if (finished)
+          hooks.onAnimationFinished?.(envelope.nonce)
         break
       }
 
