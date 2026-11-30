@@ -1,16 +1,5 @@
 /**
- * Speech frames are observation traffic, never cues, and the sidecar relay is the one hop that reaches main (§5.5).
- *
- * Criterion 7 of §5.8 asks for exactly three things, and each is asserted here rather than argued in prose:
- *
- *   1. frames drive a subscriber (the stub mount's lip-sync stand-in) without a transaction being created;
- *   2. no frame travels as a cue — the validator refuses a speech-shaped cue before anything is delivered, and
- *      the broker's table is untouched by a frame stream;
- *   3. the only main-crossing hop is the Stage-Mate sidecar relay, which is a port with its own name. A bus with
- *      no sidecar relay reaches no main process at all.
- *
- * A fourth property is quietly important: a frame published in one window reaches only the windows the embedder's
- * broadcast connects, and is not re-broadcast — otherwise frames would multiply by the number of windows.
+ * Speech frames are observation traffic: they fan out locally, never become a cue, and reach main only via the sidecar relay.
  */
 import type { SpeechAnalysisFrame } from '../contract/plugin-port'
 import type { SpeechFrameBroadcast } from './speech'
@@ -55,7 +44,7 @@ describe('speech frames', () => {
     analyzerWindow.publish({ rms: 0.4, mouthOpen: 0.6 })
     analyzerWindow.publish({ rms: 0.2, mouthOpen: 0.3 })
 
-    // Two frames, no queue, no replay: the renderer interpolates toward the newest value and misses the rest.
+    // Two frames, no queue, no replay.
     expect(received).toHaveLength(2)
     expect(received[1]?.mouthOpen).toBe(0.3)
     expect(received[0]?.at).toBe(5)
@@ -99,7 +88,7 @@ describe('speech frames', () => {
     const window = host.openWindow('control-strip')
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
-    // Beyond the type system on purpose: this is the shape a buggy producer would send.
+    // Beyond the type system: this is the shape a buggy producer would send.
     const attempted = await window.cueChannel.send({
       source: CueSource.HOST,
       override: false,
@@ -112,7 +101,7 @@ describe('speech frames', () => {
       expect(attempted.error.code).toBe(ContractFailureCode.INVALID_ENVELOPE)
     expect(host.driver.delivered).toHaveLength(0)
 
-    // And the same rule stated at the validator, so it cannot be bypassed by another sender.
+    // The validator enforces the same rule for any sender.
     const direct = validateCueEnvelope({
       cues: [{ kind: 'speech-frame' }],
       source: CueSource.HOST,
@@ -146,7 +135,7 @@ describe('speech frames', () => {
 
     // A bus with no sidecar relay has nowhere to cross main, and says so.
     expect(plain.relayedToSidecar()).toBe(0)
-    // The single documented exception receives the frame, once, with no ack and no settlement behind it.
+    // The sidecar relay receives the frame once, with no ack or settlement.
     expect(relayed).toHaveLength(1)
     expect(withSidecar.relayedToSidecar()).toBe(1)
     expect(transported).toHaveLength(1)
@@ -164,7 +153,7 @@ describe('speech frames', () => {
     expect(receipt.ok).toBe(true)
     if (receipt.ok)
       await receipt.value.settled
-    // The cue and the stream are separate paths, which is the whole point.
+    // A cue still works while frames flow.
     expect(host.driver.delivered).toHaveLength(1)
 
     await host.close()

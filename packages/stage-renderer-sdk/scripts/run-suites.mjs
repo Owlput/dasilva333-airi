@@ -1,26 +1,10 @@
 #!/usr/bin/env node
 /**
- * Execute this package's suites without Vite, esbuild or a child process.
+ * Runs this package's suites without Vite or esbuild; `pnpm test` is authoritative and CI runs it.
+ * With no arguments it discovers every `*.test.ts` under `src/`; a new entry point needs a line in `FIXED`.
+ * A suite needing `vi.fn`, snapshots or module mocks cannot run here. Node ≥ 22.15.
  *
- * `pnpm -F @proj-airi/stage-renderer-sdk test` is the authoritative command and the one CI runs. This
- * script exists because that command cannot start in a spawn-restricted sandbox: Vite bundles
- * `vitest.config.ts` with esbuild, esbuild starts its service binary through `child_process` with piped
- * stdio, and the sandbox refuses it — before a single test file is loaded, so no `--pool` setting helps.
- *
- * It is not a test framework and not a replacement. It proves the suites' assertions, and nothing about
- * vitest's transform pipeline, reporters or coverage. A suite that starts needing `vi.fn`, `beforeEach`,
- * snapshots or module mocks cannot run here, and that is the intended failure: extend
- * `suite-assertions.mjs` deliberately, or fix the environment.
- *
- * Run from anywhere (Node ≥ 22.15 for `module.registerHooks`):
- *
- *   node --experimental-transform-types --no-warnings scripts/run-suites.mjs
- *   node --experimental-transform-types --no-warnings scripts/run-suites.mjs <suite files…>
- *
- * or through the package script: `pnpm -F @proj-airi/stage-renderer-sdk test:fallback`.
- *
- * With no arguments it discovers every `*.test.ts` under `src/`, so a new suite needs no registration
- * here; a new entry point needs one line in `FIXED`.
+ *   node --experimental-transform-types --no-warnings scripts/run-suites.mjs [suite files…]
  */
 import process from 'node:process'
 
@@ -36,8 +20,7 @@ const PACKAGE_ROOT = resolve(HERE, '..')
 const SOURCE = resolve(PACKAGE_ROOT, 'src')
 
 const FIXED = new Map([
-  // A suite imports `describe`/`it`/`expect` from `vitest`; the same specifier resolves to the subset
-  // below, which is why the suite files need no edit to run here.
+  // A suite imports `vitest`; that specifier resolves to this subset, so the suite files need no edit.
   ['vitest', resolve(HERE, 'suite-assertions.mjs')],
   ['@proj-airi/stage-renderer-sdk', resolve(SOURCE, 'index.ts')],
   ['@proj-airi/stage-renderer-sdk/host', resolve(SOURCE, 'host/index.ts')],
@@ -50,9 +33,8 @@ registerHooks({
     if (fixed)
       return { url: pathToFileURL(fixed).href, shortCircuit: true }
 
-    // The package's own imports are extensionless (`../../contract`, `./harness`), which Node does not
-    // resolve for TypeScript sources. `base` itself may be a directory, so the file candidates come
-    // first and only a real file is returned — otherwise Node reads the directory and fails with EISDIR.
+    // The package's imports are extensionless, which Node does not resolve for TypeScript. `base` may be
+    // a directory, so only a real file is returned — otherwise Node reads it and fails with EISDIR.
     if (specifier.startsWith('.') && context.parentURL) {
       const base = fileURLToPath(new URL(specifier, context.parentURL))
       for (const candidate of [`${base}.ts`, resolve(base, 'index.ts'), base]) {

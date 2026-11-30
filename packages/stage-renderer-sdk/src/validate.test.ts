@@ -91,7 +91,7 @@ describe('isContractCompatible', () => {
   })
 
   it('rejects a 0.0 draft against the 0.1 published shape with a readable reason', () => {
-    const result = isContractCompatible({ major: 0, minor: 0 })
+    const result = isContractCompatible({ major: 0, minor: 0, patch: 0 })
     expect(result.ok).toBe(false)
     if (result.ok)
       throw new Error('expected a rejection')
@@ -99,24 +99,25 @@ describe('isContractCompatible', () => {
     expect(result.error.message).toContain('below 1.0')
   })
 
-  it('requires an exactly matching minor below 1.0', () => {
-    expect(isContractCompatible({ major: 0, minor: 1 }).ok).toBe(true)
-    expect(isContractCompatible({ major: 0, minor: 2 }).ok).toBe(false)
+  it('requires an exactly matching minor below 1.0, and accepts any patch', () => {
+    expect(isContractCompatible({ major: 0, minor: 1, patch: 0 }).ok).toBe(true)
+    expect(isContractCompatible({ major: 0, minor: 1, patch: 3 }).ok).toBe(true)
+    expect(isContractCompatible({ major: 0, minor: 2, patch: 0 }).ok).toBe(false)
   })
 
   it('accepts an older minor of the same major from 1.0', () => {
-    expect(isContractCompatible({ major: 1, minor: 2 }, { major: 1, minor: 4 }).ok).toBe(true)
-    expect(isContractCompatible({ major: 1, minor: 4 }, { major: 1, minor: 4 }).ok).toBe(true)
+    expect(isContractCompatible({ major: 1, minor: 2, patch: 0 }, { major: 1, minor: 4, patch: 0 }).ok).toBe(true)
+    expect(isContractCompatible({ major: 1, minor: 4, patch: 0 }, { major: 1, minor: 4, patch: 0 }).ok).toBe(true)
   })
 
   it('rejects a newer minor a build cannot know, and another major', () => {
-    expect(isContractCompatible({ major: 1, minor: 5 }, { major: 1, minor: 4 }).ok).toBe(false)
-    expect(isContractCompatible({ major: 2, minor: 0 }, { major: 1, minor: 4 }).ok).toBe(false)
+    expect(isContractCompatible({ major: 1, minor: 5, patch: 0 }, { major: 1, minor: 4, patch: 0 }).ok).toBe(false)
+    expect(isContractCompatible({ major: 2, minor: 0, patch: 0 }, { major: 1, minor: 4, patch: 0 }).ok).toBe(false)
   })
 
   it('rejects a pre-1.0 revision paired with a 1.0-or-later one', () => {
-    expect(isContractCompatible({ major: 1, minor: 0 }, { major: 0, minor: 1 }).ok).toBe(false)
-    expect(isContractCompatible({ major: 0, minor: 1 }, { major: 1, minor: 0 }).ok).toBe(false)
+    expect(isContractCompatible({ major: 1, minor: 0, patch: 0 }, { major: 0, minor: 1, patch: 0 }).ok).toBe(false)
+    expect(isContractCompatible({ major: 0, minor: 1, patch: 0 }, { major: 1, minor: 0, patch: 0 }).ok).toBe(false)
   })
 })
 
@@ -150,11 +151,23 @@ describe('validateManifest', () => {
   })
 
   it('rejects a 0.0 declaration after the shape is sound', () => {
-    const result = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 0 } })
+    const result = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 0, patch: 0 } })
     expect(result.ok).toBe(false)
     if (result.ok)
       throw new Error('expected a rejection')
     expect(result.error.code).toBe('contract-version-mismatch')
+  })
+
+  it('rejects a contract revision that is not a complete semantic version', () => {
+    const missingPatch = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 1 } })
+    expect(missingPatch.ok).toBe(false)
+    if (missingPatch.ok)
+      throw new Error('expected a rejection')
+    expect(missingPatch.error.code).toBe('invalid-package')
+    expect(missingPatch.error.message).toContain('semantic version')
+
+    const negative = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 1, patch: -1 } })
+    expect(negative.ok).toBe(false)
   })
 
   it('rejects a non-object', () => {
@@ -237,13 +250,15 @@ describe('validateCueEnvelope', () => {
       expect(result.error.code).toBe('invalid-envelope')
   })
 
-  it('refuses capture sharing an envelope', () => {
+  it('accepts capture sharing an envelope, in the order the caller wrote', () => {
     const result = validateCueEnvelope(envelope({
       cues: [{ kind: CueKind.CAPTURE }, { kind: CueKind.ACT, actToken: 'joy' }],
     }))
-    expect(result.ok).toBe(false)
-    if (!result.ok)
-      expect(result.error.message).toContain('capture must be the only cue')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      // The envelope is the caller's list; validation neither forbids the mix nor reorders it.
+      expect(result.value.cues.map(cue => cue.kind)).toEqual([CueKind.CAPTURE, CueKind.ACT])
+    }
   })
 
   it('accepts capture alone', () => {
@@ -336,6 +351,51 @@ describe('assertAckShape', () => {
     expect(result.ok).toBe(false)
     if (!result.ok)
       expect(result.error.message).toContain('modelDriverId')
+  })
+
+  it('accepts a capture outcome that carries bytes', () => {
+    const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+    // ArrayBuffer, and the view a Buffer becomes after cloning.
+    for (const data of [bytes.buffer, bytes]) {
+      const result = assertAckShape({
+        nonce: 1,
+        modelDriverId: 'ai.moeru.airi.stage.test',
+        results: [{ status: 'resolved', value: { kind: CueKind.CAPTURE, mime: 'image/png', data, width: 2, height: 1 } }],
+        handled: true,
+      }, 1)
+      expect(result.ok).toBe(true)
+    }
+  })
+
+  it('refuses capture bytes that are not bytes', () => {
+    const result = assertAckShape({
+      nonce: 1,
+      modelDriverId: 'ai.moeru.airi.stage.test',
+      results: [{ status: 'resolved', value: { kind: CueKind.CAPTURE, mime: 'image/png', data: 'iVBORw0KGgo=', width: 2, height: 1 } }],
+      handled: true,
+    }, 1)
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.code).toBe(ContractFailureCode.INTERNAL)
+      expect(result.error.message).toContain('results.0.value.data')
+      expect(result.error.message).toContain('must be bytes')
+    }
+  })
+
+  it('refuses a capture outcome with no MIME type or no dimensions', () => {
+    const result = assertAckShape({
+      nonce: 1,
+      modelDriverId: 'ai.moeru.airi.stage.test',
+      results: [{ status: 'resolved', value: { kind: CueKind.CAPTURE, mime: '', data: new ArrayBuffer(4), width: 0, height: 1 } }],
+      handled: true,
+    }, 1)
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.message).toContain('results.0.value.mime')
+      expect(result.error.message).toContain('results.0.value.width')
+    }
   })
 })
 
@@ -448,8 +508,7 @@ describe('readiness', () => {
 
 describe('the guards behind a refused shape', () => {
   it('refuses a readiness pair naming a state the vocabulary does not contain', () => {
-    // The matrix above walks the declared states. A value from outside the enum is a different failure: the machine
-    // cannot be consulted about it at all, which is why this refusal is not "an undeclared transition".
+    // A value outside the enum cannot be consulted against the transition matrix; it is a different failure.
     const refused = assertReadinessTransition('hovering' as never, RendererMountReadinessState.UNMOUNTED)
 
     expect(refused.ok).toBe(false)
@@ -460,8 +519,7 @@ describe('the guards behind a refused shape', () => {
   })
 
   it('refuses a negative publication version instead of accepting any number', () => {
-    // A version is monotonic and driver-minted; a negative one would silently lose to every real publication and
-    // look like a stale driver rather than a broken one.
+    // A negative version would lose to every real publication and look stale rather than broken.
     const refused = validatePromptPublication({
       modelDriverId: 'ai.moeru.airi.test.stub',
       modelId: 'model_a',
@@ -488,7 +546,7 @@ describe('the guards behind a refused shape', () => {
         continue
       expect(refused.error.code).toBe(ContractFailureCode.INVALID_ENVELOPE)
       expect(refused.error.message).toContain('got a non-object')
-      // The path is the point of this helper: a caller gets `$`, not an empty issue list.
+      // This helper reports `$`, not an empty issue list.
       expect((refused.error.details as { issues?: Array<{ path: string }> })?.issues?.[0]?.path).toBe('$')
     }
   })

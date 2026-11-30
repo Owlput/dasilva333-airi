@@ -1,10 +1,5 @@
 /**
- * `providerOnlyLoaderTable`: the table a host gets when the only renderer entry it has is a provider.
- *
- * This helper is exported from the package root, so it is public API — and until now nothing in the repository called
- * it, which made it an unexercised export rather than dead code (the in-process harness builds its own table). These
- * cases are its contract: every other entry kind answers "this build ships none" as `undefined`, and a specifier the
- * build does not contain is the same `undefined` the adapter turns into `invalid-entrypoint`.
+ * `providerOnlyLoaderTable`: only the provider kind resolves; every other kind answers `undefined`.
  */
 import { describe, expect, it } from 'vitest'
 

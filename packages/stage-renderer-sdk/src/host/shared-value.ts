@@ -1,47 +1,8 @@
 /**
- * Live values: one driver's in-memory state, in every window, versioned per key.
- *
- * `HostStorageInterface` is a record — durable, per window, written when the driver says so. This is the other half:
- * the value a control is moving right now. It never reaches IndexedDB, and reading it is synchronous, so a mount can
- * follow a drag at the pointer's rate instead of the backend's.
- *
- * **Why the value travels and not just a notification.** A notification ("re-read `settings.view`") is the better
- * message when the value is already durable: the receiver parses the record with the code it is running, a renamed
- * field cannot be replayed into a wrong one, and two concurrent writers converge. But an *uncommitted* value is in no
- * storage yet — there is nothing to re-read — so crossing the window boundary means posting the value. That is what
- * this port is for, and the version is what makes it safe.
- *
- * **The version is seeded from wall time and advanced past everything seen, with the writer as a tie-break.** A write
- * gets a version above every version this window has seen and above the current clock (`Date.now()` in a window), so a
- * window that opens late still writes a version newer than values it never received, while a window's own writes stay
- * strictly increasing even inside one millisecond. A receiver applies a write only when it is strictly newer. Two
- * windows writing in the same millisecond get the same version, and the higher writer id wins in *both* windows — they
- * converge on one value instead of each holding the other's copy until something forces a re-read. Without the
- * tie-break the two copies would be permanently divergent, which is exactly what the value-carrying design has to
- * avoid.
- *
- * **A window that missed a write can ask for it.** `sync(key)` posts a request carrying this window's entry (or
- * nothing), and every holder answers by broadcasting the entry it holds — the same value, the same version. No read
- * mints a version, so the exchange can only adopt entries that are already newer: one round converges every window
- * that receives the messages on the maximum, and a reader can never outrank an editor. The request and report kinds
- * are additive to the wire revision; a build that predates them drops the unknown kind, so a sync against it is a
- * no-op rather than a fault.
- *
- * **The wire carries a revision of its own.** The values are driver-shaped, so a message written by a build whose
- * shapes moved must be dropped rather than half-applied: `v` is checked before any field is trusted. The version
- * orders writes; the revision refuses an incompatible encoder. They answer different questions, and a build change
- * needs the second one even though the first is present.
- *
- * **One channel per driver per window.** A channel is an address, and a driver's live values are not another driver's
- * (P1-D19). A window that has opened no channel for a driver never posts one, and a Node process opens none at all:
- * `BroadcastChannel` exists there but has no second window, and keeping one open would keep the process alive.
- *
- * **No echo, no loop.** `BroadcastChannel` does not deliver a message to the object that posted it, and a received
- * message is applied without being re-posted, so a write cannot bounce between windows.
- *
- * The whole lifecycle of one value — creation, first write, delivery, the version comparison, removal, the driver's
- * commit, a late-joining window, disposal, and every way a message is refused — is documented in
- * `SHARED-VALUES.md` beside this package.
+ * Live values: one driver's in-memory state, versioned per key, in every window.
+ * A value carries its version (wall time advanced past every version seen, writer id as tie-break), and a
+ * receiver applies it only when strictly newer. One `BroadcastChannel` per driver per window; `sync(key)`
+ * retransmits existing entries, so asking never outranks an editor.
  */
 import type { HostSharedValueInterface } from '../contract/host-services'
 import type { ModelDriverId } from '../contract/shared'
@@ -49,16 +10,12 @@ import type { ModelDriverId } from '../contract/shared'
 /** The wire revision of this module's messages. A message with another value is ignored, not decoded. */
 export const SHARED_VALUE_WIRE_VERSION = 1
 
-/**
- * The channel one driver's live values travel on.
- *
- * The driver id is part of the address, so two drivers cannot decode each other's values even in the same window.
- */
+/** The channel one driver's live values travel on; the driver id is part of the address. */
 export function sharedValueChannelName(driverId: ModelDriverId): string {
   return `airi:model-driver:${driverId}:shared`
 }
 
-/** One held value, as an exchange carries it. A `sync` retransmits this unchanged, so it is not a new write. */
+/** One held value, as an exchange carries it; a `sync` retransmits this unchanged, so it is not a new write. */
 export interface SharedValueEntry {
   /** The value; absent on a removal. */
   value?: unknown
@@ -75,7 +32,7 @@ export interface SharedValueWriteMessage {
   key: string
   /** Present for `set` only. Never trusted for `remove`. */
   value?: unknown
-  /** Version of this write: wall time, advanced past everything this window has seen. Compared per key. */
+  /** This write's version: wall time advanced past everything this window has seen; compared per key. */
   version: number
   /** Which window wrote it, so two writes with one version resolve the same way everywhere. */
   writer: string
@@ -100,7 +57,7 @@ export interface SharedValueReportMessage {
 /** One live value, as it crosses a window boundary. */
 export type SharedValueMessage = SharedValueWriteMessage | SharedValueSyncMessage | SharedValueReportMessage
 
-/** The part of `BroadcastChannel` this module uses, so a test can hand in a pair of channels. */
+/** The part of `BroadcastChannel` this module uses. */
 export interface SharedValueChannel {
   postMessage: (message: SharedValueMessage) => void
   addEventListener: (type: 'message', listener: (event: { data: unknown }) => void) => void
@@ -109,43 +66,30 @@ export interface SharedValueChannel {
   close?: () => void
 }
 
+/** Builds the channel for one driver, or `undefined` when this host has none. */
 export type SharedValueChannelFactory = (driverId: ModelDriverId) => SharedValueChannel | undefined
 
-/**
- * The real channel, or `undefined` outside a browser window.
- *
- * The guard is load-bearing for the Node suites: `BroadcastChannel` is a global in Node too, and an instance would
- * keep the process alive waiting for a message another process will never send.
- */
+/** The real channel, or `undefined` outside a browser window. */
 function browserChannel(driverId: ModelDriverId): SharedValueChannel | undefined {
+  // NOTICE: Node also defines `BroadcastChannel`; an open one would keep a suite's process alive.
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined')
     return undefined
   return new BroadcastChannel(sharedValueChannelName(driverId))
 }
 
+/** What a window's live-value hub is built from. */
 export interface DriverSharedValueHubOptions {
   /** How a window's channel is obtained. Defaults to a real `BroadcastChannel` in a browser, none elsewhere. */
   channelFactory?: SharedValueChannelFactory
   /** This window's identity on the wire. Tests pin it; a window mints a random one. */
   writer?: string
-  /**
-   * The clock a version is seeded from.
-   *
-   * Wall time, because a version has to order writes made by a window that never saw the ones before it — a window
-   * that opens while another is dragging holds no value and no history to continue. A suite pins it so two windows can
-   * be put in one millisecond on purpose.
-   */
+  /** The clock a version is seeded from: wall time, so a late window can outrank values it never saw. */
   now?: () => number
-  /** Reported when a value cannot be posted (not structured-cloneable). The local write still stands. */
+  /** Reported when a value cannot be posted (not structured-cloneable); the local write still stands. */
   onError?: (error: unknown) => void
 }
 
-/**
- * The window's live-value state, shared by every handle the driver holds in it.
- *
- * Per window and keyed by driver, exactly like the storage hub: a driver gets one handle per mount, panel and picker,
- * and a write through one must reach the others in the same window. A facade built per handle would split them.
- */
+/** The window's live-value state, one per window and keyed by driver, shared by every handle. */
 export interface DriverSharedValueHub {
   get: (driverId: string, key: string) => unknown | undefined
   set: (driverId: string, key: string, value: unknown) => void
@@ -157,12 +101,7 @@ export interface DriverSharedValueHub {
   dispose: () => void
 }
 
-/**
- * A message is trusted only when every field it needs is the shape this build wrote.
- *
- * Rebuilt rather than passed through, so a stray field cannot reach a receiver, and a message from an incompatible
- * encoder is dropped before its key is even read.
- */
+/** Rebuild an entry from a message; anything not shaped as this build wrote it is dropped. */
 function decodeEntry(value: unknown): SharedValueEntry | undefined {
   if (!value || typeof value !== 'object')
     return undefined
@@ -178,6 +117,7 @@ function decodeEntry(value: unknown): SharedValueEntry | undefined {
   return { value: entry.value, removed: entry.removed, version: entry.version, writer: entry.writer }
 }
 
+/** Decode one wire message, or `undefined` when its revision or shape is not this build's. */
 function decode(data: unknown): SharedValueMessage | undefined {
   if (!data || typeof data !== 'object')
     return undefined
@@ -223,6 +163,7 @@ function decode(data: unknown): SharedValueMessage | undefined {
   return undefined
 }
 
+/** The window's live-value hub: one version clock, one channel per driver. */
 export function createDriverSharedValueHub(options: DriverSharedValueHubOptions = {}): DriverSharedValueHub {
   const factory = options.channelFactory ?? browserChannel
   const writerId = options.writer ?? Math.random().toString(36).slice(2)
@@ -234,12 +175,7 @@ export function createDriverSharedValueHub(options: DriverSharedValueHubOptions 
 
   const id = (driverId: string, key: string) => `${driverId}\u0000${key}`
 
-  /**
-   * The window's version clock.
-   *
-   * Seeded from wall time rather than from zero, which is what makes a late joiner's first write beat values it never
-   * received; every write and every accepted entry moves it forward, so it never goes backwards inside a window.
-   */
+  // Seeded from wall time so a late window's first write beats values it never received.
   let clock = now()
 
   function emit(driverId: string, key: string, value: unknown): void {
@@ -273,17 +209,13 @@ export function createDriverSharedValueHub(options: DriverSharedValueHubOptions 
       channel.postMessage(message)
     }
     catch (error) {
-      // A value that cannot be cloned stays live in this window; the other windows simply never hear it. Reported
-      // rather than swallowed, because a silent half-update is worse than a loud one.
+      // A value that cannot be cloned stays local; reported rather than swallowed.
       onError?.(error)
     }
   }
 
   /**
-   * Adopt an entry unless this window already holds something newer.
-   *
-   * The single place the version rule is applied: a write, a report and a sync's own entry all arrive here. A version
-   * seen in any of them moves the clock, so this window's next write beats a value it merely saw.
+   * Adopt an entry only when it is newer than what this window holds; the one place the version rule runs.
    */
   function apply(driverId: string, key: string, incoming: SharedValueEntry): boolean {
     clock = Math.max(clock, incoming.version)
@@ -321,8 +253,7 @@ export function createDriverSharedValueHub(options: DriverSharedValueHubOptions 
       case 'sync': {
         if (message.entry)
           apply(driverId, message.key, message.entry)
-        // Answer with what this window holds, unchanged. A report is a retransmission, not a new write, so asking can
-        // never outrank an edit; a request and its reports carry the same versions the entries already had.
+        // A report retransmits an entry unchanged, so asking can never outrank an edit.
         const current = entries.get(id(driverId, message.key))
         if (current)
           post(driverId, { v: SHARED_VALUE_WIRE_VERSION, kind: 'report', key: message.key, entry: { ...current } })

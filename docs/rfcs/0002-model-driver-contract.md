@@ -301,6 +301,12 @@ versioning: the same minor version below one point zero, the same major version 
 and a patch difference is compatible. Rejection SHOULD include a readable reason, because the
 failure MUST be presented to the user.
 
+The revision is therefore a full semantic version (`major.minor.patch`), not a `major.minor` pair: a
+driver states which published revision it was built against, and a patch release never changes the
+shape. Only `major` and `minor` decide compatibility, and they decide in both directions for `patch` —
+a driver built against a newer patch than the host runs, exactly as one built against an older patch
+does.
+
 A driver built against an older minor of the same major runs. What its own revision did not define it
 does not report, and the host does not offer the surfaces that depend on it (§6.4).
 
@@ -578,6 +584,22 @@ fixed by the contract revision; adding one is a minor change.
 
 Delivery is ordered per addressed driver and does not wait for completion: two envelopes for one
 driver may be in flight together, and the driver chooses how to handle them.
+
+An envelope is the caller's ordered list and may mix any cue kinds, `capture` included: the host MUST
+NOT refuse a mixed envelope. The order in which a driver applies the cues of one envelope is the
+driver's, so a caller MUST NOT rely on one cue having taken effect before another inside the same
+transaction. A caller that needs the order — a capture that has to show another cue's effect — sends
+the capture in a later transaction.
+
+An envelope's failure is the transaction's failure, not one slot's: a driver that breaks while applying
+a cue fails the whole acknowledgement, and nothing already applied is rolled back. A caller that cannot
+lose the other cues therefore sends a failure-prone cue such as `capture` on its own.
+
+A `capture` acknowledgement is the one result payload the host itself consumes, so it is checked where
+it arrives and not only at the caller: the host MUST reject a result whose bytes are not bytes (a
+base64 string, a plain number array), that names no MIME type, or that has no dimensions. Such a value
+serializes cleanly across every hop, and the only place it would surface otherwise is a text `Blob`
+standing in for a picture.
 
 A correlation value is created by the broker for the whole application, so two windows cannot mint
 the same one; a renderer compares values only against other transactions on its own mount, where an
@@ -884,7 +906,7 @@ the application imports the package yet.
 | `ModelDriverEntryKind` + `EntrypointRequest` + `EntrypointResolution` | `ModelDriverManager.resolveEntrypoint` answers which module implements `provider`/`mount`/`panels`/`picker`/`import` for a given surface and purpose, and `null` for a kind the driver does not ship. The kind is the only distinction between them, and the adapter's loader table is keyed by it. |
 | `LegacyRestorePayload` | The data path for a revert: one model's retained pre-contract entry, carrying the **legacy identity** the legacy record is recreated under. |
 | `PendingModelPayload` | A payload the user did not confirm: AIRI's record, with **no `modelId` and no `profileId`**, so it cannot construct a `LoadCue` and `pending-import` is not a model state. This supersedes the `pending-import` row of §5.1: a state that only exists inside a transaction was a fifth value every reader had to handle, while a payload with no identity is not a model at all. |
-| `isContractCompatible` + `compatibility.ts` | The compatibility predicate, with a readable rejection. A pre-1.0 revision must match the host minor exactly, which is what refuses a `0.0.x` manifest. |
+| `isContractCompatible` + `compatibility.ts` | The compatibility predicate, with a readable rejection. The revision is a full semantic version, so a patch difference is compatible in either direction; a pre-1.0 revision must match the host minor exactly, which is what refuses a `0.0.x` manifest. |
 | `ContractFailureCode.PROFILE_MISSING` | The one unavailable-model reason that is an error rather than a lost referent: a binding whose model resolves and whose profile does not. |
 | `ContractFailureCode.INVALID_ENTRYPOINT` | The manager named a module the adapter cannot import. The adapter never substitutes a default. |
 | `ContractFailureCode.MODEL_REFERENCED` / `PROFILE_REFERENCED` / `CANCELLED` / `WINDOW_GONE` | The reference gate's two refusals (with `ContractFailure.references` naming the character), the never-ran settlement, and the window that went away — distinct from `aborted`, which ran and was stopped. |

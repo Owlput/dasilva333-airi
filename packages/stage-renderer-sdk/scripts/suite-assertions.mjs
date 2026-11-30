@@ -1,15 +1,8 @@
 /**
- * The subset of vitest's API this package's suites use, so files written for `vitest` execute unchanged
- * under `scripts/run-suites.mjs`.
- *
- * Not a test framework: there is no transform, no mocking, no snapshotting, no reporters, and no
- * isolation between suites beyond what each file does itself. It exists only for environments where the
- * real runner cannot start, and `pnpm -F @proj-airi/stage-renderer-sdk test` remains authoritative.
- *
- * `toEqual` is deliberately not `assert.deepStrictEqual`: the suites compare against asymmetric matchers
- * (`expect.objectContaining`) nested inside plain objects and arrays, which a strict deep comparison
- * cannot express. Values without matchers, including `Blob`, `Map` and `Date`, still go through
- * `isDeepStrictEqual`, so prototype and identity semantics are unchanged from vitest's `toEqual`.
+ * The subset of vitest's API this package's suites use, so files written for `vitest` run unchanged under
+ * `scripts/run-suites.mjs`. There is no transform, no mocking, no snapshotting and no reporter.
+ * `toEqual` also accepts asymmetric matchers (`expect.objectContaining`); every other value goes through
+ * `isDeepStrictEqual`, so prototype and identity semantics match vitest.
  */
 import process from 'node:process'
 
@@ -41,11 +34,8 @@ export function it(name, body) {
 export const test = it
 
 /**
- * Hooks, scoped to the suite that declares them (and its descendants), as vitest scopes them.
- *
- * Needed by the app's IPC contract suites, which open a transport per test and must close it even when an assertion
- * fails — an undisposed `BroadcastChannel` keeps the process alive, so a leaked pair hangs the run instead of failing
- * it. Registration is collected per suite; `runAll` applies ancestors outermost-first and unwinds innermost-first.
+ * Hooks scoped to the suite that declares them and its descendants, as vitest scopes them. A leaked
+ * `BroadcastChannel` keeps the process alive, so the app's transport suites close one in teardown.
  */
 export function beforeEach(body) {
   node.beforeEach.push(body)
@@ -156,8 +146,7 @@ export function expect(actual, hint) {
     toBeGreaterThanOrEqual: value => check(actual >= value, `expected ${label(actual)} to be >= ${label(value)}`),
     toBeLessThan: value => check(actual < value, `expected ${label(actual)} to be less than ${label(value)}`),
     toBeLessThanOrEqual: value => check(actual <= value, `expected ${label(actual)} to be <= ${label(value)}`),
-    // Vitest/Jest semantics: `|actual - expected| < 10^-precision / 2`. Here because a driver suite compares fitted
-    // geometry, which is float maths and legitimately never exactly equal.
+    // Vitest/Jest: `|actual - expected| < 10^-precision / 2`. Fitted geometry is float maths, never exactly equal.
     toBeCloseTo: (expected, precision = 2) => check(
       typeof actual === 'number' && Math.abs(actual - expected) < 0.5 * 10 ** -precision,
       `expected ${label(actual)} to be close to ${label(expected)} (±${0.5 * 10 ** -precision})`,
@@ -233,8 +222,7 @@ export async function runAll() {
         results.failed.push({ title: `${title} > ${test.name}`, error })
       }
       finally {
-        // Innermost first, so teardown can rely on what its parent set up. A hook that throws is reported as a
-        // failure of this test rather than aborting the run.
+        // Innermost first, so teardown can rely on what its parent set up; a throwing hook fails this test.
         for (const hook of hooksOf(suite, 'afterEach').reverse()) {
           try {
             await hook()

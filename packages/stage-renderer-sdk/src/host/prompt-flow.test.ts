@@ -1,13 +1,5 @@
 /**
- * The prompt's whole round trip, through the real host, the real adapter and the stub driver's two halves.
- *
- * `prompt-service.test.ts` asserts the rules against a store; this suite asserts that the rules *reach the
- * driver* 鈥?which is the half Phase 1 could not prove because no producer existed for `onResolution`. The chain
- * is: a card snapshot is newer than the store 鈫?a conflict 鈫?the user arbitrates 鈫?the host writes `max + 1`,
- * stores it, and delivers it over IPC-shaped transport to the window running the driver 鈫?the driver records it
- * and the next publication continues from that version.
- *
- * A second chain is the seed: a card-only snapshot reaches the store and the driver in one activation step.
+ * The prompt round trip through the real host, adapter and stub driver: seed, conflict, arbitration, no target window.
  */
 import type { ModelPromptPublication } from '../contract'
 
@@ -36,14 +28,12 @@ function snapshot(overrides: Partial<Omit<ModelPromptPublication, 'modelDriverId
   }
 }
 
-/** Open a window, activate the driver in it, and return the host half a surface would actually use. */
+/** Open a window, activate the driver, and return the host half a surface would use. */
 async function setup() {
   const host = await createInProcessHost()
   const window = await host.openWindow('acting')
 
-  // A mount is what makes this window the address a cue is steered to, and it is also how the host knows a window
-  // is running this driver's code: a surface starts its own entry with `ensureEntry`, so no manager channel need
-  // exist for it (P1-D19).
+  // Registering the mount is also how the host learns this window runs the driver's code.
   const registered = await window.adapter.registerMount({
     driverId: STUB_DRIVER_ID,
     surface: RendererMountSurfaceKind.ACTING,
@@ -80,7 +70,7 @@ describe('prompt round trip through the host', () => {
     })
     expect(result.outcome).toBe(PromptReconciliation.SEEDED)
 
-    // The store, in this window, holds the pair.
+    // This window's store holds the pair.
     const stored = await window.prompts.get(UNPUBLISHED.modelDriverId, UNPUBLISHED.modelId, UNPUBLISHED.profileId)
     expect(stored?.version).toBe(12)
     expect(stored?.tokens).toEqual(['happy', 'wave'])
@@ -95,8 +85,7 @@ describe('prompt round trip through the host', () => {
   it('arbitrates a conflict, writes max + 1, and hands the resolved pair to the driver', async () => {
     const { host, window, prompts } = await setup()
 
-    // The driver published version 1 for the demo model on activation. A card at version 5 with different text is
-    // therefore a conflict: it is above the store and disagrees with it.
+    // The driver published version 1 on activation; a card at 5 with other text conflicts.
     const published = await window.prompts.get(BINDING.modelDriverId, BINDING.modelId, BINDING.profileId)
     expect(published?.version).toBe(1)
 
@@ -116,12 +105,12 @@ describe('prompt round trip through the host', () => {
 
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    // The driver's history now records the decision, which is where a losing publication lives (P1-D26).
+    // The driver's history records the decision.
     const recorded = window.session()!.state.resolutions.at(-1)
     expect(recorded?.version).toBe(6)
     expect(recorded?.text).toBe('Card wins.')
 
-    // After the arbitration, assembly injects the resolved pair and no conflict is raised again for it.
+    // After arbitration, assembly injects the resolved pair.
     const injected = await prompts.injectable({ binding: BINDING, snapshot: card })
     expect(injected?.text).toBe('Card wins.')
 

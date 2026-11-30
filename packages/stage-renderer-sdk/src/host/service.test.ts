@@ -1,10 +1,5 @@
 /**
- * The host service: the operations a host process exposes, driven through its ports.
- *
- * This is the suite the Electron main file could never have — it needs no `BrowserWindow`, no `ipcMain` and no
- * file. What it asserts is the behaviour that used to be untestable in the app: the entry relay answers only the
- * window it asked and gives up on a window that never answers, a mount is only addressable in the window that
- * registered it, the snapshot is persisted, and shutdown closes what it started.
+ * The host service: entry relay, per-window mount ownership, the persisted snapshot, and shutdown.
  */
 import type { ModelDriverHostPush } from './service'
 
@@ -27,7 +22,6 @@ const TABLE = [{
   loadManager: async () => createStubManagerFactory({ state: state(), entries: ENTRIES }),
 }]
 
-/** The fixture's driver state, created once per test by `createService`. */
 let lifecycleState = createStubDriverState()
 function state() {
   return lifecycleState
@@ -113,7 +107,7 @@ function createFixture(options: FixtureOptions = {}): Fixture {
           })
         }
 
-        // A manager-message is the window half's input; its reply comes back the way a window's would.
+        // The manager-message is the window half's input; its reply returns the way a window's would.
         if (message.kind === 'manager-message') {
           queueMicrotask(() => {
             windowHalf.handleMessage(message.message, (reply) => {
@@ -150,7 +144,7 @@ describe('model driver host service', () => {
     const rows = await fixture.service.pullRows({ driverId: STUB_DRIVER_ID })
     expect(rows.ok).toBe(true)
 
-    // The pull went through the entry relay: the manager named the specifier, and the window was asked for it.
+    // The pull went through the entry relay.
     const entry = fixture.pushed.find(push => push.message.kind === 'open-entry')
     expect(entry?.windowId).toBe('w1')
     expect(entry?.message).toMatchObject({ driverId: STUB_DRIVER_ID, specifier: STUB_PROVIDER_SPECIFIER })

@@ -558,8 +558,10 @@ renderer's analyser.
 Live VRM capture re-renders and calls `domElement.toBlob` (`ThreeScene.vue:431-441`), but the
 contract path is now a `capture` cue: the driver encodes its own canvas and returns a
 `CaptureResult` (`mime`, `ArrayBuffer`, `width`, `height`) in `CueAck.results`. The cue payload is
-empty — the caller does not name a background, format, quality or width — and capture must be the
-only cue in its envelope. The broker applies `timeoutMs`; an encode failure is `capture-failed` on
+empty — the caller does not name a background, format, quality or width — and a capture may share an
+envelope with other cues; the order the driver applies them in is the driver's, so a capture that has
+to show another cue's effect travels in a later transaction. The broker applies `timeoutMs`; an
+encode failure is `capture-failed` on
 the result envelope, not an empty success. Capture while
 `paused`/`visible: false` still has to be answered by the driver: it either renders on demand or
 returns a rejected outcome, and it says which.

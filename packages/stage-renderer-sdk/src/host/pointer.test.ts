@@ -1,12 +1,5 @@
 /**
- * The pointer hub: the one conversion from a window's event to a mount's box (§5.2, exit criterion 6, P2-D16).
- *
- * What is asserted here is the arithmetic and the addressing, because those are the two things that go wrong quietly:
- * a coordinate space that is off by the wrong rect draws a hit test where the pointer is not, and a stream delivered
- * to the wrong mount makes two avatars react to one gesture. The DOM listeners themselves live in `MountHost.vue` and
- * are not exercised here (no DOM in a Node suite) — what this suite proves is everything those listeners delegate to,
- * including the second source the platform cursor adds (P3-D31): the conversion is identical, and the event says which
- * measurement it came from.
+ * The pointer hub: client-to-box conversion, per-mount addressing, and the platform-cursor source.
  */
 import type { RendererPointerEvent } from '../contract/host-services'
 import type { PointerBox, RawPointerEvent } from './core/pointer'
@@ -225,8 +218,7 @@ describe('the platform cursor', () => {
     hub.dispatch('mount_a', raw({ clientX: 10, clientY: 10 }))
     hub.setPlatformCursor({ x: 50, y: 50 })
 
-    // Same mount, same box, one physical cursor. The two measurements disagree slightly and only the platform one
-    // survives the cursor leaving the element, so the renderer has to be told which it is steering by (P3-D31).
+    // The two measurements disagree slightly, and only the platform one survives the cursor leaving the element.
     expect(events.map(event => event.source)).toEqual([
       RendererPointerSource.ELEMENT,
       RendererPointerSource.PLATFORM,
@@ -243,8 +235,7 @@ describe('the platform cursor', () => {
     const seeded: RendererPointerEvent[] = []
     hub.service.subscribe('mount_a', event => seeded.push(event))
 
-    // Without the seed a mount under a resting cursor hears nothing until the cursor is moved again, so it has no
-    // gaze at all — the "cursor position at stage load" half of P3-D31.
+    // Without the seed a mount under a resting cursor hears nothing until the cursor moves.
     expect(seeded.map(event => event.point)).toEqual([{ x: 30, y: 30 }])
     expect(seeded[0]?.source).toBe(RendererPointerSource.PLATFORM)
 

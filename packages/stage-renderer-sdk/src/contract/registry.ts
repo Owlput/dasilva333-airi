@@ -1,13 +1,5 @@
 /**
- * What the host registry gives a manager, and what the adapter is allowed to ask it for.
- *
- * Owner: AIRI implements this side; the driver's manager consumes `RegistryHandle` and a renderer's
- * adapter consumes `HostRegistryClient`.
- *
- * The two halves exist for the same reason: **a driver's manager runs where there is no DOM**, so
- * anything that needs a renderer — listing models, probing a package, publishing a prompt — has to
- * be asked for rather than done locally. A `RegistryHandle` is how a manager asks; it carries no
- * storage and no mount, because those live in a window the manager does not own.
+ * What the host registry gives a manager, and what a renderer's adapter may ask it for.
  */
 import type { CueWithdrawalReport, CueWithdrawalRequest } from './cues'
 import type { HostLogger } from './host-services'
@@ -22,29 +14,15 @@ import type {
 } from './shared'
 
 /**
- * One opaque message between a manager and a window that is running its code.
- *
- * The host transports these and does **not** interpret them: the driver owns the message format, its
- * versioning and its failure reporting (RFC §4.2, D3). Two members, both required, because a channel
- * that can send but never receive is a broadcast, not a conversation.
- *
- * A channel is bound to the window that requested it and to the driver that requested it. The host
- * drops a message whose sender is not that window, which is the whole of the authentication story:
- * there is no handshake for the host to get wrong, because the channel exists only for the pair the
- * registry created.
+ * One opaque channel between a manager and a window running its code, carried unread and bound to
+ * that window and driver.
  */
 export interface ManagerChannel {
   send: (message: unknown) => void
   onMessage: (handler: (message: unknown) => void) => Unsubscribe
 }
 
-/**
- * Refusal reasons for `RegistryHandle.requestRenderer`.
- *
- * Host-owned, and exhaustive: each one is a different user-facing situation (no window, the entry
- * failed to start, the driver is off, the app is going down), so a driver never has to invent a
- * reason and the host never has to guess which one it meant.
- */
+/** Why `requestRenderer` refused. */
 export enum RendererRequestRefusal {
   /** No renderer exists and the shared background window could not be started. */
   WINDOW_UNAVAILABLE = 'window-unavailable',
@@ -56,6 +34,7 @@ export enum RendererRequestRefusal {
   SHUTTING_DOWN = 'shutting-down',
 }
 
+/** The channel, or why there is none. */
 export type RequestRendererResult
   = | { ok: true, channel: ManagerChannel }
     | { ok: false, reason: RendererRequestRefusal }
@@ -70,17 +49,8 @@ export interface RendererRequest {
 }
 
 /**
- * What a manager is told changed, and the only two things it has to care about.
- *
- * `drivers` is the coarse signal: the driver list or an enable flag moved, so re-read `listDrivers`
- * and `isEnabled` rather than trusting a copy. It is deliberately not sent for row-cache writes —
- * those are the host's bookkeeping, and a manager hearing about its own completed pull would have
- * nothing to do with it.
- *
- * `channel-closed` is addressed, because the channel is the registry's object: the registry opened it,
- * cached it and is the one told when its window went away. A manager that keeps a channel — as a
- * driver must, since reopening one restarts the entry — is therefore told *which* address it lost,
- * instead of having to infer it from a send that cannot fail.
+ * What a manager is told changed: the driver list or an enable flag (re-read, do not trust a copy),
+ * and a channel it lost.
  */
 export type RegistryChange
   = | { kind: 'drivers' }
@@ -94,21 +64,14 @@ export type RegistryChange
     }
 
 /**
- * The registry, as a driver's manager sees it.
- *
- * `requestRenderer` reuses a live renderer first — one serving the named surface, then any live
- * renderer — and starts the driver's provider entry there, or reuses the channel the manager already
- * has to it. With no live renderer able to serve it, the host starts the shared background window and
- * runs the entry there. A channel that closes later is reported through `onChange`; the manager drops
- * it, and the next `requestRenderer` for that address opens it again rather than reaching into the row
- * cache.
- *
- * There is deliberately **no `storage` here**: main has no IndexedDB (D1). A manager that needs
- * storage asks for a renderer and uses `HostStorageInterface` inside it.
+ * The registry as a driver's manager sees it; it carries no storage, so persistence goes through a renderer.
  */
 export interface RegistryHandle {
   log: HostLogger
-  /** Ask the host for a renderer able to run this driver's code. Addressed like a cue. */
+  /**
+   * Ask for a renderer able to run this driver's code; a live one is reused, otherwise the background
+   * window starts.
+   */
   requestRenderer: (request: RendererRequest) => Promise<RequestRendererResult>
   /** Ordinary registry operations; the manager may use them directly. */
   listDrivers: () => DriverInfo[]
@@ -118,16 +81,7 @@ export interface RegistryHandle {
 }
 
 /**
- * Which of a driver's renderer modules is being asked for (C15).
- *
- * This enum is **the only distinction** between the modules a driver ships. Every one of them is addressed the
- * same way: `EntrypointRequest` names a kind and an address, the manager answers with one specifier, and the
- * adapter imports it through its loader table. Nothing in the host takes a different path because a module
- * exports functions instead of a component, or because it is about import instead of display.
- *
- * The set is fixed by the contract revision and mirrors the subpaths a first-party driver ships: an implementation
- * is one module per kind, and a driver that does not ship one of the optional kinds answers "no entry" rather
- * than the host substituting a default.
+ * Which of a driver's renderer modules is being asked for; a missing optional kind answers "no entry".
  */
 export enum ModelDriverEntryKind {
   /** The module exporting `startProviderEntry`; it returns the `DriverProviderEntry` the manager talks to. */
@@ -138,17 +92,11 @@ export enum ModelDriverEntryKind {
   PANELS = 'panels',
   /** The module exporting the model picker component. */
   PICKER = 'picker',
-  /** The module exporting `createImportEntry`, the host import panel's driver half (§5.3). */
+  /** The module exporting `createImportEntry`, the host import panel's driver half. */
   IMPORT = 'import',
 }
 
-/**
- * What the adapter asks the manager, and what the registry forwards.
- *
- * Addressed like a cue — driver, surface, purpose — because the same driver may ship one mount for a
- * stage and a different one for a settings preview, and because "which entry" is a driver decision
- * that can depend on where it is going.
- */
+/** What the adapter asks the manager, addressed like a cue. */
 export interface EntrypointRequest {
   driverId: ModelDriverId
   kind: ModelDriverEntryKind
@@ -157,12 +105,8 @@ export interface EntrypointRequest {
 }
 
 /**
- * The manager's answer: a module specifier the adapter's own build-time loader table resolves.
- *
- * The manager chooses; the adapter imports what it named and makes no decision of its own. An unknown
- * specifier is `INVALID_ENTRYPOINT` with a readable reason, never a silent fallback to another entry.
- * `null` means the driver does not ship that kind at all (no picker, no panels), which is a value
- * rather than a failure: the host shows no UI there instead of inventing one.
+ * A module specifier the adapter's loader resolves, or `null` when the driver ships no such kind.
+ * An unknown specifier is `INVALID_ENTRYPOINT`.
  */
 export type EntrypointResolution = { specifier: string } | null
 
@@ -175,6 +119,7 @@ export interface MountRegistrationRequest {
   windowId: string
 }
 
+/** Why a mount registration was refused. */
 export enum MountRegistrationRefusal {
   /** The user turned this driver off; no mount of it may exist. */
   DRIVER_DISABLED = 'driver-disabled',
@@ -182,31 +127,17 @@ export enum MountRegistrationRefusal {
   SHUTTING_DOWN = 'shutting-down',
 }
 
+/** The registry-issued mount id, or why none was issued. */
 export type MountRegistrationResult
   = | { ok: true, mountId: MountId }
     | { ok: false, reason: MountRegistrationRefusal }
 
 /**
- * The registry client a renderer's adapter holds.
- *
- * `registerMount` is the **only** way a mount identity comes into existence: the registry issues it,
- * so a renderer cannot construct one and a forged mount target has no value to forge. A mount is
- * unaddressable between being created and this response arriving, and readiness does not begin before
- * it.
- *
- * Unregistering is not here: a mount leaves when it unmounts or when its window goes away, and both
- * of those are host events the registry observes itself (`ModelDriverMountRegistry.unregister` is the
- * host-side call). A renderer that could unregister was a renderer that could also unregister
- * another window's mount.
+ * The registry client a renderer's adapter holds; `registerMount` is the only source of mount ids.
  */
 export interface HostRegistryClient {
+  /** The only source of a mount id; a mount is unaddressable until it answers. */
   registerMount: (request: MountRegistrationRequest) => Promise<MountRegistrationResult>
-  /**
-   * Route a withdrawal request to the manager of one driver.
-   *
-   * A renderer-side panel or a diagnostics surface can withdraw work it did not start, so the client
-   * exposes the request itself rather than a "cancel my transaction" convenience: the six values are
-   * the same ones the manager answers.
-   */
+  /** Route a withdrawal request to one driver's manager. */
   withdraw: (request: CueWithdrawalRequest) => Promise<ContractResult<CueWithdrawalReport>>
 }

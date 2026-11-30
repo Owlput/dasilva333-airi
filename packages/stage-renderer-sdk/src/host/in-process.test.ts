@@ -1,19 +1,5 @@
 /**
- * The chain the dev route demonstrates by hand, asserted end to end with no Electron.
- *
- * The route at `/devtools/model-driver-stub` was the only place the *whole* Phase 1 path ran: row pull →
- * manager → `requestRenderer` → a window's provider entry → a registry-issued mount id → the readiness walk →
- * a cue → its settlement → capture. Every piece had a unit suite, but nothing composed the real service with the
- * real adapter, so the composition itself was checked by a human pressing buttons (§4.9 criterion 2).
- *
- * This suite is that composition: `createInProcessHost` runs the real `ModelDriverHostService` and one real
- * `ModelDriverAdapter` per window, joined by a transport that hands a push to the adapter that pretended to
- * receive it. The assertions are written against what the route displayed, so a regression shows up here rather
- * than in a screenshot.
- *
- * What is still manual, and why: the Electron `webContents` identity, the eventa hop, `state.json` on disk, the
- * `BrowserWindow` itself, and the shared background window. Those are embedder resources; a headless suite would
- * have to fake the thing it is meant to prove.
+ * The whole chain end to end with no Electron: row pull, mount registration, readiness, cue settlement, and capture.
  */
 import type { ContractResult } from '../contract'
 import type { InProcessWindow } from './testing'
@@ -52,13 +38,7 @@ async function waitFor(condition: () => boolean, label: string, attempts = 100):
   throw new Error(`Timed out waiting for ${label}`)
 }
 
-/**
- * A window with an `acting` mount that is ready — the state every button on the dev route needs first.
- *
- * The order is the route's, and each step is load-bearing: the registry issues the id, `mounting` is the only
- * legal way out of `unmounted`, the entry must run *in this window* before the mount can receive, and only then
- * may the mount become ready.
- */
+/** A window with an `acting` mount that is ready: register, mounting, entry, then ready-for-model. */
 async function mountActing(window: InProcessWindow) {
   const registered = await window.adapter.registerMount({ driverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
   if (!registered.ok)
@@ -83,8 +63,7 @@ describe('in-process host', () => {
     const host = await createInProcessHost()
     const window = await host.openWindow('w1')
 
-    // Unaddressed on purpose: a pull may be served by any window that can run the driver, and the answer is what
-    // the registry caches — not a push (§4.3).
+    // Unaddressed: a pull may be served by any window that can run the driver.
     const rows = unwrap(await window.adapter.pullRows(STUB_DRIVER_ID))
 
     expect(rows).toHaveLength(1)
@@ -134,7 +113,6 @@ describe('in-process host', () => {
     expect(ack.nonce).toBe(receipt.nonce)
     expect(ack.results[0]).toMatchObject({ status: 'resolved', value: { kind: CueKind.LOAD } })
 
-    // The mount is the thing that answered: it recorded the envelope and applied the model.
     expect(window.session()?.mounts[0]?.received).toHaveLength(1)
     expect(window.session()?.mounts[0]?.modelIds).toEqual([STUB_DEMO_MODEL.modelId])
 
@@ -176,7 +154,7 @@ describe('in-process host', () => {
       target: { modelDriverId: STUB_DRIVER_ID, surface: RendererMountSurfaceKind.STAGE, purpose: RendererMountPurpose.STAGE },
     }))
 
-    // A settled answer, not an error: nothing was mounted at that address (§9.1).
+    // A settled answer, not an error: nothing was mounted at that address.
     const ack = unwrap(await receipt.settled)
     expect(ack.handled).toBe(false)
     expect(ack.results.every(slot => slot.status === 'rejected' && slot.reason === CueRejection.NO_TARGET)).toBe(true)
@@ -194,12 +172,11 @@ describe('in-process host', () => {
     const two = await mountActing(second)
     expect(one.mountId).not.toBe(two.mountId)
 
-    // One origin: a driver's namespace is per driver, not per window, so a write in one window is visible in
-    // the other through the same primitives (P1-D25).
+    // One namespace per driver, not per window.
     await first.adapter.storageFor(STUB_DRIVER_ID).set('settings/scale', 2)
     expect(await second.adapter.storageFor(STUB_DRIVER_ID).get('settings/scale')).toBe(2)
 
-    // Both windows hold a matching mount, and the host delivers the transaction to exactly one of them.
+    // Both windows hold a matching mount; the host delivers the transaction to exactly one.
     const receipt = unwrap(await first.adapter.cues.send({
       cues: [{ kind: CueKind.ACT, actToken: 'happy' }],
       source: CueSource.USER,
@@ -248,8 +225,7 @@ describe('in-process host', () => {
     if (!settled.ok)
       expect(settled.error.code).toBe(ContractFailureCode.CANCELLED)
 
-    // The dev route's "Abort current" button used to send exactly this, with no target — which §9.7 says is
-    // malformed. Asserting the refusal is what keeps the route's remaining call honest.
+    // A withdrawal with no target is malformed.
     const malformed = await window.adapter.withdraw({ kind: CueWithdrawalKind.ABORT_CURRENT, modelDriverId: STUB_DRIVER_ID })
     expect(malformed.ok).toBe(false)
     if (!malformed.ok)
@@ -293,8 +269,7 @@ describe('in-process host', () => {
     const window = await host.openWindow('w1')
     const { session } = await mountActing(window)
 
-    // A cue the mount will hold: the driver is gated before it answers, so the transaction is running when the
-    // window goes away.
+    // The mount holds this cue until the gate opens.
     let open: () => void = () => {}
     session.state.deliverGate = new Promise<void>((resolve) => {
       open = resolve
@@ -309,9 +284,7 @@ describe('in-process host', () => {
 
     await window.close()
 
-    // The host settles the transaction it delivered — but the window it belonged to is gone, so the settlement
-    // is addressed at nobody. That is the same shape the app has: `emitToWindow` returns `false` for a destroyed
-    // window, which is why the *receiving* side is what has to notice, not the sender.
+    // The settlement is addressed at a window that is gone; the sending side still succeeded.
     expect(host.service.broker.pendingCount()).toBe(0)
     expect(host.pushes()).toContainEqual(
       expect.objectContaining({ windowId: 'w1', kind: 'cue-settled', nonce: receipt.nonce, delivered: false }),

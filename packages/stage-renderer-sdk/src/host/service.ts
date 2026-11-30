@@ -1,20 +1,6 @@
 /**
- * The host service: everything a host process does *with* the host core, minus the process.
- *
- * The host core (`./core/`) owns the registry, the broker, the mounts and the stores, but it answers only
- * through interfaces a host has to wire: a renderer host port, an event handler, a state file. This module is
- * the bundle of behaviour that used to live in Electron main — the operations a window may call, the entry
- * relay and its timeout, the manager-channel dispatch, the `state.json` debounce, the window-closed and
- * shutdown ordering — expressed against four ports:
- *
- *   - **transport** — deliver one message to one window, and say whether it landed;
- *   - **windows** — which renderers are live, start the shared background window, close it at shutdown;
- *   - **state** — read and write the snapshot;
- *   - **scheduler** — timers, so a test does not wait ten seconds for an entry that never answers.
- *
- * What is deliberately *not* here: resolving a sender's identity from an IPC event, creating a
- * `BrowserWindow`, reading a path. Those are the embedder's resources, and every handler below takes a
- * `windowId` the embedder has already attributed rather than trusting a payload to name one.
+ * The host service: everything a host process does with the host core, minus the process.
+ * Four ports — transport, windows, state and scheduler — and no Electron underneath.
  */
 import type {
   ContractResult,
@@ -54,19 +40,14 @@ import { createMountRegistry } from './core/mounts'
 import { createDriverRegistry } from './core/registry'
 import { createConsoleLogger } from './logging'
 
+/** Where the host's state snapshot is read and written. */
 export interface ModelDriverHostStateStore {
   /** The snapshot the last run wrote, or `undefined` on a first run. */
   read: () => Promise<DriverStateSnapshot | undefined>
   write: (snapshot: DriverStateSnapshot) => Promise<void>
 }
 
-/**
- * One message the host has to hand a window.
- *
- * The host core decides *what* to say; the embedder decides how it reaches a process. Naming the messages
- * rather than exporting an event contract is what keeps this module transport-free: the embedder switches on
- * `kind` and emits its own IPC event.
- */
+/** One message the host hands a window; the embedder switches on `kind`. */
 export type ModelDriverHostPush
   = | { kind: 'cue-settled', nonce: number, result: ContractResult<CueAck> }
     | {
@@ -78,20 +59,16 @@ export type ModelDriverHostPush
       purpose?: RendererMountPurpose
     }
     | { kind: 'manager-message', driverId: ModelDriverId, message: unknown }
-    /**
-     * A publication the user arbitrated, on its way back to the driver that owns the prompt (§5.4, D26).
-     *
-     * Addressed by driver because only the window running that driver's entry can deliver it to
-     * `HostPromptService.onResolution`. It carries no ack: the host has already written the store and the card,
-     * and the driver's bookkeeping failing is logged rather than retried.
-     */
+    /** A user-arbitrated publication for the driver that owns the prompt. */
     | { kind: 'prompt-resolution', driverId: ModelDriverId, publication: ModelPromptPublication }
 
+/** Delivers one host message to one window. */
 export interface ModelDriverHostTransport {
   /** Deliver one message to one window. `false` means it did not land — a closed window, or a dead context. */
   push: (windowId: string, message: ModelDriverHostPush) => boolean
 }
 
+/** The renderer windows the host may reach. */
 export interface ModelDriverHostWindows {
   /** The windows that identified themselves and can host driver code. Never the background window. */
   liveWindows: () => string[]
@@ -103,18 +80,20 @@ export interface ModelDriverHostWindows {
   closeBackgroundWindow: () => Promise<void>
 }
 
+/** What the host service is built from. */
 export interface ModelDriverHostServiceOptions {
-  /** The static first-party table (§4.2 step 1). */
+  /** The static first-party driver table. */
   table: DriverTableEntry[]
   state: ModelDriverHostStateStore
   transport: ModelDriverHostTransport
   windows: ModelDriverHostWindows
   logger?: HostLogger
-  /** How long a window has to answer an entry request before it is refused (§4.3 `entry-failed`). */
+  /** How long a window has to answer an entry request before it is refused. */
   entryTimeoutMs?: number
   scheduler?: BrokerScheduler
 }
 
+/** The operations a host exposes around its driver registry, broker and mounts. */
 export interface ModelDriverHostService {
   readonly mounts: LiveMountRegistry
   readonly registry: DriverRegistry
@@ -149,13 +128,7 @@ export interface ModelDriverHostService {
   /** A message the manager sent down its channel, attributed to the window that sent it. */
   managerMessage: (windowId: string, payload: { driverId: ModelDriverId, message: unknown }) => Promise<ContractResult<void>>
   /**
-   * Hand an arbitrated publication back to the driver that owns it (§5.4, D26).
-   *
-   * The caller is the window that ran the arbitration (its card and store write already committed); this delivers
-   * the pair to every window holding a manager channel for that driver, which in practice is the one running its
-   * entry. `delivered: 0` is not an error the user can act on — it means no window is running the driver right
-   * now — but it is reported rather than swallowed, because "the driver never heard about the decision" is a
-   * fact a diagnostics surface should be able to show.
+   * Hand an arbitrated publication to every window running that driver; `delivered: 0` is reported, not swallowed.
    */
   deliverPromptResolution: (windowId: string, payload: {
     driverId: ModelDriverId
@@ -163,16 +136,19 @@ export interface ModelDriverHostService {
   }) => Promise<ContractResult<{ delivered: number }>>
 }
 
+/** How long a window may take to answer an entry request. */
 const DEFAULT_ENTRY_TIMEOUT_MS = 10_000
 /** Collapse boot-time bursts of flag/row events into one write. */
 const PERSIST_DEBOUNCE_MS = 250
 
+/** An entry request waiting for a window to answer. */
 interface PendingEntry {
   windowId: string
   timer: unknown
   resolve: (result: { ok: true } | { ok: false, message: string } | undefined) => void
 }
 
+/** A manager channel, per window and driver. */
 interface ChannelEntry {
   windowId: string
   driverId: ModelDriverId
@@ -181,6 +157,7 @@ interface ChannelEntry {
 
 const okVoid = (): { ok: true, value: undefined } => ({ ok: true, value: undefined })
 
+/** Build the host service over its table, state, transport and window ports. */
 export function createModelDriverHostService(options: ModelDriverHostServiceOptions): ModelDriverHostService {
   const logger = options.logger ?? createConsoleLogger()
   const scheduler: BrokerScheduler = options.scheduler ?? {
@@ -224,13 +201,12 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
     logger,
     scheduler,
     deliver: (windowId, nonce, result) => {
-      // Acceptance already happened; this is the settlement, delivered to the adapter that asked rather than
-      // decided there (§4.4 step 7).
+      // Acceptance already happened; this is the settlement for the adapter that asked.
       transport.push(windowId, { kind: 'cue-settled', nonce, result })
     },
   })
 
-  // A mount moving to a ready state is what makes a queued transaction deliverable (§4.4 step 3).
+  // A mount moving to a ready state makes a queued transaction deliverable.
   mounts.onChanged(() => broker.pump())
 
   const flushState = (): Promise<void> => {
@@ -258,8 +234,7 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
   }
 
   registry.onEvent((event) => {
-    // `rows` means the cache was just written from a real read, so it is worth persisting. The re-read on a
-    // `model-list-changed` happens in the host core, not here (P1-D20).
+    // `rows` means the cache was just written; `model-list-changed` re-reads in the host core, not here.
     if (event.kind === 'flags' || event.kind === 'rows')
       schedulePersist()
   })
@@ -294,10 +269,7 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
   }
 
   /**
-   * Ask one window for a driver's provider entry (§4.3 `openProviderEntry`).
-   *
-   * The manager names the specifier — this function only relays it; the window imports it through its own
-   * loader table (§4.7 step 3-4). A window that never answers is refused rather than awaited forever.
+   * Ask one window for a driver's provider entry, refusing one that does not answer in time.
    */
   async function openProviderEntry(windowId: string, request: RendererRequest): Promise<RequestRendererResult> {
     const resolution = await registry.resolveEntrypoint({
@@ -376,8 +348,7 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
     async start() {
       const persisted = await options.state.read()
       await registry.load(options.table, persisted)
-      // Writing once at boot normalizes the file: first run creates it, and a refused declaration is recorded
-      // where the next boot will read the same flags.
+      // Writing once at boot normalizes the file and records refused declarations.
       await flushState()
     },
 
@@ -392,9 +363,7 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
         pending.resolve(undefined)
       }
 
-      // The transactions are settled before the mounts are dropped, because unregistering emits a change that
-      // pumps the broker — and a pump with no candidates would settle queued work `NO_TARGET` instead of
-      // reporting that the window it was waiting on went away (§4.4 step 8).
+      // Settle before dropping mounts: a pump with no candidates would settle queued work `NO_TARGET` instead.
       const affected = new Set((await mounts.findBy({ windowId })).map(mount => mount.modelDriverId))
       broker.windowClosed({ windowId, drivers: affected })
 
@@ -426,7 +395,7 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
 
       channels.clear()
 
-      // The host started the window for the registry, so the host closes it (D11, §4.3 `Quit`).
+      // The host started the window, so the host closes it.
       await windows.closeBackgroundWindow()
     },
 
@@ -515,17 +484,14 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
     },
 
     async deliverPromptResolution(_windowId, payload) {
-      // Two kinds of window can run a driver's code, and neither implies the other (P1-D19): the one the manager
-      // opened a channel to, and the one holding a mount — a surface starts its own entry with `ensureEntry`, so a
-      // window can run the driver without any manager channel ever existing for it. Both are addressed by driver.
+      // Two kinds of window can run a driver's code: the channel's, and a mount's; neither implies the other.
       const channelWindows = [...channels.entries()]
         .filter(([, channel]) => channel.driverId === payload.driverId)
         .map(([key]) => key.slice(0, key.indexOf('\u0000')))
       const mountWindows = (await mounts.findBy({ modelDriverId: payload.driverId }))
         .map(mount => mount.windowId)
 
-      // Addressed by driver, not broadcast: a window that does not run this driver's entry has nothing to hand
-      // the pair to, and the adapter drops it if it does arrive (it is a missing capability, not an error).
+      // Addressed by driver, not broadcast: a window with no entry to hand it to drops it.
       let delivered = 0
       for (const target of new Set([...channelWindows, ...mountWindows])) {
         const landed = transport.push(target, {

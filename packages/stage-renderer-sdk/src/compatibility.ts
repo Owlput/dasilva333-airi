@@ -1,38 +1,24 @@
 /**
- * Contract compatibility: the predicate the host applies when it **reads a declaration**, before any
- * driver code runs (RFC §6.2, C14).
+ * Contract compatibility (RFC §6.2, C14):
+ *   - a patch difference is compatible, in either direction;
+ *   - below 1.0 the minor must match exactly;
+ *   - from 1.0 the major must match, and an older (or equal) minor is accepted;
+ *   - a pre-1.0 revision and a 1.0+ one never pair.
  *
- * Two rules, and they are different rules on purpose:
- *
- *   - **below 1.0** the minor version must match exactly. Everything is still being reshaped, so a
- *     `0.0` driver and a `0.1` host are not two revisions of one contract — they are a draft and a
- *     published shape, and neither side can know what the other means by a field;
- *   - **from 1.0** the major version must match, and a lower minor is accepted: a driver built
- *     against an older minor of the same major runs, offering only what its revision defined
- *     (RFC §6.2). A patch difference is compatible by definition — `ModelDriverContractVersion` has
- *     no patch component, so a patch difference is not expressible and needs no rule.
- *
- * The rejection carries a readable reason rather than a code alone, because it is presented to the
- * user: an incompatible driver is not a crash, it is a driver this build cannot speak to, and the
- * user's action is to update AIRI or the driver.
+ * Refusals carry a readable reason because they are shown to the user.
  */
 import type { ContractFailure, ContractResult, ModelDriverContractVersion } from './contract/shared'
 
 import { ContractFailureCode, MODEL_DRIVER_CONTRACT_VERSION } from './contract/shared'
 
-/** `major.minor`, for messages a person reads. */
+/** `major.minor.patch`, for messages a person reads. */
 export function formatContractVersion(version: ModelDriverContractVersion): string {
-  return `${version.major}.${version.minor}`
+  return `${version.major}.${version.minor}.${version.patch}`
 }
 
 /**
- * Whether the host can speak to a driver that declares `declared`.
- *
- * Returns the declared revision on success — the host's own is only the thing it is compared
- * against, and handing back the declaration keeps the caller from restating which version it speaks.
- *
- * `host` exists so the predicate is testable without pretending to be a different build; production
- * leaves it out and compares against `MODEL_DRIVER_CONTRACT_VERSION`.
+ * Whether the host can speak to a driver that declares `declared`, answered with the declared revision.
+ * `host` exists so the predicate is testable; production leaves it out.
  */
 export function isContractCompatible(
   declared: ModelDriverContractVersion,
@@ -40,6 +26,8 @@ export function isContractCompatible(
 ): ContractResult<ModelDriverContractVersion> {
   const declaredText = formatContractVersion(declared)
   const hostText = formatContractVersion(host)
+
+  // Patch never decides: neither branch below reads it.
 
   if (declared.major < 1 && host.major < 1) {
     if (declared.minor === host.minor)

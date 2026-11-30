@@ -1,16 +1,5 @@
 /**
- * The renderer adapter against a fake host: the ordinary paths, one at a time.
- *
- * This suite lives with the adapter because the adapter is part of the contract package: it is the renderer
- * half of RFC 0002, it has no transport of its own, and an application that consumed it would otherwise be the
- * only place its behaviour was ever exercised. Every case here is a path that actually broke in Phase 1 — an
- * entry started twice, an entry replaced under its own mounts, a settlement that arrived before anyone was
- * listening, a readiness step the host refused and nobody noticed.
- *
- * Both sides are faked deliberately, and neither is a mock: `HostClient` is a plain object because it is an
- * interface, and the driver is a small module defined below because the *protocol* between a manager and
- * its window half is the driver's own business — the host never reads it. What is real is the adapter's
- * plumbing: identity caching, the settlement buffer, the entry lifecycle and the message round trip.
+ * The renderer adapter against a fake host: identity, settlement buffering, entries, storage, pointer and prompts.
  */
 import type { CueAck, CueEnvelopeInput, CueWithdrawalReport } from '../contract/cues'
 import type { HostLogger, HostServices, ModelPromptPublication, RendererPointerEvent } from '../contract/host-services'
@@ -42,9 +31,6 @@ const PURPOSE = RendererMountPurpose.ACTING
 
 /**
  * The window's primitives: a map, plus a recorder for prompt publications.
- *
- * This is deliberately everything the adapter is given — no driver namespace, no per-driver map. The adapter
- * composes those, and the isolation test below reads this map to prove it.
  */
 function createMemoryWindowStorage() {
   const map = new Map<string, unknown>()
@@ -76,11 +62,7 @@ function createMemoryWindowStorage() {
 }
 
 /**
- * The driver, as a module this build ships.
- *
- * It speaks one message: `{ type: 'call', id, method: 'list-models' }`, answered through the `send` the adapter
- * handed it. The protocol is deliberately this small — the adapter must carry whatever a driver says without
- * reading it.
+ * A driver module speaking one message, `{ type: 'call', id, method: 'list-models' }`, answered through `send`.
  */
 function createProviderModule() {
   const started: Array<{ driverId: ModelDriverId, services: HostServices }> = []
@@ -138,11 +120,7 @@ function ack(handled: boolean, nonce = 1): ContractResult<CueAck> {
 }
 
 /**
- * The host, as the adapter sees it.
- *
- * Every member records what it was asked and answers the way a host does, including the two shapes that
- * matter: a settlement is pushed rather than returned, and an entry request is answered by the window rather
- * than by the call.
+ * The host as the adapter sees it: calls are recorded, a settlement is pushed, and the window answers entries.
  */
 function createFakeHost(options: {
   settleAtAccept?: boolean
@@ -254,8 +232,7 @@ function createFakeHost(options: {
       const settledImmediately = options.settleAtAccept ? ack(false, nonces) : undefined
       const submitted: ModelDriverSubmitAck = { nonce: nonces, ...(settledImmediately ? { settledImmediately } : {}) }
 
-      // A settlement that arrives while `submitCue` is still returning: the adapter has to keep it, because the
-      // caller has no resolver attached yet.
+      // A settlement that arrives while `submitCue` is still returning must be kept.
       if (options.settleOnPush) {
         for (const handler of [...settledHandlers])
           handler({ nonce: nonces, result: ack(true, nonces) })
@@ -329,8 +306,7 @@ async function createAdapter(options: Parameters<typeof createFakeHost>[0] = {},
   const host = createFakeHost(options)
   const driver = createProviderModule()
   const memory = createMemoryWindowStorage()
-  // The four renderer entries a driver ships, as this build would map them. The components are opaque objects:
-  // what the adapter owes is *the module the manager named*, not a rendering.
+  // The renderer entries a driver ships; the components are opaque because only the module matters.
   const mountComponent = { name: 'TestMount' }
   const pickerComponent = { name: 'TestPicker' }
   const panels = [{ id: 'test-panel', label: 'Test panel', component: async () => ({ default: { name: 'TestPanel' } }) }]
@@ -453,7 +429,6 @@ describe('model driver adapter', () => {
     if (!receipt.ok)
       throw new Error('the host refused the cue')
 
-    // No `settle()` call: the answer was pushed while `submitCue` was still returning.
     expect(await receipt.value.settled).toEqual(ack(true))
   })
 
@@ -476,8 +451,7 @@ describe('model driver adapter', () => {
     expect(adapter.entries().size).toBe(1)
     expect(driver.started).toHaveLength(1)
 
-    // The host now asks for the entry it can already reach: the window must answer, not replace the half that
-    // owns this window's mounts.
+    // The host asks for an entry it can already reach: answer it, don't replace the half owning this window's mounts.
     host.openEntry('entry_1')
     await new Promise(resolve => setTimeout(resolve, 0))
 
@@ -490,7 +464,6 @@ describe('model driver adapter', () => {
     const { host, adapter } = await createAdapter()
     await adapter.ensureEntry(DRIVER_ID)
 
-    // A driver-protocol call, answered by the driver half on the other side of the adapter's plumbing.
     host.managerMessage({ type: 'call', id: 1, method: 'list-models' })
     await new Promise(resolve => setTimeout(resolve, 0))
 
@@ -522,7 +495,6 @@ describe('model driver adapter', () => {
     expect(await secondStorage.get('settings')).toBeUndefined()
     expect(await secondStorage.keys()).toEqual([])
 
-    // A panel in this window reaches the same namespace through the adapter, without being the driver.
     expect(await adapter.storageFor(DRIVER_ID).get('settings')).toEqual({ volume: 0.5 })
 
     // What the embedder gave the adapter is primitives: the composed path is the adapter's doing.
@@ -548,8 +520,7 @@ describe('model driver adapter', () => {
 
     expect(driver.resolutions).toEqual([{ driverId: DRIVER_ID, publication }])
 
-    // A resolution for a driver this window does not run has nothing to deliver to, and is dropped rather than
-    // treated as an error: the host addresses the window that runs the driver, and a broadcast is not one.
+    // A resolution for a driver this window does not run is dropped, not an error.
     host.promptResolution('ai.moeru.airi.test.adapter.absent', publication)
     await new Promise(resolve => setTimeout(resolve, 0))
 
@@ -574,8 +545,6 @@ describe('model driver adapter', () => {
     if (picker.ok)
       expect(picker.value).toBe(pickerComponent as never)
 
-    // One kind, one path: the import entry is loaded by the same call as the three above, and what it exports is
-    // the only difference.
     const importEntryResult = await adapter.importEntry(DRIVER_ID)
     expect(importEntryResult.ok).toBe(true)
     if (importEntryResult.ok)
@@ -591,7 +560,6 @@ describe('model driver adapter', () => {
     if (entry.ok)
       expect(typeof entry.value?.probe).toBe('function')
 
-    // An import does not start a provider, but it still writes through this window's one container for the driver.
     expect(adapter.servicesFor(DRIVER_ID)?.modelDriverId).toBe(DRIVER_ID)
   })
 
@@ -644,7 +612,7 @@ describe('model driver adapter', () => {
     if (!services)
       return
 
-    // Two mounts in one window is exactly the case a single global coordinate space breaks (exit criterion 6).
+    // Two mounts in one window is the case a single global coordinate space breaks.
     adapter.pointer.setBox('mount_a', { left: 100, top: 50 })
     adapter.pointer.setBox('mount_b', { left: 0, top: 0 })
     const first: RendererPointerEvent[] = []
@@ -664,7 +632,6 @@ describe('model driver adapter', () => {
     expect(first[0]?.point).toEqual({ x: 30, y: 30 })
     expect(second).toHaveLength(0)
 
-    // Unmounting releases the subscription with the element, so a later event for that id reaches nobody.
     await adapter.unregisterMount('mount_a')
     adapter.pointer.dispatch('mount_a', { phase: RendererPointerPhase.MOVE, pointerId: 7, clientX: 130, clientY: 80 })
     expect(first).toHaveLength(1)
@@ -689,8 +656,7 @@ describe('model driver adapter', () => {
     if (result.ok)
       expect(result.value.delivered).toBe(1)
 
-    // The fake host loops the delivery straight back, which is what the real service does over IPC: the driver's own
-    // handler is the thing that records the decision (P1-D26).
+    // The fake host loops the delivery straight back, as the real service does over IPC.
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(host.calls.promptResolutions).toHaveLength(1)
     expect(driver.resolutions.at(-1)?.publication.version).toBe(9)
@@ -705,7 +671,6 @@ describe('model driver adapter', () => {
     adapter.dispose()
     host.settle(1)
 
-    // Nothing is waiting any more, so the settlement is dropped rather than delivered into a disposed adapter.
     expect(await Promise.race([
       receipt.value.settled.then(() => 'settled'),
       Promise.resolve('still waiting'),
@@ -713,7 +678,6 @@ describe('model driver adapter', () => {
   })
 
   it('warns instead of throwing when the host cannot release a mount', async () => {
-    // A recording logger rather than a mock: the fallback runner has no `vi`, and what matters is the warning text.
     const warnings: string[] = []
     const logger: HostLogger = {
       debug: () => {},
@@ -728,8 +692,7 @@ describe('model driver adapter', () => {
     if (!registered.ok)
       throw new Error('the host refused the mount')
 
-    // Unmounting is what happens when a window is already going away, so a refusal must not become an exception in
-    // the unmount path: the subscription is released either way, and the failure is reported as a warning.
+    // Unmounting runs while a window is going away, so a refusal is a warning, not an exception.
     expect(await adapter.unregisterMount(registered.mountId)).toBeUndefined()
 
     expect(warnings.length).toBe(1)
@@ -741,8 +704,7 @@ describe('model driver adapter', () => {
 
     const resolved = await adapter.resolveEntrypoint({ driverId: DRIVER_ID, kind: ModelDriverEntryKind.MOUNT, surface: SURFACE, purpose: PURPOSE })
 
-    // The manager chooses and this only carries the answer: a specifier this build does not have stays the
-    // adapter's refusal, and it never substitutes one of its own.
+    // The manager chooses; this only carries the answer.
     expect(resolved).toEqual({ ok: true, value: { specifier: MOUNT_SPECIFIER } })
   })
 

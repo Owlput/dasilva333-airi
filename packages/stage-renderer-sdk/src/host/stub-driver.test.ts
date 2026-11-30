@@ -1,17 +1,5 @@
 /**
- * The stub driver through the host's rules (§4.8, §9.1): load, refusal, capture, two mounts, and the migration
- * surface the phase's queue and §9.3 run against.
- *
- * The fixture is only worth having if a host behaviour asserted against it would also hold against a real driver.
- * So these cases use the host's own calls — a cue channel, the registry client, the runtime the window activated —
- * and never reach into the stub's internals to shortcut a step.
- *
- * The two that are easy to under-test and expensive to get wrong are here explicitly:
- *
- *   - **two mounts of one model do not bleed state** (D-1 is the obligation every driver has, and preview is the
- *     mandatory second mount);
- *   - **move-import is observable**: the fixture retains the *same* `Uint8Array` it was handed, so a host that
- *     hands a copy cannot claim move-import by accident (D-16).
+ * The stub driver through the host's rules: load, refusal, capture, two mounts, and the migration surface.
  */
 import type { LegacyRestorePayload, ModelDriverLegacyHandoverEntry, ModelDriverLegacyHandoverReport } from '../contract'
 
@@ -31,12 +19,7 @@ import { STUB_DRIVER_ID } from './testing/stub-driver'
 
 const DEMO_MODEL = { modelId: 'model_stub_demo', profileId: 'profile_stub_demo', name: 'Stub model' }
 
-/**
- * A load transaction, addressed the way a host addresses one.
- *
- * The harness's `envelope()` is an ACT cue — the common case for a "one transaction reached the mount" test — so a
- * case that needs the mount to *load* something states that explicitly rather than reusing it.
- */
+/** A load transaction addressed the way a host addresses one; the harness's `envelope()` is an ACT cue. */
 function loadEnvelope() {
   return {
     cues: [{ kind: CueKind.LOAD, modelId: DEMO_MODEL.modelId, profileId: DEMO_MODEL.profileId }],
@@ -114,8 +97,7 @@ describe('stub driver through the host', () => {
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
     const receipt = unwrap(await window.cueChannel.send({
-      // `view` is the one cue kind the fixture does not declare, so the driver has to refuse it as unsupported
-      // rather than silently do nothing.
+      // `view` is the one cue kind the fixture does not declare.
       cues: [{ kind: CueKind.LOAD, modelId: DEMO_MODEL.modelId, profileId: DEMO_MODEL.profileId }, { kind: CueKind.VIEW, pointOfInterestId: 'face' }],
       source: CueSource.HOST,
       override: false,
@@ -123,7 +105,7 @@ describe('stub driver through the host', () => {
     } as never))
     const settled = unwrap(await receipt.settled)
 
-    // A load that worked plus a cue the driver refused: the send is handled=false, but the mount did load.
+    // A load that worked plus a refused cue: `handled` is false, but the mount did load.
     expect(settled.handled).toBe(false)
     expect(settled.results[0]).toEqual({ status: 'resolved', value: { kind: CueKind.LOAD } })
     expect(settled.results[1]).toMatchObject({ status: 'rejected', reason: CueRejection.UNSUPPORTED_CUE })
@@ -165,13 +147,12 @@ describe('stub driver through the host', () => {
     const receipt = unwrap(await acting.cueChannel.send(loadEnvelope()))
     unwrap(await receipt.settled)
 
-    // The cue reached the acting mount only: the preview mount has loaded nothing and has received nothing.
+    // The cue reached the acting mount only.
     expect(actingMount.mount.modelIds).toEqual([DEMO_MODEL.modelId])
     expect(previewMount.mount.modelIds).toEqual([])
     expect(previewMount.mount.received).toHaveLength(0)
 
-    // A cue addressed at the preview purpose reaches the preview mount and nothing else: two live mounts of one
-    // model are independent viewports, which is D-1's obligation.
+    // Two live mounts of one model are independent viewports.
     const previewCue = unwrap(await acting.cueChannel.send(envelope('preview')))
     const previewSettled = unwrap(await previewCue.settled)
     expect(previewSettled.handled).toBe(true)
@@ -194,7 +175,7 @@ describe('the stub migration surface', () => {
     const report = unwrap(window.runtime()!.migrate!(entry) as never) as ModelDriverLegacyHandoverReport
     expect(report.retained).toBe(true)
 
-    // Move-import, observably: the retained entry holds the same `Uint8Array`, not a copy of it (D-16).
+    // Move-import: the retained entry holds the same `Uint8Array`, not a copy.
     const retained = host.driver.retained.get(entry.modelId)
     expect(retained?.files?.[0]?.bytes).toBe(entry.files?.[0]?.bytes)
 
@@ -242,7 +223,7 @@ describe('the stub migration surface', () => {
     window.runtime()!.migrate!(entry)
     const again = unwrap(window.runtime()!.migrate!({ ...entry }) as never) as ModelDriverLegacyHandoverReport
 
-    // Idempotent: a crash between the driver's write and the host's marker replays the identical entry (D8).
+    // Idempotent: a replayed entry is not a new import.
     expect(again.retained).toBe(true)
     expect(host.driver.retained.size).toBe(1)
 

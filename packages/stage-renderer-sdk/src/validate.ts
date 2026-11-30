@@ -1,14 +1,12 @@
 /**
- * Executable checks for the contract's shapes.
- *
- * These exist because the boundary is crossed by code the host did not compile: a driver declares
- * itself in JSON-shaped data before anything of it runs, an ack arrives from another window, and a
- * withdrawal request can be built by a panel. A type is only a claim at that boundary, so every
- * claim the host acts on has a check here, and each check fails with a **readable reason** rather
- * than a bare code — the host presents these to the user, not only to a log.
- *
- * What deliberately does **not** live here: which driver exists, whether a mount is ready, what a
- * card references. Those are host facts, not shapes.
+ * Executable checks for the contract's shapes:
+ * - a driver declaration: id, versions, requirements, `entry`, capabilities, then its contract revision;
+ * - capability completeness, key by key;
+ * - a cue envelope: target, source, nonce, each cue's fields, and `persistent: false` without load/reset/caption;
+ * - an acknowledgement: one outcome per cue, `handled`, the answering driver, and a capture's payload;
+ * - a withdrawal request: kind, target, and the nonce/report bounds;
+ * - a prompt publication, its state, and whether it is newer than the held one;
+ * - a readiness transition.
  */
 import type {
   CueAck,
@@ -47,11 +45,8 @@ export interface ValidationIssue {
 }
 
 /**
- * Every capability key of this contract revision.
- *
- * Enumerated rather than derived from a sample object, because it *is* the revision's key set: a probe
- * MUST report all of them (RFC §6.4), and a source scan is how the test asserts this list stays in
- * step with the interface.
+ * Every capability key of this contract revision, in declaration order. A probe must report all of them
+ * (RFC §6.4).
  */
 export const MODEL_DRIVER_CAPABILITY_KEYS = [
   'probe',
@@ -76,9 +71,10 @@ export const MODEL_DRIVER_CAPABILITY_KEYS = [
 /** The three capabilities that are a value from an enum rather than a boolean. */
 const CAPABILITY_ENUM_KEYS = ['capabilityDiscovery', 'cues', 'interactionModes'] as const
 
+/** The enum values a field is validated against. */
 const CUE_KIND_VALUES = new Set<string>(Object.values(CueKind))
 const CUE_SOURCE_VALUES = new Set<string>(Object.values(CueSource))
-/** Exported so a host can validate a withdrawal report's observed states without restating them. */
+/** A withdrawal report's observed transaction states. */
 export const CUE_TRANSACTION_STATE_VALUES = new Set<string>(Object.values(CueTransactionState))
 const CUE_WITHDRAWAL_KIND_VALUES = new Set<string>(Object.values(CueWithdrawalKind))
 const CUE_REJECTION_VALUES = new Set<string>(Object.values(CueRejection))
@@ -88,22 +84,32 @@ const GAZE_MODE_VALUES = new Set<string>(Object.values(GazeMode))
 const RESET_SCOPE_VALUES = new Set<string>(Object.values(ResetScope))
 const READINESS_STATE_VALUES = new Set<string>(Object.values(ReadinessState))
 
+/** A JSON-shaped object: not `null`, not an array. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** A string with at least one character. */
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
+/** A number that is neither `NaN` nor infinite. */
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+/** An array whose every member is a string. */
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === 'string')
 }
 
+/** A semantic-version component: a non-negative integer. */
+function isVersionComponent(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+/** One readable line from a list of issues, showing at most four. */
 function issuesText(headline: string, issues: ValidationIssue[]): string {
   const shown = issues
     .slice(0, 4)
@@ -113,25 +119,21 @@ function issuesText(headline: string, issues: ValidationIssue[]): string {
   return `${headline} (${shown}${more})`
 }
 
+/** A failure whose message summarises its issues and whose details carry them. */
 function failure(code: ContractFailureCode, headline: string, issues: ValidationIssue[]): ContractFailure {
   return { code, message: issuesText(headline, issues), details: { issues } }
 }
 
-/** All three of these shape checks fail as one code: the value is not what it claims to be. */
+/** The value is not what it claims to be. */
 const SHAPE_CODE = ContractFailureCode.INVALID_PACKAGE
-/** An ack that does not match the transaction it answers is the driver's own contract violation. */
+/** The ack does not answer the transaction it was settled against. */
 const ACK_CODE = ContractFailureCode.INTERNAL
 
 /**
- * Validate a declaration, then its compatibility (C14).
+ * Validate a declaration, then its contract revision (C14).
  *
- * The order matters: a manifest is checked as data first, so a malformed one is reported as malformed
- * rather than as a version problem, and the version is checked second, so a driver of the right shape
- * built for the wrong revision gets the message that names the revision.
- *
- * The entry set is checked **exhaustively**: `entry.manager` is the only entry point a declaration may
- * name (C15, RFC §6.1). A declaration that also names `provider`, `mount`, `panels` or `picker` is
- * refused, because that is exactly the shape that lets a DOM-free process load renderer code.
+ * Shape is checked first, so a malformed manifest is reported as malformed rather than as a version
+ * problem. `entry` may name only `manager` (C15, RFC §6.1).
  */
 export function validateManifest(
   input: unknown,
@@ -152,8 +154,13 @@ export function validateManifest(
     issues.push({ path: 'driverVersion', message: 'must start with major.minor.patch' })
 
   const declaredVersion = input.contractVersion
-  if (!isRecord(declaredVersion) || !isFiniteNumber(declaredVersion.major) || !isFiniteNumber(declaredVersion.minor)) {
-    issues.push({ path: 'contractVersion', message: 'must be `{ major: number, minor: number }`' })
+  if (
+    !isRecord(declaredVersion)
+    || !isVersionComponent(declaredVersion.major)
+    || !isVersionComponent(declaredVersion.minor)
+    || !isVersionComponent(declaredVersion.patch)
+  ) {
+    issues.push({ path: 'contractVersion', message: 'must be a semantic version `{ major, minor, patch }` of non-negative integers' })
   }
 
   const requirements = input.requirements
@@ -205,13 +212,8 @@ export function validateManifest(
 }
 
 /**
- * Assert that a probe reports every capability key of this revision, with the right kind of value
- * (C17, RFC §6.4).
- *
- * "Complete" is a MUST, not a nicety: the host decides whether to offer a surface by reading this
- * answer, so a missing key would either be guessed at or silently treated as false. An **unknown**
- * key is refused too — it means the driver was built against a revision this host does not speak, and
- * the honest answer is a version refusal rather than silently ignoring what it said.
+ * Every capability key must be present with the right kind of value, and an unknown key is refused (C17,
+ * RFC §6.4).
  */
 export function assertCapabilityCompleteness(input: unknown): ContractResult<ModelDriverCapabilities> {
   if (!isRecord(input))
@@ -286,17 +288,8 @@ export function assertCapabilityCompleteness(input: unknown): ContractResult<Mod
 }
 
 /**
- * Validate one delivered transaction (C2, C8, C17).
- *
- * Three rules of the transaction itself, beyond each cue's own addressing:
- *
- *   - **capture must be alone.** Its failure is a whole-send error, so a mixed envelope could not
- *     report it honestly and would leave the other cues unapplied for a reason unrelated to them;
- *   - **`persistent: false` cannot carry a load, a reset or a caption.** None of them has a transient
- *     form: a load and a reset have no "try it without saving", and a caption must never be saved as
- *     state at all;
- *   - **the target must be routable.** A driver id and, when present, values from the declared
- *     surface/purpose vocabularies. Nothing addresses a mount.
+ * Check one delivered transaction (C2, C8, C17): nonce, time, source, override, a routable target, and each
+ * cue's own fields. `persistent: false` cannot carry a load/reset/caption; a `capture` may share the envelope.
  */
 export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope> {
   if (!isRecord(input))
@@ -342,13 +335,6 @@ export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope>
       .map(cue => cue.kind)
       .filter((kind): kind is string => typeof kind === 'string')
 
-    if (kinds.includes(CueKind.CAPTURE) && kinds.length > 1) {
-      issues.push({
-        path: 'cues',
-        message: 'capture must be the only cue in its envelope; its failure is a whole-send error',
-      })
-    }
-
     if (input.persistent === false) {
       const notTransient = kinds.filter(kind => kind === CueKind.LOAD || kind === CueKind.RESET || kind === CueKind.CAPTION)
       if (notTransient.length > 0) {
@@ -366,6 +352,7 @@ export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope>
   return { ok: true, value: input as unknown as CueEnvelope }
 }
 
+/** Check one cue's own fields. `index` is its slot in the envelope. */
 function validateCue(cue: unknown, index: number): ValidationIssue[] {
   const path = `cues.${index}`
   if (!isRecord(cue))
@@ -427,12 +414,8 @@ function validateCue(cue: unknown, index: number): ValidationIssue[] {
 }
 
 /**
- * Assert that an ack answers the transaction it claims to (C5, C17).
- *
- * The two things this catches that are otherwise silent: a **short results array** (which would
- * misalign every later slot against its cue) and a `handled` that disagrees with its own outcomes
- * (which is derived, so a disagreement is always a bug). It also rejects an ack attributed to no
- * driver, because the broker settles the caller's transaction from the driver it names.
+ * Assert that an ack answers the transaction it claims to (C5, C17): one outcome per cue, `handled`
+ * derived from those outcomes, and a named driver. A `capture` slot's payload is checked as well.
  */
 export function assertAckShape(input: unknown, expectedSlotCount: number): ContractResult<CueAck> {
   if (!isRecord(input))
@@ -476,6 +459,7 @@ export function assertAckShape(input: unknown, expectedSlotCount: number): Contr
   return { ok: true, value: input as unknown as CueAck }
 }
 
+/** Check one acknowledgement slot; a resolved `capture` carries a payload to check too. */
 function validateOutcome(outcome: unknown, index: number): ValidationIssue[] {
   const path = `results.${index}`
   if (!isRecord(outcome))
@@ -484,6 +468,8 @@ function validateOutcome(outcome: unknown, index: number): ValidationIssue[] {
   if (outcome.status === 'resolved') {
     if (!isRecord(outcome.value) || typeof outcome.value.kind !== 'string' || !CUE_KIND_VALUES.has(outcome.value.kind))
       return [{ path: `${path}.value`, message: 'a resolved outcome must carry a `{ kind }` value' }]
+    if (outcome.value.kind === CueKind.CAPTURE)
+      return validateCaptureValue(outcome.value, `${path}.value`)
     return []
   }
 
@@ -496,15 +482,30 @@ function validateOutcome(outcome: unknown, index: number): ValidationIssue[] {
   return [{ path: `${path}.status`, message: 'must be `resolved` or `rejected`' }]
 }
 
+/** Bytes: an `ArrayBuffer`, or a view of one such as a `Uint8Array` or a `Buffer`. */
+function isCaptureBytes(value: unknown): boolean {
+  return value instanceof ArrayBuffer || ArrayBuffer.isView(value)
+}
+
+/** The `CaptureResult` payload: bytes, a MIME type, and positive dimensions. */
+function validateCaptureValue(value: Record<string, unknown>, path: string): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+
+  if (!isNonEmptyString(value.mime))
+    issues.push({ path: `${path}.mime`, message: 'must be a non-empty MIME type' })
+  if (!isCaptureBytes(value.data))
+    issues.push({ path: `${path}.data`, message: 'must be bytes: an `ArrayBuffer` or an `ArrayBuffer` view, not a string or a plain array' })
+  if (!isFiniteNumber(value.width) || value.width <= 0)
+    issues.push({ path: `${path}.width`, message: 'must be a positive number' })
+  if (!isFiniteNumber(value.height) || value.height <= 0)
+    issues.push({ path: `${path}.height`, message: 'must be a positive number' })
+
+  return issues
+}
+
 /**
- * Validate one withdrawal request (C4, RFC §9.7).
- *
- * "One target family, one driver" is the whole rule, and it is checked here rather than left to the
- * broker because a request that names correlations belonging to two drivers, or names none at all, has
- * no correct interpretation — it is malformed, not partially applied.
- *
- * `pop` and `pop-all` select **by receiver**, so they must use `address`; a correlation list would ask
- * for "the newest of these", which is a different question with a confusing answer.
+ * Check one withdrawal request (C4, RFC §9.7): kind, one driver, exactly one of `nonces`/`address`, and the
+ * nonce bounds. `pop`/`pop-all` select by receiver, so they need `address`.
  */
 export function validateWithdrawalRequest(input: unknown): ContractResult<CueWithdrawalRequest> {
   if (!isRecord(input))
@@ -573,12 +574,8 @@ export function validateWithdrawalRequest(input: unknown): ContractResult<CueWit
 }
 
 /**
- * Whether one publication should replace the one held (C7, D5).
- *
- * **Strictly newer, by version, and nothing else.** An equal version with different content is not a
- * newer publication — it is a disagreement, which the host surfaces to the user rather than resolving;
- * an older one is stale and discarded. Comparing `publishedAt` would make a device clock the arbiter,
- * and two devices can disagree about the time without either being wrong.
+ * Strictly newer by `version`, nothing else: an equal version with different content is a disagreement, and
+ * an older one is stale (C7, D5).
  */
 export function isPromptPublicationNewer(
   incoming: Pick<ModelPromptPublication, 'version'>,
@@ -588,12 +585,8 @@ export function isPromptPublicationNewer(
 }
 
 /**
- * What state a model/profile's prompt is in.
- *
- * `MISSING` is the one that matters: a driver that declares `capabilities.prompt` and has published
- * nothing for a model it serves is **faulted**, not empty. Keeping the two apart is the whole point —
- * an empty publication (`text: ''`, `tokens: []`) is a deliberate answer and is stored as one, so
- * "nothing published" can be reported as the bug it is (D5, D-17).
+ * The state of a model/profile's prompt. `MISSING` is a fault — prompt-capable and nothing published — while
+ * an empty publication (`('', [])`) is `PUBLISHED` (D5, D-17).
  */
 export enum PromptPublicationState {
   /** The driver is not prompt-capable: nothing is expected and nothing is missing. */
@@ -606,6 +599,7 @@ export enum PromptPublicationState {
   STALE = 'stale',
 }
 
+/** Resolve the prompt's state from what is held and what arrived. */
 export function evaluatePromptPublicationState(input: {
   promptCapable: boolean
   current?: Pick<ModelPromptPublication, 'version'> | null
@@ -624,11 +618,8 @@ export function evaluatePromptPublicationState(input: {
 }
 
 /**
- * Validate one published prompt.
- *
- * `text` and `tokens` are both required and both may be empty: "no prompt" is `('', [])`, which is a
- * value, and requiring both keys is what stops a text from ever existing without the list it was
- * written against.
+ * Check one published prompt. `text` and `tokens` are both required and both may be empty: `('', [])` is a
+ * published "no prompt", not a missing one.
  */
 export function validatePromptPublication(input: unknown): ContractResult<ModelPromptPublication> {
   if (!isRecord(input))
@@ -658,11 +649,8 @@ export function validatePromptPublication(input: unknown): ContractResult<ModelP
 }
 
 /**
- * Walk one readiness report against the declared transitions (C9).
- *
- * A host decides what to *do* about an illegal transition; this only says whether it is legal, so the
- * policy stays out of the contract. A redundant report of the current state is accepted, because an
- * idempotent re-emit says nothing new.
+ * Whether one readiness report is a legal transition (C9). A redundant report of the current state is
+ * accepted; what the host does about an illegal one is its own decision.
  */
 export function assertReadinessTransition(
   from: RendererMountReadinessState,
@@ -686,10 +674,12 @@ export function assertReadinessTransition(
   return { ok: true, value: to }
 }
 
+/** An `INVALID_ENVELOPE` failure for a whole transaction. */
 function envelopeFailure(issues: ValidationIssue[]): ContractFailure {
   return failure(ContractFailureCode.INVALID_ENVELOPE, 'Invalid cue envelope', issues)
 }
 
+/** The same failure, for a malformed value at one path. */
 function envelopeFailureWithPath(path: string, message: string): ContractFailure {
   return envelopeFailure([{ path, message }])
 }

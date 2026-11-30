@@ -1,16 +1,6 @@
 import type { CueChannel } from '../contract/cues'
 /**
- * The container a host hands a driver (RFC §10), and the two loggers an embedder can have for free.
- *
- * Two kinds of assertion here, and the second is the one coverage was missing. The first is identity: the container
- * carries *the host's own* objects — logger, storage, prompt channel, cue bus — rather than copies, because a
- * driver that wrote through a copy would write somewhere nobody reads.
- *
- * The second is the deliberate inertness documented at the top of `services.ts`: a host that supplies no pointer and
- * no theme still has to hand a driver a working container, and the file's own comment promises that a missing
- * optional service is "a reduction in capability rather than a crash". Nothing executed those defaults before, so
- * these cases call them. Every collaborator is a mock, because the point is what the container does with one, not
- * what a real logger would print.
+ * The container a host hands a driver: the host's own members, and working defaults when an optional service is absent.
  */
 import type { HostLogger, HostPromptService, HostStorageInterface, RendererPointerService } from '../contract/host-services'
 import type { DriverWindowServicesOptions } from './services'
@@ -61,17 +51,16 @@ describe('driver window services', () => {
   })
 
   it('lets a host build the container for a revision it validated a manifest against', () => {
-    const { services } = createServices({ contract: { major: 1, minor: 4 } })
+    const { services } = createServices({ contract: { major: 1, minor: 4, patch: 0 } })
 
-    expect(services.contract).toEqual({ major: 1, minor: 4 })
+    expect(services.contract).toEqual({ major: 1, minor: 4, patch: 0 })
   })
 
   it('answers a pointer subscription with an unsubscribe and delivers nothing', () => {
     const { services } = createServices()
     const handler = vi.fn()
 
-    // A host with no hub has no box to convert against, so the honest answer is a stream that never produces a
-    // reading — not an invented coordinate, and not a throw.
+    // No hub means a stream that never produces a reading, not an invented coordinate.
     const stop = services.pointer.subscribe('mount_1', handler)
 
     expect(typeof stop).toBe('function')
@@ -94,7 +83,7 @@ describe('driver window services', () => {
   it('defaults the theme to no accent and a light surface, with an unsubscribe', () => {
     const { services } = createServices()
 
-    // Documented as reading zeros rather than crashing: a driver that tints by the accent hue must be able to.
+    // Reading zeros rather than crashing lets a tinting driver keep working.
     expect(services.theme.accentHue).toBe(0)
     expect(services.theme.isDark).toBe(false)
     expect(typeof services.theme.onChange(() => {})).toBe('function')
@@ -111,8 +100,7 @@ describe('driver window services', () => {
   it('answers a translation key with the key, and reports a locale', () => {
     const { services } = createServices()
 
-    // A driver's own bundle is the driver package's work: until then the key is visibly untranslated instead of
-    // silently wrong.
+    // The driver package owns its translations; an untranslated key is visibly unwrapped, not silently wrong.
     expect(services.i18n.t('settings.title')).toBe('settings.title')
     expect(services.i18n.t('settings.title', { count: 2 })).toBe('settings.title')
     expect(typeof services.i18n.locale).toBe('string')
@@ -151,7 +139,7 @@ describe('the loggers a host can use without a logging library', () => {
     logger.warn('model-drivers', 'warning value')
     logger.error('model-drivers', 'error value')
 
-    // `console.debug` is the level that matches the contract's `debug`: the severity is not interchangeable.
+    // The contract's `debug` maps to `console.debug`, not to another level.
     expect(debug).toHaveBeenCalledWith('[model-drivers]', 'debug value')
     expect(info).toHaveBeenCalledWith('[model-drivers]', { detail: true })
     expect(warn).toHaveBeenCalledWith('[model-drivers]', 'warning value')

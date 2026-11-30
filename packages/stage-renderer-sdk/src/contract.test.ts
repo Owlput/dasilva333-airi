@@ -1,11 +1,5 @@
 /**
- * The parts of Phase 0 that are vocabulary rather than behaviour: the renamed members, the exhaustive
- * enums, the shapes that exist specifically to make a wrong construction not typecheck, and the one
- * mapping between two status vocabularies.
- *
- * Several assertions are compile-time by design (`@ts-expect-error` under `tsc --noEmit`, which covers
- * `src/**`), because the guarantee being checked is "this cannot be built", not "this is rejected at
- * runtime".
+ * Contract vocabulary: renamed members, exhaustive enums, shapes that refuse a wrong construction, and one status mapping.
  */
 import type { Adapter } from './contract/adapter'
 import type { CueAck, CueTarget, EffectCue, LoadCue, OptionalCueKind } from './contract/cues'
@@ -57,12 +51,12 @@ import {
   RendererMountSurfaceKind,
 } from './contract/shared'
 
-/** A compile-time assertion that still keeps the file free of unused locals. */
+/** Compile-time assertion; the value is never read. */
 function expectType<T>(_value: T): void {}
 
 describe('contract revision', () => {
-  it('is 0.1, the first shipped shape', () => {
-    expect(MODEL_DRIVER_CONTRACT_VERSION).toEqual({ major: 0, minor: 1 })
+  it('is 0.1.0, the first shipped shape', () => {
+    expect(MODEL_DRIVER_CONTRACT_VERSION).toEqual({ major: 0, minor: 1, patch: 0 })
   })
 })
 
@@ -73,7 +67,7 @@ describe('the adapter mints model and profile ids, never a mount id', () => {
   })
 
   it('has no mount-id minting member at all', () => {
-    // @ts-expect-error the registry issues mount ids; a renderer cannot construct one (C1, C22)
+    // @ts-expect-error the registry issues mount ids; a renderer cannot construct one
     expectType<Adapter['mintMountId']>(undefined)
   })
 
@@ -96,7 +90,7 @@ describe('cue addressing names a driver, not a mount', () => {
   })
 
   it('has no mount id in the target', () => {
-    // @ts-expect-error a transaction never names a mount (C2)
+    // @ts-expect-error a transaction never names a mount
     expectType<CueTarget>({ modelDriverId: 'd', mountId: 'mount-1' })
   })
 
@@ -130,7 +124,7 @@ describe('cue vocabulary deltas', () => {
   })
 
   it('types declared cues as the optional kinds beyond load', () => {
-    // @ts-expect-error every mount must handle a load, so it cannot be declared as optional (C8)
+    // @ts-expect-error every mount must handle a load, so it cannot be declared as optional
     expectType<ModelDriverCapabilities['cues']>([CueKind.LOAD])
   })
 
@@ -188,7 +182,7 @@ describe('failure vocabulary', () => {
 
 describe('the acknowledgement splits acceptance from settlement', () => {
   it('drops requestId and answers with the driver id', () => {
-    // @ts-expect-error the broker routes by nonce and driver, so the host-minted requestId is gone (C5)
+    // @ts-expect-error the broker routes by nonce and driver, so there is no requestId
     expectType<CueAck['requestId']>(undefined)
     expectType<CueAck['modelDriverId']>(undefined as never)
     expectType<CueAck['message']>(undefined as never)
@@ -222,27 +216,25 @@ describe('no size reaches a driver', () => {
       visible: true,
       surface: RendererMountSurfaceKind.STAGE,
     }
-    // @ts-expect-error the container is the viewport; the host passes no size (C20)
+    // @ts-expect-error the container is the viewport; the host passes no size
     expectType<RendererMountProps>({ ...base, viewport: { width: 640, height: 480 } })
   })
 })
 
 describe('the declaration names the manager only', () => {
   it('has a single entry point', () => {
-    // @ts-expect-error the manager resolves the rest at the moment a window needs it (C15)
+    // @ts-expect-error the manager resolves the rest when a window needs it
     expectType<ModelDriverEntryPoints>({ manager: '@proj-airi/x/driver/manager', provider: '@proj-airi/x/driver/provider' })
   })
 
   it('addresses every entry kind the manager can resolve', () => {
-    // `import` joined the four renderer kinds with the import surface (P3-D12): the manager resolves it like any other,
-    // so a table that forgot it would leave a driver's import entry unreachable rather than failing loudly.
     expect(Object.values(ModelDriverEntryKind)).toEqual(['provider', 'mount', 'panels', 'picker', 'import'])
   })
 })
 
 describe('registry handle and mount registration', () => {
   it('hands the manager no storage', () => {
-    // @ts-expect-error main has no IndexedDB, so a manager must ask for a renderer to reach storage (C22)
+    // @ts-expect-error main has no IndexedDB, so a manager must ask for a renderer to reach storage
     expectType<RegistryHandle['storage']>(undefined)
   })
 
@@ -265,12 +257,12 @@ describe('registry handle and mount registration', () => {
 
 describe('model states and pending payloads', () => {
   it('no longer has a pending-import state', () => {
-    // @ts-expect-error a payload is not a model state; it has no identity (C12)
+    // @ts-expect-error a payload is not a model state; it has no identity
     expectType<ModelState>('pending-import')
   })
 
   it('a pending payload is not addressable', () => {
-    // @ts-expect-error a pending payload has no identity, so it cannot construct a LoadCue (C12)
+    // @ts-expect-error a pending payload has no identity, so it cannot construct a LoadCue
     expectType<PendingModelPayload['modelId']>(undefined)
     expectType<Pick<PendingModelPayload, 'legacyModelId' | 'displayName'>>(undefined as never)
   })
@@ -283,7 +275,7 @@ describe('model states and pending payloads', () => {
 
 describe('prompt publication is an atomic pair', () => {
   it('a snapshot always carries its token list', () => {
-    // @ts-expect-error text never exists without the tokens it was written against (C7)
+    // @ts-expect-error text never exists without the tokens it was written against
     expectType<ModelPromptSnapshot>({ modelId: 'm', profileId: 'p', text: 't', version: 1, publishedAt: 0 })
   })
 
@@ -301,7 +293,7 @@ describe('prompt publication is an atomic pair', () => {
 
 describe('migration and revert shapes', () => {
   it('reports retention, and has no absorbed boolean', () => {
-    // @ts-expect-error retention is the whole answer; there is no absorbed flag and no aggregate (C13)
+    // @ts-expect-error retention is the whole answer; there is no absorbed flag and no aggregate
     expectType<ModelDriverLegacyHandoverReport>({ retained: true, absorbed: true })
   })
 
@@ -310,7 +302,7 @@ describe('migration and revert shapes', () => {
   })
 
   it('a restore payload must carry the legacy identity', () => {
-    // @ts-expect-error the legacy id is what the legacy record is recreated under (C23)
+    // @ts-expect-error the legacy id is what the legacy record is recreated under
     expectType<LegacyRestorePayload>({
       schemaVersion: 1,
       driverId: 'd',
@@ -370,7 +362,7 @@ describe('two status vocabularies, one mapping', () => {
 
   it('only reports available when everything resolves', () => {
     expect(classifyBindingAvailability({ ...base, driver: DriverStatus.ENABLED })).toEqual({ available: true })
-    // Nobody asked: an unknown record is not a missing one, so the mount is left to try (P3-D34).
+    // An unasked record is not a missing one.
     expect(classifyBindingAvailability({ driver: DriverStatus.ENABLED })).toEqual({ available: true })
     expect(Object.values(UnavailableModelReason)).toContain('profile-missing')
   })

@@ -1,9 +1,5 @@
 /**
- * One driver's storage namespace: isolation, `keys()`, `watch` and concurrent writes (§4.6, §9.1).
- *
- * Isolation is structural rather than a rule a driver is trusted to follow — the adapter composes the prefix, so
- * a driver never sees a full key and cannot name another driver's. These cases assert that from both ends: the
- * driver's view, and what actually landed in the window's primitives.
+ * One driver's storage namespace: isolation, `keys()`, `watch` and concurrent writes.
  */
 import type { WindowStorage } from './storage'
 
@@ -65,7 +61,7 @@ describe('driver storage namespaces', () => {
     expect(await alpha.keys()).toEqual(['a.one', 'a.two'])
     expect(await beta.keys()).toEqual(['b.one'])
 
-    // What the primitives hold is the composed path, which is the proof that the driver never named it.
+    // The primitives hold the composed path, so the driver never named it.
     expect([...map.keys()].sort()).toEqual([
       `${driverStoragePrefix(ALPHA)}a.one`,
       `${driverStoragePrefix(ALPHA)}a.two`,
@@ -81,7 +77,7 @@ describe('driver storage namespaces', () => {
 
     expect(driverStorageRoot(ALPHA)).toBe(`airi-driver.${ALPHA}`)
     expect(driverStoragePrefix(ALPHA)).toBe(`airi-driver.${ALPHA}.`)
-    // Nothing leading, trailing or doubled: the rule is `.` between namespaces, and an empty namespace is not one.
+    // Nothing leading, trailing or doubled: a namespace is never empty.
     expect([...map.keys()]).toEqual([`airi-driver.${ALPHA}.settings`])
     for (const key of map.keys()) {
       expect(key).not.toContain('/')
@@ -120,8 +116,7 @@ describe('driver storage namespaces', () => {
     await first.set('theme', 'dark')
     await first.remove('theme')
 
-    // A panel and a mount in one window see each other's writes — each of them twice, once per write — and a
-    // second driver's namespace hears nothing.
+    // Both handles hear both writes; the second driver's namespace hears nothing.
     expect(seen).toEqual(['dark', 'dark', undefined, undefined])
     expect(seenOther).toEqual([])
   })
@@ -160,7 +155,7 @@ describe('driver storage namespaces', () => {
 
     const written = alpha.set('settings', { scale: 1.5 })
 
-    // The watcher is told now; the promise is the durability boundary, and both are the contract.
+    // The watcher hears the write now; the promise is the durability boundary.
     expect(seen).toEqual([{ scale: 1.5 }])
     await written
     expect(map.get(`${driverStoragePrefix(ALPHA)}settings`)).toEqual({ scale: 1.5 })
@@ -174,8 +169,7 @@ describe('driver storage namespaces', () => {
     const bytes = new Uint8Array([80, 75, 3, 4, 0, 255])
     await alpha.setBytes('model.a.bytes', bytes)
 
-    // What landed is the array itself, not a base64 string and not a numeric-keyed object — the failure mode a JSON
-    // port produces silently. `Array.from` because a `Uint8Array` from the recorder is a different reference.
+    // The array itself landed; `Array.from` because this is a different reference.
     expect(Array.from(map.get(`${driverStoragePrefix(ALPHA)}model.a.bytes`) as Uint8Array)).toEqual([80, 75, 3, 4, 0, 255])
     expect(Array.from((await alpha.getBytes('model.a.bytes')) as Uint8Array)).toEqual([80, 75, 3, 4, 0, 255])
     expect(await alpha.keys()).toEqual(['model.a.bytes'])
@@ -188,10 +182,7 @@ describe('driver storage namespaces', () => {
     await alpha.set('settings', { scale: 1 })
     await alpha.setBytes('model.a.bytes', new Uint8Array([1, 2, 3]))
 
-    // Two questions, not two formats of one answer. A driver that changed its own encoding reads with `getBytes`
-    // first and gets `undefined` for the archive it wrote before the change, which is what lets it fall back to its
-    // old decoder instead of being handed a string it would have to sniff. `get` is not that decoder either: it
-    // answers with the value as stored, whatever it is.
+    // `getBytes` answers bytes only; `get` returns the value as stored, whatever its type.
     expect(await alpha.getBytes('settings')).toBeUndefined()
     expect(await alpha.get('settings')).toEqual({ scale: 1 })
     expect(Array.from((await alpha.get('model.a.bytes')) as unknown as Uint8Array)).toEqual([1, 2, 3])

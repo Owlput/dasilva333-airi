@@ -11,7 +11,7 @@
  * the real contract end to end with no Electron, no `ipcMain`, and no mocking of eventa — which is also the
  * demonstration that the client is not tied to one adapter.
  */
-import type { CueAck, CueEnvelopeInput, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
+import type { ContractResult, CueAck, CueEnvelopeInput, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
 
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/broadcast-channel'
@@ -262,6 +262,45 @@ describe('the eventa host client', () => {
     const delivered = await resolution
     expect(delivered.driverId).toBe(DRIVER)
     expect(delivered.publication).toEqual(PUBLICATION)
+  })
+
+  it('carries a capture payload through a push with its bytes intact', async () => {
+    const { main, client } = createPair()
+    // The PNG signature: recognisable if a diff ever shows a corrupted payload.
+    const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+
+    const settlement = nextValue<{ nonce: number, result: ContractResult<CueAck> }>(handler => client.onCueSettled(handler))
+    main.emit(modelDriverCueSettledEventa, {
+      nonce: 9,
+      result: {
+        ok: true,
+        value: {
+          nonce: 9,
+          modelDriverId: DRIVER,
+          results: [{
+            status: 'resolved',
+            value: { kind: CueKind.CAPTURE, mime: 'image/png', data: bytes.buffer, width: 2, height: 1 },
+          }],
+          handled: true,
+        },
+      },
+    })
+
+    // Read the way the production caller does: find the capture slot by kind.
+    const settled = await settlement
+    expect(settled.result.ok).toBe(true)
+    if (!settled.result.ok)
+      return
+
+    const captured = settled.result.value.results.find(result => result.status === 'resolved' && result.value.kind === CueKind.CAPTURE)
+    expect(captured?.status).toBe('resolved')
+    if (!captured || captured.status !== 'resolved' || captured.value.kind !== CueKind.CAPTURE)
+      return
+
+    expect(captured.value.mime).toBe('image/png')
+    expect(Array.from(new Uint8Array(captured.value.data))).toEqual([...bytes])
+    // A string payload would stringify here instead of measuring 8 bytes.
+    expect(new Blob([captured.value.data], { type: captured.value.mime }).size).toBe(bytes.byteLength)
   })
 
   it('ignores a push whose body is empty instead of calling the driver with nothing', async () => {

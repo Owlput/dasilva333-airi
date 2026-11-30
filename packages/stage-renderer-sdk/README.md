@@ -3,10 +3,10 @@
 Contract between AIRI and a **model driver** (VRM / Live2D / Spine / MMD
 today, and anything else later).
 
-> **Status: contract, renderer adapter, host core and host service, at `0.1`.** The contract shapes are `0.1`,
-> the first shipped shape, produced by Phase 0 of
-> [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md); `0.0.x` was a draft and is refused by
-> `isContractCompatible`. Phase 1 moved the renderer adapter here (`src/host/`, P1-D24): it has no
+> **Status: contract, renderer adapter, host core and host service, at `0.1.0`.** The contract shapes are
+> `0.1.0`, the first shipped shape, produced by Phase 0 of
+> [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md); `0.1.x` is that shape and `0.0.x` was a draft, refused
+> by `isContractCompatible`. Phase 1 moved the renderer adapter here (`src/host/`, P1-D24): it has no
 > transport of its own and is written against `HostClient`, which the desktop app satisfies over
 > its typed IPC and a Web/Pocket build will satisfy in-process. It also moved the host here (P1-D27), so the
 > package has four entries: `.` for the contract and adapter, `./host` for the host core and the host service
@@ -122,7 +122,7 @@ The emitted events from the mount are interpreted by AIRI.
 | `src/contract/host-services.ts` | AIRI | the service container injected at activation: log, driver-namespaced **durable storage**, **live values** (`sharedValue` — in memory in every window, versioned across windows, never persisted), the prompt channel (`ModelPromptPublication` — text and tokens as one versioned pair — published by the driver and, after an arbitration, handed back through `onResolution`), cues, the pointer stream, theme, runtime facts, bridge |
 | `src/contract/references.ts` | AIRI | every record and view AIRI keeps with no driver available: the named model, its profiles, the character's model binding, the lightweight model summary, the pending payload, driver status, why a model is unavailable, and the one mapping between those last two |
 | `src/contract/plugin-port.ts` | AIRI | the plugin-level speech analyzer: the frame stream that replaced a driver-side `AudioNode` |
-| `src/compatibility.ts` | AIRI | `isContractCompatible`: same minor below 1.0, same-or-older minor from 1.0, with a readable rejection |
+| `src/compatibility.ts` | AIRI | `isContractCompatible`: the contract revision is a semantic version, so any patch is compatible in either direction, below 1.0 the minor must match exactly, and from 1.0 the major must match with a same-or-older minor — with a readable rejection |
 | `src/validate.ts` | AIRI | the executable checks: declaration (including that `entry` names nothing but the manager), capability completeness, envelope rules, ack shape, withdrawal requests, prompt publication and its fault state, readiness transitions |
 | `src/host/client.ts` | AIRI (renderer) | the adapter's client interface to the host's services (`identify`, mounts, readiness, cues, entry points, host state, the manager channel) plus the four value shapes it carries, so a renderer needs no transport |
 | `src/host/adapter.ts` | AIRI (renderer) | the per-window adapter: identity resolved once, mount registration, the cue channel with its settlement buffer, entry start/reuse/ensure, the per-driver storage namespaces composed from the window's primitives, and `dispose`. Takes `{ client, storage, prompts, loaders }` and nothing app-specific |

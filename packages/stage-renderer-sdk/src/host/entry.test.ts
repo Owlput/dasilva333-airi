@@ -1,10 +1,5 @@
 /**
- * Entry resolution: the manager chooses, the table resolves, an unknown specifier is a refusal (§4.7, C15).
- *
- * The property that matters is not "a string came back" but that the *two halves of the table agree*: a manager
- * names a specifier, and the build either has it or refuses it. This suite asserts each declared specifier of the
- * fixture resolves through a table built from the same declarations, that a kind the driver ships none of is
- * `null` rather than a failure, and that a stray specifier is `invalid-entrypoint`.
+ * Entry resolution: declared specifiers resolve, a missing kind is `null`, and a stray specifier is `invalid-entrypoint`.
  */
 import type { DriverLoaderTable } from './loaders'
 
@@ -22,10 +17,7 @@ import {
 } from './testing/stub-driver'
 
 /**
- * A table built from the fixture's declared specifiers, with opaque modules.
- *
- * Deliberately not the fixture's components: those import Vue, and what this suite tests is resolution rather
- * than rendering. Every declared specifier still has an entry, which is the startup check §4.7 asks for.
+ * A table of the fixture's declared specifiers, with opaque modules because this suite tests resolution, not rendering.
  */
 function createFixtureTable(): DriverLoaderTable {
   const modules = new Map<ModelDriverEntryKind, Map<string, () => Promise<never>>>()
@@ -79,7 +71,7 @@ describe('entry resolution', () => {
   })
 
   it('answers null for a kind the driver does not ship, rather than failing', async () => {
-    // The manager's answer is a whole set of kinds, so a driver that ships no mount still ships its other three.
+    // A driver that ships no mount still ships its other three kinds.
     const host = await createTestHost({
       entries: {
         [ModelDriverEntryKind.MOUNT]: null,
@@ -92,7 +84,7 @@ describe('entry resolution', () => {
     const mount = unwrap(await host.core.registry.resolveEntrypoint({ driverId: STUB_DRIVER_ID, kind: ModelDriverEntryKind.MOUNT }))
     expect(mount).toBeNull()
 
-    // The provider half is unaffected: no entry kind's absence changes another's.
+    // No entry kind's absence changes another's.
     const provider = unwrap(await host.core.registry.resolveEntrypoint({ driverId: STUB_DRIVER_ID, kind: ModelDriverEntryKind.PROVIDER }))
     expect(provider).toEqual({ specifier: STUB_PROVIDER_SPECIFIER })
 
@@ -105,10 +97,9 @@ describe('entry resolution', () => {
     const result = await host.core.registry.resolveEntrypoint({ driverId: 'ai.moeru.airi.test.absent', kind: ModelDriverEntryKind.MOUNT })
     expect(result.ok).toBe(false)
 
-    // The refused resolution did not start anything: the fixture's activation count is still zero.
+    // The refused resolution did not start anything.
     expect(host.driver.activations).toBe(0)
 
-    // And a cue still works afterwards, so a refused resolution is not a broken registry.
     const window = host.openWindow('acting')
     await window.mount({ surface: 'acting', purpose: 'acting' })
     const receipt = unwrap(await window.cueChannel.send(envelope('acting')))
@@ -118,7 +109,6 @@ describe('entry resolution', () => {
   })
 
   it('keeps the manifest and manager specifiers distinct from the renderer entries', () => {
-    // Both halves of the fixture are declared by string, so drift is caught at registration rather than at import.
     expect(STUB_MANIFEST_SPECIFIER).not.toBe(STUB_PROVIDER_SPECIFIER)
     expect(STUB_MANIFEST_SPECIFIER).toContain('#stubManifest')
   })

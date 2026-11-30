@@ -1,12 +1,5 @@
 /**
- * Contract compatibility: the predicate the host applies to a declaration before any driver code runs (RFC §6.2,
- * C14).
- *
- * Two rules that look like one and are not: below 1.0 the minor must match exactly (a draft and a published shape
- * are not two revisions of one contract), and from 1.0 the major must match with a lower minor accepted (a driver
- * built against an older minor runs, offering what its revision defined). The crossing case gets its own refusal
- * because there is no honest rule for it. Each rejection is asserted on its code as well as its message: the code is
- * what a settings page branches on, the message is what the user reads.
+ * Contract compatibility: patch either way, exact minor below 1.0, older minor from 1.0, and no pre-1.0/1.0+ pairing.
  */
 import type { ModelDriverContractVersion } from './contract/shared'
 
@@ -15,13 +8,29 @@ import { describe, expect, it } from 'vitest'
 import { formatContractVersion, isContractCompatible } from './compatibility'
 import { ContractFailureCode, MODEL_DRIVER_CONTRACT_VERSION } from './contract/shared'
 
-const v = (major: number, minor: number): ModelDriverContractVersion => ({ major, minor })
+const v = (major: number, minor: number, patch = 0): ModelDriverContractVersion => ({ major, minor, patch })
 
 describe('contract version formatting', () => {
-  it('keeps the minor as written rather than truncating it', () => {
-    expect(formatContractVersion(v(1, 0))).toBe('1.0')
-    expect(formatContractVersion(v(2, 10))).toBe('2.10')
-    expect(formatContractVersion(v(1, 2))).not.toBe('1.20')
+  it('writes all three components as a semantic version', () => {
+    expect(formatContractVersion(v(1, 0, 0))).toBe('1.0.0')
+    expect(formatContractVersion(v(2, 10, 3))).toBe('2.10.3')
+    expect(formatContractVersion(v(1, 2, 0))).not.toBe('1.20.0')
+  })
+})
+
+describe('contract compatibility: a patch difference is compatible', () => {
+  it('accepts a newer patch below 1.0, and an older one', () => {
+    expect(isContractCompatible(v(0, 1, 3), v(0, 1, 0)).ok).toBe(true)
+    expect(isContractCompatible(v(0, 1, 0), v(0, 1, 3)).ok).toBe(true)
+  })
+
+  it('accepts a newer patch from 1.0, and an older one', () => {
+    expect(isContractCompatible(v(1, 4, 9), v(1, 4, 0)).ok).toBe(true)
+    expect(isContractCompatible(v(1, 4, 0), v(1, 4, 9)).ok).toBe(true)
+  })
+
+  it('returns the declaration it read, patch included', () => {
+    expect(isContractCompatible(v(0, 1, 4), v(0, 1, 0))).toEqual({ ok: true, value: { major: 0, minor: 1, patch: 4 } })
   })
 })
 
@@ -29,7 +38,7 @@ describe('contract compatibility: below 1.0', () => {
   it('accepts the same minor and returns the declaration it read', () => {
     const accepted = isContractCompatible(v(0, 1), v(0, 1))
 
-    expect(accepted).toEqual({ ok: true, value: { major: 0, minor: 1 } })
+    expect(accepted).toEqual({ ok: true, value: { major: 0, minor: 1, patch: 0 } })
   })
 
   it('refuses any other minor, in both directions', () => {
@@ -43,7 +52,7 @@ describe('contract compatibility: below 1.0', () => {
       expect(refused.error.message).toContain('below 1.0 the minor version must match exactly')
       // The message is presented to a user, so both revisions have to be legible in it.
       expect(refused.error.message).toContain(formatContractVersion(declared))
-      expect(refused.error.message).toContain('0.1')
+      expect(refused.error.message).toContain('0.1.0')
     }
   })
 

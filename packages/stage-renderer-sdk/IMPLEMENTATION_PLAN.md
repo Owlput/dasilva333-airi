@@ -31,7 +31,7 @@ Notation: **MUST** / **MAY** / **SHOULD** carry the RFC's meaning. "Phase" is a 
 ## 0. Starting point
 
 1. **The baseline was never pinned as its own commit.** `packages/stage-renderer-sdk` held 13 contract files when Phase 0 opened; that tree was the RFC 0002 reshuffle (`adapter.ts`, `components.ts`, `plugin-port.ts` added; `persistence.ts` and `renderer.ts` deleted; ten files modified), `src/index.ts` re-exported 12 of the 13 — `adapter` was not exported — and its only validation was `tsc --noEmit`, with no tests. P0.0 asked for exactly that tree to be committed as `0.0.3` before Phase 0 began; it was not, and reconstructing the history after the fact would rewrite a commit that already exists on the branch, so **P0.0 is waived** (P0-D1). What is lost is only the ability to diff "the tree the plan was approved against" from "what Phase 0 changed"; that difference is now the C-table plus [`DECISIONS-PHASE0.md`](./DECISIONS-PHASE0.md).
-2. **Phase 0's contract work is committed at `0.1.0`.** 15 contract files in `src/contract/` (`registry.ts` and `migration.ts` are new), plus `src/index.ts`, `src/compatibility.ts`, `src/validate.ts` and the `vitest` suite (`src/validate.test.ts`, `src/contract.test.ts`, 82 tests). `tsc --noEmit` is clean, `vitest run` is green, `MODEL_DRIVER_CONTRACT_VERSION` is `{ major: 0, minor: 1 }`, and the RFC amendment (§3.2) is in the same commit, on branch `model-driver-throwaway`.
+2. **Phase 0's contract work is committed at `0.1.0`.** 15 contract files in `src/contract/` (`registry.ts` and `migration.ts` are new), plus `src/index.ts`, `src/compatibility.ts`, `src/validate.ts` and the `vitest` suite (`src/validate.test.ts`, `src/contract.test.ts`, 82 tests). `tsc --noEmit` is clean, `vitest run` is green, `MODEL_DRIVER_CONTRACT_VERSION` is `{ major: 0, minor: 1, patch: 0 }`, and the RFC amendment (§3.2) is in the same commit, on branch `model-driver-throwaway`.
 3. **Nothing imports the package.** A repository-wide grep for `stage-renderer-sdk` outside its own `src/`/`README.md`/`DECISIONS-PHASE0.md` returns nothing.
 4. **The app renders through one component and four stores.** `RendererStage.vue` statically imports the four scene components; `ControlStripHost.vue`, `ControlStrip.vue`, `ModelCustomizer.vue`, the card store and the settings pages read and write the four renderer stores directly.
 5. **The data model has no identities beyond a display-model string.** `display-model-${nanoid}` is minted in the host store; there is no `profileId`; there is no driver id on a model; a character card points at `modules.displayModelId`. No model-prompt publication exists.
@@ -322,7 +322,7 @@ A conflict — an incoming id that already exists locally — is resolved by the
 | C11 | No reference check before removal (`§5.2`, `§5.10`) | Host gate in `remove`/`removeProfile`/`purge`; `references?` evidence; failure codes | Stub refuses a referenced model |
 | C12 | `pending-import` contradicts RFC (`§5.1`, `§13.2`) | Remove from `ModelState`; add AIRI-only `PendingModelPayload` | A pending payload cannot construct a `LoadCue` |
 | C13 | Migration input is per-entry (`§13.1`) | Per-model handover as specified in §6.5 — model bytes and the legacy label, report `retained`/`unused`/`warnings`, **no `absorbed` boolean and no per-driver aggregate**; the driver retains what it received and consumes the bytes by reference (D8, D17) | Two calls for the same model are idempotent; a driver that drops the payload reports `retained: false` and no migration marker is written; a driver that copies instead of moving is a defect against D-16 |
-| C14 | No compatibility predicate (`§6.2`) | `isContractCompatible` (same minor below 1.0, same major from 1.0, patch-compatible); readable rejection | Table-driven test |
+| C14 | No compatibility predicate (`§6.2`) | `isContractCompatible` (a semantic-version revision: any patch compatible in either direction, the same minor below 1.0, the same major from 1.0); readable rejection | Table-driven test |
 | C15 | Entry declaration bypasses the manager (`§6.1`, §6.5) | Manifest `entry: { manager }` only; manager gains `resolveEntrypoint` returning `{ specifier }`; adapter requests it | Startup test proves main imports no renderer UI; resolver test returns the mount specifier and every `provider` specifier resolves |
 | C16 | Two driver-status vocabularies (`§7.3`) | Keep `DriverStatus`/`UnavailableModelReason`; document mapping, including `profile-missing` | Mapping test |
 | C17 | No validators/tests | `validateManifest`, `validateCueEnvelope`, `assertCapabilityCompleteness`, `assertAckShape`; add `vitest` | `typecheck` + `test` green |
@@ -361,7 +361,7 @@ The amendment lands **as Phase 0's last commit**, after P0.4 and P0.5, against [
 1. `pnpm -F @proj-airi/stage-renderer-sdk typecheck` and the new `test` pass. (Verified by running the same binaries directly — see [`DECISIONS-PHASE0.md`](./DECISIONS-PHASE0.md) §Validation.)
 2. No format string (`vrm|live2d|spine|mmd`) outside comments; no `stateScope`/`persistence` residue.
 3. Every RFC 0002 section maps to an exported symbol (Appendix C); zero app importers remain.
-4. Package `version` `0.1.0` and `MODEL_DRIVER_CONTRACT_VERSION` `{ major: 0, minor: 1 }` land in one commit.
+4. Package `version` `0.1.0` and `MODEL_DRIVER_CONTRACT_VERSION` `{ major: 0, minor: 1, patch: 0 }` land in one commit.
 5. A `0.0.x` manifest is rejected by `isContractCompatible` with a readable reason.
 6. The RFC amendment is committed and the contract ↔ RFC map is true. (It shares the Phase 0 commit rather than being its own last commit — P0-D1.)
 
@@ -468,7 +468,7 @@ A mount is unaddressable between being created and this response arriving; readi
 
 The broker implements RFC 0002 §4.2, §9.3, §9.6 and §9.7:
 
-1. **Accept:** validate the envelope (known driver, capture alone, bounded cue kinds, a routable target). Malformed → `INVALID_ENVELOPE`, nothing delivered.
+1. **Accept:** validate the envelope (known driver, bounded cue kinds, a routable target, no transient `load`/`reset`/`caption`; `capture` may share an envelope, because the order the driver applies cues in is the driver's). Malformed → `INVALID_ENVELOPE`, nothing delivered.
 2. **Mint the correlation value** from one app-wide counter; record `submitted`; return `{ nonce, settled }` immediately.
 3. **Resolve the target:** `{ modelDriverId, surface?, purpose? }` → matching mounts, from the live descriptors in main. A mount that exists but is not ready is queued until ready or deadline. **No matching mount → every slot rejected `NO_TARGET`** (a settled, successful transaction with `handled: false`); `dropIfNotReady` does the same without waiting. The settlement is delivered to the originating adapter; the adapter does not decide it.
 4. **Deliver in order per driver**, without waiting for completion.
@@ -1580,7 +1580,7 @@ Per-renderer inventories and deletion candidates remain the starting point for �
 | §11 panels | panel/picker declarations | Complete |
 | §12 speech | frames + analyzer service + the sidecar relay exception | Complete |
 | §13 migration | per-model handover with model bytes, records, retention, `LegacyRestorePayload` for revert | Complete (C13, C23) |
-| — | Contract revision | `0.1` from Phase 0 close; `{ major: 0, minor: 2 }` is draft-only and must not appear in a manifest. RFC 0002 is amended **as Phase 0's last commit** (§3.2), which is what makes this table true |
+| — | Contract revision | `0.1.0` from Phase 0 close; `{ major: 0, minor: 2, patch: 0 }` is draft-only and must not appear in a manifest. RFC 0002 is amended **as Phase 0's last commit** (§3.2), which is what makes this table true |
 
 ---
 

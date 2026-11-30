@@ -1,10 +1,5 @@
 /**
- * Live values: instant in this window, versioned across windows, never persisted (§9.1, P3-D28).
- *
- * The two windows here are two hubs on one fake bus, because the property under test is what happens between them:
- * a value arrives without a storage read, a newer write beats an older one, and two writes in the same tick leave both
- * windows holding the same value. A real `BroadcastChannel` is asynchronous, so the bus queues and is flushed
- * explicitly — a synchronous bus would hide the very race the version exists for.
+ * Live values: instant in this window, versioned across windows, never persisted. Two windows are two hubs on one bus.
  */
 import type { SharedValueChannel, SharedValueMessage } from './shared-value'
 
@@ -20,8 +15,7 @@ const LIVE2D = 'ai.moeru.airi.live2d'
 const OTHER = 'ai.moeru.airi.test.shared.other'
 
 /**
- * A window-to-window bus with `BroadcastChannel`'s two relevant rules: the sender does not hear its own message, and
- * delivery is deferred until the run loop reaches it.
+ * A window-to-window bus with `BroadcastChannel`'s rules: a sender does not hear itself, and delivery is deferred.
  */
 function createBus() {
   const links: Array<{ deliver: (message: unknown) => void }> = []
@@ -52,12 +46,7 @@ function createBus() {
 
   return {
     channel,
-    /**
-     * Deliver everything posted so far, in order, and everything those deliveries post.
-     *
-     * Draining is what a real run loop does across turns; it matters for `sync`, whose reports are posted while the
-     * request is being delivered. A report never posts another message, so the loop terminates.
-     */
+    /** Deliver everything posted so far, including what those deliveries post. */
     flush() {
       while (pending.length > 0) {
         for (const entry of pending.splice(0)) {
@@ -93,7 +82,6 @@ describe('live values', () => {
 
     settings.value.set('settings.view', { maxFps: 30, shadow: true })
 
-    // No promise, no backend: this window has it before the next statement runs.
     expect(settings.value.get('settings.view')).toEqual({ maxFps: 30, shadow: true })
     expect(seen).toEqual([])
 
@@ -135,16 +123,13 @@ describe('live values', () => {
     settings.value.watch('settings.view', value => seenSettings.push(value))
     stage.value.watch('settings.view', value => seenStage.push(value))
 
-    // Both windows write before either hears the other, so both writes carry the same version — the case a value
-    // without a version leaves permanently split. The higher writer id wins in both, not each window keeping its own.
+    // Both windows write before either hears the other, so both carry the same version; the higher writer id wins.
     settings.value.set('settings.view', { maxFps: 30 })
     stage.value.set('settings.view', { maxFps: 60 })
     bus.flush()
 
     expect(settings.value.get('settings.view')).toEqual({ maxFps: 60 })
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 60 })
-    // The winner is the higher writer id, here the stage: this window applied its own 60, and the other window's 30
-    // never reached it. The settings window saw its own 30 first and then the stage's 60 replaced it.
     expect(seenSettings).toEqual([{ maxFps: 30 }, { maxFps: 60 }])
     expect(seenStage).toEqual([{ maxFps: 60 }])
   })
@@ -154,8 +139,7 @@ describe('live values', () => {
     let time = 1_000
     const early = createWindow('window-a', bus, () => time)
     early.value.set('settings.view', { maxFps: 30 })
-    // A window that opened after that write was posted and before it was delivered: it holds nothing, has no history
-    // to continue, and its first write must still be newer than the value it never saw.
+    // A window that opened after the write was posted but before it was delivered holds nothing.
     time += 10
     const late = createWindow('window-b', bus, () => time)
     late.value.set('settings.view', { maxFps: 60 })
@@ -171,7 +155,6 @@ describe('live values', () => {
     settings.value.set('settings.view', { maxFps: 30 })
     bus.flush()
 
-    // Opened after that write was delivered: it holds nothing and never saw the message.
     const stage = createWindow('window-b', bus)
     const seen: unknown[] = []
     stage.value.watch('settings.view', value => seen.push(value))
@@ -251,7 +234,7 @@ describe('live values', () => {
     settings.value.sync('settings.view')
     bus.flush()
 
-    // A peer that holds the removal reports the entry it has: same shape, version included.
+    // A peer that holds the removal reports the entry it has, version included.
     peer.postMessage({
       v: 1,
       kind: 'report',
@@ -279,7 +262,6 @@ describe('live values', () => {
     bus.flush()
 
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 60 })
-    // The removal is a value in the sequence, not the absence of one: the watcher sees it between the two writes.
     expect(seen).toEqual([{ maxFps: 30 }, undefined, { maxFps: 60 }])
   })
 
@@ -287,12 +269,10 @@ describe('live values', () => {
     const bus = createBus()
     const settings = createWindow('window-a', bus)
     const outsider = bus.channel()
-    // Deliberately the shapes a future or broken build could send, which the typed API would not let a correct caller
-    // produce. This is the decoder's guard, so the casts are the point of the case.
+    // Shapes a future or broken build could send, hence the casts.
     const postRaw = (message: unknown) => outsider.postMessage(message as SharedValueMessage)
 
-    // A future build's encoder. The version orders writes; the wire revision refuses a shape this build does not
-    // know, which is the one thing a version cannot answer.
+    // A future build's encoder: the wire revision refuses a shape this build does not know.
     postRaw({ v: 2, kind: 'set', key: 'settings.view', value: { maxFps: 60 }, version: 9, writer: 'z' })
     postRaw({ v: 1, kind: 'set', key: '', value: 1, version: 9, writer: 'z' })
     postRaw({ v: 1, kind: 'set', key: 'settings.view', value: 1, version: 0, writer: 'z' })
