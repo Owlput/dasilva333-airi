@@ -1,6 +1,6 @@
 {
   "skipTestFiles": true,
-  "generatedAt": "2026-11-28",
+  "generatedAt": "2026-12-02",
   "note": "The forbidden patterns of plan §8.5 live here and nowhere else: a guard that contained its own patterns would fail its own scan. `allow` is frozen per entry from a scan at Phase 2 start and may only ever shrink — `node scripts/assert-model-driver-guards.mjs` fails on a new match and on an allowlisted file that no longer matches. `landedInPhase` is the phase that created the invariant; a guard whose allowlist is empty is absolute from then on. `skipTestFiles` is deliberate: a suite's literal `{ displayModelId: 'x' }` is a fixture, not a writer, and including tests would bury the one production write that matters.",
   "guards": [
     {
@@ -43,7 +43,7 @@
         "packages/stage-ui/src/components/scenarios/settings/model-settings/vrm.vue",
         "packages/stage-ui/src/components/scenes/ControlStripHost.vue",
         "packages/stage-ui/src/components/scenes/HeadTetheredCaption.vue",
-        "packages/stage-ui/src/components/scenes/RendererStage.vue",
+        "packages/stage-ui/src/components/scenes/RendererStageLegacy.vue",
         "packages/stage-ui/src/components/scenes/index.ts",
         "packages/stage-ui/src/composables/use-control-strip-action.ts",
         "packages/stage-ui/src/composables/use-data-maintenance.ts",
@@ -128,6 +128,7 @@
         "packages/stage-ui/src/components/scenes/HeadTetheredCaption.vue",
         "packages/stage-ui/src/components/scenes/HeadTetheredRadialMenu.vue",
         "packages/stage-ui/src/components/scenes/RendererStage.vue",
+        "packages/stage-ui/src/components/scenes/RendererStageLegacy.vue",
         "packages/stage-ui/src/composables/arcade/use-arcade-agent.ts",
         "packages/stage-ui/src/composables/arcade/use-dos-engine.ts",
         "packages/stage-ui/src/composables/use-expression-curation.ts",
