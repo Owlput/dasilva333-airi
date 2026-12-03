@@ -32,6 +32,8 @@ export interface AuthenticatedPeer extends NamedPeer {
   authenticated: boolean
   caller?: string
   purpose?: string
+  /** Browser-supplied `Origin` header, when the client sent one. */
+  origin?: string
   identity?: MetadataEventSource
   lastHeartbeatAt?: number
   healthy?: boolean

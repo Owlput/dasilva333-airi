@@ -72,11 +72,37 @@ function send(peer: Peer, event: WebSocketEvent<Record<string, unknown>> | strin
   peer.send(typeof event === 'string' ? event : stringify(event))
 }
 
+/**
+ * Channel-level facts handed to {@link AppOptions.auth.validate}. Deliberately
+ * transport-free: an HTTP origin or a remote address is the adapter's business,
+ * not the channel's.
+ */
+export interface AuthContext {
+  peerId: string
+  caller?: string
+  purpose?: string
+}
+
 export interface AppOptions {
   instanceId?: string
   auth?: {
-    token: string
+    /**
+     * Shared token compared against the presented one. Optional when `validate`
+     * is provided; when neither is set a random token is generated.
+     */
+    token?: string
+    /**
+     * Async token validator, taking precedence over `token`. Use this to accept
+     * per-client tokens and to revoke them without restarting the server.
+     */
+    validate?: (token: string, context: AuthContext) => boolean | Promise<boolean>
   }
+  /**
+   * When set, browser connections must present an `Origin` header from this
+   * list. Requests without an `Origin` header (non-browser clients) are allowed.
+   * Undefined preserves the historical behaviour of accepting any origin.
+   */
+  allowedOrigins?: string[]
   logger?: {
     app?: { level?: LogLevelString, format?: Format }
     websocket?: { level?: LogLevelString, format?: Format }
@@ -108,8 +134,11 @@ export function normalizeLoggerConfig(options?: AppOptions) {
 
 export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => void } {
   const instanceId = options?.instanceId || optionOrEnv(undefined, 'SERVER_INSTANCE_ID', nanoid())
+  const tokenValidator = options?.auth?.validate
   let authToken = optionOrEnv(options?.auth?.token, 'AUTHENTICATION_TOKEN', '')
-  const isTokenGenerated = !authToken
+  // A validator supersedes the shared token: it decides for itself, and keeping
+  // a generated token around would only be noise in the log.
+  const isTokenGenerated = !tokenValidator && !authToken
   if (isTokenGenerated) {
     authToken = nanoid()
   }
@@ -132,6 +161,7 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
 
   const peers = new Map<string, AuthenticatedPeer>()
   const peersByModule = new Map<string, Map<number | undefined, AuthenticatedPeer>>()
+  const allowedOrigins = options?.allowedOrigins
   const heartbeatTtlMs = options?.heartbeat?.readTimeout ?? DEFAULT_HEARTBEAT_TTL_MS
   const heartbeatMessage = options?.heartbeat?.message ?? MessageHeartbeat.Pong
   const routingMiddleware = [
@@ -143,7 +173,7 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
   const HEALTH_CHECK_MISSES_DEAD = HEALTH_CHECK_MISSES_UNHEALTHY * 2
   const healthCheckIntervalMs = Math.max(5_000, Math.floor(heartbeatTtlMs / HEALTH_CHECK_MISSES_UNHEALTHY))
 
-  setInterval(() => {
+  const healthCheckTimer = setInterval(() => {
     const now = Date.now()
     for (const [id, peerInfo] of peers.entries()) {
       if (!peerInfo.lastHeartbeatAt) {
@@ -259,11 +289,32 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
     }
   }
 
+  function isOriginAllowed(origin: string | undefined): boolean {
+    if (!allowedOrigins?.length)
+      return true
+    // Non-browser clients send no Origin; the allowlist only constrains browsers.
+    if (!origin)
+      return true
+    return allowedOrigins.includes(origin)
+  }
+
   app.get('/ws', defineWebSocketHandler({
     open: (peer) => {
-      peers.set(peer.id, { peer, authenticated: false, name: '', lastHeartbeatAt: Date.now() })
+      const origin = peer.request?.headers?.get('origin') ?? undefined
+      if (!isOriginAllowed(origin)) {
+        logger.withFields({ peer: peer.id, origin }).warn('rejected connection from a disallowed origin')
+        try {
+          peer.close?.()
+        }
+        catch (error) {
+          logger.withFields({ peer: peer.id }).withError(error as Error).debug('failed to close rejected peer')
+        }
+        return
+      }
 
-      if (!authToken) {
+      peers.set(peer.id, { peer, authenticated: false, name: '', origin, lastHeartbeatAt: Date.now() })
+
+      if (!authToken && !tokenValidator) {
         logger.warn('No AUTHENTICATION_TOKEN provided. Gateway will only accept empty tokens for authentication. This is INSECURE.')
       }
 
@@ -359,45 +410,63 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         }
 
         case 'module:authenticate': {
-          const { caller, purpose } = event.data as { caller?: string, purpose?: string }
+          const { caller, purpose, token } = event.data as { caller?: string, purpose?: string, token?: string }
+          const authenticatedPeer = peers.get(peer.id)
+          const authContext: AuthContext = { peerId: peer.id, caller, purpose }
 
-          if (authToken && event.data.token !== authToken) {
+          // NOTICE: validation may be asynchronous (per-client tokens live in a
+          // host registry), so the accept path runs after this handler returns.
+          // SDK clients wait for `module:authenticated` before announcing, so
+          // nothing order-sensitive follows this message in practice.
+          void (async () => {
+            let accepted = false
+            try {
+              accepted = tokenValidator
+                ? await tokenValidator(token ?? '', authContext)
+                : !authToken || token === authToken
+            }
+            catch (error) {
+              logger.withFields({ peer: peer.id }).withError(error as Error).warn('token validator threw, rejecting')
+            }
+
+            if (!accepted) {
+              logger.withFields({
+                peer: peer.id,
+                peerRemote: peer.remoteAddress,
+                peerRequest: peer.request.url,
+                caller,
+                purpose,
+                tokenPresented: Boolean(token),
+              }).warn('authentication failed: invalid token')
+              send(peer, RESPONSES.error('invalid token', instanceId, event.metadata?.event.id))
+              try {
+                peer.close?.()
+              }
+              catch (error) {
+                logger.withFields({ peer: peer.id }).withError(error as Error).debug('failed to close peer after auth failure')
+              }
+
+              return
+            }
+
             logger.withFields({
               peer: peer.id,
               peerRemote: peer.remoteAddress,
-              peerRequest: peer.request.url,
               caller,
               purpose,
-              receivedToken: event.data.token,
-              expectedToken: authToken,
-            }).warn('authentication failed: invalid token')
-            send(peer, RESPONSES.error('invalid token', instanceId, event.metadata?.event.id))
-            try {
-              peer.close?.()
-            }
-            catch (error) {
-              logger.withFields({ peer: peer.id }).withError(error as Error).debug('failed to close peer after auth failure')
+            }).log('authenticated')
+
+            send(peer, RESPONSES.authenticated(instanceId, event.metadata?.event.id))
+            if (authenticatedPeer) {
+              authenticatedPeer.authenticated = true
+              authenticatedPeer.caller = caller
+              authenticatedPeer.purpose = purpose
             }
 
-            return
-          }
-
-          logger.withFields({
-            peer: peer.id,
-            peerRemote: peer.remoteAddress,
-            caller,
-            purpose,
-          }).log('authenticated')
-
-          send(peer, RESPONSES.authenticated(instanceId, event.metadata?.event.id))
-          const p = peers.get(peer.id)
-          if (p) {
-            p.authenticated = true
-            p.caller = caller
-            p.purpose = purpose
-          }
-
-          sendRegistrySync(peer, event.metadata?.event.id)
+            sendRegistrySync(peer, event.metadata?.event.id)
+          })().catch((error) => {
+            logger.withFields({ peer: peer.id }).withError(error as Error).error('failed to complete authentication')
+          })
 
           return
         }
@@ -550,6 +619,11 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
           continue
         }
 
+        // SECURITY: an unauthenticated connection must never observe traffic.
+        if (!other.authenticated) {
+          continue
+        }
+
         if (!shouldBroadcast && targetIds && !targetIds.has(id)) {
           continue
         }
@@ -585,6 +659,9 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
   }))
 
   function closeAllPeers() {
+    // The sweep is created inside setupApp; without this, every restart leaves
+    // an interval running against a dead peer map.
+    clearInterval(healthCheckTimer)
     logger.withFields({ totalPeers: peers.size }).log('closing all peers')
     for (const peer of peers.values()) {
       logger.withFields({ peer: peer.peer.id, peerName: peer.name }).debug('closing peer')
