@@ -22,7 +22,7 @@ export {
  * | `./manager` | main | `createManager(handle)`, `resolveEntrypoint`, channel routing; DOM-free |
  * | `./provider` | renderer | `startProviderEntry`, storage, probe/import, prompt publication, cue delivery to mounts |
  * | `./mount` | renderer | the Live2D Vue component (imports Pixi + the Cubism core) |
- * | `./panels` | renderer | the driver's own settings panels (appearance, parameters, render, prompt, capabilities, L-HACK) |
+ * | `./panels` | renderer | the driver's own settings panels (appearance, parameters, motion, render, prompt, capabilities, L-HACK) |
  * | `./picker` | renderer | the driver's own model picker (list and selection of imported models) |
  * | `./import` | renderer | `createImportEntry`, the driver half of the host's model-import panel |
  *

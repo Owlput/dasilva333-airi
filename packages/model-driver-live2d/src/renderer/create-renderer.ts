@@ -29,6 +29,7 @@ import type {
   Unsubscribe,
 } from '@proj-airi/stage-renderer-sdk'
 
+import type { Live2DMotionPolicy } from '../motion'
 import type { Live2DAuthoring, Live2DCapture, Live2DLoadOutcome, Live2DProfileOutcome, Live2DRenderer, Live2DRendererState } from './interface'
 
 import {
@@ -41,6 +42,7 @@ import {
 
 import { atlasEdits, recordAtlasEdit } from '../authoring/edits'
 import { Live2DView } from '../live2d/view'
+import { isMotionAudioAudible, modelMotionKey, readModelMotionPolicy, watchModelMotionPolicy } from '../motion'
 import { modelParametersKey, readModelParameters, readViewSettings, VIEW_SETTINGS_KEY, watchModelParameters, watchViewSettings } from '../settings'
 import { profileBodyLiveKey, readModelBytes, readModelRecord, readProfileBody, watchProfileBody, writeModelPreview } from '../storage'
 
@@ -78,7 +80,15 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
   let unwatchProfile: Unsubscribe | undefined
   let unwatchViewSettings: Unsubscribe | undefined
   let unwatchParameters: Unsubscribe | undefined
+  let unwatchMotion: Unsubscribe | undefined
   let unwatchTheme: Unsubscribe | undefined
+  /**
+   * Whether a motion's own audio belongs in this window.
+   *
+   * One model is drawn in several windows at once; a settings preview beside the stage would echo every motion's sound
+   * (the legacy renderer's bug). The window kind is fixed for the life of the instance, so this is read once.
+   */
+  const motionAudioAudible = isMotionAudioAudible(services.runtime?.windowKind)
   /**
    * Whether this renderer has heard a platform-cursor position (P3-D31).
    *
@@ -203,11 +213,31 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
     services.sharedValue.sync(modelParametersKey(modelId))
   }
 
+  /**
+   * Follow the motion policy of the model being shown.
+   *
+   * Per model, like the pinned parameters, and re-pointed on every load for the same reason: the rotation a user chose
+   * for one model names motions another one does not have. The window's own silence is folded in here rather than in the
+   * policy, because it is a fact about *this* window and not about the model: the stored record keeps the user's intent.
+   */
+  async function bindMotionPolicy(modelId: ModelId): Promise<void> {
+    const apply = (policy: Live2DMotionPolicy) => {
+      view?.applyMotionPolicy({ ...policy, sound: policy.sound && motionAudioAudible })
+    }
+    apply(await readModelMotionPolicy(services, modelId))
+    unwatchMotion?.()
+    unwatchMotion = watchModelMotionPolicy(services, modelId, apply)
+    // A window that was not listening when the policy changed holds the record; one request repairs that.
+    services.sharedValue.sync(modelMotionKey(modelId))
+  }
+
   function releaseSettings(): void {
     unwatchViewSettings?.()
     unwatchViewSettings = undefined
     unwatchParameters?.()
     unwatchParameters = undefined
+    unwatchMotion?.()
+    unwatchMotion = undefined
     unwatchTheme?.()
     unwatchTheme = undefined
   }
@@ -297,8 +327,10 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       }
 
       moveTo(Readiness.MODEL_LOADED)
-      // Settings are per model where they are per model: the overrides follow the load, the view knobs do not.
+      // Settings are per model where they are per model: the overrides and the motion policy follow the load, the view
+      // knobs do not.
       void bindParameters(model.modelId).catch(() => {})
+      void bindMotionPolicy(model.modelId).catch(() => {})
       // A thumbnail is cosmetic and must never delay the load, so it is generated after the move.
       void ensurePreview(model.modelId, current).catch(() => {})
       return { ok: true }

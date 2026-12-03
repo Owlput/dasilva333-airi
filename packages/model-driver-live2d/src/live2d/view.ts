@@ -10,6 +10,7 @@
  */
 import type { RendererMountHitArea, RendererMountPoint } from '@proj-airi/stage-renderer-sdk'
 
+import type { Live2DMotionPolicy } from '../motion'
 import type { Live2DProfileBody } from '../profile'
 import type { Live2DParameterOverrides, Live2DViewSettings } from '../settings'
 import type { ExpressionHoldOptions, ExpressionManagerPort, Live2DExpressionPlayer } from './expression'
@@ -26,6 +27,7 @@ import { GazeMode, ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { DropShadowFilter } from 'pixi-filters'
 import { Live2DModel } from 'pixi-live2d-display/cubism4'
 
+import { DEFAULT_MOTION_POLICY } from '../motion'
 import { computeFit, normalizeProfileBody } from '../profile'
 import { DEFAULT_VIEW_SETTINGS } from '../settings'
 import { createExpressionPlayer } from './expression'
@@ -243,6 +245,15 @@ export class Live2DView {
   private settings: Live2DViewSettings = DEFAULT_VIEW_SETTINGS
   /** Parameter overrides for the model this view shows, also read per frame. */
   private overrides: Live2DParameterOverrides = {}
+  /**
+   * What this model may play on its own, and whether its motions are audible (`../motion`).
+   *
+   * Read per idle request and per sound lookup rather than copied anywhere, so a panel's click reaches the next motion
+   * without re-installing the pipeline.
+   */
+  private motionPolicy: Live2DMotionPolicy = DEFAULT_MOTION_POLICY
+  /** The undo for the motion-sound patch on the loaded model; one per loaded model. */
+  private releaseMotionAudio?: () => void
   private theme: ShadowTheme = { accentHue: 0, isDark: false }
   private shadowFilter?: DropShadowFilter
   /** Where the model was last fitted, which is what a pointer is measured against. */
@@ -420,6 +431,16 @@ export class Live2DView {
     this.overrides = overrides
   }
 
+  /**
+   * Apply the motion policy for the model on screen.
+   *
+   * A plain assignment, like the settings above: the pipeline asks for the current policy each time the library wants an
+   * idle motion, and the audio patch asks each time a motion starts, so nothing has to be invalidated or re-installed.
+   */
+  applyMotionPolicy(policy: Live2DMotionPolicy): void {
+    this.motionPolicy = policy
+  }
+
   /** Follow the host's accent, for the shadow colour. */
   setTheme(theme: ShadowTheme): void {
     this.theme = theme
@@ -484,10 +505,40 @@ export class Live2DView {
     this.uninstallPipeline = installRenderPipeline(internal, {
       settings: () => this.settings,
       overrides: () => this.overrides,
+      motionPolicy: () => this.motionPolicy,
       pointerTarget: () => this.pointerTarget(),
       driftTarget: seconds => stepSaccade(this.saccade, seconds),
     })
     this.installExpressions(model)
+    this.installMotionAudio()
+  }
+
+  /**
+   * Make a motion's own `Sound` obey the policy.
+   *
+   * The library resolves a motion's audio file inside `startMotion` and hands it to its `SoundManager`, so replacing
+   * `getSoundFile` on this one manager is the seam: answering `undefined` reads as "this motion ships no audio", and
+   * nothing downstream learns the policy exists. Per manager and released with the model, like the pixel pipeline —
+   * a patch left behind would mute a renderer that never asked for it.
+   */
+  private installMotionAudio(): void {
+    this.releaseMotionAudio?.()
+    this.releaseMotionAudio = undefined
+
+    const manager = this.model?.internalModel.motionManager as unknown as {
+      getSoundFile?: (definition: unknown) => string | undefined
+    } | undefined
+    const original = manager?.getSoundFile
+    if (!manager || !original)
+      return
+
+    const policy = () => this.motionPolicy
+    manager.getSoundFile = function patchedGetSoundFile(definition: unknown) {
+      return policy().sound ? original.call(manager, definition) : undefined
+    }
+    this.releaseMotionAudio = () => {
+      manager.getSoundFile = original
+    }
   }
 
   /**
@@ -525,6 +576,8 @@ export class Live2DView {
   private releasePipeline(): void {
     this.uninstallPipeline?.()
     this.uninstallPipeline = undefined
+    this.releaseMotionAudio?.()
+    this.releaseMotionAudio = undefined
     this.releaseExpressions()
   }
 

@@ -124,6 +124,9 @@ meta:
   icon: i-solar:people-nearby-bold-duotone
   settingsEntry: true
   order: 4
+  # This page's navigation is the model's own settings, not the settings catalog: the layout draws the driver's panels
+  # in its sidebar. Registered in `stage-layouts/.../SettingsMasterDetail/settings-sidebar.ts`.
+  sidebar: model-panels
   stageTransition:
     name: slide
     pageSpecificAvailable: true

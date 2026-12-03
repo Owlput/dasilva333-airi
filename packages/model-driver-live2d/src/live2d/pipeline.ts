@@ -23,10 +23,17 @@
  * The gaze is set on the library's focus *controller* and not written to parameters: `updateFocus()` adds it after the
  * expressions (eye ±1, head ±30°, roll `x·y·−30`, body `x·10`), so writing it twice — the legacy renderer's
  * `base + current` block did exactly that — doubles the head angle.
+ *
+ * The same install answers the library's **idle** request. `MotionManager.update` calls
+ * `startRandomMotion(groups.idle, IDLE)` every time the queue empties, and that call is patched here so the model's
+ * motion policy (`../motion`) decides what happens next: a chosen rotation, in a chosen order, or nothing at all.
+ * A cue always names its motion, so this one member is the whole of "what the avatar does on its own".
  */
+import type { Live2DMotionPolicy } from '../motion'
 import type { Live2DParameterOverrides, Live2DViewSettings } from '../settings'
 import type { FocusTarget } from './focus'
 
+import { keyOfMotion, parseMotionKey, pickIdleMotion } from '../motion'
 import { createBlink, resetBlink, stepBlink } from './blink'
 import { NEUTRAL_FOCUS, stepFocus } from './focus'
 
@@ -37,17 +44,40 @@ export interface ParameterTarget {
   getParameterValueById?: (id: string) => number | undefined
 }
 
+/**
+ * What the idle policy needs from the library's motion manager.
+ *
+ * `groups.idle` is the group the library itself treats as idle (`'Idle'` on Cubism 4), which is the pool a policy with
+ * no explicit keys falls back to. `definitions` says how many motions that group declares and `motionGroups` which of
+ * them actually loaded — a `null` slot is a motion file that failed to parse, and picking it would burn an idle slot on
+ * a motion that cannot start.
+ */
+export interface MotionManagerTarget {
+  update?: (model: unknown, now: number) => boolean
+  groups?: { idle?: string }
+  definitions?: Record<string, unknown[] | undefined>
+  motionGroups?: Record<string, Array<unknown | null | undefined> | undefined>
+  startRandomMotion?: (group: string, priority?: number) => Promise<boolean> | boolean
+  startMotion?: (group: string, index: number, priority?: number) => Promise<boolean> | boolean
+}
+
 /** The bits of a `pixi-live2d-display` internal model this pipeline uses. */
 export interface RenderTarget {
   coreModel?: ParameterTarget
   focusController?: { focus: (x: number, y: number, instant?: boolean) => void } | null
-  motionManager?: { update?: (model: unknown, now: number) => boolean } | null
+  motionManager?: MotionManagerTarget | null
 }
 
 export interface PipelineOptions {
   /** Read at each frame rather than captured: a panel edits these while the mount is running. */
   settings: () => Live2DViewSettings
   overrides: () => Live2DParameterOverrides
+  /**
+   * The idle policy this model is under, or `undefined` for the library's own behaviour.
+   *
+   * Read per idle request rather than captured, so a click in a panel lands on the next motion without a reload.
+   */
+  motionPolicy?: () => Live2DMotionPolicy
   /**
    * The gaze the pointer asked for, normalized, or `undefined` while the pointer has never been inside the box.
    *
@@ -60,6 +90,15 @@ export interface PipelineOptions {
   now?: () => number
   random?: () => number
 }
+
+/**
+ * `MotionPriority.IDLE`, spelled out.
+ *
+ * The library exports the enum from its Pixi bundle; importing it here would drag WebGL into a module that is pure
+ * arithmetic on purpose (its suite runs in Node). The value is part of the library's public ordering and has been `1`
+ * since the enum was introduced: `NONE = 0, IDLE = 1, NORMAL = 2, FORCE = 3`.
+ */
+const IDLE_PRIORITY = 1
 
 const EYE_L = 'ParamEyeLOpen'
 const EYE_R = 'ParamEyeROpen'
@@ -79,6 +118,31 @@ export function applyParameterOverrides(coreModel: ParameterTarget, overrides: L
 }
 
 /**
+ * The motions this model may play on its own: the policy's list, or the library's idle group when it names none.
+ *
+ * A slot the manager filled with `null` is a motion file that failed to load. The library's own random pick skips those,
+ * and a policy that did not would spend every idle turn on a motion that cannot start — indistinguishable from `hold`.
+ */
+function idlePool(policy: Live2DMotionPolicy, manager: MotionManagerTarget): string[] {
+  if (policy.idleKeys.length > 0)
+    return policy.idleKeys
+
+  const group = manager.groups?.idle
+  const definitions = group ? manager.definitions?.[group] : undefined
+  if (!group || !definitions)
+    return []
+
+  const loaded = manager.motionGroups?.[group]
+  const keys: string[] = []
+  for (let index = 0; index < definitions.length; index++) {
+    if (loaded?.[index] === null)
+      continue
+    keys.push(keyOfMotion(group, index))
+  }
+  return keys
+}
+
+/**
  * Install the pipeline on one internal model, and return the undo.
  *
  * One undo per install because the model is destroyed with its mount: a patch left behind on a shared prototype would
@@ -94,6 +158,48 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
   const blink = createBlink(random)
   let lastAt: number | undefined
   let gaze: FocusTarget = NEUTRAL_FOCUS
+
+  /**
+   * Replace the library's own idle pick with the policy's.
+   *
+   * `MotionManager.update` starts a random motion from `groups.idle` every time the queue empties, and that call is the
+   * only thing this policy has to intercept: a cue always names its motion (`startMotion`), so answering this one member
+   * decides what plays on its own. `hold` answers `false`, which leaves the model where the last motion put it; a pool
+   * answers with the motion the order chose, falling back to the library's group when the policy names none.
+   */
+  const originalStartRandomMotion = manager.startRandomMotion
+  const startMotion = manager.startMotion
+  let idleCursor = 0
+  let lastIdleKey: string | undefined
+
+  if (originalStartRandomMotion && startMotion) {
+    manager.startRandomMotion = function patchedStartRandomMotion(group: string, priority?: number) {
+      const policy = options.motionPolicy?.()
+      // No policy is "this caller did not opt in", not "hold": a direct caller that never set one keeps the library's
+      // behaviour rather than silently freezing its avatar. A request that is not the library's own idle start — a
+      // caller naming a group, or a different priority — is that caller's random pick and is delegated unchanged.
+      if (!policy || priority !== IDLE_PRIORITY)
+        return originalStartRandomMotion.call(manager, group, priority)
+
+      if (policy.idle === 'hold')
+        return Promise.resolve(false)
+
+      const pick = pickIdleMotion(idlePool(policy, manager), policy.order, {
+        previous: lastIdleKey,
+        cursor: idleCursor,
+        random,
+      })
+      if (!pick)
+        return Promise.resolve(false)
+
+      idleCursor = pick.cursor
+      lastIdleKey = pick.key
+      const parsed = parseMotionKey(pick.key)
+      if (!parsed)
+        return Promise.resolve(false)
+      return Promise.resolve(startMotion.call(manager, parsed.group, parsed.index, priority ?? IDLE_PRIORITY))
+    }
+  }
 
   const read = (id: string, fallback: number): number => {
     const value = target.coreModel?.getParameterValueById?.(id)
@@ -145,5 +251,7 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
 
   return () => {
     manager.update = original
+    if (originalStartRandomMotion)
+      manager.startRandomMotion = originalStartRandomMotion
   }
 }

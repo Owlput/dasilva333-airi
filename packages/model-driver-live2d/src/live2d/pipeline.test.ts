@@ -6,11 +6,13 @@
  * A fake internal model records the calls, so a reordering shows up as a failing assertion instead of as a model whose
  * head turns the wrong amount in a running app.
  */
+import type { Live2DMotionPolicy } from '../motion'
 import type { Live2DParameterOverrides, Live2DViewSettings } from '../settings'
-import type { ParameterTarget, RenderTarget } from './pipeline'
+import type { MotionManagerTarget, ParameterTarget, RenderTarget } from './pipeline'
 
 import { describe, expect, it } from 'vitest'
 
+import { DEFAULT_MOTION_POLICY } from '../motion'
 import { DEFAULT_VIEW_SETTINGS } from '../settings'
 import { installRenderPipeline } from './pipeline'
 
@@ -173,5 +175,123 @@ describe('live2d render pipeline', () => {
       driftTarget: () => ({ x: 0, y: 0 }),
     })
     expect(() => undo()).not.toThrow()
+  })
+})
+
+interface IdleCall {
+  group: string
+  index: number
+  priority?: number
+}
+
+/** A manager with only the members the idle policy touches, and two logs: one for each way a pick can land. */
+function idleManager(options: {
+  definitions?: Record<string, unknown[]>
+  loaded?: Record<string, Array<unknown | null | undefined>>
+} = {}) {
+  const started: IdleCall[] = []
+  const delegated: Array<{ group: string, priority?: number }> = []
+  const manager: MotionManagerTarget = {
+    update: () => false,
+    groups: { idle: 'Idle' },
+    definitions: options.definitions ?? { Idle: [{}, {}] },
+    motionGroups: options.loaded ?? { Idle: [{}, {}] },
+    startMotion: (group, index, priority) => {
+      started.push({ group, index, ...(priority === undefined ? {} : { priority }) })
+      return Promise.resolve(true)
+    },
+    startRandomMotion: (group, priority) => {
+      delegated.push({ group, ...(priority === undefined ? {} : { priority }) })
+      return Promise.resolve(true)
+    },
+  }
+  return { manager, started, delegated }
+}
+
+function installIdle(manager: MotionManagerTarget, policy?: Live2DMotionPolicy, random = () => 0) {
+  return installRenderPipeline({ motionManager: manager }, {
+    settings: () => DEFAULT_VIEW_SETTINGS,
+    overrides: () => ({}),
+    ...(policy ? { motionPolicy: () => policy } : {}),
+    pointerTarget: () => undefined,
+    driftTarget: () => ({ x: 0, y: 0 }),
+    random,
+  })
+}
+
+describe('live2d idle motion policy', () => {
+  it('leaves the library alone when no policy was supplied', () => {
+    const { manager, started, delegated } = idleManager()
+    installIdle(manager)
+
+    void manager.startRandomMotion!('Idle', 1)
+
+    expect(delegated).toEqual([{ group: 'Idle', priority: 1 }])
+    expect(started).toEqual([])
+  })
+
+  it('starts nothing while the policy holds, and still answers the library', async () => {
+    const { manager, started } = idleManager()
+    installIdle(manager, { ...DEFAULT_MOTION_POLICY, idle: 'hold' })
+
+    // `Promise.resolve(false)` is the library's own "nothing started" answer, so its state machine stays consistent.
+    expect(await manager.startRandomMotion!('Idle', 1)).toBe(false)
+    expect(started).toEqual([])
+  })
+
+  it('plays the motion a pool names instead of a random one from the idle group', async () => {
+    const { manager, started } = idleManager()
+    installIdle(manager, { ...DEFAULT_MOTION_POLICY, idleKeys: ['Wave#2'] })
+
+    expect(await manager.startRandomMotion!('Idle', 1)).toBe(true)
+
+    expect(started).toEqual([{ group: 'Wave', index: 2, priority: 1 }])
+  })
+
+  it('walks a sequential pool across idle turns, wrapping instead of stopping', async () => {
+    const { manager, started } = idleManager()
+    installIdle(manager, { ...DEFAULT_MOTION_POLICY, idleKeys: ['Idle#1', 'Wave#0'], order: 'sequential' })
+
+    await manager.startRandomMotion!('Idle', 1)
+    await manager.startRandomMotion!('Idle', 1)
+    await manager.startRandomMotion!('Idle', 1)
+
+    expect(started.map(call => `${call.group}#${call.index}`)).toEqual(['Idle#1', 'Wave#0', 'Idle#1'])
+  })
+
+  it('falls back to the model\'s idle group and skips a motion that failed to load', async () => {
+    const { manager, started } = idleManager({
+      definitions: { Idle: [{}, {}, {}] },
+      loaded: { Idle: [{}, null, {}] },
+    })
+    installIdle(manager, DEFAULT_MOTION_POLICY)
+
+    await manager.startRandomMotion!('Idle', 1)
+    await manager.startRandomMotion!('Idle', 1)
+
+    // `Idle#1` is `null` (a motion file that did not parse); the library skips it and so must the policy.
+    expect(started.map(call => call.index)).toEqual([0, 2])
+  })
+
+  it('delegates a random request that is not the library\'s own idle start', () => {
+    const { manager, started, delegated } = idleManager()
+    installIdle(manager, { ...DEFAULT_MOTION_POLICY, idle: 'hold' })
+
+    void manager.startRandomMotion!('Idle', 2)
+
+    expect(delegated).toEqual([{ group: 'Idle', priority: 2 }])
+    expect(started).toEqual([])
+  })
+
+  it('restores the library\'s own random pick on uninstall', () => {
+    const { manager, delegated } = idleManager()
+    const original = manager.startRandomMotion
+    const undo = installIdle(manager, DEFAULT_MOTION_POLICY)
+    expect(manager.startRandomMotion).not.toBe(original)
+
+    undo()
+    expect(manager.startRandomMotion).toBe(original)
+    void manager.startRandomMotion!('Idle', 1)
+    expect(delegated).toEqual([{ group: 'Idle', priority: 1 }])
   })
 })

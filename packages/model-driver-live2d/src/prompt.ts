@@ -137,32 +137,66 @@ export function buildLive2DPrompt(record: StoredLive2DModel): { text: string, to
 const ACT_TOKEN = /<\|ACT:([^|]*)\|>/g
 const ACT_PAIR = /([A-Z]+)\s*=\s*"([^"]*)"/gi
 
+/** What an authored text will publish, and what in it names nothing this model has. */
+export interface AuthoredPromptInspection {
+  /** The tokens this model can perform, canonical and de-duplicated, in first-use order. */
+  tokens: string[]
+  /** Names the text cues that this model does not have, as the text wrote them, de-duplicated. */
+  unknown: Array<{ kind: string, key: string }>
+}
+
 /**
- * The tokens an authored text actually uses, narrowed to what this model can perform.
+ * Inspect an authored text against the catalogue.
  *
- * Authoring is a text box, so the token list has to come from the text: a token the user wrote but the model
- * cannot perform is dropped rather than published, because publication is what AIRI trusts when it extracts cues.
- * Parameterised forms (`emotion="happy",intensity="0.8"`) reduce to the canonical token so the list stays stable.
+ * The token list is what publication will send, so the panel can show the pair before it is saved rather than after;
+ * the unknown list is what the model would silently ignore, which is the one thing a text box full of hand-written
+ * tokens cannot tell a user. Parameterised forms (`emotion="happy",intensity="0.8"`) reduce to the canonical token so
+ * the list stays stable, and an unknown *pair* is reported where a wholly unknown token would hide a known partner.
  */
-export function authoredTokens(text: string, record: StoredLive2DModel): string[] {
+export function inspectAuthoredPrompt(text: string, record: StoredLive2DModel): AuthoredPromptInspection {
   const expressions = new Set(record.expressions.map(expression => expression.key))
   const motions = new Set(record.motions.map(motion => motion.key))
   const tokens: string[] = []
+  const unknown: Array<{ kind: string, key: string }> = []
+  const seen = new Set<string>()
 
   for (const match of text.matchAll(ACT_TOKEN)) {
     for (const pair of match[1].matchAll(ACT_PAIR)) {
-      const [, kind, key] = pair
+      const [, rawKind, key] = pair
+      const kind = rawKind.toLowerCase()
+      // Only a cue is a name to look up. `intensity="0.8"` and `duration="1.5"` are parameters of the cue beside them,
+      // and reporting them as unknown would put a warning on every correctly parameterised token.
+      if (kind !== 'emotion' && kind !== 'motion')
+        continue
       const token = kind === 'emotion' && expressions.has(key)
         ? expressionToken(key)
         : kind === 'motion' && motions.has(key)
           ? motionToken(key)
           : undefined
-      if (token && !tokens.includes(token))
-        tokens.push(token)
+      if (token) {
+        if (!tokens.includes(token))
+          tokens.push(token)
+        continue
+      }
+      const name = `${kind}:${key}`
+      if (!seen.has(name)) {
+        seen.add(name)
+        unknown.push({ kind, key })
+      }
     }
   }
 
-  return tokens
+  return { tokens, unknown }
+}
+
+/**
+ * The tokens an authored text actually uses, narrowed to what this model can perform.
+ *
+ * Authoring is a text box, so the token list has to come from the text: a token the user wrote but the model cannot
+ * perform is dropped rather than published, because publication is what AIRI trusts when it extracts cues.
+ */
+export function authoredTokens(text: string, record: StoredLive2DModel): string[] {
+  return inspectAuthoredPrompt(text, record).tokens
 }
 
 function publicationFor(

@@ -22,9 +22,11 @@
  * settings.model.{modelId}.parameters Live2DParameterOverrides — the parameters a user pinned for one model.
  * ```
  *
- * Ambient motion is *not* here yet: it needs an engine this driver does not carry, and a settings record for a feature
- * nothing reads is exactly the "control that changes nothing" this file exists to stop. When that port lands it takes a
- * `settings.motion` key of its own, beside these.
+ * The motion policy is not here: it is per model as well, but it is its own record and its own module (`motion.ts`,
+ * `settings.model.{modelId}.motion`), because what a model plays on its own is not a shape of the drawing. Ambient
+ * motion — the autoregressive engine behind `stage-ui`'s "motion magic" — is still not ported: it needs an engine this
+ * driver does not carry, and a settings record for a feature nothing reads is exactly the "control that changes
+ * nothing" this file exists to stop.
  *
  * `settings.model.{modelId}.parameters` carries a trailing segment on purpose. A per-model record whose key ended at
  * the id would be a strict prefix of another model's record whenever one id starts with another (`model_1` and

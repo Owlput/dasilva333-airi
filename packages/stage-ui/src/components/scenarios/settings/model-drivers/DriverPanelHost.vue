@@ -6,6 +6,11 @@
  * prop is the container this window activated the driver with, so a panel edits driver storage or sends cues and
  * never host state.
  *
+ * The selector row is the frame's by default, and can be handed out when a surface renders it somewhere better:
+ * `showSelector: false` plus `panelId`/`update:panelId` makes the open panel the owner's state, and `panels` reports
+ * the list (labels already resolved) so the owner can draw it without knowing what a declaration is. Settings → Model
+ * does exactly that — the driver's panels become the settings sidebar on that page.
+ *
  * Two cases are deliberate:
  *
  *   - **a driver with no running entry has no container**, so there is nothing to hand a panel. The host shows the
@@ -28,7 +33,7 @@ import type {
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   adapter: ModelDriverAdapter
   driverId: ModelDriverId
   modelId: string
@@ -39,12 +44,34 @@ const props = defineProps<{
   readiness: RendererMountReadinessState
   readOnly?: boolean
   /**
+   * The panel to open, owned by the surface when the selector lives outside this frame.
+   *
+   * Absent, the frame opens the first declaration (its own behaviour) and reports the choice through
+   * `update:panelId`; the owner can then control it from wherever its selector is.
+   */
+  panelId?: string
+  /**
+   * Whether this frame draws its own selector row.
+   *
+   * Off when the owner renders the selector somewhere else — Settings → Model puts it in the settings sidebar, which
+   * is the page's navigation instead of the hub's. A frame with no selector of its own must still be told which panel
+   * to open (`panelId`), or it shows the first and nothing on screen can change it.
+   */
+  showSelector?: boolean
+  /**
    * The store's state for this `(model, profile)`, from `HostPromptService.stateFor`.
    *
    * The panel does not read the prompt store itself — that is host data, and a panel edits driver state — so the
    * surface that owns the store passes the answer in.
    */
   promptState?: PromptPublicationState
+}>(), {
+  showSelector: true,
+})
+
+const emit = defineEmits<{
+  'update:panelId': [id: string]
+  'panels': [panels: Array<{ id: string, label: string }>]
 }>()
 
 const declarations = ref<ModelDriverPanelDeclaration[]>([])
@@ -65,6 +92,21 @@ const { t, te } = useI18n()
 function labelFor(declaration: ModelDriverPanelDeclaration): string {
   return te(declaration.label) ? t(declaration.label) : declaration.label
 }
+
+/**
+ * The panels this driver offers, with labels already resolved.
+ *
+ * Emitted rather than exposed so a surface can render the selector itself without learning how a declaration works or
+ * how a label is translated: it gets words and ids. The label resolution is reactive, so a locale change re-emits.
+ */
+const panelItems = computed(() => declarations.value.map(declaration => ({
+  id: declaration.id,
+  label: labelFor(declaration),
+})))
+
+watch(panelItems, (items) => {
+  emit('panels', items.map(item => ({ ...item })))
+}, { immediate: true })
 
 const services = ref<HostServices>()
 
@@ -126,11 +168,28 @@ async function load() {
 
   declarations.value = resolved.value.filter(declaration =>
     !declaration.surfaces || declaration.surfaces.includes(props.surface))
-  activeId.value = declarations.value[0]?.id
+  // An owner that names a panel wins, as long as this driver still offers it: a stale id (a driver update, another
+  // model's declarations) would otherwise leave the frame with no body and a selector pointing at nothing.
+  const preferred = props.panelId && declarations.value.some(declaration => declaration.id === props.panelId)
+    ? props.panelId
+    : declarations.value[0]?.id
+  activeId.value = preferred
+  if (preferred)
+    emit('update:panelId', preferred)
   await loadPanel(activeId.value)
 }
 
+/** Open one panel, and tell the owner — the selector may be outside this frame. */
+function selectPanel(id: string) {
+  activeId.value = id
+  emit('update:panelId', id)
+}
+
 watch(activeId, id => void loadPanel(id))
+watch(() => props.panelId, (id) => {
+  if (id && id !== activeId.value)
+    activeId.value = id
+})
 watch(() => props.modelId, () => void load())
 
 onMounted(() => {
@@ -144,14 +203,14 @@ onMounted(() => {
       {{ error }}
     </div>
 
-    <div v-if="declarations.length > 1" class="flex flex-wrap gap-1">
+    <div v-if="showSelector && declarations.length > 1" class="flex flex-wrap gap-1">
       <button
         v-for="declaration in declarations"
         :key="declaration.id"
         type="button"
         class="rounded px-2 py-1 text-xs"
         :class="declaration.id === activeId ? 'bg-neutral-700 text-white' : 'bg-neutral-800/60 text-neutral-300'"
-        @click="activeId = declaration.id"
+        @click="selectPanel(declaration.id)"
       >
         {{ labelFor(declaration) }}
       </button>

@@ -41,6 +41,9 @@ and source comments, so a gap is a withdrawn record, not a missing one.
 | P3-D37 | The inspector is the driver's own panel, and it edits the renderer it found by surface |
 | P3-D38 | The inspector reads the raw core model, and answers what P3-D37 deferred |
 | P3-D39 | An expression is the driver's to resolve, scale and hold; the library's manager is only the engine |
+| P3-D40 | The motion policy is per model, and the library's idle request is the one seam that decides what plays on its own |
+| P3-D41 | A prompt is authored against the catalogue: the palette inserts, and the published pair is inspected before it is saved |
+| P3-D42 | The settings sidebar is injectable, and the route chooses it |
 
 Withdrawn: P3-D2 → P3-D32 (bytes), P3-D6 → P3-D14 (a profile cue is applied), P3-D9 → P3-D12 (the adapter mints; the
 loader table is the only importer), P3-D11 (a build incident, never a rule).
@@ -453,4 +456,108 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
   payload's `intensity`/`duration`. It now forwards them, and only for an emotion (a motion has nothing to scale).
 - Cost: one parameter-buffer read pair per frame **while a partial intensity is held**, none otherwise; and a model whose
   settings declare no expressions gets no player at all, so a profile that names one keeps the face it has.
+
+## P3-D40 — the motion policy is per model, and the library's idle request is the one seam that decides what plays on its own
+
+- **A Live2D model has no "no motion" state.** `MotionManager.update` calls
+  `startRandomMotion(this.groups.idle, MotionPriority.IDLE)` every time the queue empties
+  (`state.shouldRequestIdleMotion()`), so a mount that only forwards cues still moves, always. The default is right for a
+  model with a good idle set and wrong for the user who wants it still, or wants a particular subset cycling. That
+  decision is the policy: `packages/model-driver-live2d/src/motion.ts`.
+- **Per model, in the driver's own storage** — `settings.model.{modelId}.motion` — for the same reason the parameter
+  overrides are: the motions are the model's, and a rotation chosen for one model names motions another does not have.
+  P3-D28's two ports apply unchanged (`preview*` on `sharedValue`, `commit*` on `storage`); every control is discrete, so
+  the panel writes the pair in one step. `DEFAULT_MOTION_POLICY` is rotate / empty pool / random / sound on, which is what
+  the library does with no policy at all.
+- **One seam, not a scheduler.** The policy patches `startRandomMotion` in `live2d/pipeline.ts`. A cue always names its
+  motion (`startMotion`), and the library's own idle start is the *only* caller of the random pick in this driver, so
+  intercepting that one member is exactly "what the avatar does on its own" — no timer, no queue, no second clock. `hold`
+  answers `Promise.resolve(false)`, which is the library's own "nothing started" answer, so its state machine stays
+  consistent; the model then rests at the pose the last motion ended on.
+- **An absent policy is not `hold`.** A direct caller that never set one keeps the library's behaviour; only an explicit
+  policy with `idle: 'hold'` suppresses. Treating "no record" as "freeze" would turn a missing storage read into a still
+  avatar, which is the failure mode hardest to attribute.
+- **The fallback pool is the manager's idle group, minus motions that failed to load.** The library skips slots it filled
+  with `null` (a motion file that did not parse); a policy that did not would spend every idle turn on a motion that cannot
+  start, which is indistinguishable from `hold` and would look like a bug in the policy.
+- **Random avoids the motion that just finished; sequential walks the list and wraps.** The library's own pick can repeat
+  the same idle twice in a row, which reads as a stutter. `idleKeys` preserves the order the user arranged, because
+  `sequential` plays it — a `Set` built from the stored list appends and never sorts.
+- `MotionPriority.IDLE` is spelled as `1` in `pipeline.ts` rather than imported, because the enum lives in the Pixi bundle
+  and that module is arithmetic on purpose (its suite runs in Node). If the library ever renumbers it, every request
+  delegates to the library instead of being answered — a loss of the policy, never a frozen model.
+- **Motion audio is two decisions, not one.** The policy's `sound` is the user's; whether *this window* may play it comes
+  from `HostRuntimeInfo.windowKind` (`isMotionAudioAudible`). One model is drawn in a settings preview and on the stage at
+  once, and the library plays a motion's `Sound` from whichever mount started it — the legacy renderer's double-audio bug.
+  A settings or preview window is silent even with the toggle on; the merge happens in `renderer/create-renderer.ts`, so
+  the stored record keeps the user's intent and the window keeps its silence.
+- The audio patch is `getSoundFile` on the loaded model's manager, read at call time: the library resolves a motion's file
+  inside `startMotion` and hands it to `SoundManager`, so answering `undefined` reads as "this motion ships no audio".
+  Per manager and released with the model, like the pixel pipeline — a patch left behind would mute a renderer that never
+  asked for it.
+- **The panel is the seventh**, `live2d-motion`, between parameters and render: it is per model like parameters and about
+  drawing like render. It shows the catalogue, not free text, because a policy naming a motion the model does not have
+  makes the renderer start nothing at all. Its play button is a transient cue (`persistent: false`) — a preview must not
+  rewrite the profile.
+- **Deliberately not in this decision.** A motion's own `Text` is not shown as a caption: the mount has one caption
+  stream, the host's `CAPTION` cue owns it, and a motion writing it would clobber live subtitles. `MotionCue.repeat` is
+  still refused rather than dropped (a repeat would need a finish-count wheel that also survives `stopAll` and a model
+  swap); the cue is rejected with a reason, which is §9.4's refusal, not a silent lie. DSL-owned motion blocking belongs
+  to the DSL, which this driver does not carry.
+- Cost: the pool is rebuilt on each idle request (a few strings, once per finished motion, not per frame), and the
+  policy is read twice per motion start (once for the pick, once for audio).
+
+## P3-D41 — a prompt is authored against the catalogue: the palette inserts, and the published pair is inspected before it is saved
+
+- The prompt panel was a textarea and two buttons, and that shape hid the only two things that can go wrong with an
+  authored prompt: the token list is derived from the text (so a hand-typed token that names nothing is dropped
+  *silently*), and the pair is what AIRI trusts when it extracts cues (D5), so an edited text whose list disagrees with
+  it makes the model perform what the prompt no longer describes.
+- **The published pair is now visible while typing.** `inspectAuthoredPrompt(text, record)` in `src/prompt.ts` answers
+  `{ tokens, unknown }` over the draft, and `saveAuthoredPrompt` derives the published list through the same function, so
+  the preview and the record cannot disagree. `unknown` lists the names the text cues that this model does not have —
+  only `emotion`/`motion` pairs count, because `intensity`/`duration` are parameters of the cue beside them and flagging
+  them would warn on every correctly parameterised token. `authoredTokens` is that function's `tokens` half, so the
+  existing publication contract is unchanged.
+- **The catalogue is an insert palette**, not a list to read: every expression and motion is a button whose token is
+  inserted at the caret, because the alternative is a user retyping `group#index` exactly. Hit areas are deliberately
+  *not* in the palette: the format has no token for them, they are context the generated text mentions, and inventing one
+  would publish a token AIRI's parser cannot resolve.
+- The editor is a native `<textarea>`: inserting at the caret needs the element's selection state, and the
+  `@proj-airi/ui` field wrappers do not expose it. It copies the same class list, so it looks like the rest of the panel.
+  A token is inserted whole and the caret lands after it, so three clicks produce three tokens in a row.
+- "Discard changes" restores the stored text; "Regenerate" still rebuilds from the catalogue and thereby *replaces* the
+  draft, which is why both exist and are separate buttons.
+- Cost: one regex pass over the draft per keystroke (bounded by the text's length), and the palette renders one button per
+  catalogue entry — both are bounded by the model, not by a clock.
+
+## P3-D42 — the settings sidebar is injectable, and the route chooses it
+
+- The settings layout owns one `<aside>`, and it now has three possible answers instead of two hardcoded ones. The
+  **route** picks (`meta.sidebar`), because the sidebar is a property of the page: absent → the app-wide navigation
+  (`SettingsSidebarNav`), which is every settings section; an id → a sidebar injected under that id; `none`/`false` → no
+  aside at all and the content takes the full width.
+- **The id is the injection point**, not a switch in the layout (`SettingsMasterDetail/settings-sidebar.ts`). Routes here
+  are file-based with YAML meta, so a route cannot import a component — an id is the only thing it can name, and a
+  registry resolves it. A package registers the sidebar it ships (this package registers `model-panels`), an app
+  registers its own, and the layout never imports a sidebar by name. A component object is accepted too, for a
+  programmatic router.
+- **An unknown id is the default, never an empty column**, and the registry is reactive: a registration that lands after
+  the layout's first render swaps the aside instead of waiting for a reload. A blank aside is a wiring bug that looks
+  like a broken layout, which is the one failure mode worth designing against here.
+- **Settings → Model is the first consumer** (`sidebar: model-panels`), and it shows why one mechanism is not enough:
+  the page's navigation is the driver's panels, so the *items* are only known after the driver answers. The route picks
+  the component; the page publishes the items (`packages/stage-ui/src/libs/settings-sidebar.ts`: items, active id, and
+  the page's own `select`), and the component draws them — falling back to the app-wide nav before the first publication
+  (no bound card, declarations still loading), because that page still needs a way out.
+- **The page owns the list and the selection.** `DriverPanelHost` grew `panelId` (controlled), `update:panelId`, `panels`
+  (ids and labels, labels resolved in the frame's own `t` so no sidebar needs the driver's message tree) and
+  `showSelector`. Every other caller is unchanged: the dev route still draws its own row.
+- **Below the layout's breakpoint there is no aside at all**, so the page keeps the frame's own selector there
+  (`showSelector = !isWidescreen`). A takeover that removed the only way to switch panels on a narrow window would trade
+  one cramped row for no navigation.
+- **Clearing is the page's obligation, on unmount** — not the next page's on mount: a page that leaves its context
+  published leaves the following visit showing a stale panel list.
+- Cost: one reactive `Map` per window, one `Map.get` per layout render, and one `watch` over four sources on the page.
+  The label list is a computed in the frame (it was resolved per render anyway), so it follows a locale change.
 

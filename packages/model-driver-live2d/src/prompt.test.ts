@@ -16,6 +16,7 @@ import {
   authoredTokens,
   buildLive2DPrompt,
   expressionToken,
+  inspectAuthoredPrompt,
   motionToken,
   promptTokens,
   publishAllLive2DPrompts,
@@ -119,6 +120,24 @@ describe('live2d prompt', () => {
       expressionToken('happy'),
       motionToken('Idle#0'),
       expressionToken('sad'),
+    ])
+  })
+
+  it('reports the names an authored text cues that the model does not have', () => {
+    const inspection = inspectAuthoredPrompt([
+      `Nice. ${expressionToken('happy')}`,
+      '<|ACT:motion="Wave#2"|>',
+      // Parameterised, but the pair still resolves: it is the same token as the canonical form.
+      '<|ACT:emotion="happy",intensity="0.8"|>',
+      '<|ACT:emotion="dance"|>',
+      '<|ACT:emotion="dance"|>',
+    ].join(' '), MODEL)
+
+    expect(inspection.tokens).toEqual([expressionToken('happy')])
+    // De-duplicated and in first-use order: the panel lists what would be silently ignored, once each.
+    expect(inspection.unknown).toEqual([
+      { kind: 'motion', key: 'Wave#2' },
+      { kind: 'emotion', key: 'dance' },
     ])
   })
 

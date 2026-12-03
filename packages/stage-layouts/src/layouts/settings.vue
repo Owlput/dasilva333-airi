@@ -11,6 +11,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import SettingsBreadcrumbHeader from '../components/Layouts/SettingsMasterDetail/SettingsBreadcrumbHeader.vue'
 import SettingsSidebarNav from '../components/Layouts/SettingsMasterDetail/SettingsSidebarNav.vue'
 
+import { resolveSettingsSidebar } from '../components/Layouts/SettingsMasterDetail/settings-sidebar'
 import { themeColorFromValue, useThemeColor } from '../composables/theme-color'
 
 const route = useRoute()
@@ -20,6 +21,18 @@ const providersStore = useProvidersStore()
 
 // Widescreen breakpoint for Master-Detail dual-pane mode (1024px+)
 const isWidescreen = useMediaQuery('(min-width: 1024px)')
+
+/**
+ * Which sidebar this route wants (`meta.sidebar`, `settings-sidebar.ts`).
+ *
+ * The route decides because the sidebar is a property of the page: the app-wide navigation by default, an injected
+ * sidebar for a page whose navigation is something else (Settings → Model shows the driver's panels), or nothing at all
+ * when the route says `none`/`false`. Three values out of one computed, because the template needs the *answer* and not
+ * the spec: `hasSidebar` is what keeps the `<aside>` from being an empty column.
+ */
+const sidebar = computed(() => resolveSettingsSidebar(route.meta.sidebar))
+const hasSidebar = computed(() => sidebar.value.kind !== 'none')
+const sidebarComponent = computed(() => sidebar.value.kind === 'component' ? sidebar.value.component : undefined)
 
 const topology = computed(() => {
   return buildSettingsCatalogTopology(providersStore.allProvidersMetadata)
@@ -65,9 +78,10 @@ function handleBack() {
   >
     <!-- Master-Detail Dual-Pane Mode (Desktop / Widescreen >= 1024px) -->
     <div v-if="isWidescreen" class="h-full w-full flex overflow-hidden">
-      <!-- Left: Navigation Sidebar -->
-      <aside class="h-full w-72 shrink-0 xl:w-80">
-        <SettingsSidebarNav />
+      <!-- Left: the route's sidebar — the app-wide navigation unless the route injected its own or asked for none -->
+      <aside v-if="hasSidebar" class="h-full w-72 shrink-0 xl:w-80">
+        <component :is="sidebarComponent" v-if="sidebarComponent" />
+        <SettingsSidebarNav v-else />
       </aside>
 
       <!-- Right: Main Content Area with Header -->

@@ -33,7 +33,7 @@ Read the source of truth before changing behaviour:
 | Stub driver, harness, in-process host, fixture components | `src/host/testing/` (`./testing` is Vue-free; components are `./testing/components`) |
 | Electron resources (windows, IPC, `state.json`) | `apps/stage-tamagotchi/src/main/services/model-drivers/`, `src/shared/model-drivers-eventa.ts` |
 | Renderer wiring and loader table | `apps/stage-tamagotchi/src/renderer/libs/model-drivers/` |
-| Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path (a window with no adapter mounts `RendererStageLegacy.vue`) and does not touch prompts at all — reconciliation and `PromptArbitrationDialog` belong to the chat interface and are unwired today; `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card, and the legacy per-format panel only in a window with no adapter (P3-D25, P3-D26) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
+| Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path (a window with no adapter mounts `RendererStageLegacy.vue`) and does not touch prompts at all — reconciliation and `PromptArbitrationDialog` belong to the chat interface and are unwired today; `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card (and, on wide screens, the driver's panels in the settings sidebar in place of the hub nav, P3-D42), and the legacy per-format panel only in a window with no adapter (P3-D25, P3-D26; that legacy half is `ModelSettingsLegacyPreview.vue` + `ModelSettingsLegacyControls.vue`, mounted on the same `!driverHost` guard) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
 | Card binding and prompt seam, migration service | `packages/stage-ui/src/libs/model-drivers/{binding,prompt,migration}.ts` |
 | First real driver (Phase 3, Live2D first) | `packages/model-driver-live2d/` — `src/{manifest,manager}.ts` (DOM-free), `src/renderer/` (the **one** seam the driver manipulates a renderer through: `interface.ts` is `Live2DRenderer`, `create-renderer.ts` owns the view plus the storage/profile/settings wiring, `cues.ts` translates a `CueEnvelope` onto the interface — direct control and cue control are the same members, P3-D36), `src/{provider,prompt,profile}.ts` (storage, probe/import, prompt publication, appearance), `src/settings.ts` (the renderer's own knobs: `settings.view`, `settings.model.{modelId}.parameters`; `preview*` publishes the live value, `commit*` writes the record — P3-D28), `src/live2d/{view,pipeline,blink,focus,theme-shadow}.ts` (per-instance Pixi; the per-frame motion seam; blink timing; gaze mapping + drift; shadow colour), `src/import.ts` (the `IMPORT` entry the host import panel calls), `src/mount/Live2DMount.vue` (a **frame**: identity, readiness relay, pointer subscription, cue forwarding — no rendering), `src/panels/` (appearance, parameters, render, prompt, capabilities), `src/picker/`; dev route `apps/stage-tamagotchi/src/renderer/pages/devtools/model-driver-live2d.vue` mounts `ModelImportPanel`, the driver's own picker and panels around one `MountHost` |
 | Guards | `scripts/assert-model-driver-guards.mjs`, `scripts/architecture-guards/legacy-patterns.json`, `scripts/assert-main-dom-free.mjs` |
@@ -89,6 +89,11 @@ Read the source of truth before changing behaviour:
     It lives in `RendererStageLegacy.vue` (the four scenes, their per-format settings, the Live2D ambient-motion hook,
     the head-tethered captions and the dating-sim DSL store writes), mounted by `RendererStage.vue` on the same
     `!driverHost` guard, so a host window mounts no legacy renderer and therefore writes no legacy renderer state.
+    The settings page splits the same way, by *region* rather than by page: `model-settings/index.vue` keeps the
+    responsive shell (the two columns, the expand HUD, `settingsClass`) and mounts
+    `model-settings/ModelSettingsLegacyPreview.vue` (the four scenes, the format badge, the two HACK inspectors,
+    `captureFrame`) and `model-settings/ModelSettingsLegacyControls.vue` (the `displayModelId` choice and the
+    per-format panels) only in a window with no host — one shell, so the mobile/desktop layout is not forked.
 
 ## Workflows
 
@@ -203,14 +208,14 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's twenty-two suites (194 assertions) run without `vitest` through the fallback runner, because they are
+The Live2D driver's twenty-three suites (214 assertions) run without `vitest` through the fallback runner, because they are
 pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM;
 `src/authoring/export.test.ts` patches a real zip in memory — no PIXI; `src/live2d/geometry.test.ts` is arithmetic over
 the core's arrays; `src/live2d/expression.test.ts` is a fake expression manager and a fake core model):
 
 ```bash
 pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types --no-warnings \
-  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act,settings}.test.ts \
+  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act,settings,motion}.test.ts \
   ../../packages/model-driver-live2d/src/live2d/{blink,expression,focus,geometry,pipeline,theme-shadow}.test.ts \
   ../../packages/model-driver-live2d/src/renderer/cues.test.ts \
   ../../packages/model-driver-live2d/src/authoring/{blueprint,edits,live,export}.test.ts \
@@ -363,5 +368,16 @@ One bullet per rule; the incident and the reasoning behind it are in `DECISIONS-
 - An ACT token is a list of pairs: `parseLive2DActToken` returns `actions[]`, `duration` is seconds in the token
   and milliseconds in the renderer, keys are quoted, and the host must forward the pair or nothing downstream
   recovers it.
+- A model never stands still: the library starts an idle motion from `groups.idle` every time the queue empties, so
+  "stop moving" is a policy — `startRandomMotion` is the one seam, `motion.ts` is the record, and an **absent** policy
+  must mean library behaviour rather than `hold` (P3-D40). Motion audio is the policy *and* the window: a settings or
+  preview mount stays silent, or the stage echoes itself.
+- A prompt panel must show the pair it would publish. The token list is derived from the text, so a hand-typed token
+  that names nothing is dropped silently — `inspectAuthoredPrompt` is what makes that visible, and the palette should
+  only offer names the catalogue has (P3-D41).
+- The settings sidebar is chosen by the **route**, not by the layout: `route.meta.sidebar` is `none`/`false` (no
+  aside), an id registered through `SettingsMasterDetail/settings-sidebar.ts`, or absent (the app-wide nav). Settings →
+  Model is `model-panels`, whose component reads the page-published items from `libs/settings-sidebar.ts`; that page
+  must clear them on unmount, and below the layout's breakpoint the frame keeps its own selector (P3-D42).
 - Pinning a driver package by hand needs both halves: its lockfile importer block plus the app's
   `link:../../packages/...` entry, then `pnpm install --offline --frozen-lockfile --ignore-scripts`.
