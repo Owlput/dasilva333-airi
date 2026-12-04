@@ -4,7 +4,7 @@ import type { ChatHistoryItem } from '../../types/chat'
 import { Button, FieldCheckbox, FieldInput } from '@proj-airi/ui'
 import { format } from 'date-fns'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
@@ -26,6 +26,13 @@ const userProfileStore = useSettingsUserProfile()
 
 const { activeCardId, activeCard } = storeToRefs(airiCardStore)
 const { activeSessionId } = storeToRefs(chatSessionStore)
+
+// Relay deployment seeds the character's session index and reads session
+// history, and this settings route can be opened without ever mounting a chat
+// surface. Hydrate the session store at the point of use.
+onMounted(() => {
+  void chatSessionStore.ensureInitialized()
+})
 
 const {
   token,

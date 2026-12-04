@@ -45,8 +45,11 @@ const chatOrchestrator = useChatOrchestratorStore()
 const chatSession = useChatSessionStore()
 const chatStream = useChatStreamStore()
 
+// The portrait chat surface owns session hydration for this layout, mirroring
+// InteractiveArea on the landscape one. Idempotent, and a remote presenter
+// store refuses to boot locally.
 onMounted(async () => {
-  await chatSession.ensureActiveSessionForCharacter()
+  await chatSession.ensureInitialized()
 })
 
 const { messages } = storeToRefs(chatSession)

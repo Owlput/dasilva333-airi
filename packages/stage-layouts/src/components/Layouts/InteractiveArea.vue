@@ -7,7 +7,7 @@ import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-sto
 import { useChatStreamStore } from '@proj-airi/stage-ui/stores/chat/stream-store'
 import { useDeferredMount } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import ChatArea from '../Widgets/ChatArea.vue'
 import ChatContainer from '../Widgets/ChatContainer.vue'
@@ -17,8 +17,16 @@ const props = defineProps<{
 }>()
 const { isReady } = useDeferredMount()
 const { sending } = storeToRefs(useChatOrchestratorStore())
-const { messages } = storeToRefs(useChatSessionStore())
+const chatSession = useChatSessionStore()
+const { messages } = storeToRefs(chatSession)
 const { streamingMessage } = storeToRefs(useChatStreamStore())
+
+// This panel is the transcript surface: hydrate the session store here instead
+// of at app boot so routes without chat never scan the session index. The call
+// is idempotent, and the store itself refuses to boot as a remote presenter.
+onMounted(() => {
+  void chatSession.ensureInitialized()
+})
 
 const isLoading = ref(true)
 const historyMessages = computed(() => messages.value as unknown as ChatHistoryItem[])

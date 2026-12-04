@@ -25,6 +25,7 @@ import { useShortTermMemoryStore } from '../memory-short-term'
 import { useTextJournalStore } from '../memory-text-journal'
 import { useAiriCardStore } from '../modules/airi-card'
 import { useSettingsGeneral } from '../settings'
+import { useSettingsRemoteHost } from '../settings/remote-host'
 import { CHAT_STREAM_CHANNEL_NAME } from './constants'
 import { updateRecentTopics } from './recent-topics'
 import { mergeLoadedSessionMessages } from './session-message-merge'
@@ -35,6 +36,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   const { remoteSyncEnabled } = storeToRefs(useSettingsGeneral())
   const shortTermMemory = useShortTermMemoryStore()
   const lifetimeMemory = useMemoryLifetimeStore()
+  const remoteHost = useSettingsRemoteHost()
 
   // NOTICE: This BroadcastChannel reuses the same channel as context-bridge to notify
   // other windows (e.g. chatbox) that session data changed and they should reload from DB.
@@ -69,6 +71,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   const isReady = computed(() => ready.value)
   const initializing = ref(false)
   let initializePromise: Promise<void> | null = null
+  let initializeSkippedForPresenter = false
 
   let persistQueue = Promise.resolve()
   let syncQueue = Promise.resolve()
@@ -743,6 +746,20 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       return
     if (initializePromise)
       return initializePromise
+
+    // A presenter window renders a host's stage and transcript: it owns no
+    // sessions of its own, so loading the local index would read the wrong
+    // history and create a forked session record. The check lives here rather
+    // than in the app shell because any consumer may be the one that hydrates.
+    // (Only the web build can set `settings/remote-host/enabled`.)
+    if (remoteHost.isRemoteClient) {
+      if (!initializeSkippedForPresenter) {
+        initializeSkippedForPresenter = true
+        debug('[ChatSession] initialize skipped: this window is a remote presenter')
+      }
+      return
+    }
+
     initializing.value = true
     initializePromise = (async () => {
       debug('[ChatSession] initialize:start')
@@ -783,6 +800,17 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       initializePromise = null
       initializing.value = false
     }
+  }
+
+  /**
+   * Hydrates the store for a consumer that needs session state without knowing
+   * whether anything else already booted it. Chat surfaces, background loops
+   * and maintenance actions call this at their point of use; `initialize()` is
+   * idempotent, so repeat calls are free.
+   */
+  async function ensureInitialized() {
+    if (!ready.value)
+      await initialize()
   }
 
   function ensureSession(sessionId: string) {
@@ -967,6 +995,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   }
 
   async function resetAllSessions() {
+    // Settings → Data can delete every session without ever mounting a chat
+    // surface, so the index may not be loaded yet. Without it the enumeration
+    // below finds nothing and the sessions survive their own deletion.
+    await ensureInitialized()
+
     const currentUserId = getCurrentUserId()
     const characterId = getCurrentCharacterId()
     const sessionIds = new Set<string>()
@@ -1028,6 +1061,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   }
 
   async function deleteSession(sessionId: string) {
+    // The session may be deleted from a surface that never hydrated the store
+    // (e.g. a cross-window request right after boot); the character owner is
+    // only discoverable through the index, so make sure it is loaded.
+    await ensureInitialized()
+
     let characterId = sessionMetas.value[sessionId]?.characterId
     if (!characterId && index.value) {
       for (const [id, charIndex] of Object.entries(index.value.characters)) {
@@ -1101,8 +1139,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   }
 
   async function exportSessions(): Promise<ChatSessionsExport> {
-    if (!ready.value)
-      await initialize()
+    await ensureInitialized()
 
     if (!index.value) {
       return {
@@ -1560,6 +1597,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     ready,
     isReady,
     initialize,
+    ensureInitialized,
 
     activeSessionId,
     isEnsuringSession,

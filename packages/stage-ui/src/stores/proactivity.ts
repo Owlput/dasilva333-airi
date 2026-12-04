@@ -556,6 +556,18 @@ export const useProactivityStore = defineStore('proactivity', () => {
       return
     }
 
+    // Heartbeats inject the active session's recent turns, and this loop ticks
+    // independently of which route is mounted. The session store is hydrated by
+    // its chat surfaces now, so a settings-only route would otherwise read an
+    // empty session here. A failed hydration must not reject the heartbeat, so
+    // it degrades to a history-less observation instead.
+    try {
+      await chatSession.ensureInitialized()
+    }
+    catch (err) {
+      debug('[Proactivity] Failed to hydrate chat sessions before heartbeat:', err)
+    }
+
     if (!options?.force && chatSession.isEnsuringSession) {
       debug('[Proactivity] Aborted: Session switch in progress, deferring heartbeat.')
       return

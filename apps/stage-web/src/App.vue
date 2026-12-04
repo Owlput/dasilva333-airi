@@ -4,7 +4,6 @@ import { GetNativeAppDialog, OnboardingV3, ToasterRoot } from '@proj-airi/stage-
 import { useGetNativeAppModal } from '@proj-airi/stage-ui/composables'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
-import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
 import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/context-bridge'
@@ -37,7 +36,6 @@ const displayModelsStore = useDisplayModelsStore()
 const settingsStore = useSettings()
 const settings = storeToRefs(settingsStore)
 const onboardingStore = useOnboardingStore()
-const chatSessionStore = useChatSessionStore()
 const serverChannelStore = useModsServerChannelStore()
 const characterOrchestratorStore = useCharacterOrchestratorStore()
 const { showingSetup } = storeToRefs(onboardingStore)
@@ -111,12 +109,8 @@ onMounted(async () => {
     onboardingStore.showingSetup = true
   }
 
-  // The presenter's transcript arrives from the host; a local session load
-  // would both read the wrong history and write a forked session record.
-  if (!isRemoteClient.value) {
-    debug('[App] Initializing Chat Session...')
-    await chatSessionStore.initialize()
-  }
+  // Chat sessions are hydrated by their surfaces on mount; the store also gates
+  // itself off for a remote presenter, which must not load a local session.
   debug('[App] Initializing Server Channel...')
   await serverChannelStore.initialize({ possibleEvents: ['ui:configure'] }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
   debug('[App] Initializing Context Bridge...')
@@ -140,7 +134,6 @@ onMounted(async () => {
     stageModel: stageModelStore,
     settings: settingsStore,
     onboarding: onboardingStore,
-    chat: chatSessionStore,
     orchestrator: characterOrchestratorStore,
   }
   // @ts-expect-error - exposing to window for debugging
