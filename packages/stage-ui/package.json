@@ -99,6 +99,7 @@
     "@proj-airi/stage-ui-spine": "workspace:^",
     "@proj-airi/stage-ui-three": "workspace:^",
     "@proj-airi/ui": "workspace:^",
+    "@proj-airi/ui-transitions": "workspace:^",
     "@shikijs/rehype": "^3.23.0",
     "@vueuse/core": "catalog:",
     "@vueuse/motion": "^3.0.3",

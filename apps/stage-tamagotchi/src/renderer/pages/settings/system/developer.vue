@@ -4,14 +4,14 @@ import { SETTINGS_CATALOG_ITEMS } from '@proj-airi/stage-pages/composables/setti
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { CheckBar, IconItem, RippleGrid } from '@proj-airi/stage-ui/components'
 import { useRippleGridState } from '@proj-airi/stage-ui/composables/use-ripple-grid-state'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { electronOpenMainDevtools } from '../../../../shared/eventa'
 
 const { t } = useI18n()
-const settings = useSettings()
+const settings = useSettingsGeneral()
 const { lastClickedIndex, setLastClickedIndex } = useRippleGridState()
 
 const openDevTools = useElectronEventaInvoke(electronOpenMainDevtools)

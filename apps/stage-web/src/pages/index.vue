@@ -20,7 +20,7 @@ import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettings, useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsAudioDevice, useSettingsControlStrip, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery, useMouse } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -35,9 +35,9 @@ function handleSettingsOpen(open: boolean) {
 }
 
 const positionCursor = useMouse()
-const settingsStore = useSettings()
+const stageModelStore = useSettingsStageModel()
 const controlStripStore = useSettingsControlStrip()
-const { stageModelSelected, lastReloadReason } = storeToRefs(settingsStore)
+const { stageModelSelected, lastReloadReason } = storeToRefs(stageModelStore)
 const { dockedEdge } = storeToRefs(controlStripStore)
 const positioningStore = usePositioningStore()
 
@@ -91,8 +91,8 @@ onMounted(() => {
   // runs before this mount on a normal boot. Resolve here just in case no card did (empty
   // library, or a card whose model is `none`); the store absorbs a same-id request that is
   // still in flight.
-  if (!settingsStore.stageModelSelectedDisplayModel)
-    void settingsStore.updateStageModel('stage page mounted')
+  if (!stageModelStore.stageModelSelectedDisplayModel)
+    void stageModelStore.updateStageModel('stage page mounted')
 })
 
 // Audio + transcription pipeline (mirrors stage-tamagotchi)

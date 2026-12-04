@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconItem } from '@proj-airi/stage-ui/components'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -8,10 +8,10 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 const resolveAnimation = ref<() => void>()
 const { t } = useI18n()
-const settingsStore = useSettings()
+const generalSettings = useSettingsGeneral()
 
 const removeBeforeEach = router.beforeEach(async (_, __, next) => {
-  if (!settingsStore.usePageSpecificTransitions || settingsStore.disableTransitions) {
+  if (!generalSettings.usePageSpecificTransitions || generalSettings.disableTransitions) {
     next()
     return
   }

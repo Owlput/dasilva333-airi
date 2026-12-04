@@ -5,7 +5,7 @@ import type { Vector3Like } from 'three'
 import { createMediaPipeBackend, createMocapEngine, createVrmPoseApplier, drawOverlay, poseToVrmTargets } from '@proj-airi/model-driver-mediapipe'
 import { ThreeScene } from '@proj-airi/stage-ui-three'
 import { animations } from '@proj-airi/stage-ui-three/assets/vrm'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { Checkbox } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
@@ -63,8 +63,8 @@ function onVrmFrame(vrm: Parameters<typeof vrmPoseApplier.applyPoseDirectionsToV
 }
 const vrmFrameHook = (vrm: Parameters<typeof vrmPoseApplier.applyPoseDirectionsToVrm>[0]) => onVrmFrame(vrm)
 
-const settingsStore = useSettings()
-const { stageModelRenderer, stageModelSelected, stageModelSelectedUrl, stageViewControlsEnabled } = storeToRefs(settingsStore)
+const stageModelStore = useSettingsStageModel()
+const { stageModelRenderer, stageModelSelected, stageModelSelectedUrl, stageViewControlsEnabled } = storeToRefs(stageModelStore)
 
 // Snapshot summary of the running state
 const summary = computed(() => {
@@ -267,7 +267,7 @@ onMounted(() => {
   if (needsFallback)
     stageModelSelected.value = 'preset-vrm-1'
 
-  settingsStore.updateStageModel().catch((err) => {
+  stageModelStore.updateStageModel().catch((err) => {
     console.error('Failed to init VRM model:', err)
   })
 

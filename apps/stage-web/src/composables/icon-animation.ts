@@ -1,4 +1,4 @@
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 export function useIconAnimation(icon: string) {
@@ -6,8 +6,8 @@ export function useIconAnimation(icon: string) {
   const showAnimationComponent = ref(false)
   const animationIcon = ref(icon)
 
-  const settingsStore = useSettings()
-  const showIconAnimation = computed(() => showAnimationComponent.value && !settingsStore.disableTransitions && settingsStore.usePageSpecificTransitions)
+  const generalSettings = useSettingsGeneral()
+  const showIconAnimation = computed(() => showAnimationComponent.value && !generalSettings.disableTransitions && generalSettings.usePageSpecificTransitions)
 
   onMounted(() => {
     showAnimationComponent.value = true

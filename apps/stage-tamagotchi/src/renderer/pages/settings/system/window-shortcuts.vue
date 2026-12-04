@@ -1,5 +1,5 @@
 <!-- <script setup lang="ts">
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useShortcutsStore } from '../../../stores/shortcuts'
 
-const settings = useSettings()
+const settings = useSettingsGeneral()
 
 const { t } = useI18n()
 const { shortcuts } = storeToRefs(useShortcutsStore())

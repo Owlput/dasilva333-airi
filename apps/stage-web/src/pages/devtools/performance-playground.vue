@@ -11,7 +11,7 @@ import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-sto
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { generateSpeech } from '@xsai/generate-speech'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -25,15 +25,15 @@ function setupAnalyser() {
     audioAnalyser.value = audioContext.createAnalyser()
 }
 
-const settingsStore = useSettings()
-const { stageModelRenderer, stageModelSelected, stageModelSelectedUrl, stageViewControlsEnabled } = storeToRefs(settingsStore)
+const stageModelStore = useSettingsStageModel()
+const { stageModelRenderer, stageModelSelected, stageModelSelectedUrl, stageViewControlsEnabled } = storeToRefs(stageModelStore)
 
 onMounted(async () => {
   const needsFallback = !stageModelSelectedUrl.value || stageModelRenderer.value !== 'vrm'
   if (needsFallback)
     stageModelSelected.value = 'preset-vrm-1'
 
-  await settingsStore.updateStageModel()
+  await stageModelStore.updateStageModel()
   setupAnalyser()
 })
 

@@ -4,12 +4,12 @@ import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { CheckBar, IconItem, RippleGrid } from '@proj-airi/stage-ui/components'
 import { useRippleGridState } from '@proj-airi/stage-ui/composables/use-ripple-grid-state'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
-const settings = useSettings()
+const settings = useSettingsGeneral()
 const onboardingStore = useOnboardingStore()
 const { lastClickedIndex, setLastClickedIndex } = useRippleGridState()
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Live2DCanvas, Live2DModel } from '@proj-airi/stage-ui/components/scenes'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { Screen } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { onMounted, ref, watch } from 'vue'
@@ -8,8 +8,8 @@ import { onMounted, ref, watch } from 'vue'
 const live2dCanvasRef = ref<InstanceType<typeof Live2DCanvas>>()
 const live2dModelRef = ref<InstanceType<typeof Live2DModel>>()
 
-const settingsStore = useSettings()
-const { stageModelSelectedUrl } = storeToRefs(settingsStore)
+const stageModelStore = useSettingsStageModel()
+const { stageModelSelectedUrl } = storeToRefs(stageModelStore)
 const motion = ref<string>('idle')
 const motionGroupsList = ref<{
   motionName: string
@@ -37,7 +37,7 @@ watch(live2dModelRef, (model) => {
 // This page renders the resolved stage model directly and the shell no longer
 // resolves it; the sibling devtools pages hydrate the same way.
 onMounted(() => {
-  void settingsStore.updateStageModel('polaroid devtool mounted')
+  void stageModelStore.updateStageModel('polaroid devtool mounted')
 })
 
 function handleModelLoaded() {

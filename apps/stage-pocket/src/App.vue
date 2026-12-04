@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { OnboardingV3, ToasterRoot } from '@proj-airi/stage-ui/components'
-import { useChromaticColors, useChromaticHue } from '@proj-airi/stage-ui/composables'
+import { OnboardingV3, StageTransitions, ToasterRoot } from '@proj-airi/stage-ui/components'
+import { useChromaticHue } from '@proj-airi/stage-ui/composables'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -8,8 +8,7 @@ import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/c
 import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/context-bridge'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
-import { StageTransitionGroup } from '@proj-airi/ui-transitions'
+import { useSettingsGeneral, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { storeToRefs } from 'pinia'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -19,24 +18,19 @@ import { toast, Toaster } from 'vue-sonner'
 const contextBridgeStore = useContextBridgeStore()
 const i18n = useI18n()
 const displayModelsStore = useDisplayModelsStore()
-const settingsStore = useSettings()
-const settings = storeToRefs(settingsStore)
+const settingsStore = useSettingsStageModel()
+const { language } = storeToRefs(useSettingsGeneral())
 const onboardingStore = useOnboardingStore()
 const serverChannelStore = useModsServerChannelStore()
 const { showingSetup } = storeToRefs(onboardingStore)
-const { primaryColor, secondaryColor, tertiaryColor, colors } = useChromaticColors()
 const cardStore = useAiriCardStore()
 const analyticsStore = useSharedAnalyticsStore()
 
-watch(settings.language, () => {
-  i18n.locale.value = settings.language.value
+watch(language, () => {
+  i18n.locale.value = language.value
 })
 
-useChromaticHue(settings.themeColorsHue, settings.themeColorsChromaMultiplier)
-
-watch(settings.themeColorsHueDynamic, () => {
-  document.documentElement.classList.toggle('dynamic-hue', settings.themeColorsHueDynamic.value)
-}, { immediate: true })
+useChromaticHue()
 
 // Initialize first-time setup check when app mounts
 onMounted(async () => {
@@ -75,21 +69,13 @@ function handleSetupSkipped() {
 </script>
 
 <template>
-  <StageTransitionGroup
-    :primary-color="primaryColor"
-    :secondary-color="secondaryColor"
-    :tertiary-color="tertiaryColor"
-    :colors="colors"
-    :z-index="100"
-    :disable-transitions="settings.disableTransitions.value"
-    :use-page-specific-transitions="settings.usePageSpecificTransitions.value"
-  >
+  <StageTransitions :z-index="100">
     <RouterView v-slot="{ Component }">
       <KeepAlive :include="['IndexScenePage', 'StageScenePage']">
         <component :is="Component" />
       </KeepAlive>
     </RouterView>
-  </StageTransitionGroup>
+  </StageTransitions>
 
   <ToasterRoot @close="id => toast.dismiss(id)">
     <Toaster />

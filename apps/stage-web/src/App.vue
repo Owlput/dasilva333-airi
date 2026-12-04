@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { debug } from '@proj-airi/stage-shared'
-import { GetNativeAppDialog, OnboardingV3, ToasterRoot } from '@proj-airi/stage-ui/components'
-import { useChromaticColors, useChromaticHue, useGetNativeAppModal } from '@proj-airi/stage-ui/composables'
+import { GetNativeAppDialog, OnboardingV3, StageTransitions, ToasterRoot } from '@proj-airi/stage-ui/components'
+import { useChromaticHue } from '@proj-airi/stage-ui/composables'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
@@ -9,9 +9,8 @@ import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/conte
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
-import { StageTransitionGroup } from '@proj-airi/ui-transitions'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -20,39 +19,35 @@ import { toast, Toaster } from 'vue-sonner'
 
 import PerformanceOverlay from './components/Devtools/PerformanceOverlay.vue'
 
+import { useGetAppPopup } from './composables/use-get-app-popup'
 import { usePWAStore } from './stores/pwa'
 
 usePWAStore()
 
 const contextBridgeStore = useContextBridgeStore()
 const i18n = useI18n()
-const settingsStore = useSettings()
-const settings = storeToRefs(settingsStore)
+// Locale is a document-level setting; bind the narrow store so the deprecated
+// `useSettings` aggregate (eleven sub-stores) never constructs here.
+const { language } = storeToRefs(useSettingsGeneral())
 const onboardingStore = useOnboardingStore()
 const serverChannelStore = useModsServerChannelStore()
 const { showingSetup } = storeToRefs(onboardingStore)
-const { primaryColor, secondaryColor, tertiaryColor, colors } = useChromaticColors()
 const cardStore = useAiriCardStore()
 const analyticsStore = useSharedAnalyticsStore()
 const proactivityStore = useProactivityStore()
 const remoteHost = useSettingsRemoteHost()
 
-// A presenter window renders a host's stage. It owns no cognition, providers,
-// cards or sessions of its own, so the boot sequence must not create them —
-// writing here would fork the companion the host is authoritative for.
+// A presenter window renders a host's stage and owns no cognition, so the boot
+// sequence below must not create one.
 const isRemoteClient = computed(() => remoteHost.isRemoteClient)
+const { triggerDelayedGetAppPopup } = useGetAppPopup(isRemoteClient)
 
-watch(settings.language, () => {
-  i18n.locale.value = settings.language.value
+watch(language, () => {
+  i18n.locale.value = language.value
 })
 
-useChromaticHue(settings.themeColorsHue, settings.themeColorsChromaMultiplier)
+useChromaticHue()
 
-watch(settings.themeColorsHueDynamic, () => {
-  document.documentElement.classList.toggle('dynamic-hue', settings.themeColorsHueDynamic.value)
-}, { immediate: true })
-
-// Initialize first-time setup check when app mounts
 onMounted(async () => {
   debug('[App] onMounted start')
   if (!isRemoteClient.value)
@@ -66,14 +61,8 @@ onMounted(async () => {
     onboardingStore.showingSetup = true
   }
 
-  // Chat sessions are hydrated by their surfaces on mount; the store also gates
-  // itself off for a remote presenter, which must not load a local session.
-  //
-  // The spark inlet is registered before the channel connects: the SDK drops an
-  // event whose type has no listener, and listeners added to the channel before it
-  // opens are attached when it does. The inlet constructs nothing — the orchestrator
-  // and the LLM graph behind it wake on the first spark, and the presenter gate
-  // lives in that wake.
+  // Registered before the channel connects: the SDK drops events with no listener, and
+  // the inlet constructs nothing — the orchestrator wakes on the first spark.
   registerSparkIngress(serverChannelStore)
 
   debug('[App] Initializing Server Channel...')
@@ -81,10 +70,6 @@ onMounted(async () => {
   debug('[App] Initializing Context Bridge...')
   await contextBridgeStore.initialize()
 
-  // Stage-model resolution and the display-model catalog are hydrated by the
-  // surfaces that draw a model — the stage page, model settings' preview,
-  // onboarding's finale — not by the shell. A `/settings` deep link must not
-  // scan the catalog or mint blob URLs for a stage it never renders.
   triggerDelayedGetAppPopup()
 
   debug('[App] onMounted complete')
@@ -95,30 +80,11 @@ onUnmounted(() => {
   proactivityStore.stopHeartbeatLoop()
 })
 
-const { hasDismissed: hasDismissedGetApp, open: openGetAppModal } = useGetNativeAppModal()
-
-function triggerDelayedGetAppPopup() {
-  if (isRemoteClient.value)
-    return
-
-  if (!hasDismissedGetApp.value && !onboardingStore.showingSetup && !onboardingStore.needsOnboarding) {
-    setTimeout(() => {
-      if (isRemoteClient.value)
-        return
-      if (!hasDismissedGetApp.value && !onboardingStore.showingSetup) {
-        openGetAppModal()
-      }
-    }, 4000)
-  }
-}
-
-// Handle first-time setup events
 function handleSetupConfigured() {
   onboardingStore.markSetupCompleted()
 
-  // The presenter gates are boot-sequence decisions, so a window that just
-  // became a remote client has to boot again for them to apply. Reloading here
-  // beats leaving a half-standalone, half-presenter session running.
+  // Presenter gates are boot-time decisions: a window that just became a presenter
+  // has to reboot for them to apply.
   if (isRemoteClient.value) {
     window.location.reload()
     return
@@ -134,19 +100,11 @@ function handleSetupSkipped() {
 </script>
 
 <template>
-  <StageTransitionGroup
-    :primary-color="primaryColor"
-    :secondary-color="secondaryColor"
-    :tertiary-color="tertiaryColor"
-    :colors="colors"
-    :z-index="100"
-    :disable-transitions="settings.disableTransitions.value"
-    :use-page-specific-transitions="settings.usePageSpecificTransitions.value"
-  >
+  <StageTransitions :z-index="100">
     <RouterView v-slot="{ Component }">
       <component :is="Component" />
     </RouterView>
-  </StageTransitionGroup>
+  </StageTransitions>
 
   <ToasterRoot @close="id => toast.dismiss(id)">
     <Toaster />

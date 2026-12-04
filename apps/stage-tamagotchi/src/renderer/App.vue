@@ -81,7 +81,7 @@ const i18n = useI18n()
 const contextBridgeStore = useContextBridgeStore()
 const settingsStore = useSettings()
 const controlStripStore = useSettingsControlStrip()
-const { language, themeColorsHue, themeColorsHueDynamic, themeColorsChromaMultiplier } = storeToRefs(settingsStore)
+const { language } = storeToRefs(settingsStore)
 const serverChannelSettingsStore = useServerChannelSettingsStore()
 const onboardingStore = useOnboardingStore()
 const router = useRouter()
@@ -622,11 +622,7 @@ async function bootWindow(startupAt: number): Promise<void> {
   }
 }
 
-useChromaticHue(themeColorsHue, themeColorsChromaMultiplier)
-
-watch(themeColorsHueDynamic, () => {
-  document.documentElement.classList.toggle('dynamic-hue', themeColorsHueDynamic.value)
-}, { immediate: true })
+useChromaticHue()
 
 watch(
   () => [cardStore.activeCardId, activeCard.value?.extensions?.airi?.modules?.displayModelId] as const,
