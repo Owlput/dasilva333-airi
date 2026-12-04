@@ -128,6 +128,10 @@ export interface OnboardingV3DraftState {
     testedModel?: string
     testedAt?: number
   }
+  /** Undefined until the host step is visited: absent must not mean "disabled". */
+  remoteHostEnabled?: boolean
+  /** Empty means "this page's origin", which is the host when it serves the client. */
+  remoteHostAddress?: string
 }
 
 export const ARCHETYPE_MODULE_PRESETS: Record<ExperienceArchetypeId, ModuleBundleConfig> = {
@@ -792,6 +796,13 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     }
   }
 
+  function setRemoteHost(remoteHost: { enabled?: boolean, address?: string }) {
+    if (remoteHost.enabled !== undefined)
+      state.value.remoteHostEnabled = remoteHost.enabled
+    if (remoteHost.address !== undefined)
+      state.value.remoteHostAddress = remoteHost.address
+  }
+
   function reset() {
     state.reset()
   }
@@ -818,6 +829,7 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     setMemory,
     setTools,
     setBrainBenchmark,
+    setRemoteHost,
     reset,
   }
 })

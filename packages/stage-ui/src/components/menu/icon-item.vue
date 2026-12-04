@@ -24,13 +24,16 @@ defineProps<{
     :to="to"
   >
     <div z-1 flex-1>
-      <div
-        text-lg font-normal
-        class="menu-icon-item-title"
-        transition="all ease-in-out duration-400"
-        :class="[active ? 'text-primary-600 dark:text-primary-400' : '']"
-      >
-        {{ title }}
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          text-lg font-normal
+          class="menu-icon-item-title"
+          transition="all ease-in-out duration-400"
+          :class="[active ? 'text-primary-600 dark:text-primary-400' : '']"
+        >
+          {{ title }}
+        </div>
+        <slot name="badge" />
       </div>
       <div
         text="sm neutral-500 dark:neutral-400"

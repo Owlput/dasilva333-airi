@@ -7,6 +7,7 @@ import { useSettingsControlStrip } from './control-strip'
 import { useSettingsControlsIsland } from './controls-island'
 import { useSettingsGeneral } from './general'
 import { useSettingsLive2d } from './live2d'
+import { useSettingsRemoteHost } from './remote-host'
 import { useSettingsSpine } from './spine'
 import { useSettingsStageModel } from './stage-model'
 import { useSettingsTheme } from './theme'
@@ -19,6 +20,7 @@ export * from './control-strip'
 export * from './controls-island'
 export * from './general'
 export * from './live2d'
+export * from './remote-host'
 export * from './spine'
 export * from './stage-model'
 export * from './theme'
@@ -43,6 +45,7 @@ export const useSettings = defineStore('settings', () => {
   const controlStrip = useSettingsControlStrip()
   const captions = useSettingsCaptions()
   const spine = useSettingsSpine()
+  const remoteHost = useSettingsRemoteHost()
 
   const userProfile = useSettingsUserProfile()
 
@@ -56,6 +59,7 @@ export const useSettings = defineStore('settings', () => {
     controlStrip.resetState()
     captions.resetState()
     spine.resetState()
+    remoteHost.resetState()
     userProfile.resetState()
   }
 
@@ -66,6 +70,8 @@ export const useSettings = defineStore('settings', () => {
     language: toRef(general, 'language'),
     remoteSyncEnabled: toRef(general, 'remoteSyncEnabled'),
     websocketSecureEnabled: toRef(general, 'websocketSecureEnabled'),
+    remoteHostEnabled: toRef(remoteHost, 'enabled'),
+    remoteHostAddress: toRef(remoteHost, 'address'),
     sendMode: toRef(chat, 'sendMode'),
     streamIdleTimeoutMs: toRef(chat, 'streamIdleTimeoutMs'),
 

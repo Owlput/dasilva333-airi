@@ -1286,7 +1286,16 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     }
   }
 
-  async function initialize() {
+  /**
+   * Loads and normalizes cards.
+   *
+   * @param options.persist when false, the seeded/normalized set stays in
+   *   memory only and the local active-card default is left untouched. A
+   *   presenter uses this: its card state comes from the host, and writing to
+   *   IndexedDB would fork the companion the host owns.
+   */
+  async function initialize(options?: { persist?: boolean }) {
+    const persist = options?.persist ?? true
     await until(cardsLoading).toBe(false)
     // Compact and normalize all cards on startup and persist any changes back to IndexedDB
     const compacted = compactAllCardsMap(cards.value)
@@ -1341,16 +1350,24 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       }
     }
 
-    if (changed) {
-      await persistCards(nextCards)
+    if (persist) {
+      if (changed) {
+        await persistCards(nextCards)
+      }
+      else {
+        // Still update in-memory ref if compaction changed anything
+        cards.value = compacted
+      }
+
+      if (!activeCardId.value)
+        activeCardId.value = 'default'
     }
     else {
-      // Still update in-memory ref if compaction changed anything
-      cards.value = compacted
+      // Keep the seeded/normalized set available in memory — the stage and chat
+      // UI still need a card — while leaving IndexedDB and the active-card
+      // default untouched.
+      cards.value = nextCards
     }
-
-    if (!activeCardId.value)
-      activeCardId.value = 'default'
   }
 
   async function seedDefaults(selectedId: string) {

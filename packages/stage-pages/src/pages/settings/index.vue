@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { isStageCapacitor, isStageTamagotchi } from '@proj-airi/stage-shared'
-import { AboutContent, AboutDialog, IconItem, RippleGrid } from '@proj-airi/stage-ui/components'
+import { AboutContent, AboutDialog, IconItem, RemoteManagedBadge, RippleGrid } from '@proj-airi/stage-ui/components'
 import { useBuildInfo } from '@proj-airi/stage-ui/composables'
 import { useRippleGridState } from '@proj-airi/stage-ui/composables/use-ripple-grid-state'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
+import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,6 +20,7 @@ const { t } = useI18n()
 const { lastClickedIndex, setLastClickedIndex } = useRippleGridState()
 
 const onboardingStore = useOnboardingStore()
+const remoteHost = useSettingsRemoteHost()
 
 const showAbout = ref(false)
 const buildInfo = useBuildInfo()
@@ -54,7 +56,7 @@ watch(
  */
 const settingsGroups = computed(() => {
   const hubItems = SETTINGS_CATALOG_ITEMS.filter(item => item.parentId === 'hub')
-  const groupsMap = new Map<string, { id: string, title: string, items: Array<{ title: string, description: string, icon: string, to: string }> }>()
+  const groupsMap = new Map<string, { id: string, title: string, items: Array<{ id: string, title: string, description: string, icon: string, to: string, remoteManaged: boolean }> }>()
 
   for (const item of hubItems) {
     const rawCluster = item.clusterGroup || 'SYSTEM'
@@ -70,10 +72,12 @@ const settingsGroups = computed(() => {
     }
 
     groupsMap.get(groupId)!.items.push({
+      id: item.id,
       title: item.titleKey ? t(item.titleKey, item.label) : item.label,
       description: item.descriptionKey ? t(item.descriptionKey, item.description || '') : (item.description || ''),
       icon: item.icon || 'i-solar:settings-bold-duotone',
       to: item.route || '/settings',
+      remoteManaged: Boolean(item.remoteManaged),
     })
   }
 
@@ -113,7 +117,11 @@ function isActive(to: string) {
             :icon="item.icon"
             :to="item.to"
             :active="isActive(item.to)"
-          />
+          >
+            <template v-if="item.remoteManaged && remoteHost.isRemoteClient" #badge>
+              <RemoteManagedBadge />
+            </template>
+          </IconItem>
         </template>
       </RippleGrid>
     </div>

@@ -17,6 +17,12 @@ export interface SettingsTopologyNode {
   glyph?: string
   icon?: string
   desktopOnly?: boolean
+  /**
+   * Owned by the desktop host. A remote client renders these settings but must
+   * not let the user change them locally: the host is the sole authority for
+   * cards, models, providers, modules and memory.
+   */
+  remoteManaged?: boolean
   disabled?: boolean
   hidden?: boolean
   metadata?: Record<string, unknown>
@@ -42,6 +48,7 @@ export interface CatalogNodeItem {
   parentId: string | null
   kind?: 'root' | 'area' | 'category' | 'page' | 'tool'
   desktopOnly?: boolean
+  remoteManaged?: boolean
   keywords?: string[]
 }
 
@@ -85,6 +92,7 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 1,
     parentId: 'hub',
     kind: 'area',
+    remoteManaged: true,
   },
   {
     id: 'card-edit',
@@ -115,6 +123,7 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 2,
     parentId: 'hub',
     kind: 'area',
+    remoteManaged: true,
   },
   {
     id: 'models-explore',
@@ -145,6 +154,7 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 3,
     parentId: 'hub',
     kind: 'area',
+    remoteManaged: true,
   },
 
   // ══════════════════════════════════════════════
@@ -164,6 +174,7 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 4,
     parentId: 'hub',
     kind: 'area',
+    remoteManaged: true,
   },
   {
     id: 'area-modules',
@@ -179,6 +190,7 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 5,
     parentId: 'hub',
     kind: 'area',
+    remoteManaged: true,
   },
   {
     id: 'area-providers',
@@ -194,6 +206,7 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 6,
     parentId: 'hub',
     kind: 'area',
+    remoteManaged: true,
   },
   {
     id: 'area-data',
@@ -209,6 +222,8 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 7,
     parentId: 'hub',
     kind: 'area',
+    // Backup/restore/clear operates on the host's vault, not the presenter's.
+    remoteManaged: true,
   },
 
   // ══════════════════════════════════════════════
@@ -1088,6 +1103,7 @@ export function buildSettingsCatalogTopology(
       kind: item.kind || 'page',
       icon: item.icon,
       desktopOnly: item.desktopOnly,
+      remoteManaged: item.remoteManaged,
       metadata: {
         clusterGroup: item.clusterGroup,
       },
@@ -1257,4 +1273,35 @@ export function resolveSettingsBackRoute(
   }
 
   return '/settings'
+}
+
+/**
+ * Finds the `remoteManaged` node that owns a route, if any.
+ *
+ * Matches on the longest route prefix so `/settings/providers/chat/openai`
+ * resolves through `/settings/providers`, and ignores `#hash` suffixes because
+ * they address a tab within the same page.
+ */
+export function resolveRemoteManagedNodeId(
+  nodes: Array<{ id: string, route?: string, remoteManaged?: boolean }>,
+  routePath: string,
+): string | null {
+  const route = routePath.split('#')[0].replace(/\/$/, '') || '/'
+
+  let matched: { id: string, length: number } | null = null
+
+  for (const node of nodes) {
+    if (!node.remoteManaged || !node.route)
+      continue
+
+    const base = node.route.split('#')[0].replace(/\/$/, '')
+    if (!base)
+      continue
+
+    const owns = route === base || route.startsWith(`${base}/`)
+    if (owns && (!matched || base.length > matched.length))
+      matched = { id: node.id, length: base.length }
+  }
+
+  return matched?.id ?? null
 }

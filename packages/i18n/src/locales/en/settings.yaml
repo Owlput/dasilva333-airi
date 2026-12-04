@@ -1553,6 +1553,23 @@ pages:
       label: Application Gateway Key
       description: Security key to authenticate clients connecting to your node over
         the network. If empty, the gateway will not require authentication.
+    remote-host:
+      enabled:
+        label: Connect to a desktop host
+        description: Run this window as a screen for AIRI on your desktop. It renders
+          the host companion and sends input to it instead of running its own.
+          Reload this page to apply it fully.
+      address:
+        label: Host address
+        description: Leave empty to use the address this page was opened from. Accepts
+          host:port, http(s):// or ws(s)://.
+        invalid: No usable address
+      status:
+        standalone: Standalone
+        disconnected: Disconnected
+        connecting: Connecting
+        connected: Connected
+        unreachable: Unreachable
   system:
     color-scheme:
       description: 24-color spectrum palette, vibrancy adjustments, light/dark
@@ -1809,3 +1826,9 @@ spine:
     scale: Scale
     x: Position X
     y: Position Y
+remote:
+  managed:
+    badge: Managed by remote
+    title: Managed by remote
+    description: Your desktop host owns these settings. Change them on the desktop and this
+      screen follows.

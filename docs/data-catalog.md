@@ -1221,6 +1221,8 @@ Persisted Three.js scene state — camera rig, model transform, lighting, and sk
 | `settings/connection/websocket-url` | `string` | `packages/stage-pages/.../ConnectionSettings.vue` |
 | `settings/connection/auth-token` | `string` | `packages/stage-pages/.../ConnectionSettings.vue` |
 | `settings/connection/hf-token` | `string` | `packages/stage-pages/.../ConnectionSettings.vue` |
+| `settings/remote-host/enabled` | `boolean` | `stores/settings/remote-host.ts` |
+| `settings/remote-host/address` | `string` (empty = the page's own origin) | `stores/settings/remote-host.ts` |
 | `settings/gemini/voice-tokens` | `number` (all-time Gemini Live Bidi tokens) | `stores/modules/live-session.ts` |
 | `settings/gemini/inference-tokens` | `number` (all-time inference tokens, full context + output) | `stores/modules/live-session.ts` |
 | `settings/gemini/inference-prompt-tokens` | `number` (all-time inference prompt/input tokens) | `stores/modules/live-session.ts` |

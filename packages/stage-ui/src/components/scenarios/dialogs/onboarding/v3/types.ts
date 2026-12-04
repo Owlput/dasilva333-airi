@@ -3,6 +3,7 @@ import type { ModuleBundleConfig } from './stores/useOnboardingV3Draft'
 export type OnboardingV3Step
   = | 'welcome'
     | 'triage'
+    | 'host'
     | 'appearance'
     | 'experience'
     | 'profile'
@@ -28,27 +29,30 @@ export interface OnboardingV3StepDef {
   subtitle?: string
   index: number
   moduleKey?: keyof ModuleBundleConfig
+  /** Only meaningful in the browser build, which is the only presenter. */
+  webOnly?: boolean
 }
 
 export const ONBOARDING_V3_STEPS: OnboardingV3StepDef[] = [
   { id: 'welcome', label: 'Welcome', subtitle: 'Private Companion Studio', index: 0 },
   { id: 'triage', label: 'Account', subtitle: 'Account Sign-In & Architecture', index: 1 },
-  { id: 'appearance', label: 'Appearance', subtitle: 'Language, Theme & Accent', index: 2 },
-  { id: 'experience', label: 'Experience', subtitle: 'Interaction Archetype', index: 3 },
-  { id: 'profile', label: 'User Profile', subtitle: 'Who Are You?', index: 4 },
-  { id: 'vessel', label: 'Physical Vessel', subtitle: 'Live2D / VRM Avatar Body', index: 5 },
-  { id: 'consciousness', label: 'Consciousness', subtitle: 'Reasoning Engine (LLM)', index: 6 },
-  { id: 'persona', label: 'Soul & Persona', subtitle: 'Personality Core', index: 7 },
-  { id: 'hearing', label: 'Hearing', subtitle: 'Voice Transcription (STT)', index: 8, moduleKey: 'hearing' },
-  { id: 'speech', label: 'Speech', subtitle: 'Neural Voice Studio (TTS)', index: 9, moduleKey: 'speech' },
-  { id: 'thinking', label: 'Thinking', subtitle: 'Pacing & Subconscious Asides', index: 10, moduleKey: 'thinking' },
-  { id: 'emotions', label: 'Emotions', subtitle: '2-Pass ACT Expression Bridge', index: 11, moduleKey: 'emotions' },
-  { id: 'vision', label: 'Vision', subtitle: 'Chat Photo & Image Analysis', index: 12, moduleKey: 'vision' },
-  { id: 'proactivity', label: 'Proactivity', subtitle: 'Schedule, Heartbeats & Screen', index: 13, moduleKey: 'proactivity' },
-  { id: 'artistry', label: 'Artistry', subtitle: 'Visuals & Autonomous Director', index: 14, moduleKey: 'artistry' },
-  { id: 'memory', label: 'Memory', subtitle: 'Cognitive Memory Hierarchy', index: 15, moduleKey: 'memory' },
-  { id: 'tools', label: 'Tools', subtitle: 'Automation & Desktop MCP', index: 16, moduleKey: 'tools' },
-  { id: 'finale', label: 'Stage Finale', subtitle: 'Pre-Flight Readiness & Launch', index: 17 },
+  { id: 'host', label: 'Remote Host', subtitle: 'Connect a Desktop Host', index: 2, webOnly: true },
+  { id: 'appearance', label: 'Appearance', subtitle: 'Language, Theme & Accent', index: 3 },
+  { id: 'experience', label: 'Experience', subtitle: 'Interaction Archetype', index: 4 },
+  { id: 'profile', label: 'User Profile', subtitle: 'Who Are You?', index: 5 },
+  { id: 'vessel', label: 'Physical Vessel', subtitle: 'Live2D / VRM Avatar Body', index: 6 },
+  { id: 'consciousness', label: 'Consciousness', subtitle: 'Reasoning Engine (LLM)', index: 7 },
+  { id: 'persona', label: 'Soul & Persona', subtitle: 'Personality Core', index: 8 },
+  { id: 'hearing', label: 'Hearing', subtitle: 'Voice Transcription (STT)', index: 9, moduleKey: 'hearing' },
+  { id: 'speech', label: 'Speech', subtitle: 'Neural Voice Studio (TTS)', index: 10, moduleKey: 'speech' },
+  { id: 'thinking', label: 'Thinking', subtitle: 'Pacing & Subconscious Asides', index: 11, moduleKey: 'thinking' },
+  { id: 'emotions', label: 'Emotions', subtitle: '2-Pass ACT Expression Bridge', index: 12, moduleKey: 'emotions' },
+  { id: 'vision', label: 'Vision', subtitle: 'Chat Photo & Image Analysis', index: 13, moduleKey: 'vision' },
+  { id: 'proactivity', label: 'Proactivity', subtitle: 'Schedule, Heartbeats & Screen', index: 14, moduleKey: 'proactivity' },
+  { id: 'artistry', label: 'Artistry', subtitle: 'Visuals & Autonomous Director', index: 15, moduleKey: 'artistry' },
+  { id: 'memory', label: 'Memory', subtitle: 'Cognitive Memory Hierarchy', index: 16, moduleKey: 'memory' },
+  { id: 'tools', label: 'Tools', subtitle: 'Automation & Desktop MCP', index: 17, moduleKey: 'tools' },
+  { id: 'finale', label: 'Stage Finale', subtitle: 'Pre-Flight Readiness & Launch', index: 18 },
 ]
 
 export function buildArtistryPromptFromPersona(charName?: string, tags?: string[], _series?: string): string {

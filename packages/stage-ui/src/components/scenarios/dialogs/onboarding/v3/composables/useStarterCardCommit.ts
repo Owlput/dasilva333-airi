@@ -25,6 +25,7 @@ import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useVisionStore } from '../../../../../../stores/modules/vision'
 import { useOnboardingStore } from '../../../../../../stores/onboarding'
+import { useSettingsRemoteHost } from '../../../../../../stores/settings/remote-host'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { useSyncEngineStore } from '../../../../../../stores/sync-engine'
 
@@ -632,6 +633,20 @@ export function useStarterCardCommit() {
   async function commitStarterCompanion(draft: OnboardingV3DraftState): Promise<string | null> {
     const userName = draft.userName || userProfileStore.name || 'Richy'
     const persona = resolvePersona(draft, userName)
+
+    // 0. Persist remote host (presenter client) configuration
+    // Only when the host step was actually visited: an untouched draft must not
+    // silently disable a host connection the user configured earlier.
+    if (draft.remoteHostEnabled !== undefined) {
+      try {
+        const remoteHost = useSettingsRemoteHost()
+        remoteHost.enabled = Boolean(draft.remoteHostEnabled)
+        remoteHost.address = draft.remoteHostAddress?.trim() || ''
+      }
+      catch (err) {
+        console.warn('[useStarterCardCommit] Remote host persistence warning:', err)
+      }
+    }
 
     // 1. Persist User Profile
     try {

@@ -137,6 +137,26 @@ steps:
       tokenPlaceholder: Paste your Cloudflare API token...
       verifyToken: Connect Token
 
+  host:
+    label: Remote Host
+    subtitle: Desktop Link
+    eyebrow: Presenter Setup
+    title: Connect a desktop host
+    description: This browser can either run AIRI itself, or become a screen for a desktop
+      that already runs it.
+    callout:
+      title: One brain, many screens
+      description: Your desktop keeps cognition, providers, cards and memory. This window
+        renders the companion and forwards what you type.
+    enabled:
+      label: Use a desktop host
+      description: Settings the host owns are marked as managed by remote and cannot be
+        changed here.
+    address:
+      label: Host address
+      description: Leave empty to use this page's own address, which is the host when it
+        serves this screen.
+
   appearance:
     label: Appearance
     subtitle: Language, Theme & Accent

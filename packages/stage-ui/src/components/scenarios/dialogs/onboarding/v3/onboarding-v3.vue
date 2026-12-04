@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { OnboardingV3Step, OnboardingV3StepDef } from './types'
 
+import { isStageWeb } from '@proj-airi/stage-shared'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -13,6 +14,7 @@ import StepEmotions from './steps/step-emotions.vue'
 import StepExperience from './steps/step-experience.vue'
 import StepFinale from './steps/step-finale.vue'
 import StepHearing from './steps/step-hearing.vue'
+import StepHost from './steps/step-host.vue'
 import StepMemory from './steps/step-memory.vue'
 import StepPersona from './steps/step-persona.vue'
 import StepProactivity from './steps/step-proactivity.vue'
@@ -62,6 +64,8 @@ const activeSteps = computed<OnboardingV3StepDef[]>(() => {
   const isNoModel = draftStore.state.experienceArchetype === 'quiet' || !modules?.emotions
   return ONBOARDING_V3_STEPS
     .filter((step) => {
+      if (step.webOnly && !isStageWeb())
+        return false
       if (step.id === 'vessel')
         return !isNoModel
       if (!step.moduleKey)
@@ -204,7 +208,14 @@ function handleClose() {
         @finish="emit('finish')"
       />
 
-      <!-- Step 2: Appearance (Language, Theme Mode & Accent Color) -->
+      <!-- Step 2: Remote Host (Browser as a presenter for a desktop host) -->
+      <StepHost
+        v-else-if="currentStepId === 'host'"
+        :on-next="handleNext"
+        :on-previous="handlePrevious"
+      />
+
+      <!-- Step 3: Appearance (Language, Theme Mode & Accent Color) -->
       <StepAppearance
         v-else-if="currentStepId === 'appearance'"
         :on-next="handleNext"

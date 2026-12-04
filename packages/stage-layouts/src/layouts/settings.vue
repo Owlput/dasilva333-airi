@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { isStageWeb } from '@proj-airi/stage-shared'
-import { GetNativeAppDialog } from '@proj-airi/stage-ui/components'
-import { buildSettingsCatalogTopology, resolveSettingsBackRoute } from '@proj-airi/stage-ui/constants'
+import { GetNativeAppDialog, RemoteManagedNotice } from '@proj-airi/stage-ui/components'
+import { buildSettingsCatalogTopology, resolveRemoteManagedNodeId, resolveSettingsBackRoute } from '@proj-airi/stage-ui/constants'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
 import { useTheme } from '@proj-airi/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -18,6 +19,7 @@ const route = useRoute()
 const router = useRouter()
 const { isDark: dark } = useTheme()
 const providersStore = useProvidersStore()
+const remoteHost = useSettingsRemoteHost()
 
 // Widescreen breakpoint for Master-Detail dual-pane mode (1024px+)
 const isWidescreen = useMediaQuery('(min-width: 1024px)')
@@ -37,6 +39,20 @@ const sidebarComponent = computed(() => sidebar.value.kind === 'component' ? sid
 const topology = computed(() => {
   return buildSettingsCatalogTopology(providersStore.allProvidersMetadata)
 })
+
+/**
+ * Whether the current page is one the desktop host owns.
+ *
+ * A remote client renders these pages so the user can see what their companion
+ * is configured with, but editing them here would diverge from the host — the
+ * single authority for cards, models, providers, modules and memory.
+ */
+const managedScopeId = computed(() => {
+  if (!remoteHost.isRemoteClient)
+    return null
+  return resolveRemoteManagedNodeId(Object.values(topology.value.nodesById), route.path)
+})
+const isRemoteManaged = computed(() => managedScopeId.value !== null)
 
 const { updateThemeColor } = useThemeColor(themeColorFromValue({ light: 'rgb(255 255 255)', dark: 'rgb(18 18 18)' }))
 watch(dark, () => updateThemeColor(), { immediate: true })
@@ -93,8 +109,16 @@ function handleBack() {
           ref="scrollContainerRef"
           class="relative min-h-0 flex-1 overflow-y-auto p-4 scrollbar-none lg:p-8 sm:p-6"
         >
-          <div class="mx-auto max-w-5xl">
-            <RouterView />
+          <div class="mx-auto max-w-5xl flex flex-col gap-4">
+            <RemoteManagedNotice v-if="isRemoteManaged" />
+            <div
+              :inert="isRemoteManaged"
+              :class="isRemoteManaged
+                ? ['pointer-events-none', 'select-none', 'opacity-60']
+                : []"
+            >
+              <RouterView />
+            </div>
           </div>
         </div>
       </main>
@@ -109,8 +133,16 @@ function handleBack() {
         ref="scrollContainerRef"
         class="relative min-h-0 flex-1 overflow-y-auto px-3 py-3 scrollbar-none sm:px-4 sm:py-4"
       >
-        <div class="mx-auto max-w-2xl">
-          <RouterView />
+        <div class="mx-auto max-w-2xl flex flex-col gap-4">
+          <RemoteManagedNotice v-if="isRemoteManaged" />
+          <div
+            :inert="isRemoteManaged"
+            :class="isRemoteManaged
+              ? ['pointer-events-none', 'select-none', 'opacity-60']
+              : []"
+          >
+            <RouterView />
+          </div>
         </div>
       </div>
     </div>

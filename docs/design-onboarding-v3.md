@@ -31,6 +31,8 @@ This document serves as the **canonical technical architecture specification**, 
 #### 3. Master 18-Step Journey Topology
 ## 3. Master 18-Step Journey Topology
 
+> **Web builds carry one extra step.** `host` ("Remote Host") sits between Triage and Appearance and is marked `webOnly`, so it is pruned on desktop and mobile. Every count below describes the desktop/mobile journey; a browser run has one more step.
+
 ```
 [ 0. Welcome ] ──▶ [ 1. Triage ] ──▶ [ 2. Appearance ] ──▶ [ 3. Experience Archetypes ]
                                                                         │

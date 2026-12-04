@@ -305,7 +305,11 @@ A dedicated build profile plus runtime gates. **Build-time** for anything that c
 
 Build-time: `base: '/'`; PWA/service worker off; Plausible and any external analytics stripped; onboarding removed from the mount path.
 
-Runtime gates: skip the proactivity heartbeat; skip `cardStore.initialize` persist and the local active-card default; skip local session load; skip the 4 s native-app popup; mark the `isMainWindow` equivalents as non-main (chat, nan0, text journal, WebLLM, character orchestrator); hide desktop-only settings pages; never bootstrap providers or call `discoverToolsCompatibility`; select the presenter module name for routing; never register the `input:text` ingestion handler.
+Runtime gates: skip the proactivity heartbeat; skip `cardStore.initialize` persist and the local active-card default; skip local session load; skip the 4 s native-app popup; mark the `isMainWindow` equivalents as non-main (chat, nan0, text journal, WebLLM, character orchestrator); **mark host-owned settings as "managed by remote" rather than hiding them** (they stay visible so the user can see what their companion is configured with, but the page is inert); never bootstrap providers or call `discoverToolsCompatibility`; select the presenter module name for routing; never register the `input:text` ingestion handler.
+
+The switch that turns all of this on is a *client setting*, not a build flag: `settings/remote-host/enabled` plus an optional `settings/remote-host/address` that defaults to the page's own origin. Onboarding V3 asks for it once (a web-only "Remote Host" step, committed with the rest of the draft in `commitStarterCompanion`), and Settings → Connection exposes it afterwards. That keeps the same artifact usable both standalone and as a presenter, so the client build does not need a second packaging pipeline to be testable.
+
+First slice shipped: the setting, the origin-defaulted URL resolution (`stores/settings/remote-host.ts`), the channel store dialling it, the presenter boot gates in `apps/stage-web/src/App.vue`, and the managed-by-remote marking (`remoteManaged` on the settings catalog, resolved by longest route prefix, rendered by `RemoteManagedNotice` in the settings layout and `RemoteManagedBadge` on hub cards).
 
 Lazy loading: route-level code splitting for transcript/composer; lazy-import the scene renderer and settings pages; the Live2D scene is dynamically imported only once a bundle is present; guard the OPFS middleware off in presenter mode so it stops logging secure-context errors.
 

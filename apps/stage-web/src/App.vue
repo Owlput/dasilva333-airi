@@ -15,6 +15,7 @@ import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
 import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { useTheme } from '@proj-airi/ui'
 import { StageTransitionGroup } from '@proj-airi/ui-transitions'
@@ -48,6 +49,12 @@ const providersStore = useProvidersStore()
 const consciousnessStore = useConsciousnessStore()
 const speechStore = useSpeechStore()
 const stageModelStore = useSettingsStageModel()
+const remoteHost = useSettingsRemoteHost()
+
+// A presenter window renders a host's stage. It owns no cognition, providers,
+// cards or sessions of its own, so the boot sequence must not create them —
+// writing here would fork the companion the host is authoritative for.
+const isRemoteClient = computed(() => remoteHost.isRemoteClient)
 
 const primaryColor = computed(() => {
   return isDark.value
@@ -93,24 +100,31 @@ watch(settings.themeColorsHueDynamic, () => {
 // Initialize first-time setup check when app mounts
 onMounted(async () => {
   debug('[App] onMounted start')
-  proactivityStore.startHeartbeatLoop()
+  if (!isRemoteClient.value)
+    proactivityStore.startHeartbeatLoop()
 
   debug('[App] Initializing Analytics & Card stores...')
   analyticsStore.initialize()
-  cardStore.initialize()
+  cardStore.initialize({ persist: !isRemoteClient.value })
 
-  if (onboardingStore.needsOnboarding) {
+  if (onboardingStore.needsOnboarding && !isRemoteClient.value) {
     onboardingStore.showingSetup = true
   }
 
-  debug('[App] Initializing Chat Session...')
-  await chatSessionStore.initialize()
+  // The presenter's transcript arrives from the host; a local session load
+  // would both read the wrong history and write a forked session record.
+  if (!isRemoteClient.value) {
+    debug('[App] Initializing Chat Session...')
+    await chatSessionStore.initialize()
+  }
   debug('[App] Initializing Server Channel...')
   await serverChannelStore.initialize({ possibleEvents: ['ui:configure'] }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
   debug('[App] Initializing Context Bridge...')
   await contextBridgeStore.initialize()
-  debug('[App] Initializing Character Orchestrator...')
-  characterOrchestratorStore.initialize()
+  if (!isRemoteClient.value) {
+    debug('[App] Initializing Character Orchestrator...')
+    characterOrchestratorStore.initialize()
+  }
 
   debug('[App] Loading models...')
   await displayModelsStore.loadDisplayModelsFromIndexedDB()
@@ -146,8 +160,13 @@ onUnmounted(() => {
 const { hasDismissed: hasDismissedGetApp, open: openGetAppModal } = useGetNativeAppModal()
 
 function triggerDelayedGetAppPopup() {
+  if (isRemoteClient.value)
+    return
+
   if (!hasDismissedGetApp.value && !onboardingStore.showingSetup && !onboardingStore.needsOnboarding) {
     setTimeout(() => {
+      if (isRemoteClient.value)
+        return
       if (!hasDismissedGetApp.value && !onboardingStore.showingSetup) {
         openGetAppModal()
       }
@@ -158,6 +177,15 @@ function triggerDelayedGetAppPopup() {
 // Handle first-time setup events
 function handleSetupConfigured() {
   onboardingStore.markSetupCompleted()
+
+  // The presenter gates are boot-sequence decisions, so a window that just
+  // became a remote client has to boot again for them to apply. Reloading here
+  // beats leaving a half-standalone, half-presenter session running.
+  if (isRemoteClient.value) {
+    window.location.reload()
+    return
+  }
+
   setTimeout(() => triggerDelayedGetAppPopup(), 3000)
 }
 

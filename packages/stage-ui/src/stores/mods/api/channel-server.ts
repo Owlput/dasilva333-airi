@@ -8,6 +8,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { useWebSocketInspectorStore } from '../../devtools/websocket-inspector'
+import { useSettingsRemoteHost } from '../../settings/remote-host'
 
 function isLocalhostUrl(urlStr: string): boolean {
   if (!urlStr)
@@ -36,6 +37,19 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
   const defaultWebSocketUrl = import.meta.env.VITE_AIRI_WS_URL || 'ws://localhost:6121/ws'
   const websocketUrl = useLocalStorage('settings/connection/websocket-url', defaultWebSocketUrl)
   const authToken = useLocalStorage('settings/connection/auth-token', '')
+
+  const remoteHost = useSettingsRemoteHost()
+
+  /**
+   * The address actually dialled: a configured remote host wins, because that
+   * is the connection the user asked for when they turned this window into a
+   * presenter. The manual URL stays the escape hatch for every other topology.
+   */
+  const resolvedWebSocketUrl = computed(() => {
+    if (remoteHost.isRemoteClient && remoteHost.websocketUrl)
+      return remoteHost.websocketUrl
+    return websocketUrl.value || defaultWebSocketUrl
+  })
 
   const activeListeners = new Set<{
     type: keyof WebSocketEvents
@@ -66,7 +80,7 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
   const isSupported = computed(() => {
     // If on mobile (Capacitor), only connect if user configured an explicit non-localhost remote URL
     if (isStageCapacitor()) {
-      const url = websocketUrl.value || defaultWebSocketUrl
+      const url = resolvedWebSocketUrl.value
       return !isLocalhostUrl(url)
     }
     return true
@@ -110,7 +124,7 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     if (initializing.value)
       return initializing.value
 
-    const targetUrl = websocketUrl.value || defaultWebSocketUrl
+    const targetUrl = resolvedWebSocketUrl.value
     status.value = 'connecting'
 
     const possibleEvents = Array.from(new Set<keyof WebSocketEvents>([
@@ -308,7 +322,7 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     initializing.value = null
   }
 
-  watch(websocketUrl, (newUrl, oldUrl) => {
+  watch(resolvedWebSocketUrl, (newUrl, oldUrl) => {
     if (newUrl === oldUrl)
       return
 
@@ -324,6 +338,7 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     status,
     isSupported,
     websocketUrl,
+    resolvedWebSocketUrl,
     authToken,
     setAuthToken,
     ensureConnected,

@@ -15,6 +15,7 @@ export interface SettingsTopologyNode {
   glyph?: string
   icon?: string
   desktopOnly?: boolean
+  remoteManaged?: boolean
   disabled?: boolean
   hidden?: boolean
   metadata?: Record<string, unknown>
