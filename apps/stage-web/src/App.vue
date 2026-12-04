@@ -136,8 +136,10 @@ onMounted(async () => {
     onboarding: onboardingStore,
     orchestrator: characterOrchestratorStore,
   }
+  // Merge, do not replace: stores that publish their own debug handle (e.g. the
+  // chat session store) must survive this assignment.
   // @ts-expect-error - exposing to window for debugging
-  window.airi = airi
+  window.airi = Object.assign((window as any).airi ?? {}, airi)
   debug('--- [AIRI DEBUG] Store bridge active: window.airi is ready ---')
 
   triggerDelayedGetAppPopup()

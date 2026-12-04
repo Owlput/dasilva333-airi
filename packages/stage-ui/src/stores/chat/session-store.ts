@@ -1,7 +1,7 @@
 import type { ChatHistoryItem, ChatStreamEvent } from '../../types/chat'
 import type { ChatSessionMeta, ChatSessionRecord, ChatSessionsExport, ChatSessionsIndex } from '../../types/chat-session'
 
-import { debug, isStageTamagotchi } from '@proj-airi/stage-shared'
+import { debug, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { useBroadcastChannel, watchDebounced } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { defineStore, storeToRefs } from 'pinia'
@@ -55,6 +55,21 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       catch (err) {
         debug('[ChatSession:HMR] BroadcastChannel close during HMR dispose failed:', err)
       }
+    })
+  }
+
+  // The web app shell no longer instantiates this store, so it publishes its
+  // own handle on the `window.airi` debug bridge instead of being listed there.
+  // The property is a getter so this never calls `defineStore` from inside its
+  // own setup, and the bridge assignments in the app entries merge rather than
+  // replace, so a later shell write cannot drop it. Web-only: the bridge only
+  // exists in the browser build.
+  if (typeof window !== 'undefined' && isStageWeb()) {
+    const bridge = ((window as any).airi ??= {})
+    Object.defineProperty(bridge, 'chat', {
+      configurable: true,
+      enumerable: true,
+      get: () => useChatSessionStore(),
     })
   }
 
