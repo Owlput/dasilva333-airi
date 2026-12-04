@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { debug } from '@proj-airi/stage-shared'
 import { GetNativeAppDialog, OnboardingV3, ToasterRoot } from '@proj-airi/stage-ui/components'
-import { useGetNativeAppModal } from '@proj-airi/stage-ui/composables'
+import { useChromaticColors, useChromaticHue, useGetNativeAppModal } from '@proj-airi/stage-ui/composables'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
@@ -11,7 +11,6 @@ import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
-import { useTheme } from '@proj-airi/ui'
 import { StageTransitionGroup } from '@proj-airi/ui-transitions'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, watch } from 'vue'
@@ -32,7 +31,7 @@ const settings = storeToRefs(settingsStore)
 const onboardingStore = useOnboardingStore()
 const serverChannelStore = useModsServerChannelStore()
 const { showingSetup } = storeToRefs(onboardingStore)
-const { isDark } = useTheme()
+const { primaryColor, secondaryColor, tertiaryColor, colors } = useChromaticColors()
 const cardStore = useAiriCardStore()
 const analyticsStore = useSharedAnalyticsStore()
 const proactivityStore = useProactivityStore()
@@ -43,42 +42,11 @@ const remoteHost = useSettingsRemoteHost()
 // writing here would fork the companion the host is authoritative for.
 const isRemoteClient = computed(() => remoteHost.isRemoteClient)
 
-const primaryColor = computed(() => {
-  return isDark.value
-    ? `color-mix(in srgb, oklch(95% var(--chromatic-chroma-900) calc(var(--chromatic-hue) + ${0})) 70%, oklch(50% 0 360))`
-    : `color-mix(in srgb, oklch(95% var(--chromatic-chroma-900) calc(var(--chromatic-hue) + ${0})) 90%, oklch(90% 0 360))`
-})
-
-const secondaryColor = computed(() => {
-  return isDark.value
-    ? `color-mix(in srgb, oklch(95% var(--chromatic-chroma-900) calc(var(--chromatic-hue) + ${180})) 70%, oklch(50% 0 360))`
-    : `color-mix(in srgb, oklch(95% var(--chromatic-chroma-900) calc(var(--chromatic-hue) + ${180})) 90%, oklch(90% 0 360))`
-})
-
-const tertiaryColor = computed(() => {
-  return isDark.value
-    ? `color-mix(in srgb, oklch(95% var(--chromatic-chroma-900) calc(var(--chromatic-hue) + ${60})) 70%, oklch(50% 0 360))`
-    : `color-mix(in srgb, oklch(95% var(--chromatic-chroma-900) calc(var(--chromatic-hue) + ${60})) 90%, oklch(90% 0 360))`
-})
-
-const colors = computed(() => {
-  return [primaryColor.value, secondaryColor.value, tertiaryColor.value, isDark.value ? '#121212' : '#FFFFFF']
-})
-
 watch(settings.language, () => {
   i18n.locale.value = settings.language.value
 })
 
-watch([settings.themeColorsHue, settings.themeColorsChromaMultiplier], ([hue, multiplier]) => {
-  const currentHue = hue ?? 220.44
-  const currentMultiplier = multiplier ?? 1.0
-  const baseChroma = 0.18 + Math.cos((currentHue * Math.PI) / 180) * 0.04
-  const effectiveChroma = baseChroma * currentMultiplier
-
-  document.documentElement.style.setProperty('--chromatic-hue', currentHue.toString())
-  document.documentElement.style.setProperty('--chromatic-chroma-multiplier', currentMultiplier.toString())
-  document.documentElement.style.setProperty('--chromatic-chroma', effectiveChroma.toString())
-}, { immediate: true })
+useChromaticHue(settings.themeColorsHue, settings.themeColorsChromaMultiplier)
 
 watch(settings.themeColorsHueDynamic, () => {
   document.documentElement.classList.toggle('dynamic-hue', settings.themeColorsHueDynamic.value)

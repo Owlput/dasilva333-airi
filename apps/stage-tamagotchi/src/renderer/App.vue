@@ -9,6 +9,7 @@ import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/el
 import { themeColorFromValue, useThemeColor } from '@proj-airi/stage-layouts/composables/theme-color'
 import { debug } from '@proj-airi/stage-shared'
 import { ToasterRoot } from '@proj-airi/stage-ui/components'
+import { useChromaticHue } from '@proj-airi/stage-ui/composables'
 import { getGPUCoordinator } from '@proj-airi/stage-ui/libs/inference'
 import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { provideModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
@@ -621,16 +622,7 @@ async function bootWindow(startupAt: number): Promise<void> {
   }
 }
 
-watch([themeColorsHue, themeColorsChromaMultiplier], ([hue, multiplier]) => {
-  const currentHue = hue ?? 220.44
-  const currentMultiplier = multiplier ?? 1.0
-  const baseChroma = 0.18 + Math.cos((currentHue * Math.PI) / 180) * 0.04
-  const effectiveChroma = baseChroma * currentMultiplier
-
-  document.documentElement.style.setProperty('--chromatic-hue', currentHue.toString())
-  document.documentElement.style.setProperty('--chromatic-chroma-multiplier', currentMultiplier.toString())
-  document.documentElement.style.setProperty('--chromatic-chroma', effectiveChroma.toString())
-}, { immediate: true })
+useChromaticHue(themeColorsHue, themeColorsChromaMultiplier)
 
 watch(themeColorsHueDynamic, () => {
   document.documentElement.classList.toggle('dynamic-hue', themeColorsHueDynamic.value)

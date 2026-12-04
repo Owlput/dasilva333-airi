@@ -11,6 +11,8 @@ export * from './use-build-info'
 export * from './use-card-synthesis'
 export * from './use-chat-composer'
 export * from './use-chat-session/summary'
+export * from './use-chromatic-colors'
+export * from './use-chromatic-hue'
 export * from './use-control-strip-action'
 export * from './use-idle-animations'
 
