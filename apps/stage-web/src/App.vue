@@ -8,14 +8,10 @@ import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
 import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/context-bridge'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
-import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
-import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { useTheme } from '@proj-airi/ui'
 import { StageTransitionGroup } from '@proj-airi/ui-transitions'
 import { storeToRefs } from 'pinia'
@@ -43,10 +39,6 @@ const { isDark } = useTheme()
 const cardStore = useAiriCardStore()
 const analyticsStore = useSharedAnalyticsStore()
 const proactivityStore = useProactivityStore()
-const providersStore = useProvidersStore()
-const consciousnessStore = useConsciousnessStore()
-const speechStore = useSpeechStore()
-const stageModelStore = useSettingsStageModel()
 const remoteHost = useSettingsRemoteHost()
 
 // A presenter window renders a host's stage. It owns no cognition, providers,
@@ -123,24 +115,6 @@ onMounted(async () => {
   debug('[App] Loading models...')
   await displayModelsStore.loadDisplayModelsFromIndexedDB()
   await settingsStore.initializeStageModel()
-
-  // Expose stores for live debugging
-  const airi = {
-    providers: providersStore,
-    consciousness: consciousnessStore,
-    speech: speechStore,
-    cards: cardStore,
-    models: displayModelsStore,
-    stageModel: stageModelStore,
-    settings: settingsStore,
-    onboarding: onboardingStore,
-    orchestrator: characterOrchestratorStore,
-  }
-  // Merge, do not replace: stores that publish their own debug handle (e.g. the
-  // chat session store) must survive this assignment.
-  // @ts-expect-error - exposing to window for debugging
-  window.airi = Object.assign((window as any).airi ?? {}, airi)
-  debug('--- [AIRI DEBUG] Store bridge active: window.airi is ready ---')
 
   triggerDelayedGetAppPopup()
 

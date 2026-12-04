@@ -6,11 +6,14 @@ import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
+import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
+import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
@@ -21,6 +24,7 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
+import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
 import '@proj-airi/font-cjkfonts-allseto/index.css'
@@ -67,6 +71,28 @@ router.afterEach(() => {
   NProgress.done()
 })
 
+// Expose stores for live debugging. Registered before mount and constructs
+// nothing: each handle is a getter, so a store loads when the console reads it —
+// the same contract as `window.airi.chat`, which the chat session store
+// publishes from its own setup.
+try {
+  publishDebugBridge(pinia, {
+    providers: p => useProvidersStore(p),
+    consciousness: p => useConsciousnessStore(p),
+    speech: p => useSpeechStore(p),
+    cards: p => useAiriCardStore(p),
+    models: p => useDisplayModelsStore(p),
+    stageModel: p => useSettingsStageModel(p),
+    settings: p => useSettings(p),
+    onboarding: p => useOnboardingStore(p),
+    orchestrator: p => useCharacterOrchestratorStore(p),
+  })
+  debug('--- [AIRI DEBUG] Store bridge active: window.airi is ready ---')
+}
+catch (e) {
+  console.error('--- [AIRI DEBUG] Failed to initialize store bridge ---', e)
+}
+
 createApp(App)
   .use(MotionPlugin)
   // TODO: Fix autoAnimatePlugin type error
@@ -108,24 +134,4 @@ if (import.meta.env.DEV && !import.meta.env.SSR) {
   observer.observe(document.body, { childList: true, subtree: true })
 
   setTimeout(() => observer.disconnect(), 15 * 1000)
-}
-
-// Expose stores for live debugging (Unconditional for direct debug access)
-try {
-  const airi = {
-    providersStore: useProvidersStore(pinia),
-    consciousnessStore: useConsciousnessStore(pinia),
-    speechStore: useSpeechStore(pinia),
-    cardStore: useAiriCardStore(pinia),
-    displayModelsStore: useDisplayModelsStore(pinia),
-    stageModelStore: useSettingsStageModel(pinia),
-  }
-  // Merge, do not replace: stores that publish their own debug handle (e.g. the
-  // chat session store) must survive this assignment.
-  // @ts-expect-error - exposing to window for debugging
-  window.airi = Object.assign((window as any).airi ?? {}, airi)
-  debug('--- [AIRI DEBUG] Store bridge active: window.airi is ready ---')
-}
-catch (e) {
-  console.error('--- [AIRI DEBUG] Failed to initialize store bridge ---', e)
 }
