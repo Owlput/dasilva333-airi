@@ -284,9 +284,21 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     }
   }
 
+  // A resolution already in flight for the same id absorbs further requests. Boot carries
+  // the same id three times (both card watchers, then the stage page's mount) because each
+  // caller evaluates its gate before the first resolution has awaited; without this the
+  // queue re-read the model from IndexedDB and minted a second blob URL for the same file.
+  // Only *concurrent* duplicates collapse — an explicit refresh after it settles still runs,
+  // which the VRM/MMD reload paths depend on.
+  let resolutionInFlight: { id: string, task: Promise<void> } | null = null
+
   async function updateStageModel(reason?: string): Promise<void> {
     if (reason)
       lastReloadReason.value = reason
+
+    const selectedId = stageModelSelectedState.value
+    if (resolutionInFlight && resolutionInFlight.id === selectedId)
+      return resolutionInFlight.task
 
     const task = stageModelUpdateQueue.then(async () => {
       await performUpdateStageModel()
@@ -295,6 +307,11 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     })
 
     stageModelUpdateQueue = task
+    resolutionInFlight = { id: selectedId, task }
+    void task.finally(() => {
+      if (resolutionInFlight?.task === task)
+        resolutionInFlight = null
+    })
     return task
   }
 

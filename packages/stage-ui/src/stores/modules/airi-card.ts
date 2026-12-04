@@ -457,8 +457,19 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   const backgroundStore = useBackgroundStore()
   const isModelSyncPrevented = useLocalStorageManualReset<boolean>('airi-card/is-model-sync-prevented', false)
 
-  // Production Watcher: Monitor concept stack for manifestation triggers
+  // Production Watcher: Monitor concept stack for manifestation triggers.
+  // NOTICE: A card switch belongs to the `activeCard` watcher below; this one exists for
+  // in-place concept-stack changes, which the Director makes on the live card. On a cold
+  // start the getter goes `undefined` → the loaded card's array, i.e. a switch, so acting
+  // on it resolved the stage model a second time at every boot.
+  let conceptsCard: AiriCard | undefined
   watch(() => activeCard.value?.extensions?.airi?.active_concepts, (next, prev) => {
+    const card = activeCard.value
+    const cardChanged = card !== conceptsCard
+    conceptsCard = card
+    if (cardChanged)
+      return
+
     if (JSON.stringify(next) !== JSON.stringify(prev)) {
       const topConceptId = next?.[next.length - 1]
       debug(`[AiriCard] Concept Stack changed. Top concept: "${topConceptId}". Syncing manifestation overrides...`, { stack: next })

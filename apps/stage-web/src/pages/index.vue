@@ -87,7 +87,12 @@ onMounted(() => syncBackgroundTheme())
 // this themselves (onboarding's finale, the model-settings preview, the settings
 // models page). Resolution awaits the catalog itself, so no ordering is needed here.
 onMounted(() => {
-  void settingsStore.updateStageModel('stage page mounted')
+  // Fallback only: hydrating the active card already resolves the stage model, and that
+  // runs before this mount on a normal boot. Resolve here just in case no card did (empty
+  // library, or a card whose model is `none`); the store absorbs a same-id request that is
+  // still in flight.
+  if (!settingsStore.stageModelSelectedDisplayModel)
+    void settingsStore.updateStageModel('stage page mounted')
 })
 
 // Audio + transcription pipeline (mirrors stage-tamagotchi)

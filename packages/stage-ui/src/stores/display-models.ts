@@ -194,6 +194,14 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
   // The catalog load is memoized: the setup below starts it, and a consumer that
   // needs a populated catalog awaits this same promise rather than re-scanning.
   let catalogLoad: Promise<void> | null = null
+  // One catalog scan at a time. Requests arrive from the store's own setup, the model
+  // picker, sync-engine downloads and capability probes, and a silent scan never raises
+  // `displayModelsFromIndexedDBLoading` — so overlapping callers used to scan the same keys
+  // concurrently and each assign `displayModels`. A request that lands mid-scan is
+  // coalesced into one trailing pass, the same shape as the metadata sync further down.
+  let scanInFlight: Promise<void> | null = null
+  let scanDirty = false
+  let scanSilent = true
   /**
    * Loads the model catalog once, returning the in-flight or settled load.
    *
@@ -371,7 +379,34 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     }
   }
 
-  async function loadDisplayModelsFromIndexedDB(silent = false) {
+  // Single-flight wrapper over the scan below; the state it uses is declared with the
+  // memoized first load at the top of the store so the setup's own call cannot hit it
+  // before initialization.
+  function loadDisplayModelsFromIndexedDB(silent = false): Promise<void> {
+    // A non-silent request carries the "another surface is waiting on the catalog" signal;
+    // let it win for the trailing pass so the loading flag those callers wait on is raised.
+    scanSilent = scanSilent && silent
+    if (scanInFlight) {
+      scanDirty = true
+      return scanInFlight
+    }
+    const task = (async () => {
+      try {
+        do {
+          scanDirty = false
+          await runCatalogScan(scanSilent)
+        } while (scanDirty)
+      }
+      finally {
+        scanInFlight = null
+        scanSilent = true
+      }
+    })()
+    scanInFlight = task
+    return task
+  }
+
+  async function runCatalogScan(silent = false) {
     const startTime = performance.now()
     console.log('[DisplayModels:IDBScan] Starting loadDisplayModelsFromIndexedDB...', { silent })
     await until(displayModelsFromIndexedDBLoading).toBe(false)
@@ -1724,7 +1759,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
   }> {
     await until(displayModelsFromIndexedDBLoading).toBe(false)
     if (displayModels.value.length === 0) {
-      await loadDisplayModelsFromIndexedDB()
+      // The catalog is empty only while its first load is still in flight (presets are
+      // always present once it settles), so join that load instead of scanning again.
+      await ensureLoaded()
     }
 
     const { useAiriCardStore } = await import('./modules/airi-card')
@@ -1907,7 +1944,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
   }> {
     await until(displayModelsFromIndexedDBLoading).toBe(false)
     if (displayModels.value.length === 0) {
-      await loadDisplayModelsFromIndexedDB()
+      // Same as getPrunableLocalModels: an empty catalog means the first load has not
+      // settled yet, so wait on it rather than starting a second scan.
+      await ensureLoaded()
     }
 
     let model = displayModels.value.find(m => m.id === id)
