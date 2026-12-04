@@ -3,8 +3,7 @@ import { debug } from '@proj-airi/stage-shared'
 import { GetNativeAppDialog, OnboardingV3, ToasterRoot } from '@proj-airi/stage-ui/components'
 import { useGetNativeAppModal } from '@proj-airi/stage-ui/composables'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
-import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
+import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
 import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/context-bridge'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -28,12 +27,10 @@ usePWAStore()
 
 const contextBridgeStore = useContextBridgeStore()
 const i18n = useI18n()
-const displayModelsStore = useDisplayModelsStore()
 const settingsStore = useSettings()
 const settings = storeToRefs(settingsStore)
 const onboardingStore = useOnboardingStore()
 const serverChannelStore = useModsServerChannelStore()
-const characterOrchestratorStore = useCharacterOrchestratorStore()
 const { showingSetup } = storeToRefs(onboardingStore)
 const { isDark } = useTheme()
 const cardStore = useAiriCardStore()
@@ -103,19 +100,23 @@ onMounted(async () => {
 
   // Chat sessions are hydrated by their surfaces on mount; the store also gates
   // itself off for a remote presenter, which must not load a local session.
+  //
+  // The spark inlet is registered before the channel connects: the SDK drops an
+  // event whose type has no listener, and listeners added to the channel before it
+  // opens are attached when it does. The inlet constructs nothing — the orchestrator
+  // and the LLM graph behind it wake on the first spark, and the presenter gate
+  // lives in that wake.
+  registerSparkIngress(serverChannelStore)
+
   debug('[App] Initializing Server Channel...')
   await serverChannelStore.initialize({ possibleEvents: ['ui:configure'] }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
   debug('[App] Initializing Context Bridge...')
   await contextBridgeStore.initialize()
-  if (!isRemoteClient.value) {
-    debug('[App] Initializing Character Orchestrator...')
-    characterOrchestratorStore.initialize()
-  }
 
-  debug('[App] Loading models...')
-  await displayModelsStore.loadDisplayModelsFromIndexedDB()
-  await settingsStore.initializeStageModel()
-
+  // Stage-model resolution and the display-model catalog are hydrated by the
+  // surfaces that draw a model — the stage page, model settings' preview,
+  // onboarding's finale — not by the shell. A `/settings` deep link must not
+  // scan the catalog or mint blob URLs for a stage it never renders.
   triggerDelayedGetAppPopup()
 
   debug('[App] onMounted complete')

@@ -146,6 +146,11 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
 
     try {
       const displayModelsStore = useDisplayModelsStore()
+      // NOTICE: the shell used to load the catalog before the first resolution, so
+      // the lookup below could assume a populated list. A surface that hydrates on
+      // mount can now be the first — await the catalog here or a preset reads as a
+      // missing model.
+      await displayModelsStore.ensureLoaded()
       const model = await displayModelsStore.getDisplayModel(selectedModelId)
 
       console.log('[StageModel:performUpdateStageModel] Fetched model from displayModelsStore:', {

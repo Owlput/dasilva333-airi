@@ -14,7 +14,7 @@ import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { provideModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { useBackupStore } from '@proj-airi/stage-ui/stores/backup'
-import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
+import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { clearMcpToolBridge, ensureMcpServersForAllowedTools, setMcpToolBridge } from '@proj-airi/stage-ui/stores/mcp-tool-bridge'
@@ -107,7 +107,6 @@ onMounted(() => {
 })
 const chatSessionStore = useChatSessionStore()
 const serverChannelStore = useModsServerChannelStore()
-const characterOrchestratorStore = useCharacterOrchestratorStore()
 const analyticsStore = useSharedAnalyticsStore()
 const pluginHostInspectorStore = usePluginHostInspectorStore()
 const discordStore = useDiscordStore()
@@ -567,14 +566,17 @@ async function bootWindow(startupAt: number): Promise<void> {
     logStep('Stage actor resolved')
   }
 
+  // Spark inlet first: listeners added to the channel before it opens are attached
+  // when it does, and the orchestrator itself now starts on the first spark.
+  logStep('Opening spark inlet')
+  registerSparkIngress(serverChannelStore)
+
   logStep('Initializing server channel store')
   await serverChannelStore.initialize({
     possibleEvents: ['ui:configure'],
     token: serverChannelConfig.authToken || serverChannelSettingsStore.authToken,
   }).catch((err: any) => console.error('[PipelineTTS:App] FAILED server channel store init:', err))
 
-  logStep('Initializing character orchestrator')
-  characterOrchestratorStore.initialize()
   logStep('App Startup Complete')
   // Startup initialization complete
 

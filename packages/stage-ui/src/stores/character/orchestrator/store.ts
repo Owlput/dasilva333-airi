@@ -1,5 +1,6 @@
 import type { WebSocketBaseEvent, WebSocketEventOf, WebSocketEvents } from '@proj-airi/server-sdk'
 
+import { debug } from '@proj-airi/stage-shared'
 import { defineStore, storeToRefs } from 'pinia'
 import { ref } from 'vue'
 
@@ -8,6 +9,7 @@ import { useLLM } from '../../llm'
 import { useModsServerChannelStore } from '../../mods/api/channel-server'
 import { useConsciousnessStore } from '../../modules/consciousness'
 import { useProvidersStore } from '../../providers'
+import { useSettingsRemoteHost } from '../../settings/remote-host'
 import { setupAgentSparkNotifyHandler } from './agents/event-handler-spark-notify'
 
 export { sparkCommandSchema } from './agents/event-handler-spark-notify'
@@ -20,6 +22,7 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
   const notebookStore = useCharacterNotebookStore()
   const { systemPrompt } = storeToRefs(characterStore)
   const modsServerChannelStore = useModsServerChannelStore()
+  const remoteHost = useSettingsRemoteHost()
 
   const processing = ref(false)
   const pendingNotifies = ref<Array<WebSocketEventOf<'spark:notify'>>>([])
@@ -201,30 +204,48 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
     await characterStore.emitTextOutput(text)
   }
 
-  function initialize() {
-    modsServerChannelStore.onEvent('spark:notify', async (event) => {
-      try {
-        await handleIncomingSparkNotify(event)
-      }
-      catch (error) {
-        console.warn('Failed to handle spark:notify event:', error)
-      }
-    })
+  const ready = ref(false)
+  let initializePromise: Promise<void> | null = null
+  let initializeSkippedForPresenter = false
 
-    modsServerChannelStore.onEvent('spark:emit', async (event) => {
-      try {
-        await handleSparkEmit(event)
-      }
-      catch (error) {
-        console.warn('Failed to handle spark:emit event:', error)
-      }
-    })
+  /**
+   * Starts the attention runtime: the tick that drains the retry queue and the due
+   * notebook tasks, plus the debug handle.
+   *
+   * Idempotent, and a no-op for a remote presenter, which renders a host's stage and
+   * owns no cognition. The spark listeners are NOT registered here —
+   * `registerSparkIngress()` owns them, so they can be up before this runs and the
+   * first event is what wakes the runtime.
+   *
+   * The tick is also what turns due notebook tasks into sparks. Nothing schedules
+   * tasks today (`notebook.scheduleTask` has no callers); a future scheduler must
+   * call this, or its reminders never fire.
+   */
+  async function ensureInitialized(reason?: string): Promise<void> {
+    if (ready.value)
+      return
 
-    if (typeof window !== 'undefined') {
-      (window as any).simulateAssistant = simulateAssistant
+    if (remoteHost.isRemoteClient) {
+      if (!initializeSkippedForPresenter) {
+        initializeSkippedForPresenter = true
+        debug('[CharacterOrchestrator] runtime not started: this window is a remote presenter')
+      }
+      return
     }
 
-    startTicker()
+    initializePromise ??= Promise.resolve().then(() => {
+      startTicker()
+
+      if (typeof window !== 'undefined')
+        (window as any).simulateAssistant = simulateAssistant
+
+      ready.value = true
+      debug(`[CharacterOrchestrator] attention runtime started (${reason ?? 'initialize'})`)
+    }).finally(() => {
+      initializePromise = null
+    })
+
+    return initializePromise
   }
 
   return {
@@ -232,8 +253,9 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
     pendingNotifies,
     scheduledNotifies,
     attentionConfig,
+    ready,
 
-    initialize,
+    ensureInitialized,
     startTicker,
     stopTicker,
 
@@ -242,3 +264,68 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
     simulateAssistant,
   }
 })
+
+type ModsServerChannel = ReturnType<typeof useModsServerChannelStore>
+
+let ingressRegistered = false
+
+/**
+ * Resolves the orchestrator for an incoming spark.
+ *
+ * The presenter check runs before the store is resolved on purpose: a presenter must
+ * not construct an orchestrator — and the LLM/provider graph behind it — just to drop
+ * the event.
+ */
+async function wakeSparkAttention(reason: string) {
+  if (useSettingsRemoteHost().isRemoteClient)
+    return null
+
+  const store = useCharacterOrchestratorStore()
+  await store.ensureInitialized(reason)
+  return store
+}
+
+/**
+ * The spark inlet. Opens the two listeners the mods channel needs for sparks and
+ * constructs nothing, so a window can boot without the attention runtime.
+ *
+ * This has to exist at boot: `Client.onmessage` drops an event whose type has no
+ * registered listener (`packages/server-sdk/src/client.ts`), so a lazily started
+ * orchestrator would lose every spark that arrives before the first consumer wakes
+ * it. The inlet is the wake trigger — the first spark starts the runtime, then is
+ * handled normally.
+ *
+ * Idempotent; returns a disposer.
+ */
+export function registerSparkIngress(channel: ModsServerChannel) {
+  if (ingressRegistered)
+    return () => {}
+
+  ingressRegistered = true
+
+  const offNotify = channel.onEvent('spark:notify', async (event) => {
+    try {
+      const store = await wakeSparkAttention('spark:notify')
+      await store?.handleSparkNotify(event)
+    }
+    catch (error) {
+      console.warn('Failed to handle spark:notify event:', error)
+    }
+  })
+
+  const offEmit = channel.onEvent('spark:emit', async (event) => {
+    try {
+      const store = await wakeSparkAttention('spark:emit')
+      await store?.handleSparkEmit(event)
+    }
+    catch (error) {
+      console.warn('Failed to handle spark:emit event:', error)
+    }
+  })
+
+  return () => {
+    ingressRegistered = false
+    offNotify()
+    offEmit()
+  }
+}

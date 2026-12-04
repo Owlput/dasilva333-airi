@@ -81,6 +81,15 @@ const backgroundSurface = useTemplateRef<InstanceType<typeof BackgroundProvider>
 const { syncBackgroundTheme } = useBackgroundThemeColor({ backgroundSurface, selectedOption, sampledColor })
 onMounted(() => syncBackgroundTheme())
 
+// The stage draws the model, so the stage resolves it. The shell used to warm the
+// display-model catalog and the stage model for every route, including `/settings`
+// deep links that draw nothing. The other surfaces that draw a model already do
+// this themselves (onboarding's finale, the model-settings preview, the settings
+// models page). Resolution awaits the catalog itself, so no ordering is needed here.
+onMounted(() => {
+  void settingsStore.updateStageModel('stage page mounted')
+})
+
 // Audio + transcription pipeline (mirrors stage-tamagotchi)
 const settingsAudioDeviceStore = useSettingsAudioDevice()
 const { stream, enabled } = storeToRefs(settingsAudioDeviceStore)

@@ -191,15 +191,26 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     }
   })()
 
-  // Eagerly load lightweight metadata catalog on initialization (< 1ms from cache)
-  void (async () => {
-    try {
-      await loadDisplayModelsFromIndexedDB(true)
-    }
-    catch (e) {
+  // The catalog load is memoized: the setup below starts it, and a consumer that
+  // needs a populated catalog awaits this same promise rather than re-scanning.
+  let catalogLoad: Promise<void> | null = null
+  /**
+   * Loads the model catalog once, returning the in-flight or settled load.
+   *
+   * NOTICE: callers cannot rely on `getDisplayModel()` for this. Its guard waits out
+   * `displayModelsFromIndexedDBLoading`, which only the non-silent load sets; the
+   * catalog load here is silent, so a surface that constructed this store in the same
+   * tick could query an empty list and let a model read as missing.
+   */
+  function ensureLoaded(): Promise<void> {
+    catalogLoad ??= loadDisplayModelsFromIndexedDB(true).catch((e) => {
       console.error('[DisplayModels] Failed to eagerly load models catalog:', e)
-    }
-  })()
+    })
+    return catalogLoad
+  }
+
+  // Eagerly load lightweight metadata catalog on initialization (< 1ms from cache)
+  void ensureLoaded()
 
   const { data: modelsSyncSignal, post: broadcastModelsSync, close: closeModelsSyncChannel } = useBroadcastChannel({ name: 'airi:display-models-sync' })
 
@@ -2342,6 +2353,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     broadcastModelsSync,
 
     loadDisplayModelsFromIndexedDB,
+    ensureLoaded,
     getDisplayModel,
     addDisplayModel,
     addDisplayModelWithTextures,
