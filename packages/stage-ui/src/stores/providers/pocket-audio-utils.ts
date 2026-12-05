@@ -1,22 +1,27 @@
 /**
  * Pocket TTS reference-audio conditioning utilities.
  *
- * Provides a singleton accessor for the Pocket TTS adapter and reference audio
+ * Provides a singleton accessor for the Pocket TTS engine and reference audio
  * preprocessing helpers (decoding, resample to 24kHz — the mimi_encoder input
  * rate — silence trimming, peak normalization).
  */
 
-let pocketTtsAdapter: any = null
+import type { PocketTtsEngine } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
+
+let pocketTtsEngine: PocketTtsEngine | null = null
 
 /**
- * Singleton accessor for the Pocket TTS adapter, lazily created on first use.
+ * Singleton accessor for the Pocket TTS engine, lazily created on first use.
+ *
+ * This helper is the engine's only owner in the app: the plugin exports the
+ * factory, not a singleton, so one instance here means one worker.
  */
-export async function getPocketTtsAdapterInstance() {
-  if (!pocketTtsAdapter) {
+export async function getPocketTtsEngineInstance(): Promise<PocketTtsEngine> {
+  if (!pocketTtsEngine) {
     const { createPocketTtsEngine } = await import('../../libs/inference')
-    pocketTtsAdapter = createPocketTtsEngine()
+    pocketTtsEngine = createPocketTtsEngine()
   }
-  return pocketTtsAdapter
+  return pocketTtsEngine
 }
 
 export interface PocketReferencePreprocessOptions {

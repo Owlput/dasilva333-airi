@@ -13,17 +13,22 @@
  * until both paths converge on one.
  */
 
-let mossAdapter: any = null
+import type { MossEngine } from '@proj-airi/inference-onnxruntime/moss/client'
+
+let mossEngine: MossEngine | null = null
 
 /**
- * Singleton accessor for the MOSS adapter, lazily created on first use.
+ * Singleton accessor for the MOSS engine, lazily created on first use.
+ *
+ * This helper is the engine's only owner in the app: the plugin exports the
+ * factory, not a singleton, so one instance here means one worker.
  */
-export async function getMossAdapterInstance() {
-  if (!mossAdapter) {
+export async function getMossEngineInstance(): Promise<MossEngine> {
+  if (!mossEngine) {
     const { createMossEngine } = await import('../../libs/inference')
-    mossAdapter = createMossEngine()
+    mossEngine = createMossEngine()
   }
-  return mossAdapter
+  return mossEngine
 }
 
 export interface MossReferencePreprocessOptions {

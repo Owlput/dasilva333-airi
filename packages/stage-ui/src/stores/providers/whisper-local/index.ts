@@ -61,7 +61,7 @@ export interface WhisperLocalProviderConfig {
  * - An OpenAI-compatible {@link TranscriptionProvider}. The returned `fetch`
  *   intercepts the multipart request, decodes the uploaded audio to 16 kHz mono
  *   (see {@link decodeToWhisperAudio}), and runs it through the in-browser
- *   Whisper worker (see {@link getWhisperAdapter}) instead of hitting the
+ *   Whisper worker (see {@link getWhisperEngine}) instead of hitting the
  *   network — mirroring the cloud transcription providers' shape.
  */
 export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProviderConfig = {}): TranscriptionProvider {

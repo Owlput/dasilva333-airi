@@ -12,8 +12,8 @@ import { STARTER_VOICE_CATALOG } from '../../../../../../constants/voices/starte
 import { getKokoroEngine, unwrapContractResult } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
-import { getMossAdapterInstance } from '../../../../../../stores/providers/moss-audio-utils'
-import { getPocketTtsAdapterInstance } from '../../../../../../stores/providers/pocket-audio-utils'
+import { getMossEngineInstance } from '../../../../../../stores/providers/moss-audio-utils'
+import { getPocketTtsEngineInstance } from '../../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -644,7 +644,7 @@ async function checkEngineReadiness() {
   const normId = normalizeProviderId(selectedProvider.value)
   try {
     if (normId === 'pocket-tts-local') {
-      const adapter = await getPocketTtsAdapterInstance()
+      const adapter = await getPocketTtsEngineInstance()
       isEngineReady.value = adapter.state === 'ready'
     }
     else if (normId === 'kokoro-local') {
@@ -652,7 +652,7 @@ async function checkEngineReadiness() {
       isEngineReady.value = engine.state === 'ready'
     }
     else if (normId === 'moss-nano-local') {
-      const adapter = await getMossAdapterInstance()
+      const adapter = await getMossEngineInstance()
       isEngineReady.value = adapter.state === 'ready'
     }
     else {
@@ -677,7 +677,7 @@ async function activateAndDownloadEngine() {
     const normId = normalizeProviderId(selectedProvider.value)
 
     if (normId === 'pocket-tts-local') {
-      const adapter = await getPocketTtsAdapterInstance()
+      const adapter = await getPocketTtsEngineInstance()
       unwrapContractResult(await adapter.activate({
         model: selectedModel.value || 'english_2026-04',
         onProgress: (p: any) => {
@@ -698,7 +698,7 @@ async function activateAndDownloadEngine() {
       }))
     }
     else if (normId === 'moss-nano-local') {
-      const adapter = await getMossAdapterInstance()
+      const adapter = await getMossEngineInstance()
       unwrapContractResult(await adapter.activate({
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))

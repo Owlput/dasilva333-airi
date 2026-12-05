@@ -7,7 +7,7 @@ import { getWhisperEngine, unwrapContractResult } from '../../../../../libs/infe
  * live progress stream, decoupled from an actual transcription request.
  *
  * NOTICE: The registered transcription card (`whisper-local`)
- * routes to the singleton `getWhisperAdapter()`. This helper lets the onboarding step trigger and verify
+ * routes to the singleton `getWhisperEngine()`. This helper lets the onboarding step trigger and verify
  * the weight-shard download + WASM/WebGPU compilation *in context* so Step 7's
  * "cached & verified" claim is actually true. `load()` is serialized by the
  * worker host, so repeat calls for the same model won't duplicate work.

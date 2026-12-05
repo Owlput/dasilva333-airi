@@ -13,8 +13,8 @@ import { NativeAI } from '../../../../../libs/native-ai'
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
 import { DEFAULT_APPLE_CORE_AI_MODEL } from '../../../../../stores/providers/apple-core-ai'
-import { getMossAdapterInstance } from '../../../../../stores/providers/moss-audio-utils'
-import { getPocketTtsAdapterInstance } from '../../../../../stores/providers/pocket-audio-utils'
+import { getMossEngineInstance } from '../../../../../stores/providers/moss-audio-utils'
+import { getPocketTtsEngineInstance } from '../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsAudioDevice } from '../../../../../stores/settings'
 import { ensureWhisperLoaded } from '../v2/whisper-loader'
 import { useStarterCardCommit } from './composables/useStarterCardCommit'
@@ -802,7 +802,7 @@ async function handleStartChatting() {
       else if (normSpeechId === 'pocket-tts-local') {
         prepSteps.value[2].desc = 'Loading Pocket-TTS weights...'
         try {
-          const adapter = await getPocketTtsAdapterInstance()
+          const adapter = await getPocketTtsEngineInstance()
           unwrapContractResult(await adapter.activate({ model: ttsModel.value || 'english_2026-04' }))
         }
         catch (err) {
@@ -811,7 +811,7 @@ async function handleStartChatting() {
       }
       else if (normSpeechId === 'moss-nano-local') {
         try {
-          const adapter = await getMossAdapterInstance()
+          const adapter = await getMossEngineInstance()
           unwrapContractResult(await adapter.activate())
         }
         catch (err) {
