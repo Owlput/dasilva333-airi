@@ -154,8 +154,10 @@ interface EngineLifecycle {
    * `residency` but `perCall`, where the invoke builds and discards. Repeated
    * calls for the same model are a no-op; asking for another model replaces it.
    *
-   * NOTICE: absent is legal only for `perCall` and `alwaysOn` engines, which are
-   * started by their consumer rather than loaded on demand.
+   * NOTICE: absent is legal for `perCall` engines (the invoke builds and
+   * discards), for `alwaysOn` ones (started by their consumer), and for engines
+   * whose first invoke *is* the activation and has nothing to select — FlowMDM
+   * builds its ONNX session inside `generate` and takes no model id.
    */
   activate?: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Release weights without destroying the client; absent when `residency` is `perCall`. */
@@ -181,10 +183,17 @@ export interface ConvertEngine<TIn = unknown, TOut = unknown> extends EngineLife
  * `delta` carries incremental text where the engine produces it; engines that
  * produce animation or images report `progress` per step instead and send the
  * artifact once in `result`.
+ *
+ * `error` exists because a stream has no return value to carry a failure: an
+ * engine that fails after its first delta must say so inside the stream, or the
+ * caller cannot tell it from a stream that simply ended. It is terminal — no
+ * `result` follows it — and {@link drainGenerate} turns it back into the
+ * `ContractResult` shape non-streaming callers expect.
  */
 export type GenerateEvent<TOut>
   = | { type: 'progress', progress: ProgressPayload }
     | { type: 'delta', text: string }
+    | { type: 'error', error: ContractFailure }
     | { type: 'result', value: TOut }
 
 /**
@@ -268,7 +277,8 @@ export function isMeasureEngine(engine: EngineRuntime): engine is MeasureEngine 
  * Drain a generator to its terminal artifact, discarding deltas and progress.
  *
  * The failure is synthesized rather than thrown because a stream that ends
- * without a `result` is a contract violation, not an exception to catch.
+ * without a `result` is a contract violation, not an exception to catch — and a
+ * stream that reports one carries a real failure the caller must see.
  */
 export async function drainGenerate<TOut>(
   events: AsyncIterable<GenerateEvent<TOut>>,
@@ -276,6 +286,8 @@ export async function drainGenerate<TOut>(
   for await (const event of events) {
     if (event.type === 'result')
       return { ok: true, value: event.value }
+    if (event.type === 'error')
+      return { ok: false, error: event.error }
   }
   return {
     ok: false,

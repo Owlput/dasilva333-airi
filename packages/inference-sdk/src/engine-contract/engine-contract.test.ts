@@ -157,6 +157,20 @@ describe('engine contract', () => {
     expect(result.ok === false && result.error.code).toBe('INFERENCE_FAILED')
   })
 
+  it('turns an in-stream failure into the same result shape, without waiting for a result', async () => {
+    // A stream has no return value to carry a failure, so a generator that fails
+    // mid-flight says so in the stream and `drainGenerate` hands it back exactly
+    // as a non-streaming call would.
+    async function* failsMidway() {
+      yield { type: 'delta' as const, text: 'partial' }
+      yield { type: 'error' as const, error: { code: 'OOM' as const, message: 'vram', recoverable: false } }
+    }
+
+    const result = await drainGenerate(failsMidway())
+
+    expect(result).toEqual({ ok: false, error: { code: 'OOM', message: 'vram', recoverable: false } })
+  })
+
   it('measures with timestamps and no terminal answer', async () => {
     const readings = []
     for await (const event of measureEngine().measure(new Float32Array()))

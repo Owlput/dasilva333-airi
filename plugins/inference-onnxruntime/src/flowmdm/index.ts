@@ -23,8 +23,8 @@
  * consumer's main bundle, because Rollup keeps a re-exported module's imports
  * even when the re-export is unused.
  */
-export type { GeneratedMotion, GenerateMotionOptions } from './client'
-export { FLOWMDM_MODEL_ID, generateMotion } from './client'
+export type { FlowMdmEngine, GeneratedMotion } from './client'
+export { createFlowMdmEngine, FLOWMDM_ENGINE_MANIFEST, FLOWMDM_MODEL_ID, getFlowMdmEngine } from './client'
 export type {
   FlowMdmEvent,
   FlowMdmGenerateRequest,

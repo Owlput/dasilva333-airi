@@ -2,7 +2,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { VRMAMotionSpec } from '../../utils/vrmaSchema'
 
-import { exportFlowMDMToVRMA, generateMotion as generateFlowMdmMotion } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { exportFlowMDMToVRMA, getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -83,27 +83,34 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
       // CLIP encoding, the ONNX session and the 50-step loop all run in the
       // worker. This store only paints what the worker reports — which is also
       // why a generation can no longer wedge the UI thread mid-diffusion.
-      const { features } = await generateFlowMdmMotion({
-        prompt,
-        seqLen,
-        onLog: (message) => {
+      let features: Float32Array | null = null
+      let failure: string | null = null
+      for await (const event of getFlowMdmEngine().generate({ prompt, seqLen })) {
+        if (event.type === 'result') {
+          features = event.value.features
+        }
+        else if (event.type === 'error') {
+          failure = event.error.message
+        }
+        else if (event.type === 'progress') {
+          // The engine normalizes the worker's log lines and DDIM steps into one
+          // progress stream: a log line is a message with no percentage.
+          const message = event.progress.message ?? ''
           log(message)
           if (downloadProgress.value.isDownloading) {
             downloadProgress.value = {
               ...downloadProgress.value,
+              ...(event.progress.percent >= 0
+                ? { percentage: 50 + Math.round(event.progress.percent * 0.4), file: 'dasilva333/flowmdm-onnx' }
+                : {}),
               status: message,
             }
           }
-        },
-        onProgress: (step, total) => {
-          downloadProgress.value = {
-            percentage: 50 + Math.round((step / total) * 40),
-            file: 'dasilva333/flowmdm-onnx',
-            status: `DDIM step ${step}/${total}`,
-            isDownloading: true,
-          }
-        },
-      })
+        }
+      }
+
+      if (!features)
+        throw new Error(failure ?? 'FlowMDM produced no motion features')
 
       downloadProgress.value = {
         percentage: 90,
