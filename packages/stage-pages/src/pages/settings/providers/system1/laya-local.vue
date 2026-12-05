@@ -8,10 +8,10 @@ import {
   downloadLayaModel,
   formatBytes,
   getLayaCacheSize,
+  getLayaEngine,
   isLayaDownloaded,
   LAYA_HF_REPO,
-  resetLayaSession,
-  runLayaSystemOne,
+  unwrapContractResult,
 } from '@proj-airi/stage-ui/libs/inference'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -140,7 +140,10 @@ async function handleDownload() {
 
 async function handleClearCache() {
   try {
-    resetLayaSession()
+    // Drop the worker-side session before the weights: a live session holds the
+    // tensors, so clearing the cache alone would leave it running on deleted bytes.
+    const engine = await getLayaEngine()
+    await engine.unload()
     await clearLayaCache()
     await checkCache()
   }
@@ -216,10 +219,11 @@ async function handleRunDiagnostic() {
       throw new Error(`Invalid Questions JSON: ${e.message}`)
     }
 
-    const precision = model.value.includes('fp16') ? 'fp16' : 'int8'
-    const res = await runLayaSystemOne(parsedState, parsedQuestions, precision, {
+    const engine = await getLayaEngine()
+    const res = unwrapContractResult(await engine.decide({ state: parsedState, questions: parsedQuestions }, {
+      model: model.value,
       useWebGpu: enableWebGpu.value,
-    })
+    }))
     diagnosticResult.value = res
     diagnosticLatency.value = res.latency_ms
     await checkCache()

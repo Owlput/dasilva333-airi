@@ -2,7 +2,7 @@ import type { System1Response } from '../../types'
 
 import { z } from 'zod'
 
-import { downloadLayaModel, runLayaSystemOne } from '../../../inference'
+import { downloadLayaModel, getLayaEngine, unwrapContractResult } from '../../../inference'
 import { defineProvider } from '../registry'
 
 const layaLocalConfigSchema = z.object({
@@ -33,11 +33,11 @@ export const providerLayaLocal = defineProvider<LayaLocalConfig>({
   createProvider(config) {
     return {
       systemOne: async (state: string | object, questions: Record<string, any>, model?: string): Promise<System1Response> => {
-        const targetModel = model || config?.model || 'tozp/laya-onnx'
-        const precision = targetModel.includes('fp16') ? 'fp16' : 'int8'
-        const res = await runLayaSystemOne(state, questions, precision, {
+        const engine = await getLayaEngine()
+        const res = unwrapContractResult(await engine.decide({ state: state as string | Record<string, unknown>, questions }, {
+          model: model || config?.model || 'tozp/laya-onnx',
           useWebGpu: Boolean(config?.enableWebGpu),
-        })
+        }))
         return {
           answers: res.answers,
           usage: res.usage,

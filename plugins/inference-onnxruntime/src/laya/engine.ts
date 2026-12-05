@@ -1,12 +1,13 @@
 /**
- * Local Laya (System 1 Decision Engine) facade.
+ * Laya (System-1) cache utilities.
  *
- * Inference now runs in `workers/laya/worker.ts` behind
- * `adapters/laya.ts` (`createGpuWorkerHost`: TTL, LRU eviction, OOM
- * circuit-breaker; `worker.terminate()` reclaims the WASM SharedArrayBuffer).
- * This module keeps the historical exports (CacheStorage downloads, session
- * shims, `runLayaSystemOne`) so providers and settings UI keep working while
- * the main thread never imports `onnxruntime-web`.
+ * The engine itself lives in `./client` (`getLayaEngine()`, a `DecideEngine`:
+ * `activate` + `decide`). What stays here is what belongs to the app rather than
+ * to the engine: the CacheStorage download, the cache probes and the file names
+ * a settings page shows. The historical session shims (`loadLayaSession`,
+ * `runLayaSystemOne`, `resetLayaSession`, `terminateLayaWorker`, the no-op ORT
+ * configurator) are gone — every caller uses the engine now, and none of them
+ * needs a second path to the same worker.
  */
 
 import { LAYA_CACHE_NAME } from '@proj-airi/inference-sdk/cache-utils'
@@ -27,10 +28,6 @@ export interface LayaDownloadProgress {
   loaded: number
   total: number
   percentage: number
-}
-
-export interface LayaSessionOptions {
-  useWebGpu?: boolean
 }
 
 export async function isLayaDownloaded(precision: 'int8' | 'fp16' = 'int8'): Promise<boolean> {
@@ -148,60 +145,4 @@ export async function deleteLayaModel(): Promise<void> {
   if (typeof caches !== 'undefined') {
     await caches.delete(LAYA_CACHE_NAME)
   }
-}
-
-// NOTICE: Historical main-thread ORT configurator. ORT is now configured
-// inside the worker; kept as a no-op for import compatibility.
-export function ensureOrtConfigured(): void {}
-
-export async function withLayaSessionLock<T>(task: () => Promise<T>): Promise<T> {
-  return task()
-}
-
-// Compatibility shim: ensures the worker model is loaded. No session object
-// crosses threads; the worker owns it.
-export async function loadLayaSession(
-  precision: 'int8' | 'fp16' = 'int8',
-  options?: LayaSessionOptions,
-): Promise<void> {
-  const { getLayaAdapter } = await import('./client')
-  const adapter = await getLayaAdapter()
-  await adapter.load(precision, { useWebGpu: options?.useWebGpu })
-}
-
-export async function loadLayaTokenizer(): Promise<null> {
-  return null
-}
-
-// Drops the worker session (frees WASM tensors); the host TTL + eviction
-// then terminates the worker to reclaim the SharedArrayBuffer.
-export async function resetLayaSession(): Promise<void> {
-  const { getLayaAdapter } = await import('./client')
-  const adapter = await getLayaAdapter()
-  await adapter.unload().catch(() => {})
-}
-
-export async function terminateLayaWorker(): Promise<void> {
-  const { getLayaAdapter } = await import('./client')
-  const adapter = await getLayaAdapter()
-  adapter.terminate()
-}
-
-export async function runLayaSystemOne(
-  state: any,
-  questions: Record<string, any>,
-  precision: 'int8' | 'fp16' = 'int8',
-  options?: LayaSessionOptions,
-): Promise<{
-  model: string
-  answers: Record<string, any>
-  usage: { input_tokens: number, output_tokens: number }
-  latency_ms: number
-}> {
-  const qids = Object.keys(questions)
-  if (qids.length === 0)
-    throw new Error('runLayaSystemOne: at least one question is required')
-  const { getLayaAdapter } = await import('./client')
-  const adapter = await getLayaAdapter()
-  return adapter.decide(state, questions, precision, { useWebGpu: options?.useWebGpu })
 }
