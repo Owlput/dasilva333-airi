@@ -1,14 +1,16 @@
-import type { VADAdapter } from './adapter'
 import type { BaseVAD, BaseVADConfig, VADEventCallback, VADEvents } from './audio-vad'
+import type { VadEngine } from './client'
 
-import { createVADAdapter } from './adapter'
+import { unwrapContractResult } from '@proj-airi/inference-sdk/engine-contract'
+
+import { createVADEngine } from './client'
 
 /**
  * Voice Activity Detection processor
  */
 export class VAD implements BaseVAD {
   private config: BaseVADConfig
-  private adapter: VADAdapter
+  private engine: VadEngine
   private buffer: Float32Array
   private bufferPointer: number = 0
   private isRecording: boolean = false
@@ -31,7 +33,7 @@ export class VAD implements BaseVAD {
     }
 
     this.config = { ...defaultConfig, ...userConfig }
-    this.adapter = createVADAdapter()
+    this.engine = createVADEngine()
 
     this.buffer = new Float32Array(this.config.maxBufferDuration * this.config.sampleRate)
   }
@@ -43,12 +45,14 @@ export class VAD implements BaseVAD {
     try {
       this.emit('status', { type: 'info', message: 'Loading VAD model...' })
 
-      await this.adapter.load((p) => {
-        this.emit('status', {
-          type: 'info',
-          message: `Downloading VAD model: ${p.percent.toFixed(0)}%`,
-        })
-      })
+      unwrapContractResult(await this.engine.activate({
+        onProgress: (p) => {
+          this.emit('status', {
+            type: 'info',
+            message: `Downloading VAD model: ${p.percent.toFixed(0)}%`,
+          })
+        },
+      }))
 
       this.isReady = true
       this.emit('status', { type: 'info', message: 'VAD model loaded successfully' })
@@ -178,7 +182,14 @@ export class VAD implements BaseVAD {
    */
   private async detectSpeech(buffer: Float32Array): Promise<boolean> {
     try {
-      const speechProb = await this.adapter.detectSpeech(buffer, this.config.sampleRate)
+      // One frame in, one reading out: the engine answers a stream because
+      // measurement is one, so drain it — this stream ends after its reading.
+      let speechProb: number | null = null
+      for await (const reading of this.engine.measure({ buffer, sampleRate: this.config.sampleRate }))
+        speechProb = reading.value
+
+      if (speechProb === null)
+        throw new Error('VAD: measure ended without a reading')
 
       this.emit('debug', { message: 'VAD score', data: { probability: speechProb } })
 
