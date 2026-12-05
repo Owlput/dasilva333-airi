@@ -9,7 +9,7 @@ import {
   ProviderSettingsLayout,
   TranscriptionPlayground,
 } from '@proj-airi/stage-ui/components'
-import { DEFAULT_WHISPER_MODEL, getWhisperAdapter, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference'
+import { DEFAULT_WHISPER_MODEL, getWhisperEngine, unwrapContractResult, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button, FieldSelect, Progress } from '@proj-airi/ui'
@@ -62,8 +62,8 @@ const isModelResident = ref(false)
 
 async function checkModelStatus() {
   try {
-    const adapter = await getWhisperAdapter()
-    if (adapter.state === 'ready' && adapter.manifest?.model === model.value) {
+    const engine = await getWhisperEngine()
+    if (engine.state === 'ready' && engine.loaded?.model === model.value) {
       isModelResident.value = true
     }
     else {
@@ -87,32 +87,36 @@ async function downloadModel(modelId: string, force = false) {
   const expectedTotalBytes = (WHISPER_MODELS.find(m => m.id === modelId)?.downloadBytes) || selectedModelInfo.value?.downloadBytes || (800 * 1024 * 1024)
 
   try {
-    const adapter = await getWhisperAdapter()
-    await adapter.load((p) => {
-      if (p.phase === 'warmup' || (p.message && p.message.includes('warm'))) {
-        loadingProgress.value = 100
-      }
-      else if (p.file) {
-        shardMap.set(p.file, {
-          loaded: p.loaded || 0,
-          total: p.total || 0,
-        })
-        let sumLoaded = 0
-        for (const s of shardMap.values()) {
-          sumLoaded += s.loaded
+    const engine = await getWhisperEngine()
+    unwrapContractResult(await engine.activate({
+      model: modelId,
+      force,
+      onProgress: (p) => {
+        if (p.phase === 'warmup' || (p.message && p.message.includes('warm'))) {
+          loadingProgress.value = 100
         }
-        if (expectedTotalBytes > 0) {
-          const calculated = Math.min(99, Math.round((sumLoaded / expectedTotalBytes) * 100))
-          loadingProgress.value = Math.max(loadingProgress.value, calculated)
+        else if (p.file) {
+          shardMap.set(p.file, {
+            loaded: p.loaded || 0,
+            total: p.total || 0,
+          })
+          let sumLoaded = 0
+          for (const s of shardMap.values()) {
+            sumLoaded += s.loaded
+          }
+          if (expectedTotalBytes > 0) {
+            const calculated = Math.min(99, Math.round((sumLoaded / expectedTotalBytes) * 100))
+            loadingProgress.value = Math.max(loadingProgress.value, calculated)
+          }
+          else if (typeof p.percent === 'number' && p.percent >= 0) {
+            loadingProgress.value = Math.min(99, Math.max(loadingProgress.value, Math.round(p.percent)))
+          }
         }
         else if (typeof p.percent === 'number' && p.percent >= 0) {
           loadingProgress.value = Math.min(99, Math.max(loadingProgress.value, Math.round(p.percent)))
         }
-      }
-      else if (typeof p.percent === 'number' && p.percent >= 0) {
-        loadingProgress.value = Math.min(99, Math.max(loadingProgress.value, Math.round(p.percent)))
-      }
-    }, { model: modelId, force })
+      },
+    }))
 
     isDownloading.value = false
     isModelResident.value = true

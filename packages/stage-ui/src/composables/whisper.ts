@@ -5,7 +5,7 @@ import type { WhisperEvent } from '../libs/inference'
 import { merge } from '@moeru/std'
 import { onUnmounted, ref } from 'vue'
 
-import { createWhisperAdapter } from '../libs/inference'
+import { createWhisperEngine, unwrapContractResult } from '../libs/inference'
 
 export interface UseWhisperOptions {
   onLoading: (message: string) => void
@@ -28,7 +28,7 @@ export function useWhisper(url: string, options?: Partial<UseWhisperOptions>) {
     onError: () => {},
   }, options)
 
-  const adapter = createWhisperAdapter(url)
+  const engine = createWhisperEngine(url)
 
   const status = ref<'loading' | 'ready' | null>(null)
   const loadingMessage = ref('')
@@ -38,7 +38,7 @@ export function useWhisper(url: string, options?: Partial<UseWhisperOptions>) {
   const result = ref('')
 
   // Subscribe to unified protocol events for streaming UI updates
-  adapter.onMessage((e: WhisperEvent) => {
+  engine.onMessage((e: WhisperEvent) => {
     switch (e.type) {
       case 'progress': {
         const payload = e.payload
@@ -91,21 +91,25 @@ export function useWhisper(url: string, options?: Partial<UseWhisperOptions>) {
   })
 
   onUnmounted(() => {
-    adapter.terminate()
+    engine.terminate()
   })
 
   return {
     transcribe: (input: { audio?: string, audioFloat32?: Float32Array, language: string }) => {
       transcribing.value = true
       opts.onStart?.()
-      adapter.transcribe({
+      // A contract failure is not a rejection, so the UI has to be told here
+      // rather than through `.catch`; the success path still ends via the
+      // `inference-result` event above.
+      void engine.convert({
         audio: input.audio,
         audioFloat32: input.audioFloat32,
         language: input.language,
-      }).catch((err) => {
-        console.error('Whisper transcription error:', err)
-        transcribing.value = false
-        opts.onError?.(err instanceof Error ? err.message : String(err))
+      }).then((result) => {
+        if (!result.ok) {
+          transcribing.value = false
+          opts.onError?.(result.error.message)
+        }
       })
     },
     status,
@@ -114,7 +118,7 @@ export function useWhisper(url: string, options?: Partial<UseWhisperOptions>) {
     transcribing,
     tps,
     result,
-    load: () => adapter.load(),
-    terminate: () => adapter.terminate(),
+    load: async () => unwrapContractResult(await engine.activate()),
+    terminate: () => engine.terminate(),
   }
 }

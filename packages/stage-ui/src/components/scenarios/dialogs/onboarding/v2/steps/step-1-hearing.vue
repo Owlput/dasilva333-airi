@@ -17,7 +17,7 @@ import LockKeyPicker from '../components/lock-key-picker.vue'
 import SttProviderPicker from '../components/provider-picker-grid.vue'
 import SttTestBox from '../components/stt-test-box.vue'
 
-import { getWhisperAdapter } from '../../../../../../libs/inference'
+import { getWhisperEngine } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline, useHearingStore } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'
@@ -233,8 +233,8 @@ watch(selectedWhisperModel, async (newModel) => {
     hearingStore.activeTranscriptionModel = newModel
     draft.setHearing({ provider: 'whisper-local', model: newModel })
     try {
-      const adapter = await getWhisperAdapter()
-      if (adapter.state === 'ready' && adapter.manifest?.model === newModel) {
+      const engine = await getWhisperEngine()
+      if (engine.state === 'ready' && engine.loaded?.model === newModel) {
         whisperDownloadState.value = 'ready'
         whisperProgress.value = 100
       }
@@ -307,8 +307,8 @@ watch(selectedWhisperModel, async (m) => {
     hearingStore.activeTranscriptionModel = m
     draft.setHearing({ provider: activeTranscriptionProvider.value, model: m })
     try {
-      const adapter = await getWhisperAdapter()
-      if (adapter.state === 'ready' && adapter.manifest?.model === m) {
+      const engine = await getWhisperEngine()
+      if (engine.state === 'ready' && engine.loaded?.model === m) {
         whisperDownloadState.value = 'ready'
         whisperProgress.value = 100
         whisperErrorMessage.value = ''
@@ -474,12 +474,13 @@ onBeforeUnmount(async () => {
 onMounted(() => {
   void (async () => {
     try {
-      const adapter = await getWhisperAdapter()
-      if (adapter.state === 'ready') {
-        if (adapter.manifest?.model) {
-          selectedWhisperModel.value = adapter.manifest.model
+      const engine = await getWhisperEngine()
+      if (engine.state === 'ready') {
+        const resident = engine.loaded?.model
+        if (resident) {
+          selectedWhisperModel.value = resident
           if (isWhisperSelected.value) {
-            hearingStore.activeTranscriptionModel = adapter.manifest.model
+            hearingStore.activeTranscriptionModel = resident
           }
         }
         whisperDownloadState.value = 'ready'

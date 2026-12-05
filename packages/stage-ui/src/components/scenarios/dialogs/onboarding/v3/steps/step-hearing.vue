@@ -20,7 +20,7 @@ import RadioCardDetail from '../../../../../menu/radio-card-detail.vue'
 import RadioCardSimple from '../../../../../menu/radio-card-simple.vue'
 import StepProviderConfiguration from '../../step-provider-configuration.vue'
 
-import { getWhisperAdapter } from '../../../../../../libs/inference'
+import { getWhisperEngine } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'
@@ -217,8 +217,8 @@ watch(selectedWhisperModel, async (newModel) => {
   if (isWhisperSelected.value) {
     draft.setHearing({ provider: 'whisper-local', model: newModel })
     try {
-      const adapter = await getWhisperAdapter()
-      if (adapter.state === 'ready' && adapter.manifest?.model === newModel) {
+      const engine = await getWhisperEngine()
+      if (engine.state === 'ready' && engine.loaded?.model === newModel) {
         whisperDownloadState.value = 'ready'
         whisperProgress.value = 100
       }
@@ -482,12 +482,13 @@ onBeforeUnmount(async () => {
 onMounted(() => {
   void (async () => {
     try {
-      const adapter = await getWhisperAdapter()
-      if (adapter.state === 'ready') {
-        if (adapter.manifest?.model) {
-          selectedWhisperModel.value = adapter.manifest.model
+      const engine = await getWhisperEngine()
+      if (engine.state === 'ready') {
+        const resident = engine.loaded?.model
+        if (resident) {
+          selectedWhisperModel.value = resident
           if (isWhisperSelected.value) {
-            draft.setHearing({ model: adapter.manifest.model })
+            draft.setHearing({ model: resident })
           }
         }
         whisperDownloadState.value = 'ready'

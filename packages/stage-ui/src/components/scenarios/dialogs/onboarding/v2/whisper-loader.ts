@@ -1,6 +1,6 @@
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
-import { getWhisperAdapter } from '../../../../../libs/inference'
+import { getWhisperEngine, unwrapContractResult } from '../../../../../libs/inference'
 
 /**
  * V2 onboarding bridge: explicitly (re)load the in-browser Whisper model with a
@@ -20,11 +20,16 @@ export async function ensureWhisperLoaded(
     onProgress?: (p: ProgressPayload) => void
   },
 ): Promise<void> {
-  const adapter = await getWhisperAdapter()
+  const engine = await getWhisperEngine()
   // Skip the download entirely if this exact model is already resident and not forcing reload.
-  if (!options.force && adapter.state === 'ready' && adapter.manifest?.model === options.model)
+  if (!options.force && engine.state === 'ready' && engine.loaded?.model === options.model)
     return
-  await adapter.load(options.onProgress, { signal: options.signal, model: options.model, force: options.force })
+  unwrapContractResult(await engine.activate({
+    model: options.model,
+    signal: options.signal,
+    force: options.force,
+    onProgress: options.onProgress,
+  }))
 }
 
 export type { ProgressPayload }

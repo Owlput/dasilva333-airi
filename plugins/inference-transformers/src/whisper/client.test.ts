@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
 // main adapter (`createContext(worker)`) drives the worker through the
 // `onmessage`/`onerror`/`onmessageerror` properties and `postMessage`, while
-// the adapter attaches its own `addEventListener('error', …)` for device-loss
-// resilience — so the mock supports both. Mirrors kokoro.test.ts.
+// the engine attaches its own `addEventListener('error', …)` for device-loss
+// resilience — so the mock supports both. Mirrors kokoro/client.test.ts.
 class MockWorker {
   static instances: MockWorker[] = []
   /**
@@ -52,7 +52,7 @@ class MockWorker {
 vi.stubGlobal('Worker', MockWorker)
 
 // Mock dependencies that require browser APIs or Vue
-// The adapters report through the SDK's injected runtime. Stand in a worker
+// The engines report through the SDK's injected runtime. Stand in a worker
 // factory so `createEngineWorker` spawns the mocked Worker below, and no-op
 // status sinks (the real sink forwards to the app's store).
 vi.mock('@proj-airi/inference-sdk/runtime', () => ({
@@ -85,9 +85,15 @@ vi.mock('@proj-airi/stage-shared', () => ({
   },
 }))
 
+// The cache eviction helper touches IndexedDB; the load path only fires it in
+// the background, so stand it in rather than exercising storage here.
+vi.mock('@proj-airi/inference-sdk/cache-utils', () => ({
+  evictOtherWhisperModels: vi.fn(async () => {}),
+}))
+
 const WORKER_URL = 'mock://whisper-worker'
 
-describe('whisper adapter - lifecycle', () => {
+describe('whisper engine - lifecycle', () => {
   beforeEach(() => {
     MockWorker.instances.length = 0
   })
@@ -96,34 +102,45 @@ describe('whisper adapter - lifecycle', () => {
     vi.restoreAllMocks()
   })
 
-  it('should create adapter with idle state', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
-    expect(adapter.state).toBe('idle')
+  it('should create an engine with idle state', async () => {
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
+    expect(engine.state).toBe('idle')
   })
 
   it('should transition to terminated state after calling terminate', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
-    adapter.terminate()
-    expect(adapter.state).toBe('terminated')
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
+    engine.terminate()
+    expect(engine.state).toBe('terminated')
   })
 
-  it('should reject transcription before the model is ready without changing lifecycle state', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+  it('should declare itself as a convert engine with a catalog before any load', async () => {
+    const { createWhisperEngine, WHISPER_ENGINE_MANIFEST } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    await expect(adapter.transcribe({ audioFloat32: new Float32Array(), language: 'en' }))
-      .rejects
-      .toThrow('Model not loaded. Call load() first.')
-    expect(adapter.state).toBe('idle')
+    expect(engine.manifest.kind).toBe('convert')
+    expect(engine.manifest.reads).toEqual(['audio'])
+    expect(engine.manifest.writes).toBe('text')
+    expect(engine.manifest.catalog?.models?.length).toBeGreaterThan(0)
+    expect(engine.manifest).toBe(WHISPER_ENGINE_MANIFEST)
+  })
+
+  it('should fail conversion before the model is ready without changing lifecycle state', async () => {
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
+
+    const result = await engine.convert({ audioFloat32: new Float32Array(), language: 'en' })
+
+    expect(result).toMatchObject({ ok: false, error: { message: 'Model not loaded. Call activate() first.' } })
+    expect(engine.state).toBe('idle')
   })
 
   it('should return an unsubscribe function from onMessage', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    const unsubscribe = adapter.onMessage(() => {})
+    const unsubscribe = engine.onMessage(() => {})
     expect(typeof unsubscribe).toBe('function')
     // Unsubscribing twice must not throw.
     expect(() => unsubscribe()).not.toThrow()
@@ -131,7 +148,7 @@ describe('whisper adapter - lifecycle', () => {
   })
 })
 
-describe('whisper adapter - device loss resilience', () => {
+describe('whisper engine - device loss resilience', () => {
   beforeEach(() => {
     recordDeviceLoss.mockClear()
     runMock.mockClear()
@@ -143,31 +160,31 @@ describe('whisper adapter - device loss resilience', () => {
     vi.restoreAllMocks()
   })
 
-  it('should start with zero device-loss count and null manifest', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+  it('should start with zero device-loss count and no loaded model', async () => {
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    expect(adapter.deviceLossCount).toBe(0)
-    expect(adapter.manifest).toBeNull()
+    expect(engine.deviceLossCount).toBe(0)
+    expect(engine.loaded).toBeNull()
   })
 
-  it('should reject a load whose signal is already aborted with AbortError', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+  it('should resolve a cancelled load as CANCELLED rather than throwing', async () => {
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
     const controller = new AbortController()
     controller.abort('cancel preload')
 
-    await expect(adapter.load(undefined, { signal: controller.signal }))
-      .rejects
-      .toMatchObject({ name: 'AbortError' })
+    const result = await engine.activate({ signal: controller.signal })
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
   })
 
   it('should pass the caller abort signal through to the GPU executor', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
     const controller = new AbortController()
 
-    const loading = adapter.load(undefined, { signal: controller.signal }).catch(() => {})
+    const loading = engine.activate({ signal: controller.signal })
 
     await vi.waitFor(() => expect(runMock).toHaveBeenCalled())
 
@@ -187,27 +204,27 @@ describe('whisper adapter - device loss resilience', () => {
   })
 
   it('should classify worker device-loss errors before restarting', async () => {
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
     // Default enqueue runs the loader, which lazily creates the worker and opens
     // the (never-answered) load stream; emitting an 'error' then exercises the
-    // adapter's device-loss telemetry while the load is still pending.
-    const loading = adapter.load().catch(error => error)
+    // engine's device-loss telemetry while the load is still pending.
+    const loading = engine.activate()
 
     await vi.waitFor(() => expect(MockWorker.instances.length).toBeGreaterThan(0))
 
     const worker = MockWorker.instances.at(-1)!
     worker.emitError(new Error('WebGPU device lost while loading'))
 
-    expect(adapter.deviceLossCount).toBe(1)
+    expect(engine.deviceLossCount).toBe(1)
     expect(recordDeviceLoss).toHaveBeenCalledWith(expect.objectContaining({
       modelId: MODEL_NAMES.WHISPER,
       reason: 'unknown',
       occurredAt: expect.any(Number),
     }))
 
-    adapter.terminate()
+    engine.terminate()
     void loading
   })
 })
@@ -215,7 +232,7 @@ describe('whisper adapter - device loss resilience', () => {
 // The webworkers `createContext` adapter is symmetric: it drives any endpoint
 // exposing `postMessage` + `onmessage`/`onerror`. We reuse it for the worker
 // side too, wiring a fake endpoint whose sends cross over to the MockWorker the
-// adapter created — giving a real, in-process Eventa load/transcribe round-trip
+// engine created — giving a real, in-process Eventa load/transcribe round-trip
 // without a real Web Worker or the global-`self` worker adapter.
 type TranscribeGen = (req: { language: string }) => AsyncGenerator<WhisperTranscribeItem>
 
@@ -224,7 +241,7 @@ function bridgeWorker(mockWorker: MockWorker, transcribe: TranscribeGen): void {
     onmessage: null,
     onerror: null,
     onmessageerror: null,
-    // worker -> main: deliver to the adapter's context (set on mockWorker.onmessage).
+    // worker -> main: deliver to the engine's context (set on mockWorker.onmessage).
     postMessage: (data: unknown) => queueMicrotask(() => mockWorker.onmessage?.({ data })),
   }
   const originalPostMessage = mockWorker.postMessage
@@ -241,7 +258,7 @@ function bridgeWorker(mockWorker: MockWorker, transcribe: TranscribeGen): void {
   defineStreamInvokeHandler(context, whisperTranscribeEvent, transcribe)
 }
 
-describe('whisper adapter - transcribe stream completion', () => {
+describe('whisper engine - transcribe stream completion', () => {
   beforeEach(() => {
     runMock.mockClear()
     runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
@@ -259,31 +276,33 @@ describe('whisper adapter - transcribe stream completion', () => {
       yield { kind: 'result', text: ['hello world'] } satisfies WhisperTranscribeItem
     })
 
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    await adapter.load()
-    expect(adapter.state).toBe('ready')
+    const activated = await engine.activate()
+    expect(activated.ok).toBe(true)
+    expect(engine.state).toBe('ready')
+    expect(engine.loaded?.device).toBe('webgpu')
 
     const results: string[] = []
-    adapter.onMessage((event) => {
+    engine.onMessage((event) => {
       if (event.type === 'inference-result')
         results.push(...event.output.text)
     })
 
-    await expect(adapter.transcribe({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
-      .resolves
-      .toBe('hello world')
-    expect(adapter.state).toBe('ready')
+    const result = await engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
+    expect(result).toEqual({ ok: true, value: 'hello world' })
+    // The UI stream still fires the terminal event the contract does not carry.
     expect(results).toEqual(['hello world'])
+    expect(engine.state).toBe('ready')
   })
 
   // https://github.com/moeru-ai/airi PR review: chatgpt-codex-connector
-  it('should reject when the transcribe stream ends without a result item (Issue: missing terminal result)', async () => {
+  it('should fail when the transcribe stream ends without a result item (Issue: missing terminal result)', async () => {
     // ROOT CAUSE:
     //
     // The transcribe contract guarantees exactly one terminal `result` item
-    // (WhisperTranscribeItem in contract.ts), but the adapter's stream loop did
+    // (WhisperTranscribeItem in contract.ts), but the engine's stream loop did
     // not enforce it. If the stream closed after only `progress` items (worker-
     // side cancel/early return, transport close), `text` stayed `[]`:
     //
@@ -294,7 +313,7 @@ describe('whisper adapter - transcribe stream completion', () => {
     //   return output                           // resolves successfully
     //
     // So a dropped result was indistinguishable from a valid blank transcript.
-    // The pre-Eventa adapter rejected/timed out instead (waitForMessage only
+    // The pre-Eventa engine rejected/timed out instead (waitForMessage only
     // resolved on the terminal 'inference-result' message).
     //
     // We fixed this by tracking whether a `result` item was seen and throwing
@@ -307,28 +326,28 @@ describe('whisper adapter - transcribe stream completion', () => {
       // No `result` item: stream just closes.
     })
 
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    await adapter.load()
-    expect(adapter.state).toBe('ready')
+    await engine.activate()
+    expect(engine.state).toBe('ready')
 
     const errors: Array<{ code: string, message: string }> = []
-    adapter.onMessage((event) => {
+    engine.onMessage((event) => {
       if (event.type === 'error')
         errors.push(event.payload)
     })
 
-    await expect(adapter.transcribe({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
-      .rejects
-      .toThrow('whisper transcribe stream ended without a result')
-    expect(adapter.state).toBe('error')
+    const result = await engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
+    expect(result).toMatchObject({ ok: false, error: { code: 'INFERENCE_FAILED' } })
+    expect(result.ok === false && result.error.message).toContain('whisper transcribe stream ended without a result')
+    expect(engine.state).toBe('error')
     expect(errors).toHaveLength(1)
     expect(errors[0].code).toBe('INFERENCE_FAILED')
   })
 })
 
-describe('whisper adapter - transcribe worker crash', () => {
+describe('whisper engine - transcribe worker crash', () => {
   beforeEach(() => {
     recordDeviceLoss.mockClear()
     runMock.mockClear()
@@ -341,7 +360,7 @@ describe('whisper adapter - transcribe worker crash', () => {
     vi.restoreAllMocks()
   })
 
-  it('should reject an in-flight transcribe immediately on a worker crash (Issue: held GPU slot)', async () => {
+  it('should fail an in-flight transcribe immediately on a worker crash (Issue: held GPU slot)', async () => {
     // ROOT CAUSE:
     //
     // transcribe runs inside the shared, concurrency-1 GPU executor slot. Under
@@ -349,39 +368,37 @@ describe('whisper adapter - transcribe worker crash', () => {
     // (worker.terminate() sends no error message), so the `for await` parked on
     // the next chunk would hang until signalWithTimeout fired at TRANSCRIBE_TIMEOUT
     // (120s) — holding the single executor slot the whole time and stalling every
-    // other adapter's GPU work (loads + inference).
+    // other engine's GPU work (loads + inference).
     //
     //   for await (const item of stream) { ... }  // parks forever on crash
     //   // slot only released when the 120s timeout signal aborts the stream
     //
     // We fixed this with `inflightAbort`: handleWorkerError aborts it, and it is
     // OR-combined (AbortSignal.any) into the stream signal, so the stream errors
-    // and the transcribe rejects right away, freeing the slot.
+    // and the transcribe settles right away, freeing the slot.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 1 } } satisfies WhisperTranscribeItem
       // Never emits a `result`; the worker "hangs" mid-transcription.
       await new Promise<never>(() => {})
     })
 
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    await adapter.load()
-    expect(adapter.state).toBe('ready')
+    await engine.activate()
+    expect(engine.state).toBe('ready')
 
     const errors: Array<{ code: string, message: string }> = []
-    adapter.onMessage((event) => {
+    engine.onMessage((event) => {
       if (event.type === 'error')
         errors.push(event.payload)
     })
 
-    const transcribing = adapter
-      .transcribe({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
-      .catch((error: unknown) => error)
+    const converting = engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
 
     // Wait until the progress chunk has drained and the stream is genuinely
     // parked awaiting the (never-arriving) result before the crash lands.
-    await vi.waitFor(() => expect(adapter.state).toBe('transcribing'))
+    await vi.waitFor(() => expect(engine.state).toBe('transcribing'))
 
     // Neutralize the post-crash restart backoff timer (mirrors the device-loss
     // tests) so it can't spawn a worker after the test. Done after waitFor so
@@ -393,14 +410,14 @@ describe('whisper adapter - transcribe worker crash', () => {
 
     // Must settle promptly via microtasks — no fake-timer advance, no long wait.
     // A hang here means the slot was never released.
-    const result = await transcribing
-    expect(result).toBeInstanceOf(Error)
-    expect(adapter.state).toBe('error')
+    const result = await converting
+    expect(result.ok).toBe(false)
+    expect(engine.state).toBe('error')
     expect(errors).toHaveLength(1)
   })
 })
 
-describe('whisper adapter - transcribe inactivity timeout', () => {
+describe('whisper engine - transcribe inactivity timeout', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     recordDeviceLoss.mockClear()
@@ -417,52 +434,50 @@ describe('whisper adapter - transcribe inactivity timeout', () => {
 
   it('should restart a wedged worker via the inactivity timeout without counting it as a device loss', async () => {
     // A worker that streams no progress is wedged, not crashed: the native
-    // 'error' listener never fires. The adapter's first-output deadline
+    // 'error' listener never fires. The engine's first-output deadline
     // (TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK) aborts the stream and surfaces a
-    // TimeoutError, which the outer catch routes through host.handleWorkerError
-    // so the worker is torn down and restarted. A wedge is a TIMEOUT, not a
+    // TIMEOUT failure, which the catch routes through host.handleWorkerError so
+    // the worker is torn down and restarted. A wedge is a TIMEOUT, not a
     // DEVICE_LOST, so device-loss accounting stays untouched.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       // Never yields an item; the worker "hangs" before producing any progress.
       await new Promise<never>(() => {})
     })
 
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    await adapter.load()
-    expect(adapter.state).toBe('ready')
+    await engine.activate()
+    expect(engine.state).toBe('ready')
     const worker = MockWorker.instances.at(-1)!
 
     const errors: Array<{ code: string, message: string }> = []
-    adapter.onMessage((event) => {
+    engine.onMessage((event) => {
       if (event.type === 'error')
         errors.push(event.payload)
     })
 
-    const transcribing = adapter
-      .transcribe({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
-      .catch((error: unknown) => error)
+    const converting = engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
 
     // No progress arrives, so advancing past the first-output deadline trips the
     // timeout. advanceTimersByTimeAsync also flushes the microtasks that carry
     // the invoke to the (hanging) worker handler.
     await vi.advanceTimersByTimeAsync(TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK)
 
-    const result = await transcribing
-    expect((result as Error).name).toBe('TimeoutError')
+    const result = await converting
+    expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
 
     // The wedged worker was torn down and a restart scheduled (handleWorkerError).
     expect(worker.terminate).toHaveBeenCalled()
-    expect(adapter.state).toBe('error')
+    expect(engine.state).toBe('error')
     expect(errors).toHaveLength(1)
     expect(errors[0].code).toBe('TIMEOUT')
     // A timeout is not a device loss.
-    expect(adapter.deviceLossCount).toBe(0)
+    expect(engine.deviceLossCount).toBe(0)
     expect(recordDeviceLoss).not.toHaveBeenCalled()
 
     // Cancel the pending restart timer so it cannot spawn an orphan worker.
-    adapter.terminate()
+    engine.terminate()
   })
 
   it('should re-acquire the model on the next transcribe after a wedge restart', async () => {
@@ -482,32 +497,29 @@ describe('whisper adapter - transcribe inactivity timeout', () => {
       yield { kind: 'result', text: ['recovered'] } satisfies WhisperTranscribeItem
     })
 
-    const { createWhisperAdapter } = await import('./client')
-    const adapter = createWhisperAdapter(WORKER_URL)
+    const { createWhisperEngine } = await import('./client')
+    const engine = createWhisperEngine(WORKER_URL)
 
-    await adapter.load()
-    expect(adapter.state).toBe('ready')
+    await engine.activate()
+    expect(engine.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
 
-    const transcribing = adapter
-      .transcribe({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
-      .catch((error: unknown) => error)
+    const converting = engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK)
-    expect(((await transcribing) as Error).name).toBe('TimeoutError')
-    expect(adapter.state).toBe('error')
+    expect(await converting).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    expect(engine.state).toBe('error')
 
     // Advance past the restart backoff: the host respawns a fresh worker (#2)
     // but leaves it BARE — recovery is lazy, so the model is not reloaded yet.
     await vi.advanceTimersByTimeAsync(RESTART_DELAY_MS)
     expect(MockWorker.instances.length).toBe(2)
-    expect(adapter.state).toBe('idle')
+    expect(engine.state).toBe('idle')
 
     // The next transcribe re-acquires the model on demand, then transcribes.
-    await expect(adapter.transcribe({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
-      .resolves
-      .toBe('recovered')
-    expect(adapter.state).toBe('ready')
+    const result = await engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
+    expect(result).toEqual({ ok: true, value: 'recovered' })
+    expect(engine.state).toBe('ready')
 
-    adapter.terminate()
+    engine.terminate()
   })
 })

@@ -2,7 +2,7 @@ import type { TranscriptionProvider } from '@xsai-ext/providers/utils'
 
 import { DEFAULT_WHISPER_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWhisperAdapter } from '../../../libs/inference'
+import { getWhisperEngine, unwrapContractResult } from '../../../libs/inference'
 
 /** Sample rate Whisper's processor expects (16 kHz mono PCM). */
 const WHISPER_SAMPLE_RATE = 16000
@@ -84,17 +84,17 @@ export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProv
 
         const audioFloat32 = await decodeToWhisperAudio(file)
 
-        const adapter = await getWhisperAdapter()
+        const engine = await getWhisperEngine()
         // Load-on-demand, and reload when the requested model differs from what is
-        // currently loaded — the adapter is a singleton shared across calls. load()
-        // is serialized by the worker host, so concurrent callers don't double-load.
-        // Forward the request's abort signal so cancelling/abandoning the fetch
-        // actually stops the worker's load (~800 MB download) and inference, rather
-        // than letting them run to their own timeout.
-        if (adapter.state !== 'ready' || adapter.manifest?.model !== repo)
-          await adapter.load(undefined, { signal: init?.signal ?? undefined, model: repo })
+        // currently loaded — the engine is a singleton shared across calls.
+        // activate() is serialized by the worker host, so concurrent callers don't
+        // double-load. Forward the request's abort signal so cancelling/abandoning
+        // the fetch actually stops the worker's load (~800 MB download) and
+        // inference, rather than letting them run to their own timeout.
+        if (engine.state !== 'ready' || engine.loaded?.model !== repo)
+          unwrapContractResult(await engine.activate({ model: repo, signal: init?.signal ?? undefined }))
 
-        const text = await adapter.transcribe({ audioFloat32, language }, { signal: init?.signal ?? undefined })
+        const text = unwrapContractResult(await engine.convert({ audioFloat32, language }, { signal: init?.signal ?? undefined }))
 
         // OpenAI transcription response shape: { text }.
         return new Response(JSON.stringify({ text }), {
