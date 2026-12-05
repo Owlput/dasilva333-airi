@@ -1,0 +1,32 @@
+{
+  "name": "@proj-airi/vad",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice-activity detection for browser audio: segmentation policy over the inference SDK's VAD adapter, the microphone state machine and its AudioWorklet",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/vad"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./process.worklet": "./src/process.worklet.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/inference-sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/audioworklet": "catalog:",
+    "vite": "catalog:"
+  }
+}

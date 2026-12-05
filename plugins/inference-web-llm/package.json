@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "Local WebLLM worker entry built on @mlc-ai/web-llm",
+  "description": "Local WebLLM engine built on @mlc-ai/web-llm: worker entry, main-thread client, and the single-owner window channel",
   "author": {
     "name": "Moeru AI Project AIRI Team",
     "email": "airi@moeru.ai",
@@ -16,17 +16,23 @@
     "directory": "plugins/inference-web-llm"
   },
   "exports": {
-    "./web-llm/worker.ts": "./src/web-llm/worker.ts"
+    "./web-llm/worker.ts": "./src/web-llm/worker.ts",
+    "./web-llm/client": "./src/web-llm/client.ts",
+    "./web-llm/channel": "./src/web-llm/channel.ts"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.84",
     "@moeru/eventa": "catalog:",
-    "@proj-airi/inference-sdk": "workspace:^"
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/stage-shared": "workspace:^",
+    "async-mutex": "catalog:"
   },
   "devDependencies": {
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
   }
 }

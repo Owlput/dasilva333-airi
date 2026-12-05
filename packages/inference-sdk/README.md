@@ -1,8 +1,13 @@
 # @proj-airi/inference-sdk
 
 The machinery every on-device inference worker sits on: one wire contract, one
-failure vocabulary, one GPU arbitration gate, one VRAM ledger, one residency
-host — plus the engine adapters that bind a specific worker to all of it.
+engine contract, one failure vocabulary, one GPU arbitration gate, one VRAM
+ledger, one residency host.
+
+It names the interfaces; it does not implement engines. A worker entry, its
+main-thread client and its model/voice catalog live together in the
+`plugins/inference-*` package that owns the engine — the same split as
+`@proj-airi/stage-renderer-sdk` and the model drivers.
 
 > **Status: `0.1.0`, private and source-only.** The package has no build step —
 > `exports` point straight at `src/*.ts`, the apps alias it to source in their
@@ -20,11 +25,9 @@ host — plus the engine adapters that bind a specific worker to all of it.
 | `./contract` | The Eventa wire contract: per-engine load / generate / transcribe / process / decide / unload events, `LoadStreamItem`, `consumeLoadStream`, `signalWithTimeout`, `createIdleTimeout` |
 | `./runtime` | The injection surface: `configureInferenceRuntime({ createWorker, updateStatus, removeStatus, nativeModelCache })`, `createEngineWorker(kind)`, `getNativeModelCache()` |
 | `./status` | `InferenceModelStatus` / `InferenceModelState`, the shape the host's reactive store holds |
-| `./adapters/*` | One engine binding per file (`kokoro`, `whisper`, `web-llm`, `web-rwkv`, `moondream`, `blip`, `vad`, `moss`, `pocket-tts`, `laya`, `needle-client`, `attention-guard`, `background-removal`, `web-llm-channel`) |
+| `./engine-contract` | What an engine is: `EngineKind` (`convert` / `generate` / `decide` / `measure`), `InferenceEngineManifest`, and the four runtime interfaces (`ConvertEngine`, `GenerateEngine`, `DecideEngine`, `MeasureEngine`) every `plugins/inference-*` package implements |
 | `./cache-utils` | Model cache inspection and eviction across Cache Storage, OPFS and the injected native cache |
 | `./cache-key` | The SHA-256 model-URL cache key helper |
-| `./laya-engine` | The Laya System-1 facade (Cache Storage model download + session shims) |
-| `./engines/kokoro` | The kokoro-js voice catalog (`KOKORO_VOICES`, `KokoroVoice`, `KokoroVoices`) |
 | `./engines/vad` | Silero VAD input/output shapes (`VADInput`, `VADOutput`) |
 | `./engines/web-llm` | WebLLM payload types (kept separate so the contract does not have to be one file per engine) |
 | `./protocol` | Error classification, abort and timeout errors, request ids, worker error sanitization |
@@ -51,7 +54,8 @@ own them, and are injected through `./runtime` instead:
    empty.
 
 In AIRI that binding is `packages/stage-ui/src/libs/inference/runtime.ts`; the
-worker scripts themselves remain under `packages/stage-ui/src/workers/`.
+worker scripts themselves live in `plugins/inference-*/src/<engine>/worker.ts`,
+beside their clients.
 
 ## Notes
 
@@ -68,5 +72,6 @@ pnpm -F @proj-airi/inference-sdk test
 ```
 
 The suites run in a Node environment with workers mocked, so they establish gate
-ordering, ledger arithmetic and host lifecycle — plus the adapter lifecycles —
-not real GPU inference.
+ordering, ledger arithmetic and host lifecycle — not real GPU inference. Engine
+clients and their suites live in the engine's own plugin
+(`pnpm -F @proj-airi/inference-<framework> test`).

@@ -6,7 +6,7 @@ stack and each one re-solved the same problems differently.
 
 > **Status.** Two of three pieces are shipped. The injection seam
 > ([`packages/stage-ui/src/libs/inference/runtime.ts`](../packages/stage-ui/src/libs/inference/runtime.ts))
-> and the adapter extraction ([`packages/inference-sdk/src/adapters/`](../packages/inference-sdk/src/adapters))
+> and the adapter extraction ([`packages/inference-sdk/src/adapters/`](../packages/inference-sdk/src/adapters), since moved into each engine plugin)
 > shipped first. The generic layer now exists as
 > [`packages/worker-sdk/`](../packages/worker-sdk) — contract, serve shell, client, prime
 > handshake, fault vocabulary, restart, liveness — and the 13 engine entries have been moved out
@@ -28,7 +28,7 @@ Two worker stacks exist today and shared nothing:
 | Stack | Entries | Transport | Client |
 |---|---|---|---|
 | Local inference | 13 entries, **16,396 lines** (28 files) | Eventa invoke/stream | one hand-written binding per adapter |
-| Semantic search | [`search.worker.ts`](../packages/stage-ui/src/libs/workers/search/search.worker.ts) | hand-rolled `{ id, type }` postMessage | [`search/index.ts`](../packages/stage-ui/src/libs/workers/search/index.ts): pending-map, id counter, manual `'message'` dispatch |
+| Semantic search | [`search.worker.ts`](../plugins/inference-transformers/src/embeddings/worker.ts) | hand-rolled `{ id, type }` postMessage | [`search/index.ts`](../plugins/inference-transformers/src/embeddings/client.ts): pending-map, id counter, manual `'message'` dispatch |
 
 Both load `@huggingface/transformers`, prompt the user about a multi-hundred-MB download,
 report progress, keep a model resident, and want the same "unload when idle" behaviour. They
@@ -198,13 +198,13 @@ is the whole job.
 - **No transferables.** Eventa stream emits carry no `Transferable[]` today; the seam could take
   one later without touching runtimes, but it is not there now and is not pretended to be.
 
-## 6. Inference as a consumer (pending)
+## 6. Inference as a consumer (first one shipped)
 
 The inference SDK keeps what is genuinely about models and GPUs and should delegate the rest:
 
 | Concern | Home | Status |
 |---|---|---|
-| Contract registry, shell, client, prime, restart, liveness, error normalization | `@proj-airi/worker-sdk` | shipped, unused by inference |
+| Contract registry, shell, client, prime, restart, liveness, error normalization | `@proj-airi/worker-sdk` | shipped; **first consumer: the FlowMDM engine** (§7) |
 | Priority arbitration, VRAM budget, LRU eviction | `inference-sdk` (`gpu-executor`, `gpu-resource-coordinator`) | shipped |
 | OOM circuit breaker, device-loss → wasm promotion, idle TTL | `inference-sdk` (`gpu-worker-host`) | shipped |
 | Engine kinds, per-engine device/dtype policy, status patching | `inference-sdk` adapters | shipped |
@@ -226,13 +226,17 @@ their 50 adapter tests rather than by new code.
 ## 7. Engine plugin layout (shipped as a move, not yet wired)
 
 The 13 entries and their internals moved out of `packages/stage-ui/src/workers/` into one
-package per underlying framework. Entry points stay **per engine** inside each package, so the
-blast radius of a crash is unchanged: one worker per engine, as today.
+package per underlying framework. Two more engines joined underneath by the same rule, having
+never belonged in `workers/`: the search embedding worker (from `libs/workers/search/`) and the
+FlowMDM motion pipeline (from `utils/flowmdm/`, then still main-thread — now a
+worker of its own). Entry points stay **per engine** inside each package, so the
+engine** inside each package, so the blast radius of a crash is unchanged: one worker per engine,
+as today.
 
 | Package | Engines | Files | Lines | Framework |
 |---|---|--:|--:|---|
-| [`plugins/inference-transformers`](../plugins/inference-transformers) | whisper, vad, blip, moondream, attention-guard (+ `engine/`), background-removal | 10 | 2,764 | `@huggingface/transformers` (+ `tesseract.js` for the OCR stage) |
-| [`plugins/inference-onnxruntime`](../plugins/inference-onnxruntime) | laya, moss, pocket-tts | 9 | 11,134 | `onnxruntime-web` (9,152 of those lines are vendored `.js`) |
+| [`plugins/inference-transformers`](../plugins/inference-transformers) | whisper, vad, blip, moondream, attention-guard (+ `engine/`), background-removal, embeddings | 13 | 3,453 | `@huggingface/transformers` (+ `tesseract.js` for the OCR stage) |
+| [`plugins/inference-onnxruntime`](../plugins/inference-onnxruntime) | laya, moss, pocket-tts, flowmdm | 18 | 13,539 | `onnxruntime-web` (9,152 of those lines are vendored `.js`) |
 | [`plugins/inference-kokoro`](../plugins/inference-kokoro) | kokoro | 1 | 178 | `kokoro-js` |
 | [`plugins/inference-web-llm`](../plugins/inference-web-llm) | web-llm | 1 | 238 | `@mlc-ai/web-llm` |
 | [`plugins/inference-web-rwkv`](../plugins/inference-web-rwkv) | web-rwkv, `cache`, `safetensors`, `stop` | 6 | 1,829 | `@cryscan/web-rwkv-wasm` (plus a 1.45 MB vocab JSON) |
@@ -244,13 +248,54 @@ its source at move time, so history follows across the rename.
 
 What stayed in the app, and why:
 
-- `workers/vad/{index,manager,vad}.ts` — the main-thread `VAD`/`createVADStates` classes. They
-  import app code (`libs/audio/vad`, the inference barrel): app policy, not engine code.
-- `workers/kokoro/{index,types,constants}.ts` — the legacy `KokoroWorkerManager` and the UI
-  model/voice catalog (`KOKORO_MODELS`, `getKokoroVoiceList`).
-- `libs/workers/search/` — the second stack (§3).
-- `libs/workers/types.ts` — legacy message shapes for the pre-Eventa protocols. Now dead: the
-  whisper worker was its last consumer. Delete it in the adaptation pass.
+- Nothing. `src/workers/` is gone: the Kokoro engine — client, model catalog and voice
+  catalog — moved to `plugins/inference-kokoro/src/kokoro/`, VAD to `packages/vad`, and the
+  13 worker entries to `plugins/inference-*`.
+  `stage-ui` no longer exports `./workers` or `./workers/*`.
+- VAD did not stay after all: `libs/audio/vad.ts`, the `VAD` class and the AudioWorklet moved to
+  `packages/vad` (`@proj-airi/vad`), which depends on the inference SDK for the adapter and on
+  nothing from the app. Its consumers — `stores/ai/models/vad.ts`, the hearing pipeline and six
+  `?worker&url` sites — import the package, and `stage-ui` re-exports it from `libs/audio` so
+  existing import sites keep working.
+- `libs/workers/types.ts` — deleted. Legacy message shapes for the pre-Eventa protocols; the
+  whisper worker was its last consumer.
+- `libs/search/` — the memory index and scoring stay in the app. Only the worker and its RPC
+  client moved out; `layered-memory.ts` now imports `@proj-airi/inference-transformers/embeddings`.
+
+The embedding engine is the first one whose worker entry is spawned by the package itself
+(`new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })`) instead of by an app
+`?worker&url` binding. A throwaway Vite build confirmed this emits and links a worker chunk when
+the package is aliased to source, so the app no longer needs a URL for it — the shape phase 2
+should adopt for the other entries (§9.1).
+
+### 7b. The first `worker-sdk` consumer: FlowMDM motion
+
+`plugins/inference-onnxruntime/src/flowmdm/` is the first engine built *on* the generic layer
+rather than beside it. The pipeline used to run on the main thread, driven from a Pinia store:
+CLIP over `@huggingface/transformers`, then a 50-step ONNX denoising loop, with no GPU slot and a
+`setTimeout(0)` yield as its only concession to the UI.
+
+| File | Owns |
+|---|---|
+| `contract.ts` | `kind: 'flowmdm'`, one streaming op `generate`, and the event union (`log`, `progress`, `result`). Both sides import it; neither writes a message shape by hand. |
+| `worker.ts` | The runtime: `serveWorker({ contract, ops: { generate } }, createEventaServeConnection())` — CLIP, the ORT session and the loop. |
+| `client.ts` | `createWorkerClient` over `createEventaClientTransport`, the GPU slot and cancellation; spawns its own entry with `new URL`. |
+| `ddimSolver.ts` | The loop as an async generator: one event per step, a `result` last. |
+
+Two properties come from that shape rather than from extra code:
+
+- **Cancellation is real.** The caller's signal reaches the worker through the transport, which
+  aborts the handler's context; returning from the handler closes the loop iterator at its next
+  step boundary. The main thread never waits for fifty steps it no longer cares about.
+- **It shares the GPU.** `GPU_PRIORITY.FLOWMDM_GENERATE` (20) puts text-to-motion behind every
+  speech and vision unit, and the client calls `slot.yield()` on each event, so a queued TTS unit
+  runs between steps instead of after the whole generation.
+
+The barrel is deliberately narrow: worker internals (`getClipEmbedding`, `getDenoisingSession`,
+`runDdimLoop`) are **not** re-exported. Rollup keeps a re-exported module's imports even when the
+re-export is unused, so exporting them put `onnxruntime-web` and `transformers` into every
+consumer's main chunk. Measured on a throwaway build of a consumer entry: **904 kB → 43 kB**, with
+the engine code living only in the 942 kB worker chunk.
 
 ## 8. Verification
 
@@ -280,7 +325,8 @@ The worker-sdk suites are:
 | 1 | `worker-sdk` core: contract, shell, client, transports, prime, restart, liveness | **done** |
 | 2 | Repoint the app at the six plugin packages (worker URLs, `libs/index.ts`) | pending — §9.1 |
 | 3 | Kokoro adapter as the first consumer, behind its existing API (18 tests are the gate) | pending |
-| 4 | Search worker as the second consumer — the genericity gate | pending |
+| 3a | FlowMDM motion engine on `worker-sdk` — the first real consumer (§7b) | **done** |
+| 4 | Search worker as the next consumer — the genericity gate | pending |
 | 5 | Transformers group adapters (whisper 13, background-removal 7 suites gate it) | pending |
 | 6 | ONNX group, then web-llm + web-rwkv (extra ops, two-asset prime config) | pending |
 | 7 | Delete the last app-side shims; leave the app with the URL map, status sink and settings | pending |
@@ -297,15 +343,26 @@ One dangling reference was *not* invisible and is already fixed: `libs/index.ts`
 whisper worker module (`export * from './workers/worker'`), which broke `stage-ui`'s typecheck
 outright. The line was removed; the app's typecheck is green again.
 
+Two engines no longer depend on this gap at all. The embedding worker and the FlowMDM pipeline
+moved into the plugin packages and the app was repointed at them in the same change: `stage-ui`
+gained `@proj-airi/inference-transformers` and `@proj-airi/inference-onnxruntime` as workspace
+dependencies, the three app Vite configs gained an alias each, and the embedding client spawns its
+own worker. So the remaining stale bindings are exactly the 13 in `runtime.ts` — those are the
+adaptation, and nothing else is waiting on them.
+
 ## 10. Risks and open questions
 
 - **Vite statically analyses worker URLs.** Neither layer can construct a worker from a runtime
   string; a static `?worker&url` import must happen in app or plugin code. This is why entries
   stay per-package and per-engine rather than one generic entry.
 - **Cross-package `?worker&url` is still unproven here.** A source-only package exporting a `.ts`
-  worker entry may work in dev and fail a production build; the six packages now exist, so phase
-  2 is where this gets answered. Fallbacks: a Vite alias per plugin, or a per-plugin
-  `worker-url.ts` module.
+  worker entry may work in dev and fail a production build. What *is* proven now: a package that
+  spawns its own entry with `new Worker(new URL('./worker.ts', import.meta.url))` builds correctly
+  when the app aliases the package to source — a throwaway Vite build emitted the worker as its own
+  chunk and linked it from the main chunk. That is why the embeddings and FlowMDM engines need no
+  app-side URL; the remaining 13 keep their `?worker&url` bindings until phase 2, which is where the
+  cross-package form still has to be answered. Fallbacks: a Vite alias per plugin (already added for
+  the two packages the app now imports), or a per-plugin `worker-url.ts` module.
 - **Eventa's stream client ignores the context signal.** Its unary client rejects pending
   invokes when the context aborts, but `defineStreamInvoke` only watches the caller's signal, so
   a stream to a dead worker waits forever. The Eventa transport here wraps every call in its own

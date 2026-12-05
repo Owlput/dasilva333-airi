@@ -9,12 +9,12 @@
  * onMounted, after stores are initialized).
  */
 
+import { getDefaultKokoroModel, KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 import { detectWebGPU, getCachedWebGPUCapabilities, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 
 import { getKokoroAdapter, getWebRwkvAdapter } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
-import { getDefaultKokoroModel, KOKORO_MODELS } from '../workers/kokoro/constants'
 import { useModelPreload } from './use-model-preload'
 
 export interface UseInferencePreloadOptions {

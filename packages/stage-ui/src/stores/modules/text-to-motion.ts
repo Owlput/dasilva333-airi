@@ -2,14 +2,12 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { VRMAMotionSpec } from '../../utils/vrmaSchema'
 
+import { exportFlowMDMToVRMA, generateMotion as generateFlowMdmMotion } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { buildVRMA, VRMA_SYSTEM_PROMPT, VRMAMotionSpecSchema } from '../../utils'
-import { getClipEmbedding } from '../../utils/flowmdm/clipEncoder'
-import { getDenoisingSession, runDdimLoop } from '../../utils/flowmdm/ddimSolver'
-import { exportFlowMDMToVRMA } from '../../utils/flowmdm/vrmaExporter'
 import { useLLM } from '../llm'
 import { useProvidersStore } from '../providers'
 import { useConsciousnessStore } from './consciousness'
@@ -73,6 +71,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
         log('[WARN] WebGPU is not supported on this device/browser. Falling back to WASM...')
       }
 
+      const seqLen = options?.outputLength || 60
+
       downloadProgress.value = {
         percentage: 10,
         file: 'Xenova/clip-vit-base-patch32',
@@ -80,29 +80,30 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
         isDownloading: true,
       }
 
-      // Step 1: CLIP Text Encoding
-      const clipEmbedding = await getClipEmbedding(prompt, log)
-
-      downloadProgress.value = {
-        percentage: 30,
-        file: 'dasilva333/flowmdm-onnx',
-        status: 'Loading ONNX Denoiser Session...',
-        isDownloading: true,
-      }
-
-      // Step 2: Load ONNX Session
-      const session = await getDenoisingSession(log)
-
-      downloadProgress.value = {
-        percentage: 50,
-        file: 'dasilva333/flowmdm-onnx',
-        status: 'Running 50-step DDIM Denoising Loop...',
-        isDownloading: true,
-      }
-
-      // Step 3: Run 50-step DDIM Diffusion Denoising
-      const seqLen = options?.outputLength || 60
-      const denoisedFeatures = await runDdimLoop(session, clipEmbedding, seqLen, log)
+      // CLIP encoding, the ONNX session and the 50-step loop all run in the
+      // worker. This store only paints what the worker reports — which is also
+      // why a generation can no longer wedge the UI thread mid-diffusion.
+      const { features } = await generateFlowMdmMotion({
+        prompt,
+        seqLen,
+        onLog: (message) => {
+          log(message)
+          if (downloadProgress.value.isDownloading) {
+            downloadProgress.value = {
+              ...downloadProgress.value,
+              status: message,
+            }
+          }
+        },
+        onProgress: (step, total) => {
+          downloadProgress.value = {
+            percentage: 50 + Math.round((step / total) * 40),
+            file: 'dasilva333/flowmdm-onnx',
+            status: `DDIM step ${step}/${total}`,
+            isDownloading: true,
+          }
+        },
+      })
 
       downloadProgress.value = {
         percentage: 90,
@@ -111,8 +112,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
         isDownloading: true,
       }
 
-      // Step 4: Export HumanML3D features to binary VRMA container
-      const buffer = exportFlowMDMToVRMA(denoisedFeatures, seqLen, log)
+      // Export HumanML3D features to binary VRMA container
+      const buffer = exportFlowMDMToVRMA(features, seqLen, log)
 
       downloadProgress.value = {
         percentage: 100,

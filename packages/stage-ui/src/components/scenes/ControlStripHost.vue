@@ -343,7 +343,7 @@ const emotionsQueue = createQueue<EmotionPayload>({
           // NOTICE: Unmatched kinetic/motion cues (e.g. LLM-hallucinated motions like "wiggle ears", "presses paw to glass", "tilt head thoughtfully")
           // must NEVER fall through to vrmStore.triggerEmotion — treating them as facial morphs causes ThreeScene warnings
           // and prematurely clears active expression reset timeouts.
-          // FUTURE / ROADMAP: Candidate for deterministic dynamic motion generation via FlowMDM (packages/stage-ui/src/utils/flowmdm)
+          // FUTURE / ROADMAP: Candidate for deterministic dynamic motion generation via FlowMDM (plugins/inference-onnxruntime/src/flowmdm)
           // and our Text-to-Motion pipeline (useTextToMotionStore / airi-generative-motion-vrma). When the LLM emits dynamic action
           // cues ahead of our pre-baked library, FlowMDM diffusion or procedural keyframing could synthesize and inject the VRMA on the fly.
           debug('[Stage] Unmatched VRM motion cue skipped (not an expression):', emotionName)

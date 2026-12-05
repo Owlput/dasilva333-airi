@@ -31,7 +31,7 @@ This proposal introduces a two-tier next-generation local inference architecture
 
 | Dimension | Tier 1: MiniCPM-5 2B (In-Browser Starter) | Tier 2: Edge0 MoE Streaming (Electron Native) |
 | :--- | :--- | :--- |
-| **Execution Environment** | **100% In-Browser Web Worker** (`stage-ui/workers`) | **Electron Main Process Native Addon** (N-API) |
+| **Execution Environment** | **100% In-Browser Web Worker** (`plugins/inference-*`) | **Electron Main Process Native Addon** (N-API) |
 | **Cross-Platform Scope** | Web (`stage-web`), Desktop (`stage-tamagotchi`), Mobile | Desktop-only (`apps/stage-tamagotchi`) |
 | **Model Size / VRAM** | 2B dense (~5 GB unquantized, **~1.2–1.5 GB in 4-bit**) | 35B MoE (streams **~3B active weights** in **<2.9 GB RAM**) |
 | **Sidecar Requirement** | **None** (Pure WebGPU / WebLLM / ONNX Runtime Web) | **None** (Native C++ / `node-llama-cpp` binding; **No Python**) |

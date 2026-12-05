@@ -1,9 +1,8 @@
 import type { MaybeRefOrGetter } from 'vue'
 
 import { merge } from '@moeru/std'
+import { createVAD, createVADStates } from '@proj-airi/vad'
 import { ref, toRef, watch } from 'vue'
-
-import { createVAD, createVADStates } from '../../../workers/vad'
 
 interface UseVADOptions {
   threshold?: MaybeRefOrGetter<number>

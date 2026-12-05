@@ -11,7 +11,7 @@
 
 ### The Current Bottleneck
 In AIRI today, semantic memory search is hardcoded to a single local worker:
-- **Hardwired Implementation:** `packages/stage-ui/src/libs/search/layered-memory.ts` imports `searchWorker` directly from `packages/stage-ui/src/libs/workers/search/index.ts`.
+- **Hardwired Implementation:** `packages/stage-ui/src/libs/search/layered-memory.ts` imports `searchWorker` directly from `plugins/inference-transformers/src/embeddings/client.ts`.
 - **Hardcoded Model:** `search.worker.ts` loads `Xenova/bge-small-en-v1.5` over WebGPU via Transformers.js.
 - **Resource Contention:** BGE-small reserves ~100MB VRAM via `getGPUCoordinator()` at priority `GPU_PRIORITY.BG_REMOVAL_LOAD + 1`, competing with 3D VRM rendering, Live2D rendering, and local Whisper/Kokoro inference.
 - **Quality & Lingual Limits:** BGE-small has 33M parameters, 384 dimensions, and a 512-token context window. It struggles with long journal entries, subtle negations/emotional subtext, and degrades completely on non-English conversations (e.g. Japanese or Chinese).

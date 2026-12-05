@@ -23,7 +23,7 @@
     "./constants": "./src/constants.ts",
     "./contract": "./src/contract.ts",
     "./coordinator": "./src/coordinator.ts",
-    "./engines/kokoro": "./src/engines/kokoro.ts",
+    "./engine-contract": "./src/engine-contract/index.ts",
     "./engines/vad": "./src/engines/vad.ts",
     "./engines/web-llm": "./src/engines/web-llm.ts",
     "./gpu-executor": "./src/gpu-executor.ts",

@@ -1,0 +1,112 @@
+/**
+ * What a neural network does with information.
+ *
+ * The primary axis is the promise the output makes about the input:
+ *
+ * - `convert` — the output carries the same information in another
+ *   representation. Judged by fidelity: nothing may be added that the input did
+ *   not carry. There is a right answer to compare against.
+ * - `generate` — the output is content that was never in the input. Judged by
+ *   quality, not fidelity: there is no right answer, only better and worse ones.
+ * - `decide` — the output is one outcome from a bounded set. Judged by accuracy
+ *   and latency; preserving the input is not the goal.
+ * - `measure` — the output is a reading of the input over time. Judged by
+ *   calibration: there is no answer to be right about, only a signal to trust.
+ *
+ * The first two are the familiar split (fidelity vs creativity). The other two
+ * are what an engine does when its output is not a representation of the input
+ * at all: `decide` picks from a declared vocabulary (a probe, a gate, an act),
+ * and `measure` reports a number per frame (speech probability, salience).
+ *
+ * Where the engines in this repo land:
+ *
+ * | kind       | engines                                                                |
+ * | ---------- | ---------------------------------------------------------------------- |
+ * | `convert`  | kokoro, pocket-tts, moss (text→audio); whisper (audio→text);           |
+ * |            | blip (image→text); embeddings (text→vector); background-removal        |
+ * |            | (image→image); the OCR stage of attention-guard                        |
+ * | `generate` | web-llm, web-rwkv (text→text); moondream (image+text→text);            |
+ * |            | flowmdm (text→motion)                                                  |
+ * | `decide`   | needle (probe), laya (decide/act), the gate stage of attention-guard  |
+ * | `measure`  | vad (speech probability per frame)                                     |
+ *
+ * Conversion is not always lossless — a transcript drops prosody, a matte drops
+ * the background — but the intent is representation, not invention. That is the
+ * line: a converter that invents is broken; a generator that invents is working.
+ */
+export type EngineKind = 'convert' | 'generate' | 'decide' | 'measure'
+
+/**
+ * The representation an engine reads or writes.
+ *
+ * A multimodal engine names several modalities in `reads`; it still writes one.
+ * `vector` is an embedding, `label` a discrete outcome, `signal` a measurement.
+ */
+export type Modality
+  = | 'text'
+    | 'audio'
+    | 'image'
+    | 'video'
+    | 'vector'
+    | 'motion'
+    | 'label'
+    | 'signal'
+
+/**
+ * How results arrive.
+ *
+ * Independent of `EngineKind` in principle, but the kind pulls hard: generation
+ * is incremental by nature, measurement is continuous, and conversion settles
+ * into one artifact even when the worker streams pieces to build it (kokoro
+ * accumulates audio segments into one buffer, whisper joins transcript
+ * segments).
+ *
+ * - `unary` one answer, then done.
+ * - `streaming` incremental pieces where order is the meaning.
+ * - `progressive` iterative refinement; earlier steps may be superseded.
+ * - `continuous` unbounded, latest-wins, no terminal answer.
+ */
+export type Shape = 'unary' | 'streaming' | 'progressive' | 'continuous'
+
+/**
+ * Who keeps the weights alive between calls.
+ *
+ * - `resident` loaded on demand and held by the host until the inactivity TTL or
+ *   VRAM pressure evicts it — every engine on `GpuWorkerHost`.
+ * - `perCall` nothing is kept; the engine is constructed for one invocation.
+ * - `alwaysOn` started once and never released while the app runs (`vad`).
+ */
+export type Residency = 'resident' | 'perCall' | 'alwaysOn'
+
+/**
+ * Whether the same input may be expected to produce the same output.
+ *
+ * This is what makes a result cacheable: a `deterministic` engine can be keyed
+ * by input hash through `../cache-key`, a `sampled` one cannot — caching it
+ * would hand the same completion to every later turn.
+ */
+export type Determinism = 'deterministic' | 'sampled'
+
+/**
+ * Whether an engine remembers anything between invocations.
+ *
+ * - `stateless` every call stands alone.
+ * - `session` the engine carries conversation or KV state across calls and must
+ *   be told when to drop it.
+ */
+export type Statefulness = 'stateless' | 'session'
+
+/**
+ * Axes that are deliberately *not* types here:
+ *
+ * - **Hardware** is `InferenceEngineRequirements` in `./manifest` — a
+ *   precondition, not a behaviour: the same `convert` engine may be webgpu or
+ *   wasm.
+ * - **Urgency** is `GPU_PRIORITY` in `../gpu-executor` — a property of the call
+ *   (a caption must not wait behind a 30 s diffusion), not of the engine.
+ * - **Quality metric** (WER, PSNR, MOS) belongs to whoever consumes the output;
+ *   an engine declaring one would be claiming a number it cannot measure.
+ * - **Remote vs on-device** is a provider concern. The contract describes the
+ *   shape of the work, so an HTTP provider that synthesizes speech implements
+ *   `convert` the same way a worker does; locality never enters the type.
+ */

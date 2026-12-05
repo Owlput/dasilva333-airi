@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
 import { WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { isApplePlatform } from '@proj-airi/stage-shared'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -15,7 +16,6 @@ import { DEFAULT_APPLE_CORE_AI_MODEL } from '../../../../../stores/providers/app
 import { getMossAdapterInstance } from '../../../../../stores/providers/moss-audio-utils'
 import { getPocketTtsAdapterInstance } from '../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsAudioDevice } from '../../../../../stores/settings'
-import { KOKORO_MODELS } from '../../../../../workers/kokoro/constants'
 import { ensureWhisperLoaded } from '../v2/whisper-loader'
 import { useStarterCardCommit } from './composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from './stores/useOnboardingV3Draft'

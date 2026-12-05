@@ -27,7 +27,7 @@ This approach has major flaws:
 To ensure zero wheel-spinning during research, here are the exact authoritative source paths for all relevant models, state handlers, workers, and repositories in AIRI:
 
 ### 2.1 CLIP & Vision Text Encoders
-* **CLIP Model Endpoint & Tokenizer**: [`packages/stage-ui/src/utils/flowmdm/clipEncoder.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/utils/flowmdm/clipEncoder.ts) (Loads `Xenova/clip-vit-base-patch32` via `@huggingface/transformers`, generating 512-dimensional text embeddings in `getClipEmbedding()`).
+* **CLIP Model Endpoint & Tokenizer**: [`plugins/inference-onnxruntime/src/flowmdm/clipEncoder.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/plugins/inference-onnxruntime/src/flowmdm/clipEncoder.ts) (Loads `Xenova/clip-vit-base-patch32` via `@huggingface/transformers`, generating 512-dimensional text embeddings in `getClipEmbedding()`).
 * **Local Vision Inference Adapter**: [`packages/stage-ui/src/libs/inference/index.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/inference/index.ts) (Local vision models `DEFAULT_LOCAL_VISION_MODEL`).
 
 ### 2.2 WebGPU RWKV Subsystem

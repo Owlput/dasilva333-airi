@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "Local inference worker entries built on @huggingface/transformers: whisper, vad, blip, moondream, attention-guard, background-removal",
+  "description": "Local inference worker entries and main-thread clients built on @huggingface/transformers: whisper, blip, moondream, attention-guard, background-removal, embeddings (vad's client lives in @proj-airi/vad)",
   "author": {
     "name": "Moeru AI Project AIRI Team",
     "email": "airi@moeru.ai",
@@ -21,9 +21,17 @@
     "./blip/worker.ts": "./src/blip/worker.ts",
     "./moondream/worker.ts": "./src/moondream/worker.ts",
     "./attention-guard/worker.ts": "./src/attention-guard/worker.ts",
-    "./background-removal/worker.ts": "./src/background-removal/worker.ts"
+    "./background-removal/worker.ts": "./src/background-removal/worker.ts",
+    "./embeddings": "./src/embeddings/index.ts",
+    "./embeddings/worker.ts": "./src/embeddings/worker.ts",
+    "./whisper/client": "./src/whisper/client.ts",
+    "./blip/client": "./src/blip/client.ts",
+    "./moondream/client": "./src/moondream/client.ts",
+    "./attention-guard/client": "./src/attention-guard/client.ts",
+    "./background-removal/client": "./src/background-removal/client.ts"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -32,10 +40,12 @@
     "@moeru/std": "catalog:",
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
+    "async-mutex": "catalog:",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.68",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
   }
 }

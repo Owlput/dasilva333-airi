@@ -127,7 +127,7 @@ flowchart TD
 
 ## 5. Cataloging the Four Consumers of Semantic Search in AIRI
 
-AIRI's memory retrieval engine (`packages/stage-ui/src/libs/workers/search/search.worker.ts` and `layered-memory.ts`) is consumed by **four distinct flows**:
+AIRI's memory retrieval engine (`plugins/inference-transformers/src/embeddings/worker.ts` and `layered-memory.ts`) is consumed by **four distinct flows**:
 
 ### Consumer 1: History Popover Search (Explicit User Retrieval)
 - **Surface**: Desktop & Mobile Chat Drawer (`chat-history-popover.vue`).

@@ -51,6 +51,7 @@
     "@proj-airi/stream-kit": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "@proj-airi/ui-transitions": "workspace:^",
+    "@proj-airi/vad": "workspace:^",
     "@tresjs/cientos": "^5.4.0",
     "@tresjs/core": "^5.5.0",
     "@valibot/to-json-schema": "1.0.0-rc.0",

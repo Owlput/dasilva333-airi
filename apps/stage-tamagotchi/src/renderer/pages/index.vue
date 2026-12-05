@@ -2,7 +2,7 @@
 import type { VoiceInputBinding } from '@proj-airi/stage-ui/libs/audio'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import workletUrl from '@proj-airi/stage-ui/workers/vad/process.worklet?worker&url'
+import workletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
 import { electron } from '@proj-airi/electron-eventa'
 import {

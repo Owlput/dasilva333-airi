@@ -13,8 +13,7 @@
     "types": [
       "vitest",
       "vite/client",
-      "unplugin-info/client",
-      "@types/audioworklet"
+      "unplugin-info/client"
     ],
     "allowJs": true,
     "strict": true,

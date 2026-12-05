@@ -267,6 +267,9 @@ export const GPU_PRIORITY = {
   MOONDREAM_LOAD: 10,
   ATTENTION_GUARD_PROCESS: 20,
   ATTENTION_GUARD_LOAD: 10,
+  // Text-to-motion diffusion is user-initiated but never in a conversation's
+  // latency path, so it queues behind every speech and vision unit.
+  FLOWMDM_GENERATE: 20,
   LAYA_DECIDE: 70,
   LAYA_LOAD: 30,
 } as const

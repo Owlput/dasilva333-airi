@@ -16,7 +16,7 @@ const vadMocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('../../../workers/vad', () => ({
+vi.mock('@proj-airi/vad', () => ({
   createVAD: vadMocks.createVAD,
   createVADStates: () => ({
     initialize: vadMocks.initialize,

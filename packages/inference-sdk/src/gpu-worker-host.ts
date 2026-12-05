@@ -25,7 +25,7 @@
  * shapes, result encoding, UI status emission, or the adapter's request-level
  * error policy (caller-abort vs sentinel vs genuine failure). Adapters keep
  * those and call into the host for the resilience mechanics — see
- * `adapters/kokoro.ts` and `adapters/whisper.ts`.
+ * `plugins/inference-kokoro/src/kokoro/client.ts` and `adapters/whisper.ts`.
  *
  * Scope: built for the device-loss-resilient models (kokoro, whisper). The
  * background-removal adapter has a simpler no-restart lifecycle and is not a

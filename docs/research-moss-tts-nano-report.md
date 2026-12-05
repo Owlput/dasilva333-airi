@@ -101,7 +101,7 @@ The proposal describes passing `promptAudioCodes` (pre-encoded by the codec toke
 **Proposal claim (line 54):** "Adapters record device-loss and can promote subsequent loads to WASM."
 
 **Ground truth:**
-- `adapters/kokoro.ts` and `adapters/whisper.ts` use `createGpuWorkerHost()` with `promoteDevice()`, `handleWorkerError()`, and `runOnGpu()` — full crash recovery + WASM promotion
+- `plugins/inference-kokoro/src/kokoro/client.ts` and `adapters/whisper.ts` use `createGpuWorkerHost()` with `promoteDevice()`, `handleWorkerError()`, and `runOnGpu()` — full crash recovery + WASM promotion
 - `adapters/moss.ts:101-161` — Uses raw `new Worker()` with no `createGpuWorkerHost()` wrapper. No `promoteDevice()`, no `runOnGpu()`, no crash recovery, no exponential backoff, no device-loss telemetry.
 - `adapters/moss.ts:151` — `state = 'error'` on any error with no retry logic
 - The Moss adapter is excluded from `gpu-worker-host.test.ts` — it's the only major adapter not using the host infrastructure.
@@ -284,7 +284,7 @@ The moss adapter currently doesn't register in the coordinator. Integration poin
 
 **Why:** Currently a single WASM worker with no recovery. Any error → 'error' state → permanent failure. The Kokoro/Whisper pattern handles device loss, crash recovery, and automatic WASM promotion.
 
-**Where:** `adapters/moss.ts` — wrap worker creation in `createGpuWorkerHost()`, add `promoteDevice()`, `runOnGpu()`, `allocate()` calls, and `handleWorkerError()`. Follow `adapters/kokoro.ts:168-181` and `adapters/whisper.ts:135-145` pattern.
+**Where:** `adapters/moss.ts` — wrap worker creation in `createGpuWorkerHost()`, add `promoteDevice()`, `runOnGpu()`, `allocate()` calls, and `handleWorkerError()`. Follow `plugins/inference-kokoro/src/kokoro/client.ts` and `adapters/whisper.ts` pattern.
 
 **Effort:** ~80 lines refactor.
 

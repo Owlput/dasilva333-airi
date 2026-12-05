@@ -61,6 +61,7 @@
     "@proj-airi/stage-ui-mmd": "workspace:^",
     "@proj-airi/stage-ui-three": "workspace:^",
     "@proj-airi/ui": "workspace:^",
+    "@proj-airi/vad": "workspace:^",
     "@shikijs/markdown-it": "^3.23.0",
     "@tresjs/cientos": "^5.4.0",
     "@tresjs/core": "^5.5.0",

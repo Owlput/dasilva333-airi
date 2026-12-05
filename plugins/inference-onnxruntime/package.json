@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "Local inference worker entries built on onnxruntime-web: laya, moss, pocket-tts",
+  "description": "Local inference worker entries and main-thread clients built on onnxruntime-web: laya, moss, pocket-tts, flowmdm",
   "author": {
     "name": "Moeru AI Project AIRI Team",
     "email": "airi@moeru.ai",
@@ -18,7 +18,13 @@
   "exports": {
     "./laya/worker.ts": "./src/laya/worker.ts",
     "./moss/worker.ts": "./src/moss/worker.ts",
-    "./pocket-tts/worker.ts": "./src/pocket-tts/worker.ts"
+    "./pocket-tts/worker.ts": "./src/pocket-tts/worker.ts",
+    "./flowmdm": "./src/flowmdm/index.ts",
+    "./flowmdm/worker.ts": "./src/flowmdm/worker.ts",
+    "./laya/client": "./src/laya/client.ts",
+    "./laya/engine": "./src/laya/engine.ts",
+    "./moss/client": "./src/moss/client.ts",
+    "./pocket-tts/client": "./src/pocket-tts/client.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -26,7 +32,10 @@
   "dependencies": {
     "@huggingface/transformers": "^3.8.1",
     "@moeru/eventa": "catalog:",
+    "@moeru/std": "catalog:",
     "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/worker-sdk": "workspace:^",
+    "async-mutex": "catalog:",
     "onnxruntime-web": "^1.24.2"
   },
   "devDependencies": {

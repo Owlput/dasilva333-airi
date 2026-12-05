@@ -4,7 +4,7 @@
  * cosine distance against a rolling context centroid.
  *
  * Reuses the canonical FlowMDM CLIP integration pattern (see
- * packages/stage-ui/src/utils/flowmdm/clipEncoder.ts): same model id
+ * packages/inference-onnxruntime/src/flowmdm/clipEncoder.ts): same model id
  * (`Xenova/clip-vit-base-patch32`), same module-level cached loader promises.
  * Here we load the *vision* tower (CLIPVisionModelWithProjection) instead of
  * the text tower, so frame embeddings live in the same 512-dim shared space

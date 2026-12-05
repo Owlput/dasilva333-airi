@@ -52,7 +52,7 @@ AIRI splits the computational workload to achieve hyperscale reasoning while mai
 | Layer | Implementation | Operational Profile |
 | :--- | :--- | :--- |
 | **Knowledge Graph Substrate** | In-memory `EntityLedger` (`byAlias`, `claims`, `entities`, `sources`) + IndexedDB persistence (`local:entity-ledger:{characterId}`) | 100% offline, zero API cost, 0ms exact relational & alias graph traversal. |
-| **Level 1 Search (Candidate Recall)** | In-memory BGE-small (`Xenova/bge-small-en-v1.5`) + BM25 via [`search.worker.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/workers/search/search.worker.ts) | 100% offline, zero API cost, <50ms lookup. |
+| **Level 1 Search (Candidate Recall)** | In-memory BGE-small (`Xenova/bge-small-en-v1.5`) + BM25 via [`search.worker.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/plugins/inference-transformers/src/embeddings/worker.ts) | 100% offline, zero API cost, <50ms lookup. |
 | **Level 1 Booster (Triage & Precision Rerank)** | Local ONNX Coprocessor (Laya) or Cloud REST API (Jev) | Optional System 1 booster; executes zero-shot query triage (C1–C4) and cross-encoder candidate reranking, lifting top-1 precision from ~65% to >75%. |
 | **Level 2 Reasoning (Epistemic Deduction)** | Structured LLM Coprocessor (Configured User API or High-Tier Local LLM) | Dispatched conditionally for complex multi-hop or temporal contradictions. |
 | **Storage & Index Snapshotting** | Persistent IndexedDB (`airi-search-index`, `text-journal.repo`, `local:entity-ledger:*`) | Flat universe-keyed persistence; zero external database server required. |
@@ -155,7 +155,7 @@ A critical requirement of AIRI is **universal zero-install portability**. The sy
 ```
 
 ### The Baseline Floor
-The foundation of the retrieval system is [`search.worker.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/workers/search/search.worker.ts):
+The foundation of the retrieval system is [`search.worker.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/plugins/inference-transformers/src/embeddings/worker.ts):
 - Runs entirely inside a Web Worker using `@huggingface/transformers` (`Xenova/bge-small-en-v1.5`) compiled to WebGPU/WASM.
 - Maintains an in-memory BM25 inverted index alongside document embeddings.
 - Automatically persists index snapshots to IndexedDB (`airi-search-index`).
@@ -404,7 +404,7 @@ Pass 11 established an all-time record score of **75.97% Upstream F1** on the Lo
 | **Knowledge Graph Store** | [`packages/stage-ui/src/stores/entity-ledger.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/stores/entity-ledger.ts) | Ledger lifecycle, IndexedDB persistence, provenance lookups, reclassification. |
 | **Ledger Priming Engine** | [`packages/stage-ui/src/libs/search/ledger-priming.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/search/ledger-priming.ts) | Turn knowledge extraction, System 1 entity classifier, candidate mention proposal. |
 | **Entity Detail Inspector UI** | [`packages/stage-pages/src/pages/settings/modules/components/EntityDetailModal.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-pages/src/pages/settings/modules/components/EntityDetailModal.vue) | Cognitive audit modal, probability distribution, dialogue provenance, noise pruning. |
-| **Search Web Worker** | [`packages/stage-ui/src/libs/workers/search/search.worker.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/workers/search/search.worker.ts) | BGE-small embeddings + BM25 inverted index in Web Worker. |
+| **Search Web Worker** | [`plugins/inference-transformers/src/embeddings/worker.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/plugins/inference-transformers/src/embeddings/worker.ts) | BGE-small embeddings + BM25 inverted index in Web Worker. |
 | **Layered Memory Adapter** | [`packages/stage-ui/src/libs/search/layered-memory.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/search/layered-memory.ts) | Cross-pillar query orchestration across LTMM, STMM, and Raw history. |
 | **Hybrid Scorer & Fusion** | [`packages/stage-ui/src/libs/search/hybrid-scorer.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/search/hybrid-scorer.ts) | RRF fusion, temporal weights, date-hook reservations, and MMR diversity. |
 | **System 1 Cognitive Store** | [`packages/stage-ui/src/stores/modules/system-one.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/stores/modules/system-one.ts) | Jev/Laya zero-shot triage (`runTriage`), rerank (`runRerank`), and entity classifier. |

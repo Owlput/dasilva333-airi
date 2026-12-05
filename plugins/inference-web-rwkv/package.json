@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "Local RWKV-7 worker entry built on @cryscan/web-rwkv-wasm, plus its safetensors and stop-sequence helpers",
+  "description": "Local RWKV-7 engine built on @cryscan/web-rwkv-wasm: worker entry, main-thread client, and the safetensors/stop-sequence helpers",
   "author": {
     "name": "Moeru AI Project AIRI Team",
     "email": "airi@moeru.ai",
@@ -17,6 +17,7 @@
   },
   "exports": {
     "./web-rwkv/worker.ts": "./src/web-rwkv/worker.ts",
+    "./web-rwkv/client": "./src/web-rwkv/client.ts",
     "./safetensors": "./src/web-rwkv/safetensors.ts",
     "./stop": "./src/web-rwkv/stop.ts"
   },
@@ -27,7 +28,9 @@
   "dependencies": {
     "@cryscan/web-rwkv-wasm": "catalog:",
     "@moeru/eventa": "catalog:",
-    "@proj-airi/inference-sdk": "workspace:^"
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/stage-shared": "workspace:^",
+    "async-mutex": "catalog:"
   },
   "devDependencies": {
     "vite": "catalog:",

@@ -10,7 +10,10 @@ import {
 } from '../hybrid-scorer'
 import { layeredMemory } from '../layered-memory'
 
-vi.mock('../../workers/search', () => ({
+vi.mock('@proj-airi/inference-transformers/embeddings', () => ({
+  // The memory layer wires the app's status store into the engine at import
+  // time; the mock has to offer the seam or the module throws on load.
+  configureEmbeddingStatusSink: vi.fn(),
   searchWorker: {
     init: vi.fn(async () => {}),
     search: vi.fn(async () => ({

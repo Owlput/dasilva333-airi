@@ -2,12 +2,12 @@ import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/
 
 import type { HearingTranscriptionResult } from './hearing-store'
 
+import vadWorkletUrl from '@proj-airi/vad/process.worklet?worker&url'
+
 import { tryCatch } from '@moeru/std'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
-
-import vadWorkletUrl from '../../workers/vad/process.worklet?worker&url'
 
 import { useProvidersStore } from '../providers'
 import { streamWebSpeechAPITranscription } from '../providers/web-speech-api'

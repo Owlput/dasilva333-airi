@@ -5,15 +5,22 @@ import type { TriageDecision } from './query-analyzer'
 import indexedDbDriver from 'unstorage/drivers/indexedb'
 import memoryDriver from 'unstorage/drivers/memory'
 
+import { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference-transformers/embeddings'
 import { createStorage } from 'unstorage'
 
+import { updateInferenceStatus } from '../../composables/use-inference-status'
 import { shouldDegradeBackgroundWork } from '../../utils/memory-sentinel'
-import { searchWorker } from '../workers/search'
 import {
   defaultScorerConfig,
   scoreHybridResults,
 } from './hybrid-scorer'
 import { analyzeQuery, decomposeQuery, heuristicTriage } from './query-analyzer'
+
+// The embedding engine owns its worker entry, but its model state is this app's
+// UI state. Wired here, at the only consumer, rather than in the shared
+// inference barrel — so importing `libs/inference` does not drag an engine
+// package (and its worker chunk) into every caller's graph.
+configureEmbeddingStatusSink(updateInferenceStatus)
 
 const indexStorage = createStorage({
   driver: typeof indexedDB !== 'undefined' ? indexedDbDriver({ base: 'airi-search-index' }) : memoryDriver(),

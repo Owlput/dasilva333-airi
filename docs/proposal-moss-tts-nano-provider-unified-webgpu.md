@@ -59,12 +59,12 @@ This is currently **coordination**, not a shared GPU device:
 ### Kokoro: current reference implementation for local TTS
 
 - Worker:
-  - `packages/stage-ui/src/workers/kokoro/worker.ts`
+  - `plugins/inference-kokoro/src/kokoro/worker.ts`
   - Uses `kokoro-js` with dtype/device fallback chains.
   - Implements cancellation as “drop stale results when they arrive”.
 
 - Adapter:
-  - `packages/stage-ui/src/libs/inference/adapters/kokoro.ts`
+  - `plugins/inference-kokoro/src/kokoro/client.ts`
   - Uses:
     - global **LoadQueue**
     - global **GPUResourceCoordinator**

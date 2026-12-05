@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
@@ -14,7 +15,6 @@ import { useProvidersStore } from '../../../../../../stores/providers'
 import { getMossAdapterInstance } from '../../../../../../stores/providers/moss-audio-utils'
 import { getPocketTtsAdapterInstance } from '../../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
-import { KOKORO_MODELS } from '../../../../../../workers/kokoro/constants'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 

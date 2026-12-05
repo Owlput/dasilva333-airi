@@ -15,7 +15,7 @@
  * `Worker` that only has to dispatch an `'error'` event, and a scripted engine
  * standing in for the worker runtime. The engine speaks the shape the host
  * binds, not the Eventa wire itself — binding the contract is the adapter's
- * job (see `adapters/kokoro.test.ts` in stage-ui), and the host deliberately
+ * job (see `plugins/inference-kokoro/src/kokoro/client.test.ts`), and the host deliberately
  * does not do it.
  */
 

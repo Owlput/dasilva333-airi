@@ -119,7 +119,7 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 
 #### 2.3 `airi-local-inference-engines`
 - **Target Domain**: Local WebGPU & WASM Inference (Kokoro TTS, Whisper STT, WebLLM, Web-RWKV, Moondream VLM, Automated VRAM Eviction & Standby Hibernation).
-- **Key Paths**: `packages/stage-ui/src/libs/inference/` (protocol/coordinator/`gpu-resource-coordinator`, `gpu-worker-host`, `adapters/`), `packages/stage-ui/src/workers/kokoro/`, `packages/stage-ui/src/workers/moondream/`, `packages/stage-ui/src/libs/workers/worker.ts`, `docs/design-vram-eviction-and-standby-hibernation.md`. Note: WebLLM/Web-RWKV/Moondream run as workers under `packages/stage-ui/src/workers/`.
+- **Key Paths**: `packages/inference-sdk/src/` (protocol/coordinator/`gpu-resource-coordinator`, `gpu-worker-host`, `engine-contract/`, `engines/`, `cache-utils.ts`; the host, not the engines — `adapters/` is gone), `plugins/inference-*/src/<engine>/` (worker + client per engine), `packages/worker-sdk/`, `packages/vad/`, `docs/design-vram-eviction-and-standby-hibernation.md`. Note: `packages/stage-ui/src/workers/` no longer exists — WebLLM/Web-RWKV/Moondream/Kokoro/Whisper all run as workers inside `plugins/inference-*`.
 - **Content**: Message protocol (`load-model`, `run-inference`, `progress`), serialized load queues, `GpuResourceCoordinator` VRAM budget accounting and active LRU eviction under memory pressure (`CRITICAL_THRESHOLD = 0.95`), `createGpuWorkerHost` 15m inactivity TTL unloads, manifest retention for sub-2s re-hydration, and WebGPU detection.
 
 #### 2.4 `airi-stage-ui-surfaces`

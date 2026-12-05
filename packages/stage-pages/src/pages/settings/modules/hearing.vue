@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MicToggleHotkey } from '@proj-airi/stage-shared/shortcuts'
 
-import workletUrl from '@proj-airi/stage-ui/workers/vad/process.worklet?worker&url'
+import workletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import {

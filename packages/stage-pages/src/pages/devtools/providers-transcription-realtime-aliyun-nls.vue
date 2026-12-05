@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ServerEvent, ServerEvents } from '@proj-airi/stage-ui/stores/providers/aliyun'
 
-import vadWorkletUrl from '@proj-airi/stage-ui/workers/vad/process.worklet?worker&url'
+import vadWorkletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
 import { createAliyunNLSProvider, streamAliyunTranscription } from '@proj-airi/stage-ui/stores/providers/aliyun/stream-transcription'
 import { Button, FieldInput, FieldSelect } from '@proj-airi/ui'

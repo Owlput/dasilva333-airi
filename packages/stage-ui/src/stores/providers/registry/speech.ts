@@ -16,6 +16,7 @@ import type { ModelInfo, ProviderMetadata, SpeechCapabilitiesInfo, VoiceInfo } f
 import type { VoicevoxSynthesisParameters } from '../voicevox/engine'
 
 import { toWavFromPCM16 } from '@proj-airi/audio/encoding'
+import { getDefaultKokoroModel, getKokoroVoiceList, KOKORO_MODELS, kokoroModelsToModelInfo } from '@proj-airi/inference-kokoro/models'
 import { isUrl } from '@proj-airi/stage-shared'
 import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
 import { createOpenAI } from '@xsai-ext/providers/create'
@@ -37,7 +38,6 @@ import {
   STARTER_VOICE_CATALOG,
 } from '../../../constants/voices/starter-voice-catalog'
 import { getKokoroAdapter } from '../../../libs/inference'
-import { getDefaultKokoroModel, getKokoroVoiceList, KOKORO_MODELS, kokoroModelsToModelInfo } from '../../../workers/kokoro/constants'
 import { models as elevenLabsModels } from '../elevenlabs/list-models'
 import { createNativeElevenLabsProvider } from '../elevenlabs/native'
 import { logWarn, toProviderRootBaseUrl, toV1SpeechBaseUrl, validateProviderBaseUrl } from '../helpers'

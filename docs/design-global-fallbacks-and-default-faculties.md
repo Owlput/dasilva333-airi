@@ -65,7 +65,7 @@ A robust fallback system requires realistic defaults that deliver delightful fun
 - **Role**: Replaces `comfyui` as the default Artistry engine with `model: ""` (`Free Auto Router`). New users generate journal polaroids, selfies, and background art instantly without installing local Python CUDA rigs.
 
 ### 2.3 Speech (TTS): Kokoro WebGPU (82MB) + Web Speech API
-- **Code Reality**: Kokoro WebGPU worker is in [`packages/stage-ui/src/workers/kokoro/`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/workers/kokoro/) and Web Speech API is in [`packages/stage-ui/src/libs/providers/providers/web-speech-api/`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/providers/providers/web-speech-api/).
+- **Code Reality**: the Kokoro WebGPU worker, its main-thread client and its model/voice catalog are all in [`plugins/inference-kokoro/src/kokoro/`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/plugins/inference-kokoro/src/kokoro/), and Web Speech API is in [`packages/stage-ui/src/libs/providers/providers/web-speech-api/`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/providers/providers/web-speech-api/).
 - **Model Size Reality**: At **82 MB**, Kokoro ONNX is lightweight on modern broadband/fiber and produces natural, emotionally expressive TTS. We avoid downgrading users to robotic browser voices by default.
 - **Role**:
   - **Primary Local Default**: **Kokoro WebGPU** (82MB one-time cache into CacheStorage).
