@@ -65,32 +65,33 @@ export const useChatSalienceStore = defineStore('chat-salience', () => {
     return null
 
     // Call the real WebGPU worker over the Eventa bridge (Phase-6 contract).
-    const { getWebRwkvAdapter } = await import('../../libs/inference')
+    const { getWebRwkvEngine, unwrapContractResult } = await import('../../libs/inference')
     const { DEFAULT_WEB_RWKV_MODEL } = await import('@proj-airi/inference-sdk/constants')
     const { useProvidersStore } = await import('../providers')
-    const adapter = await getWebRwkvAdapter()
+    const engine = await getWebRwkvEngine()
 
-    if (adapter.state === 'idle') {
+    if (engine.state === 'idle') {
       const providersStore = useProvidersStore()
       const config = providersStore.getProviderConfig('web-rwkv')
       const modelUrl = (config?.model as string) || DEFAULT_WEB_RWKV_MODEL
       const vocab = (config?.vocab as string) || undefined
 
-      console.info('[SalienceGate] RWKV adapter is idle. Triggering official web-rwkv provider load...')
-      void adapter.loadModel(modelUrl, vocab).catch((err) => {
-        console.error('[SalienceGate] Error loading web-rwkv model via provider adapter:', err)
+      console.info('[SalienceGate] RWKV engine is idle. Triggering official web-rwkv provider activation...')
+      void engine.activate({ model: modelUrl, vocab }).then((result) => {
+        if (!result.ok)
+          console.error('[SalienceGate] Error loading web-rwkv model via provider engine:', result.error.message)
       })
     }
 
-    if (adapter.state !== 'ready') {
-      console.warn(`[SalienceGate] probeTurn skipped: WebGPU RWKV adapter is not ready (adapter.state = "${adapter.state}").`)
+    if (engine.state !== 'ready') {
+      console.warn(`[SalienceGate] probeTurn skipped: WebGPU RWKV engine is not ready (engine.state = "${engine.state}").`)
       return null
     }
 
-    const samplerPayload = await adapter.stateDelta({
+    const samplerPayload = unwrapContractResult(await engine.stateDelta({
       turnText,
       reset: history.value.length === 0,
-    })
+    }))
 
     if (samplerPayload.numLayer < 12) {
       // Worker returned degraded/faithful fallback: single-layer delta. Keep it honest.

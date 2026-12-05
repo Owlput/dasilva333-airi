@@ -13,7 +13,7 @@ import { getDefaultKokoroModel, KOKORO_MODELS } from '@proj-airi/inference-kokor
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 import { detectWebGPU, getCachedWebGPUCapabilities, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 
-import { getKokoroEngine, getWebRwkvAdapter, unwrapContractResult } from '../libs/inference'
+import { getKokoroEngine, getWebRwkvEngine, unwrapContractResult } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
 import { useModelPreload } from './use-model-preload'
 
@@ -72,8 +72,8 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
       tasks.push({
         modelId: `web-rwkv-${modelUrl}`,
         loader: async (signal) => {
-          const adapter = await getWebRwkvAdapter()
-          await adapter.loadModel(modelUrl, vocab, { signal })
+          const engine = await getWebRwkvEngine()
+          unwrapContractResult(await engine.activate({ model: modelUrl, vocab, signal }))
         },
       })
     }

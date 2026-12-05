@@ -12,8 +12,9 @@ import {
 import {
   DEFAULT_WEB_RWKV_MODEL,
   formatBytes,
-  getWebRwkvAdapter,
+  getWebRwkvEngine,
   isModelCached,
+  unwrapContractResult,
   WEB_RWKV_MODELS,
 } from '@proj-airi/stage-ui/libs/inference'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -241,10 +242,12 @@ async function runBenchmark() {
   let tokensEmitted = 0
 
   try {
-    const adapter = await getWebRwkvAdapter()
+    const engine = await getWebRwkvEngine()
 
     testStatusMessage.value = 'Loading model weights...'
-    await adapter.loadModel(model.value, vocab.value || undefined, {
+    unwrapContractResult(await engine.activate({
+      model: model.value,
+      vocab: vocab.value || undefined,
       quantization: quantization.value,
       onProgress: (p) => {
         if (p.percent !== undefined)
@@ -253,7 +256,7 @@ async function runBenchmark() {
           testStatusMessage.value = p.message
       },
       signal,
-    })
+    }))
 
     await refreshCacheStatus()
 
@@ -266,7 +269,7 @@ async function runBenchmark() {
     const thinkStripper = enableG1Prefill.value ? createThinkPrefixStripper() : (s: string) => s
     const genStart = performance.now()
 
-    await adapter.generate({
+    for await (const event of engine.generate({
       prompt: formattedPrompt,
       maxTokens: testMaxTokens.value,
       temperature: testTemperature.value,
@@ -274,13 +277,13 @@ async function runBenchmark() {
       presencePenalty: 0.4,
       countPenalty: 0.4,
       penaltyDecay: 0.996,
-    }, {
-      onToken: (chunk) => {
+    }, { signal })) {
+      if (event.type === 'delta') {
         if (!firstTokenTime) {
           firstTokenTime = performance.now()
           metrics.value.ttftMs = Math.round(firstTokenTime - genStart)
         }
-        const stripped = thinkStripper(chunk)
+        const stripped = thinkStripper(event.text)
         if (stripped) {
           generatedOutput.value += stripped
           tokensEmitted++
@@ -290,9 +293,13 @@ async function runBenchmark() {
             metrics.value.tokensPerSec = Number((tokensEmitted / elapsedSec).toFixed(1))
           }
         }
-      },
-      signal,
-    })
+      }
+      else if (event.type === 'error') {
+        // A stream has no return value to carry the failure; re-raise it here so
+        // the catch below reports it like any other failed benchmark.
+        unwrapContractResult({ ok: false, error: event.error })
+      }
+    }
 
     const totalDuration = performance.now() - genStart
     metrics.value.totalMs = Math.round(totalDuration)

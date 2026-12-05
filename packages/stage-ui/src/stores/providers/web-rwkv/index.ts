@@ -5,7 +5,7 @@ import type { ChatMessage } from './format'
 
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWebRwkvAdapter, resolveWebRwkvQuantization } from '../../../libs/inference'
+import { drainGenerate, getWebRwkvEngine, resolveWebRwkvQuantization, unwrapContractResult } from '../../../libs/inference'
 import { buildRwkvPrompt, createThinkPrefixStripper, openAIChatChunk, openAIChatCompletion, SSE_DONE } from './format'
 
 export { buildRwkvPrompt, createThinkPrefixStripper } from './format'
@@ -53,7 +53,7 @@ interface OpenAIChatBody {
  * - A {@link ChatProvider} whose `chat()` yields an OpenAI-compatible endpoint;
  *   its `fetch` intercepts `/chat/completions`, builds an RWKV "World" prompt from
  *   the messages, and streams the in-browser model's output as SSE (or a single
- *   JSON body when `stream` is false) — see {@link getWebRwkvAdapter}.
+ *   JSON body when `stream` is false) — see {@link getWebRwkvEngine}.
  */
 export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): ChatProvider {
   const defaultModelUrl = config.model || DEFAULT_WEB_RWKV_MODEL
@@ -74,16 +74,21 @@ export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): C
         }
         const prompt = buildRwkvPrompt(body.messages ?? [], { enableG1Prefill })
 
-        const adapter = await getWebRwkvAdapter()
-        // Load-on-demand and reload when the selected model/vocab/quantization differs from
-        // what's loaded (the adapter is a singleton shared across requests).
+        const engine = await getWebRwkvEngine()
+        // Activate on demand and re-activate when the selected model/vocab/quantization
+        // differs from what's loaded (the engine is a singleton shared across requests).
         // G1 catalog models resolve quant to FP16 (quant kernels garble G1 output).
         const effectiveQuantization = resolveWebRwkvQuantization(modelUrl, quantization)
-        if (adapter.state !== 'ready'
-          || adapter.manifest?.model !== modelUrl
-          || adapter.manifest?.vocab !== (vocabUrl ?? '')
-          || adapter.manifest?.quantization !== effectiveQuantization) {
-          await adapter.loadModel(modelUrl, vocabUrl, { quantization: effectiveQuantization, signal: init?.signal ?? undefined })
+        if (engine.state !== 'ready'
+          || engine.loaded?.model !== modelUrl
+          || engine.loaded?.vocab !== (vocabUrl ?? '')
+          || engine.loaded?.quantization !== effectiveQuantization) {
+          unwrapContractResult(await engine.activate({
+            model: modelUrl,
+            vocab: vocabUrl,
+            quantization,
+            signal: init?.signal ?? undefined,
+          }))
         }
 
         const request: WebRwkvGenerateRequest = {
@@ -108,14 +113,19 @@ export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): C
             async start(controller) {
               try {
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelUrl, { role: 'assistant' }, null)))
-                await adapter.generate(request, {
-                  signal: init?.signal ?? undefined,
-                  onToken: (text) => {
-                    const content = stripThinkPrefix(text)
+                for await (const event of engine.generate(request, { signal: init?.signal ?? undefined })) {
+                  if (event.type === 'delta') {
+                    const content = stripThinkPrefix(event.text)
                     if (content)
                       controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelUrl, { content }, null)))
-                  },
-                })
+                  }
+                  else if (event.type === 'error') {
+                    // A stream has no return value to carry the failure, so the
+                    // terminal error event is re-raised into the SSE stream — as
+                    // `AbortError` when cancelled, `TimeoutError` when wedged.
+                    unwrapContractResult({ ok: false, error: event.error })
+                  }
+                }
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelUrl, {}, 'stop')))
                 controller.enqueue(encoder.encode(SSE_DONE))
                 controller.close()
@@ -132,7 +142,7 @@ export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): C
           })
         }
 
-        const text = await adapter.generate(request, { signal: init?.signal ?? undefined })
+        const text = unwrapContractResult(await drainGenerate(engine.generate(request, { signal: init?.signal ?? undefined })))
         // Drop the fake-think prefill's leftover `>` (see buildRwkvPrompt). Token
         // usage isn't tracked on the JS side (the worker owns tokenization), so
         // usage counts are reported as 0.
