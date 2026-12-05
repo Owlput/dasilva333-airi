@@ -1,0 +1,35 @@
+{
+  "name": "@proj-airi/inference-onnxruntime",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local inference worker entries built on onnxruntime-web: laya, moss, pocket-tts",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "plugins/inference-onnxruntime"
+  },
+  "exports": {
+    "./laya/worker.ts": "./src/laya/worker.ts",
+    "./moss/worker.ts": "./src/moss/worker.ts",
+    "./pocket-tts/worker.ts": "./src/pocket-tts/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "@moeru/eventa": "catalog:",
+    "@proj-airi/inference-sdk": "workspace:^",
+    "onnxruntime-web": "^1.24.2"
+  },
+  "devDependencies": {
+    "vite": "catalog:"
+  }
+}

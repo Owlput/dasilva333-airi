@@ -1,0 +1,27 @@
+{
+  "name": "@proj-airi/inference-needle",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Needle worker entry (no inference framework dependency)",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "plugins/inference-needle"
+  },
+  "exports": {
+    "./needle/worker.ts": "./src/needle/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vite": "catalog:"
+  }
+}

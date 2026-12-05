@@ -10,12 +10,12 @@ This skill provides comprehensive guidelines and exact code paths for local brow
 
 ## 1. Overview & Surface Map
 
-AIRI executes local neural models directly in the browser via dedicated Web Worker threads:
-- **Kokoro TTS Worker**: Local neural speech synthesis (`packages/stage-ui/src/workers/kokoro/`).
-- **Whisper STT Worker**: Local speech-to-text inference with Eventa server streaming (`packages/stage-ui/src/libs/workers/worker.ts`, adapter at `packages/inference-sdk/src/adapters/whisper.ts`, provider `whisper-local`).
-- **WebLLM Worker**: Local LLM text generation (`packages/stage-ui/src/workers/web-llm/`).
-- **Web-RWKV Worker**: Local RWKV-7 RNN model execution (`packages/stage-ui/src/workers/web-rwkv/`).
-- **Moondream VLM Worker**: Local 1.6B vision-language model inference (`packages/stage-ui/src/workers/moondream/`, adapter at `packages/inference-sdk/src/adapters/moondream.ts`, provider `moondream-local`).
+AIRI executes local neural models directly in the browser via dedicated Web Worker threads. The entries live in per-framework plugin packages (`plugins/inference-*`), one worker per engine:
+- **Kokoro TTS Worker**: Local neural speech synthesis (`plugins/inference-kokoro/src/kokoro/worker.ts`).
+- **Whisper STT Worker**: Local speech-to-text inference with Eventa server streaming (`plugins/inference-transformers/src/whisper/worker.ts`, adapter at `packages/inference-sdk/src/adapters/whisper.ts`, provider `whisper-local`).
+- **WebLLM Worker**: Local LLM text generation (`plugins/inference-web-llm/src/web-llm/worker.ts`).
+- **Web-RWKV Worker**: Local RWKV-7 RNN model execution (`plugins/inference-web-rwkv/src/web-rwkv/worker.ts`).
+- **Moondream VLM Worker**: Local 1.6B vision-language model inference (`plugins/inference-transformers/src/moondream/worker.ts`, adapter at `packages/inference-sdk/src/adapters/moondream.ts`, provider `moondream-local`).
 - **Apple Core AI Bridge**: Hardware-accelerated speculative dialogue and on-device vision via Apple Neural Engine (ANE) and Metal (`NativeAI` bridge).
 
 VRAM budget accounting, WebGPU hardware feature detection, memory pressure telemetry, and worker load queues are coordinated by `GpuResourceCoordinator`.
@@ -37,11 +37,18 @@ The infrastructure is the `@proj-airi/inference-sdk` package (`packages/inferenc
 - `packages/stage-ui/src/libs/inference/runtime.ts` — The app's binding: one `?worker&url` import per engine (the SDK cannot own worker entry points), `updateInferenceStatus`/`removeInferenceStatus` as the status sink, and `NativeAI` as the native model cache. Side-effect module, loaded by `libs/inference/index.ts` above its re-exports of the SDK.
 
 ### Local Worker Locations
-- `packages/stage-ui/src/workers/kokoro/` — Kokoro WASM/WebGPU TTS worker implementation.
-- `packages/stage-ui/src/libs/workers/worker.ts` — Eventa WebGPU/WASM Whisper STT worker.
-- `packages/stage-ui/src/workers/web-llm/` — WebLLM (TVM WebGPU) worker implementation.
-- `packages/stage-ui/src/workers/web-rwkv/` — Web-RWKV WebGPU worker implementation.
-- `packages/stage-ui/src/workers/moondream/` — Moondream2 (`Xenova/moondream2`) WebGPU/WASM VLM worker (`Moondream1ForConditionalGeneration`). Adapter at `packages/inference-sdk/src/adapters/moondream.ts`, chat provider with `/chat/completions` interception at `packages/stage-ui/src/stores/providers/moondream/index.ts`.
+Engine entries moved out of the app into one private, source-only package per framework. Each package exports one `src/<engine>/worker.ts` per engine.
+
+- `plugins/inference-transformers/src/{whisper,vad,blip,moondream,attention-guard,background-removal}/` — `@huggingface/transformers` engines (attention-guard also uses `tesseract.js` for its OCR stage).
+- `plugins/inference-onnxruntime/src/{laya,moss,pocket-tts}/` — `onnxruntime-web` engines; `moss/` carries ~9k lines of vendored `.js`.
+- `plugins/inference-kokoro/src/kokoro/worker.ts` — Kokoro TTS via `kokoro-js`.
+- `plugins/inference-web-llm/src/web-llm/worker.ts` — WebLLM (TVM WebGPU).
+- `plugins/inference-web-rwkv/src/web-rwkv/` — Web-RWKV WebGPU worker plus `cache.ts`, `safetensors.ts`, `stop.ts` and the RWKV World vocab JSON.
+- `plugins/inference-needle/src/needle/worker.ts` — procedural, no framework dependency.
+
+Still in the app, on purpose: `packages/stage-ui/src/workers/vad/{index,manager,vad}.ts` (main-thread VAD classes), `packages/stage-ui/src/workers/kokoro/{index,types,constants}.ts` (legacy manager + UI model catalog), and `packages/stage-ui/src/libs/workers/search/` (the second worker stack).
+
+Moondream detail: `Moondream1ForConditionalGeneration` from `Xenova/moondream2`; adapter at `packages/inference-sdk/src/adapters/moondream.ts`, chat provider with `/chat/completions` interception at `packages/stage-ui/src/stores/providers/moondream/index.ts`.
 
 ### Related Specs
 - `docs/design-local-whisper-stt.md` — Comprehensive design doc for Local Whisper STT engine, Eventa worker, GPU queuing, and single-tenant cache.
@@ -50,16 +57,17 @@ The infrastructure is the `@proj-airi/inference-sdk` package (`packages/inferenc
 ## 3. Core SOPs & Guidelines
 
 ### 1. Registering a New Local Inference Worker
-1. Place the worker entry script under `packages/stage-ui/src/workers/<name>/` or `packages/stage-ui/src/libs/workers/`.
+1. Place the worker entry at `plugins/inference-<framework>/src/<name>/worker.ts`, adding the package if the framework has none yet.
 2. Wrap the worker using `createGpuWorkerHost` in the adapter to inherit single-tenant lifecycle management, GPU slot locking (`runOnGpu`), device-loss telemetry, and OOM circuit breaking.
 3. Catch all worker errors and serialize them with `serializeWorkerError(error)` before re-throwing or posting to avoid `DataCloneError`.
 4. Add a thin adapter in `packages/inference-sdk/src/adapters/`, spawn the worker with `createEngineWorker('<kind>')` from `src/runtime.ts`, and register the worker URL in the app's `packages/stage-ui/src/libs/inference/runtime.ts` (add the kind to `InferenceEngineKind` in the SDK).
 
 ### 1b. Where an Engine Binding Lives
-- **Worker script** → `packages/stage-ui/src/workers/<name>/` (app-owned; Vite must see the literal entry).
+- **Worker script** → `plugins/inference-<framework>/src/<name>/worker.ts`. The plugin owns the entry, so Vite must see the literal `?worker&url` import in app code pointing at the package path (cross-package worker URLs are still being proven — see §9.1 of `docs/design-worker-management.md`).
 - **Adapter + its types** → `packages/inference-sdk/src/adapters/<name>.ts`; shared I/O shapes go in `src/engines/<name>.ts` so the worker can import them without pulling the adapter.
 - **Worker URL + status sink + native cache** → `packages/stage-ui/src/libs/inference/runtime.ts` (injected at import time).
 - App code imports the barrel `@proj-airi/stage-ui/libs/inference` (never an adapter file) so the runtime is configured before any adapter runs.
+- New generic workers (not engines) should be built on `packages/worker-sdk`: declare a contract with `defineWorkerContract`, serve it with `serveWorker(runtime, connection)`, consume it with `createWorkerClient({ contract, transport })`. The layer is transport-agnostic — `./transport/eventa-main` + `./transport/eventa-worker` for Eventa over a `Worker`, `./transport/in-memory` for the same thread — and owns spawn, prime, capability gating, fault normalization, restart and liveness. Inference engines are **not** migrated onto it yet.
 
 ### 2. Multi-Window Inference & Single-Owner Leader Architecture
 In Electron or multi-tab web, each BrowserWindow or tab possesses an isolated V8 heap.
@@ -99,7 +107,8 @@ In Electron or multi-tab web, each BrowserWindow or tab possesses an isolated V8
 ## 5. Verification Workflows
 
 - **Inference Suite Tests**: `pnpm -F @proj-airi/inference-sdk test` — the infrastructure suites (protocol, contract, gate, ledger, residency host, composed stack) plus the engine-adapter suites that moved here (`src/adapters/*.test.ts`, `src/cache-utils.test.ts`). `pnpm -F @proj-airi/stage-ui test:run src/libs/inference/` now finds no suites: everything under `libs/inference/` is the app binding and its barrel.
-- **Typecheck**: `pnpm -F @proj-airi/inference-sdk typecheck` and `pnpm -F @proj-airi/stage-ui typecheck`
+- **Worker Layer Tests**: `pnpm -F @proj-airi/worker-sdk test` — 6 suites / 64 tests over both transports; `pnpm -F @proj-airi/worker-sdk typecheck`.
+- **Typecheck**: `pnpm -F @proj-airi/inference-sdk typecheck`, `pnpm -F @proj-airi/stage-ui typecheck`, and `pnpm -F @proj-airi/inference-<framework> typecheck` for each plugin package. Note that a stale `?worker&url` path is **invisible** to `tsc` (Vite's client types declare a wildcard module for it) and only fails at build time.
 - **Hardware Check**: Test WebGPU availability in DevTools console via `navigator.gpu.requestAdapter()`.
 
 ### Authoritative Design & Architecture Documents
@@ -114,7 +123,7 @@ In Electron or multi-tab web, each BrowserWindow or tab possesses an isolated V8
 - [docs/proposal-moss-tts-nano-provider-unified-webgpu.md](docs/proposal-moss-tts-nano-provider-unified-webgpu.md) — MOSS TTS nano provider unified WebGPU proposal.
 - [docs/research-moss-tts-nano-report.md](docs/research-moss-tts-nano-report.md) — MOSS TTS nano research report.
 - [docs/design-vram-eviction-and-standby-hibernation.md](docs/design-vram-eviction-and-standby-hibernation.md) — VRAM eviction, LRU pressure reclamation, and multi-tier standby hibernation specification.
-- [docs/design-worker-management.md](docs/design-worker-management.md) — the generic worker layer (contract registry, `serveWorker`, `createWorkerClient`, prime handshake, restart and liveness) with local inference as its first consumer and the semantic-search worker as its second. Covers the current 13-entry inventory, the engine plugin split by framework, and the migration phases.
+- [docs/design-worker-management.md](docs/design-worker-management.md) — the generic worker layer (`packages/worker-sdk`: contract registry, `serveWorker`, `createWorkerClient`, prime handshake, transport seam, restart and liveness) with local inference as its first consumer and the semantic-search worker as its second. Covers the entry inventory, the `plugins/inference-*` split by framework, the migration status, and the adaptation gap.
 
 ## Related Skills & References
 

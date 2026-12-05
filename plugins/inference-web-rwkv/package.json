@@ -1,0 +1,36 @@
+{
+  "name": "@proj-airi/inference-web-rwkv",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local RWKV-7 worker entry built on @cryscan/web-rwkv-wasm, plus its safetensors and stop-sequence helpers",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "plugins/inference-web-rwkv"
+  },
+  "exports": {
+    "./web-rwkv/worker.ts": "./src/web-rwkv/worker.ts",
+    "./safetensors": "./src/web-rwkv/safetensors.ts",
+    "./stop": "./src/web-rwkv/stop.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cryscan/web-rwkv-wasm": "catalog:",
+    "@moeru/eventa": "catalog:",
+    "@proj-airi/inference-sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@proj-airi/inference-transformers",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local inference worker entries built on @huggingface/transformers: whisper, vad, blip, moondream, attention-guard, background-removal",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "plugins/inference-transformers"
+  },
+  "exports": {
+    "./whisper/worker.ts": "./src/whisper/worker.ts",
+    "./vad/worker.ts": "./src/vad/worker.ts",
+    "./blip/worker.ts": "./src/blip/worker.ts",
+    "./moondream/worker.ts": "./src/moondream/worker.ts",
+    "./attention-guard/worker.ts": "./src/attention-guard/worker.ts",
+    "./background-removal/worker.ts": "./src/background-removal/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "@moeru/eventa": "catalog:",
+    "@moeru/std": "catalog:",
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/stage-shared": "workspace:^",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.68",
+    "vite": "catalog:"
+  }
+}

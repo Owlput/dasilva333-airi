@@ -1,0 +1,40 @@
+{
+  "name": "@proj-airi/worker-sdk",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transport-agnostic worker lifecycle: one contract per worker, a serve shell, a client with primed capabilities, fault normalization, restart and liveness",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/worker-sdk"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./contract": "./src/contract.ts",
+    "./faults": "./src/faults.ts",
+    "./serve": "./src/serve.ts",
+    "./transport/eventa-main": "./src/transport/eventa-main.ts",
+    "./transport/eventa-worker": "./src/transport/eventa-worker.ts",
+    "./transport/in-memory": "./src/transport/in-memory.ts",
+    "./transport/types": "./src/transport/types.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@moeru/eventa": "catalog:"
+  },
+  "devDependencies": {
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

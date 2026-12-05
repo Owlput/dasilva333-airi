@@ -211,23 +211,25 @@ interface ProviderMetadata {
 - **Model catalog & timeouts**: `packages/inference-sdk/src/constants.ts`.
 - **Injection surface**: `packages/inference-sdk/src/runtime.ts` — `configureInferenceRuntime({ createWorker, updateStatus, removeStatus, nativeModelCache })`, `createEngineWorker(kind)`, `getNativeModelCache()`. The three things the SDK cannot own (worker script URLs, reactive status state, the native bridge) are injected here once; adapters call it and never learn a worker URL. Status shape: `src/status.ts`. Engine metadata: `src/engines/` (`web-llm.ts`, `kokoro.ts` voice catalog, `vad.ts` I/O shapes). Cache keys: `src/cache-key.ts`.
 - **WebGPU detection**: `packages/stage-shared/src/webgpu/detect.ts`.
-- **Workers vs Adapters**: Worker implementations live in **`packages/stage-ui/src/workers/`** (`kokoro`, `web-llm`, `web-rwkv`, `vad`, `blip`, `moondream`, `attention-guard`, `background-removal`, `moss`, `pocket-tts`) and thin **adapters** live in **`packages/inference-sdk/src/adapters/`** (one module per engine, plus `cache-utils.ts` and `laya-engine.ts` in `src/`). The workers stay app-side (the SDK cannot own worker entry points); the adapters are engine-agnostic bindings and reach the app only through `src/runtime.ts`. The app's binding lives in **`packages/stage-ui/src/libs/inference/runtime.ts`** (one `?worker&url` import per engine + the status sink + `NativeAI` cache); `libs/inference/index.ts` imports it for its side effect and then re-exports the SDK. **Exception**: the `whisper` worker is at `libs/workers/worker.ts`, not under `workers/`.
+- **Generic worker lifecycle**: `packages/worker-sdk/` (`@proj-airi/worker-sdk`) — contract (`defineWorkerContract`, `unaryOp`/`streamOp`), serve shell (`serveWorker`), client (`createWorkerClient`: lazy spawn, single-flight prime, capability gate, fault normalization, bounded restart, liveness), fault vocabulary (`WorkerFault`, `WorkerFaultError`), and the transport seam (`src/transport/types.ts`). **Transport-agnostic**: the layer knows nothing about threads or Eventa; `./transport/eventa-main` + `./transport/eventa-worker` are the Web Worker implementation and `./transport/in-memory` is the same-thread one. 6 suites / 64 tests.
+- **Engine plugins**: the 13 worker entries moved out of the app into one private, source-only package per framework — `plugins/inference-transformers` (whisper, vad, blip, moondream, attention-guard, background-removal), `plugins/inference-onnxruntime` (laya, moss, pocket-tts), `plugins/inference-kokoro`, `plugins/inference-web-llm`, `plugins/inference-web-rwkv`, `plugins/inference-needle`. One entry per engine inside each package; 28 files / 16,396 lines in total.
+- **Workers vs Adapters**: engine worker implementations live in **`plugins/inference-*/src/<engine>/worker.ts`**; thin **adapters** live in **`packages/inference-sdk/src/adapters/`** (one module per engine, plus `cache-utils.ts` and `laya-engine.ts` in `src/`). The adapters are engine-agnostic bindings and reach the app only through `src/runtime.ts`. The app's binding lives in **`packages/stage-ui/src/libs/inference/runtime.ts`** (one `?worker&url` import per engine + the status sink + `NativeAI` cache); `libs/inference/index.ts` imports it for its side effect and then re-exports the SDK. **The adaptation to the new plugin paths is still pending** — `runtime.ts` points at the vacated `stage-ui/src/workers/` paths, which `tsc` cannot see because `vite/client` declares a wildcard for `*?worker&url`; only a Vite build catches it.
 
-- **Worker management**: [`docs/design-worker-management.md`](./design-worker-management.md) — the generic worker layer (contract registry, `serveWorker` shell, `createWorkerClient`, prime handshake), with local inference as its first consumer and the semantic-search worker as the second that keeps it honest. Covers the 13-entry inventory, the plugin split by framework, and the migration phases. The injection seam is shipped; the generic layer is proposed.
+- **Worker management**: [`docs/design-worker-management.md`](./design-worker-management.md) — the generic worker layer (contract registry, `serveWorker` shell, `createWorkerClient`, prime handshake, transport seam), with local inference as its first consumer and the semantic-search worker as the second that keeps it honest. Covers the entry inventory, the plugin split by framework, and the migration phases. The injection seam, the generic layer and the engine move are shipped; **no consumer is migrated yet** and the app still points at the vacated worker paths (§9.1 of that document).
 
 ### Local TTS Reference (Kokoro)
-- **Worker**: `packages/stage-ui/src/workers/kokoro/worker.ts`
+- **Worker**: `plugins/inference-kokoro/src/kokoro/worker.ts`
 - **Adapter**: `packages/inference-sdk/src/adapters/kokoro.ts` — uses load queue, GPU coordinator, device-loss promotion. Voice catalog: `packages/inference-sdk/src/engines/kokoro.ts`.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/speech/kokoro-local.vue`
 
 ### Local VLM Reference (Moondream2)
-- **Worker**: `packages/stage-ui/src/workers/moondream/worker.ts`
+- **Worker**: `plugins/inference-transformers/src/moondream/worker.ts`
 - **Adapter**: `packages/inference-sdk/src/adapters/moondream.ts` — uses `createGpuWorkerHost`, priority queuing, OOM circuit breaker.
 - **Provider store**: `packages/stage-ui/src/stores/providers/moondream/index.ts` — `createMoondreamChatProvider` implementing `ChatProvider` with `/chat/completions` interception.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/chat/moondream-local.vue`
 
 ### Local LLM Reference (Web-RWKV)
-- **Worker**: `packages/stage-ui/src/workers/web-rwkv/worker.ts` — WebGPU RNN executor using `@cryscan/web-rwkv-wasm`.
+- **Worker**: `plugins/inference-web-rwkv/src/web-rwkv/worker.ts` — WebGPU RNN executor using `@cryscan/web-rwkv-wasm`.
 - **Adapter**: `packages/inference-sdk/src/adapters/web-rwkv.ts` — manages OPFS cache, VRAM estimates, load tokens, and quantization resolution.
 - **Provider store**: `packages/stage-ui/src/stores/providers/web-rwkv/index.ts` — `createWebRwkvChatProvider` with single-slot model caching and streaming chat loops.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/chat/web-rwkv.vue`
@@ -308,10 +310,11 @@ Microphone → VadDetector → AudioBuffer → STTProvider inference → text �
 | **Voice profiles** | `settings/speech/voice-profiles` (localStorage) — `VoiceProfile[]` with effects (pitch, rate, volume, equalizer, ASMR, radio, robot, reverb, spatial) and UST (universal speech transformer) config |
 | **UST processing** | Packaged within the provider fetch flow — strips asterisks, mutes narrative brackets, replaces tildes, strips emojis before text reaches TTS |
 | **Audio Studio** | [`feat-audio-studio.md`](./feat-audio-studio.md) — full spec for the voice profile management UI |
-| **Kokoro worker** | `packages/stage-ui/src/workers/kokoro/worker.ts` — reference local TTS implementation |
+| **Kokoro worker** | `plugins/inference-kokoro/src/kokoro/worker.ts` — reference local TTS implementation |
 | **Kokoro adapter** | `packages/inference-sdk/src/adapters/kokoro.ts` — load queue, GPU coordinator, device-loss promotion, WAV encoding |
-| **Whisper worker** | `packages/stage-ui/src/libs/workers/worker.ts` — reference local STT implementation (note: lives under `libs/workers/`, NOT `workers/`) |
+| **Whisper worker** | `plugins/inference-transformers/src/whisper/worker.ts` — reference local STT implementation |
 | **Whisper adapter** | `packages/inference-sdk/src/adapters/whisper.ts` |
+| **Generic worker lifecycle** | `packages/worker-sdk/` — contract, serve shell, client, transports; see [`design-worker-management.md`](./design-worker-management.md) |
 | **Audio Studio UST proposal** | [`proposal-higgs-audio-v3-tts-integration.md`](./proposal-higgs-audio-v3-tts-integration.md) |
 | **MOSS-TTS-Nano proposal** | [`proposal-moss-tts-nano-provider-unified-webgpu.md`](./proposal-moss-tts-nano-provider-unified-webgpu.md) |
 | **Conversational Pacing & Thinking Fillers proposal** | [`proposal-conversational-pacing-thinking-fillers.md`](./proposal-conversational-pacing-thinking-fillers.md) — dynamic audio thinking fillers, CoT cue interception, post-CoT text velocity |
@@ -537,13 +540,17 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | :--- | :--- |
 | `packages/stage-ui` | Core business logic, components, Pinia stores, database layer |
 | `packages/inference-sdk` | Local inference SDK: wire contract, GPU gate, VRAM ledger, worker residency host, per-engine adapters, cache utilities, Laya session |
+| `packages/worker-sdk` | Generic worker lifecycle: contract, serve shell, client, prime handshake, faults, restart, liveness, pluggable transports |
+| `plugins/inference-transformers` | Engine workers on `@huggingface/transformers`: whisper, vad, blip, moondream, attention-guard, background-removal |
+| `plugins/inference-onnxruntime` | Engine workers on `onnxruntime-web`: laya, moss, pocket-tts |
+| `plugins/inference-kokoro` · `plugins/inference-web-llm` · `plugins/inference-web-rwkv` · `plugins/inference-needle` | One engine each, one framework dependency each |
 | `packages/stage-ui/src/stores/modules/` | All feature modules (consciousness, speech, hearing, vision, discord, artistry, etc.) |
 | `packages/stage-ui/src/stores/chat/` | Chat-specific stores (session, stream, context, orchestrator) & decomposed pure helpers (error-formatter, tool-bridge, intrusions, grounding-assembler) |
 | `packages/stage-ui/src/stores/providers/` | Provider adapter helpers and converters |
 | `packages/stage-ui/src/database/` | `storage.ts` + `repos/` (persistence layer) |
 | `packages/stage-ui/src/libs/inference/` | The app's binding to the SDK: `runtime.ts` (worker URLs + status sink + `NativeAI` cache) and a barrel that re-exports `@proj-airi/inference-sdk` |
 | `packages/stage-ui/src/libs/search/` | Semantic search index (`layered-memory.ts`) |
-| `packages/stage-ui/src/workers/` | Web Worker implementations (kokoro, whisper, moss-nano) |
+| `packages/stage-ui/src/workers/` | App-side engine residue: the main-thread VAD classes (`vad/`) and the legacy Kokoro manager + UI model catalog (`kokoro/`). The worker entries themselves moved to `plugins/inference-*`; `libs/workers/search/` is the second worker stack |
 | `packages/stage-ui/src/composables/` | Business-oriented Vue composables |
 | `packages/stage-ui/src/components/scenarios/` | Scenario-specific UI components |
 | `packages/stage-ui-three` | Three.js 3D rendering, VRM |
