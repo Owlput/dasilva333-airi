@@ -3,16 +3,14 @@
  *
  * Payload/response shapes for the WebLLM worker. Kept DOM-free so both the
  * main-thread adapter and the worker import them without pulling in the MLC
- * runtime. The Eventa event *definitions* live in `libs/inference/contract.ts`
- * alongside every other inference worker (AGENTS.md: define Eventa events once
- * in a shared module); this module holds only the WebLLM-specific types.
+ * runtime. The Eventa event *definitions* live in `./contract.ts` alongside
+ * every other inference worker (AGENTS.md: define Eventa events once in a
+ * shared module); this module holds only the WebLLM-specific types.
  *
  * Transport & streaming mirror web-rwkv: load is a server-streaming invoke
  * (`progress` items then one terminal `ready`), generate is a server-streaming
  * invoke emitting decoded text deltas, unload is a unary invoke.
  */
-
-import type { LoadStreamItem } from '../../libs/inference/contract'
 
 /**
  * A single WebLLM model entry the user can select. Curated entries carry the
@@ -82,5 +80,3 @@ export interface WebLlmGenerateRequest {
 export interface WebLlmGenerateChunk {
   text: string
 }
-
-export type { LoadStreamItem }

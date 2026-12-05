@@ -2,7 +2,7 @@ import type { System1Response } from '../../types'
 
 import { z } from 'zod'
 
-import { downloadLayaModel, runLayaSystemOne } from '../../../inference/laya-engine'
+import { downloadLayaModel, runLayaSystemOne } from '../../../inference'
 import { defineProvider } from '../registry'
 
 const layaLocalConfigSchema = z.object({

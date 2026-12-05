@@ -1,7 +1,7 @@
 /**
  * web-rwkv (WebGPU RWKV) Web Worker entry point.
  *
- * Speaks the Eventa inference contract (see `libs/inference/contract.ts`): load
+ * Speaks the Eventa inference contract (see `@proj-airi/inference-sdk/contract`): load
  * is a server-streaming invoke (download/convert/compile progress then a terminal
  * `ready`); generate is a server-streaming invoke that emits decoded text chunks.
  *
@@ -13,13 +13,13 @@
  */
 
 import type { ModelInfo, Session as SessionInstance } from '@cryscan/web-rwkv-wasm'
-
 import type {
   LoadStreamItem,
   WebRwkvGenerateChunk,
   WebRwkvGenerateRequest,
   WebRwkvLoadRequest,
-} from '../../libs/inference/contract'
+} from '@proj-airi/inference-sdk/contract'
+
 import type { ModelCacheWriter } from './cache'
 
 import init, {
@@ -36,18 +36,18 @@ import wasmUrl from '@cryscan/web-rwkv-wasm/web_rwkv_wasm_bg.wasm?url'
 
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
+import {
+  webRwkvGenerateEvent,
+  webRwkvLoadEvent,
+  webRwkvStateDeltaEvent,
+  webRwkvUnloadEvent,
+} from '@proj-airi/inference-sdk/contract'
 
 // Bundled RWKV "World" tokenizer vocab (rwkv_vocab_v20230424). Imported as a URL
 // asset so it is fetched (not parsed into JS then re-stringified) — Tokenizer
 // wants the raw JSON string.
 import bundledVocabUrl from './rwkv_vocab_v20230424.json?url'
 
-import {
-  webRwkvGenerateEvent,
-  webRwkvLoadEvent,
-  webRwkvStateDeltaEvent,
-  webRwkvUnloadEvent,
-} from '../../libs/inference/contract'
 import { cacheKeyForModel, createCacheWriter, readCachedModel, readCachedPrefab, writeCachedPrefab } from './cache'
 import { countRwkvLayers, orientAdapterMatrix, readSafetensorsHeader, toF16Bytes } from './safetensors'
 import { createStopScanner } from './stop'

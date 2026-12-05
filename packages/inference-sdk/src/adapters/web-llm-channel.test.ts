@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSingleOwnerWebLlmAdapter, isMainWindow } from './web-llm-channel'
 
+// Leader election reads `window.location.hash`, so stand in a `window` object
+// under the Node test environment (the app's own vitest setup does the same).
+if (typeof window === 'undefined')
+  (globalThis as any).window = globalThis
+
 // Mock createWebLlmAdapter
 const mockLoadModel = vi.fn(async (_target: any, opts?: any) => {
   opts?.onProgress?.({ phase: 'download', percent: 50, message: 'Downloading...' })

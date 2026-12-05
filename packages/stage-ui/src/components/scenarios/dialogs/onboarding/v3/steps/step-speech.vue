@@ -8,7 +8,7 @@ import { stripMarkers, stripPacingEnvelopes } from '../../../../../../composable
 import { useLocalVoiceClone } from '../../../../../../composables/use-local-voice-clone'
 import { getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroAdapter } from '../../../../../../libs/inference/adapters/kokoro'
+import { getKokoroAdapter } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getMossAdapterInstance } from '../../../../../../stores/providers/moss-audio-utils'

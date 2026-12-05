@@ -2,7 +2,7 @@
  * web-rwkv (WebGPU RWKV) inference adapter.
  *
  * Talks to the web-rwkv worker over the Eventa inference contract
- * (`libs/inference/contract.ts`): load and generate are both server-streaming
+ * (`@proj-airi/inference-sdk/contract`): load and generate are both server-streaming
  * invokes (load emits progress then a terminal `ready`; generate emits decoded
  * text chunks). Worker lifecycle, the shared GPU slot, and device-loss
  * resilience are delegated to {@link createGpuWorkerHost} — so RWKV generation
@@ -22,12 +22,12 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { MODEL_NAMES, TIMEOUTS, WEB_RWKV_MODELS } from '../constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webRwkvGenerateEvent, webRwkvLoadEvent, webRwkvStateDeltaEvent } from '../contract'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 /** Options for {@link WebRwkvAdapter.generate}. */
 export interface WebRwkvGenerateOptions {
@@ -144,10 +144,7 @@ export function createWebRwkvAdapter(): WebRwkvAdapter {
 
   const host = createGpuWorkerHost<WebRwkvRpc>({
     modelId: MODEL_NAMES.WEB_RWKV,
-    createWorker: () => new Worker(
-      new URL('../../../workers/web-rwkv/worker.ts', import.meta.url),
-      { type: 'module' },
-    ),
+    createWorker: () => createEngineWorker('web-rwkv'),
     createRpc: createWebRwkvRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.WEB_RWKV)

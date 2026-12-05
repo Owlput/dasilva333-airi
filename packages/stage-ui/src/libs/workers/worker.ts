@@ -1,7 +1,7 @@
 /**
  * Whisper ASR Web Worker entry point.
  *
- * Speaks the Eventa inference contract (see `libs/inference/contract.ts`).
+ * Speaks the Eventa inference contract (see `@proj-airi/inference-sdk/contract`).
  * Load is a server-streaming invoke (progress chunks then a terminal `ready`);
  * transcribe is a server-streaming invoke that emits per-token progress updates
  * before the final decoded text.
@@ -15,8 +15,7 @@ import type {
   ProgressCallback,
   Tensor,
 } from '@huggingface/transformers'
-
-import type { InferenceDevice, LoadModelRequest, LoadStreamItem, WhisperTranscribeItem, WhisperTranscribeRequest } from '../inference/contract'
+import type { InferenceDevice, LoadModelRequest, LoadStreamItem, WhisperTranscribeItem, WhisperTranscribeRequest } from '@proj-airi/inference-sdk/contract'
 
 import {
   AutoProcessor,
@@ -29,13 +28,12 @@ import {
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
 import { errorMessageFrom } from '@moeru/std'
-
-import { MODEL_IDS } from '../inference/constants'
+import { MODEL_IDS } from '@proj-airi/inference-sdk/constants'
 import {
   whisperLoadEvent,
   whisperTranscribeEvent,
   whisperUnloadEvent,
-} from '../inference/contract'
+} from '@proj-airi/inference-sdk/contract'
 
 // Initialize HuggingFace environment
 env.allowLocalModels = false

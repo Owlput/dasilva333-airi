@@ -8,7 +8,7 @@ import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
-import { needleClient } from '../libs/inference/adapters/needle-client'
+import { needleClient } from '../libs/inference'
 import { createThinkingAudioFingerprintParams } from '../libs/pacing/pacing-cache'
 import { PacingPlaybackBridge, resolveFillerCandidate } from '../libs/pacing/pacing-playback-bridge'
 import { TurnPacingCoordinator } from '../libs/pacing/turn-pacing-coordinator'

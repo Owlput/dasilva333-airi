@@ -16,7 +16,7 @@
  * before it can feed `mimi_decoder`'s `latent` input.
  */
 
-import type { PocketTtsVoiceEmbedding } from '../../libs/inference/contract'
+import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
 
 import * as ort from 'onnxruntime-web'
 

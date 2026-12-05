@@ -1,13 +1,13 @@
-import type { InferenceDevice, LayaDecideRequest, LoadModelRequest, LoadStreamItem } from '../../libs/inference/contract'
+import type { InferenceDevice, LayaDecideRequest, LoadModelRequest, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 
 import { AutoTokenizer } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
+import { LAYA_CACHE_NAME } from '@proj-airi/inference-sdk/cache-utils'
+import { layaDecideEvent, layaLoadEvent, layaUnloadEvent } from '@proj-airi/inference-sdk/contract'
 
 import * as ort from 'onnxruntime-web'
 
-import { LAYA_CACHE_NAME } from '../../libs/inference/cache-utils'
-import { layaDecideEvent, layaLoadEvent, layaUnloadEvent } from '../../libs/inference/contract'
 import { decodeAnswers, QTYPES, renderOptions, serializeState, toInternal } from './prep'
 
 export const LAYA_HF_REPO = 'tozp/laya-onnx'

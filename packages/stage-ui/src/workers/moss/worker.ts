@@ -4,12 +4,12 @@
  * Last rebuilt: 2026-06-25T12:50:00Z
  */
 
-import type { LoadModelRequest, LoadStreamItem, MossGenerateChunk, MossGenerateRequest } from '../../libs/inference/contract'
+import type { LoadModelRequest, LoadStreamItem, MossGenerateChunk, MossGenerateRequest } from '@proj-airi/inference-sdk/contract'
 
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
+import { mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '@proj-airi/inference-sdk/contract'
 
-import { mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '../../libs/inference/contract'
 import { createBrowserOnnxTtsRuntime } from './browser_onnx_runtime.js'
 
 // Import NanoReaderBrowserModelStore onto globalThis

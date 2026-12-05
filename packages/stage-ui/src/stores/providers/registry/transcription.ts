@@ -13,6 +13,7 @@ import type { System1Provider } from '../../../libs/providers/types'
 import type { AliyunRealtimeSpeechExtraOptions } from '../aliyun/stream-transcription'
 import type { ModelInfo, ProviderMetadata } from '../types'
 
+import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { createOpenAI } from '@xsai-ext/providers/create'
 import {
@@ -22,7 +23,6 @@ import {
 } from '@xsai-ext/providers/utils'
 import { listModels } from '@xsai/model'
 
-import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '../../../libs/inference/constants'
 import { createAliyunNLSProvider as createAliyunNlsStreamProvider } from '../aliyun/stream-transcription'
 import { isBrowserAndMemoryEnough, logWarn, validateProviderBaseUrl } from '../helpers'
 import { buildOpenAICompatibleProvider } from '../openai-compatible-builder'

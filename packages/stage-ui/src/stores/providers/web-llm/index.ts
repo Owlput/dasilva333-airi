@@ -1,9 +1,9 @@
+import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web-llm'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import type { WebLlmGenerateRequest } from '../../../workers/web-llm/contract'
+import { DEFAULT_WEB_LLM_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWebLlmAdapter } from '../../../libs/inference/adapters/web-llm'
-import { DEFAULT_WEB_LLM_MODEL } from '../../../libs/inference/constants'
+import { getWebLlmAdapter } from '../../../libs/inference'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
 export interface WebLlmProviderConfig {

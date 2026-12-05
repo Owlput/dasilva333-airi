@@ -9,8 +9,8 @@ import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { consumeLoadStream, mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '../contract'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 export interface MossAdapter {
   /**
@@ -111,10 +111,7 @@ export function createMossAdapter(): MossAdapter {
 
   function ensureWorker(): Worker {
     if (!worker) {
-      worker = new Worker(
-        new URL('../../../workers/moss/worker.ts', import.meta.url),
-        { type: 'module' },
-      )
+      worker = createEngineWorker('moss')
       worker.addEventListener('error', () => {
         state = 'error'
       })

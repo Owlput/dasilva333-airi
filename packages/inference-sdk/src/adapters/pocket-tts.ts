@@ -10,8 +10,8 @@ import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent, pocketTtsUnloadEvent } from '../contract'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 export interface PocketTtsAdapter {
   /**
@@ -112,10 +112,7 @@ export function createPocketTtsAdapter(): PocketTtsAdapter {
 
   function ensureWorker(): Worker {
     if (!worker) {
-      worker = new Worker(
-        new URL('../../../workers/pocket-tts/worker.ts', import.meta.url),
-        { type: 'module' },
-      )
+      worker = createEngineWorker('pocket-tts')
       worker.addEventListener('error', () => {
         state = 'error'
       })

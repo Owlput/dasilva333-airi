@@ -1,7 +1,7 @@
 import type { BaseVAD, BaseVADConfig, VADEventCallback, VADEvents } from '../../libs/audio/vad'
-import type { VADAdapter } from '../../libs/inference/adapters/vad'
+import type { VADAdapter } from '../../libs/inference'
 
-import { createVADAdapter } from '../../libs/inference/adapters/vad'
+import { createVADAdapter } from '../../libs/inference'
 
 /**
  * Voice Activity Detection processor

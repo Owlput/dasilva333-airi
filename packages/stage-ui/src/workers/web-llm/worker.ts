@@ -2,7 +2,7 @@
  * WebLLM (`@mlc-ai/web-llm`) Web Worker entry point.
  *
  * Wraps `CreateMLCEngine` behind the Eventa inference contract (see
- * `libs/inference/contract.ts`): load is a server-streaming invoke (download /
+ * `@proj-airi/inference-sdk/contract`): load is a server-streaming invoke (download /
  * shader-compile progress then a terminal `ready`), generate is a
  * server-streaming invoke emitting decoded text deltas, unload is unary.
  *
@@ -21,23 +21,21 @@
  */
 
 import type { ModelRecord } from '@mlc-ai/web-llm'
-
-import type { LoadStreamItem } from '../../libs/inference/contract'
+import type { LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 import type {
   WebLlmGenerateChunk,
   WebLlmGenerateRequest,
   WebLlmLoadRequest,
-} from './contract'
+} from '@proj-airi/inference-sdk/engines/web-llm'
 
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
-
 import {
   webLlmGenerateEvent,
   webLlmLoadEvent,
   webLlmUnloadEvent,
-} from '../../libs/inference/contract'
-import { serializeWorkerError } from '../../libs/inference/protocol'
+} from '@proj-airi/inference-sdk/contract'
+import { serializeWorkerError } from '@proj-airi/inference-sdk/protocol'
 
 const { context } = createContext()
 

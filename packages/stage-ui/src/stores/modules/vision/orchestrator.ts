@@ -12,8 +12,9 @@
  * promotion discipline (attention budget + hysteresis cooldown).
  */
 
-import type { AttentionGuardAdapter } from '../../../libs/inference/adapters/attention-guard'
-import type { AttentionGuardProcessResult } from '../../../libs/inference/contract'
+import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
+
+import type { AttentionGuardAdapter } from '../../../libs/inference'
 import type { SentinelQuestionConfig } from '../airi-card'
 
 import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
@@ -21,7 +22,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { ATTENTION_GUARD_WORKLOAD_ID } from '../../../composables/vision/use-vision-workloads'
-import { createAttentionGuardAdapter } from '../../../libs/inference/adapters/attention-guard'
+import { createAttentionGuardAdapter } from '../../../libs/inference'
 import { shouldDegradeBackgroundWork } from '../../../utils/memory-sentinel'
 import { useChatOrchestratorStore } from '../../chat'
 import { useEntityLedgerStore } from '../../entity-ledger'

@@ -35,7 +35,7 @@ This document is a consolidated dump of links + architectural notes + open quest
 
 ### Unified inference protocol (worker message contract)
 
-- `packages/stage-ui/src/libs/inference/protocol.ts`
+- `packages/inference-sdk/src/protocol.ts`
   - Standard message types: `load-model`, `run-inference`, `cancel`, `unload-model`
   - Standard responses: `progress`, `model-ready`, `inference-result`, `error`
   - Notes on WebGPU reality: each worker owns its own `GPUDevice` (cannot share across workers).
@@ -45,15 +45,15 @@ This document is a consolidated dump of links + architectural notes + open quest
 This is currently **coordination**, not a shared GPU device:
 
 - **Serialized model loads** to avoid bandwidth/VRAM spikes:
-  - `packages/stage-ui/src/libs/inference/coordinator.ts`
+  - `packages/inference-sdk/src/coordinator.ts`
   - `getLoadQueue()` is used by adapters (Kokoro/Whisper).
 
 - **Cross‑model VRAM bookkeeping + pressure telemetry**:
-  - `packages/stage-ui/src/libs/inference/gpu-resource-coordinator.ts`
+  - `packages/inference-sdk/src/gpu-resource-coordinator.ts`
   - Tracks estimated allocations per model, emits `warning`/`critical`.
 
 - **Device‑loss telemetry + fallback**:
-  - `packages/stage-ui/src/libs/inference/protocol.ts` (`classifyError`, `DEVICE_LOSS` patterns)
+  - `packages/inference-sdk/src/protocol.ts` (`classifyError`, `DEVICE_LOSS` patterns)
   - Adapters record device-loss and can **promote subsequent loads to WASM**.
 
 ### Kokoro: current reference implementation for local TTS

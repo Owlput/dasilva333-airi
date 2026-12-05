@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import type { ProgressPayload } from '../../../../../../libs/inference/protocol'
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
+import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/stage-ui/composables'
 import { Button, FieldSelect } from '@proj-airi/ui'
@@ -15,8 +17,7 @@ import LockKeyPicker from '../components/lock-key-picker.vue'
 import SttProviderPicker from '../components/provider-picker-grid.vue'
 import SttTestBox from '../components/stt-test-box.vue'
 
-import { getWhisperAdapter } from '../../../../../../libs/inference/adapters/whisper'
-import { WHISPER_MODELS } from '../../../../../../libs/inference/constants'
+import { getWhisperAdapter } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline, useHearingStore } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'

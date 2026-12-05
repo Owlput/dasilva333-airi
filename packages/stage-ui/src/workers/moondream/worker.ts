@@ -8,13 +8,12 @@
  * - unload frees model sessions and tensors.
  */
 
-import type { InferenceDevice } from '../../libs/inference/contract'
+import type { InferenceDevice } from '@proj-airi/inference-sdk/contract'
 
 import { AutoProcessor, AutoTokenizer, env, Moondream1ForConditionalGeneration, RawImage } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
-
-import { moondreamLoadEvent, moondreamProcessEvent, moondreamUnloadEvent } from '../../libs/inference/contract'
+import { moondreamLoadEvent, moondreamProcessEvent, moondreamUnloadEvent } from '@proj-airi/inference-sdk/contract'
 
 const { context } = createContext()
 

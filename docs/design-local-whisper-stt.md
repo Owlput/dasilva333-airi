@@ -43,7 +43,7 @@ The engine operates under the **Unified WebGPU & Eventa Streaming Architecture**
 
 ## 2. Model Matrix & Hardware Profiles
 
-AIRI exposes 4 Whisper model tiers in [`packages/stage-ui/src/libs/inference/constants.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/inference/constants.ts):
+AIRI exposes 4 Whisper model tiers in [`packages/inference-sdk/src/constants.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/inference-sdk/src/constants.ts):
 
 | Shard ID | Model Tier | Download Size | VRAM Footprint | Multilingual | Primary Target |
 |---|---|---|---|---|---|

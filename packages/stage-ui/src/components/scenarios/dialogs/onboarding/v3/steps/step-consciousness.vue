@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { WebLlmLoadTarget } from '../../../../../../libs/inference/adapters/web-llm'
-import type { ProgressPayload } from '../../../../../../libs/inference/protocol'
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+
+import type { WebLlmLoadTarget } from '../../../../../../libs/inference'
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { Capacitor } from '@capacitor/core'
+import { DEFAULT_WEB_LLM_FP32_MODEL, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 import { Button } from '@proj-airi/ui'
@@ -14,7 +16,6 @@ import { toast } from 'vue-sonner'
 
 import CloudflareConnectDialog from '../../../cloudflare/CloudflareConnectDialog.vue'
 
-import { DEFAULT_WEB_LLM_FP32_MODEL, WEB_LLM_MODELS } from '../../../../../../libs/inference/constants'
 import { NativeAI } from '../../../../../../libs/native-ai'
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useCloudflareStore } from '../../../../../../stores/modules/cloudflare'
@@ -304,7 +305,7 @@ async function checkModelResident() {
   if (!isWebLlmSelected.value)
     return
   try {
-    const { getWebLlmAdapter } = await import('../../../../../../libs/inference/adapters/web-llm')
+    const { getWebLlmAdapter } = await import('../../../../../../libs/inference')
     const adapter = await getWebLlmAdapter()
     if (adapter.state === 'ready' && adapter.manifest?.modelId === selectedLlmModel.value) {
       downloadState.value = 'ready'
@@ -348,7 +349,7 @@ async function startWebLlmDownload() {
   downloadStatusText.value = 'Preparing model…'
   downloadErrorMessage.value = ''
   try {
-    const { getWebLlmAdapter } = await import('../../../../../../libs/inference/adapters/web-llm')
+    const { getWebLlmAdapter } = await import('../../../../../../libs/inference')
     const adapter = await getWebLlmAdapter()
 
     const curated = WEB_LLM_MODELS.find(m => m.id === selectedLlmModel.value)

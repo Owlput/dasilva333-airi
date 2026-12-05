@@ -2,26 +2,24 @@
  * Background removal Web Worker entry point.
  *
  * Runs the Xenova/modnet model inference off the main thread.
- * Speaks the Eventa inference contract (see `libs/inference/contract.ts`):
+ * Speaks the Eventa inference contract (see `@proj-airi/inference-sdk/contract`):
  * load is a server-streaming invoke (download progress chunks then a terminal
  * `ready`); process is a unary invoke that transfers the raw mask buffer back
  * zero-copy.
  */
 
 import type { PreTrainedModel, Processor } from '@huggingface/transformers'
-
-import type { InferenceDevice, LoadModelRequest, LoadStreamItem } from '../../libs/inference/contract'
+import type { InferenceDevice, LoadModelRequest, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 
 import { AutoModel, AutoProcessor, env, RawImage } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler, withTransfer } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
-
-import { MODEL_IDS } from '../../libs/inference/constants'
+import { MODEL_IDS } from '@proj-airi/inference-sdk/constants'
 import {
   backgroundRemovalLoadEvent,
   backgroundRemovalProcessEvent,
   backgroundRemovalUnloadEvent,
-} from '../../libs/inference/contract'
+} from '@proj-airi/inference-sdk/contract'
 
 const { context } = createContext()
 

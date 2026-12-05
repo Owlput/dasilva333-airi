@@ -111,23 +111,8 @@ function cacheFileName(key: string): string {
   return `${key}.f16cache`
 }
 
-/**
- * Derive a stable, filesystem-safe cache key from a model URL.
- *
- * Use when:
- * - Keying {@link createCacheWriter}/{@link readCachedModel} for a model.
- *
- * Expects:
- * - The *stable* model URL (e.g. an HF `resolve/main` URL), not a signed CDN URL —
- *   signed URLs carry per-request query params and would never cache-hit.
- *
- * Returns:
- * - The lowercase hex SHA-256 of the URL.
- */
-export async function cacheKeyForModel(modelUrl: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(modelUrl))
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
-}
+/** Cache key derivation lives in the SDK (`@proj-airi/inference-sdk/cache-key`). */
+export { cacheKeyForModel } from '@proj-airi/inference-sdk/cache-key'
 
 /** No-op writer used when OPFS is unavailable or the file can't be opened. */
 const NOOP_WRITER: ModelCacheWriter = {

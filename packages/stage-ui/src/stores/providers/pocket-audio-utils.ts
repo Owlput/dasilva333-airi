@@ -13,7 +13,7 @@ let pocketTtsAdapter: any = null
  */
 export async function getPocketTtsAdapterInstance() {
   if (!pocketTtsAdapter) {
-    const { createPocketTtsAdapter } = await import('../../libs/inference/adapters/pocket-tts')
+    const { createPocketTtsAdapter } = await import('../../libs/inference')
     pocketTtsAdapter = createPocketTtsAdapter()
   }
   return pocketTtsAdapter

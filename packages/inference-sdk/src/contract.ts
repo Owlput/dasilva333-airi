@@ -23,12 +23,9 @@
  *   before the final text).
  */
 
-import type { VoiceKey } from '../../workers/kokoro/types'
-import type {
-  WebLlmGenerateChunk,
-  WebLlmGenerateRequest,
-  WebLlmLoadRequest,
-} from '../../workers/web-llm/contract'
+import type { GenerateOptions } from 'kokoro-js'
+
+import type { WebLlmGenerateChunk, WebLlmGenerateRequest, WebLlmLoadRequest } from './engines/web-llm'
 import type { ProgressPayload } from './protocol'
 
 import { defineInvokeEventa } from '@moeru/eventa'
@@ -37,6 +34,13 @@ import { InferenceTimeoutError } from './protocol'
 
 /** Device the worker actually ran on (after any in-worker fallback). */
 export type InferenceDevice = 'webgpu' | 'wasm' | 'cpu'
+
+/**
+ * Voice key Kokoro synthesis accepts. Derived from `kokoro-js` rather than
+ * spelled out here, so the wire contract cannot drift from the runtime that
+ * loads the voices.
+ */
+export type KokoroVoiceKey = NonNullable<GenerateOptions['voice']>
 
 /**
  * Request to load/initialize a model in a worker.
@@ -252,7 +256,7 @@ export function createIdleTimeout(firstOutputMs: number, idleMs: number): IdleTi
 
 export interface KokoroGenerateRequest {
   text: string
-  voice: VoiceKey
+  voice: KokoroVoiceKey
 }
 
 /**

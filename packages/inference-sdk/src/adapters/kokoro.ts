@@ -2,7 +2,7 @@
  * Kokoro TTS inference adapter.
  *
  * Talks to the Kokoro worker over the Eventa inference contract
- * (`libs/inference/contract.ts`): load and generate are both server-streaming
+ * (`@proj-airi/inference-sdk/contract`): load and generate are both server-streaming
  * invokes (load emits progress then a terminal `ready`; generate emits
  * synthesized audio segments the adapter accumulates into a WAV buffer). Worker
  * lifecycle and device-loss resilience are delegated to {@link createGpuWorkerHost};
@@ -10,7 +10,7 @@
  * voice metadata.
  */
 
-import type { VoiceKey, Voices } from '../../../workers/kokoro/types'
+import type { KokoroVoiceKey, KokoroVoices } from '../engines/kokoro'
 import type { ProgressPayload } from '../protocol'
 
 import { defineStreamInvoke } from '@moeru/eventa'
@@ -18,14 +18,14 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
-import { KOKORO_VOICES } from '../../../workers/kokoro/constants'
 import { MODEL_NAMES, TIMEOUTS } from '../constants'
 import { consumeLoadStream, createIdleTimeout, kokoroGenerateEvent, kokoroLoadEvent, signalWithTimeout } from '../contract'
 import { MODEL_VRAM_ESTIMATES } from '../coordinator'
+import { KOKORO_VOICES } from '../engines/kokoro'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 export interface KokoroAdapter {
   /**
@@ -40,7 +40,7 @@ export interface KokoroAdapter {
       onProgress?: (p: ProgressPayload) => void
       signal?: AbortSignal
     },
-  ) => Promise<Voices>
+  ) => Promise<KokoroVoices>
 
   /**
    * Generate speech audio from text.
@@ -48,12 +48,12 @@ export interface KokoroAdapter {
    */
   generate: (
     text: string,
-    voice: VoiceKey,
+    voice: KokoroVoiceKey,
     options?: { signal?: AbortSignal },
   ) => Promise<ArrayBuffer>
 
   /** Get the voices from the last loaded model */
-  getVoices: () => Voices
+  getVoices: () => KokoroVoices
 
   /** Terminate the worker */
   terminate: () => void
@@ -156,7 +156,7 @@ function createKokoroRpc(worker: Worker) {
 type KokoroRpc = ReturnType<typeof createKokoroRpc>
 
 export function createKokoroAdapter(): KokoroAdapter {
-  let voices: Voices | null = null
+  let voices: KokoroVoices | null = null
   let currentModelStatusId: string | null = null
   // Records how the adapter resolved device selection after fallback / WASM
   // promotion. Adapter-owned; the host has no notion of Kokoro's manifest shape.
@@ -170,10 +170,7 @@ export function createKokoroAdapter(): KokoroAdapter {
   const host = createGpuWorkerHost<KokoroRpc>({
     // Telemetry id follows the active quantization once loaded, like the status id.
     modelId: () => currentModelStatusId ?? MODEL_NAMES.KOKORO,
-    createWorker: () => new Worker(
-      new URL('../../../workers/kokoro/worker.ts', import.meta.url),
-      { type: 'module' },
-    ),
+    createWorker: () => createEngineWorker('kokoro'),
     createRpc: createKokoroRpc,
     onTerminate: () => {
       if (currentModelStatusId)
@@ -189,7 +186,7 @@ export function createKokoroAdapter(): KokoroAdapter {
       onProgress?: (p: ProgressPayload) => void
       signal?: AbortSignal
     },
-  ): Promise<Voices> {
+  ): Promise<KokoroVoices> {
     // NOTICE: Proactive WASM promotion. If this adapter has suffered repeated
     // WebGPU device-loss events, webgpu is unreliable on this device and we
     // should not keep retrying. The worker's per-load dtype/device fallback
@@ -233,7 +230,7 @@ export function createKokoroAdapter(): KokoroAdapter {
           throw error
         })
 
-        voices = (info.metadata?.voices as Voices) ?? null
+        voices = (info.metadata?.voices as KokoroVoices) ?? null
 
         const estimateKey = `kokoro-${quantization}`
         const estimated = MODEL_VRAM_ESTIMATES[estimateKey] ?? 165 * 1024 * 1024
@@ -265,7 +262,7 @@ export function createKokoroAdapter(): KokoroAdapter {
 
   async function generate(
     text: string,
-    voice: VoiceKey,
+    voice: KokoroVoiceKey,
     options?: { signal?: AbortSignal },
   ): Promise<ArrayBuffer> {
     throwIfAborted(options?.signal)
@@ -366,8 +363,8 @@ export function createKokoroAdapter(): KokoroAdapter {
     })
   }
 
-  function getVoices(): Voices {
-    return voices ?? (KOKORO_VOICES as unknown as Voices)
+  function getVoices(): KokoroVoices {
+    return voices ?? (KOKORO_VOICES as unknown as KokoroVoices)
   }
 
   return {

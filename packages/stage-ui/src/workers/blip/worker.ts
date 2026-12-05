@@ -10,9 +10,8 @@
 import { AutoModel, AutoProcessor, env, pipeline, RawImage, Tensor } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
-
-import { DEFAULT_LOCAL_VISION_MODEL } from '../../libs/inference/constants'
-import { blipLoadEvent, blipProcessEvent, blipUnloadEvent } from '../../libs/inference/contract'
+import { DEFAULT_LOCAL_VISION_MODEL } from '@proj-airi/inference-sdk/constants'
+import { blipLoadEvent, blipProcessEvent, blipUnloadEvent } from '@proj-airi/inference-sdk/contract'
 
 const { context } = createContext()
 

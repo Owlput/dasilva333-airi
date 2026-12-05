@@ -2,7 +2,7 @@
  * Whisper ASR inference adapter.
  *
  * Talks to the Whisper worker over the Eventa inference contract
- * (`libs/inference/contract.ts`): load and transcribe are both server-streaming
+ * (`@proj-airi/inference-sdk/contract`): load and transcribe are both server-streaming
  * invokes (load emits progress then a terminal `ready`; transcribe emits
  * per-token progress then a terminal `result`). The `onMessage` API is
  * preserved by re-emitting `WhisperEvent`s as the streams are consumed. Worker
@@ -18,7 +18,6 @@ import { errorMessageFrom } from '@moeru/std'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { evictOtherWhisperModels } from '../cache-utils'
 import { MODEL_NAMES, TIMEOUTS } from '../constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, whisperLoadEvent, whisperTranscribeEvent } from '../contract'
@@ -26,6 +25,7 @@ import { MODEL_VRAM_ESTIMATES } from '../coordinator'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { classifyError, InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 export type WhisperState
   = | 'idle'
@@ -118,9 +118,9 @@ type WhisperRpc = ReturnType<typeof createWhisperRpc>
  * Create a Whisper adapter.
  *
  * @param workerUrl - Override the worker entry (used by tests). Omit in
- *   production so the bundler resolves the worker via the inline
- *   `new Worker(new URL(...))` pattern below — splitting that pattern across a
- *   variable would defeat Vite's static worker detection.
+ *   production so the worker comes from the host's configured factory
+ *   (`createEngineWorker('whisper')` in `../runtime`), which is where the
+ *   bundled worker entry point lives.
  */
 export function createWhisperAdapter(workerUrl?: string | URL): WhisperAdapter {
   const messageHandlers = new Set<(event: WhisperEvent) => void>()
@@ -137,7 +137,7 @@ export function createWhisperAdapter(workerUrl?: string | URL): WhisperAdapter {
     modelId: MODEL_NAMES.WHISPER,
     createWorker: () => workerUrl != null
       ? new Worker(workerUrl, { type: 'module' })
-      : new Worker(new URL('../../workers/worker.ts', import.meta.url), { type: 'module' }),
+      : createEngineWorker('whisper'),
     createRpc: createWhisperRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.WHISPER)

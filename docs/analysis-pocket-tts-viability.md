@@ -41,7 +41,7 @@ Pocket TTS is a 2-stage neural text-to-speech system optimized for low-latency C
 Every file involved in the Pocket TTS integration is mapped below with its specific responsibility:
 
 ### A. Inference Contract & Eventa RPC Layer
-- [`packages/stage-ui/src/libs/inference/contract.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/inference/contract.ts)
+- [`packages/inference-sdk/src/contract.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/inference-sdk/src/contract.ts)
   - Defines Eventa RPC contracts: `pocketTtsLoadEvent`, `pocketTtsGenerateEvent`, `pocketTtsUnloadEvent`.
   - Defines request/chunk types: `PocketTtsGenerateRequest` & `PocketTtsGenerateChunk`.
 

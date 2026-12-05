@@ -8,7 +8,8 @@
  * and moondream's Question/Answer prompt wrapper.
  */
 
-import type { InferenceDevice } from '../../../libs/inference/contract'
+import type { InferenceDevice } from '@proj-airi/inference-sdk/contract'
+
 import type { SalienceLabel } from './vision'
 
 import { AutoProcessor, AutoTokenizer, Moondream1ForConditionalGeneration, RawImage } from '@huggingface/transformers'

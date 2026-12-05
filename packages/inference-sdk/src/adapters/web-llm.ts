@@ -2,7 +2,7 @@
  * WebLLM (`@mlc-ai/web-llm`) WebGPU transformer inference adapter.
  *
  * Talks to the web-llm worker over the Eventa inference contract
- * (`libs/inference/contract.ts`): load and generate are both server-streaming
+ * (`@proj-airi/inference-sdk/contract`): load and generate are both server-streaming
  * invokes. Worker lifecycle, the shared GPU slot, and device-loss resilience
  * are delegated to {@link createGpuWorkerHost} — so WebLLM generation is
  * scheduled against TTS/ASR/web-rwkv on the one GPU (it outranks STT, yields to
@@ -18,7 +18,7 @@
  * resident model.
  */
 
-import type { WebLlmGenerateRequest } from '../../../workers/web-llm/contract'
+import type { WebLlmGenerateRequest } from '../engines/web-llm'
 import type { ProgressPayload } from '../protocol'
 
 import { defineStreamInvoke } from '@moeru/eventa'
@@ -26,15 +26,13 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-import webLlmWorkerUrl from '../../../workers/web-llm/worker.ts?worker&url'
-
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { MODEL_NAMES, TIMEOUTS } from '../constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webLlmGenerateEvent, webLlmLoadEvent } from '../contract'
 import { MODEL_VRAM_ESTIMATES } from '../coordinator'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 import { createSingleOwnerWebLlmAdapter } from './web-llm-channel'
 
 /** Which model to load; mirrors the worker's `WebLlmLoadRequest` minus device. */
@@ -111,7 +109,7 @@ export function createWebLlmAdapter(): WebLlmAdapter {
 
   const host = createGpuWorkerHost<WebLlmRpc>({
     modelId: MODEL_NAMES.WEB_LLM,
-    createWorker: () => new Worker(webLlmWorkerUrl, { type: 'module' }),
+    createWorker: () => createEngineWorker('web-llm'),
     createRpc: createWebLlmRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.WEB_LLM)

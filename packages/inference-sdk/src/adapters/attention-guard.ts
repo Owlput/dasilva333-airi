@@ -13,7 +13,6 @@ import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { MODEL_NAMES, TIMEOUTS } from '../constants'
 import {
   attentionGuardLoadEvent,
@@ -28,6 +27,7 @@ import { MODEL_VRAM_ESTIMATES } from '../coordinator'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 const LOAD_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_LOAD
 const PROCESS_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_PROCESS
@@ -71,10 +71,7 @@ type AttentionGuardRpc = ReturnType<typeof createAttentionGuardRpc>
 export function createAttentionGuardAdapter(): AttentionGuardAdapter {
   const host = createGpuWorkerHost<AttentionGuardRpc>({
     modelId: MODEL_NAMES.ATTENTION_GUARD,
-    createWorker: () => new Worker(
-      new URL('../../../workers/attention-guard/worker.ts', import.meta.url),
-      { type: 'module' },
-    ),
+    createWorker: () => createEngineWorker('attention-guard'),
     createRpc: createAttentionGuardRpc,
     onTerminate: () => removeInferenceStatus(MODEL_NAMES.ATTENTION_GUARD),
   })

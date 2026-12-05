@@ -5,7 +5,7 @@
  * (`stage1-vision-embed.ts`, `stage2-salience-eval.ts`).
  */
 
-import type { InferenceDevice } from '../../../libs/inference/contract'
+import type { InferenceDevice } from '@proj-airi/inference-sdk/contract'
 
 import { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage } from '@huggingface/transformers'
 

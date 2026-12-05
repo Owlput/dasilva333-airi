@@ -7,7 +7,7 @@ import {
   ProviderSettingsContainer,
   ProviderSettingsLayout,
 } from '@proj-airi/stage-ui/components'
-import { DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS } from '@proj-airi/stage-ui/libs/inference/constants'
+import { DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS } from '@proj-airi/stage-ui/libs/inference'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button, FieldSelect } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'

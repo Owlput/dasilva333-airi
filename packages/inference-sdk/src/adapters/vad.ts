@@ -6,16 +6,16 @@
  * Uses the unified inference protocol from protocol.ts.
  */
 
-import type { VADInput, VADOutput } from '../../../workers/vad/vad.worker'
+import type { VADInput, VADOutput } from '../engines/vad'
 import type { AllocationToken } from '../gpu-resource-coordinator'
 import type { ProgressPayload } from '../protocol'
 
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { getGPUCoordinator, getGpuExecutor } from '../coordinator'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createRequestId, InferenceAbortError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -80,10 +80,7 @@ export function createVADAdapter(): VADAdapter {
 
   function ensureWorker(): Worker {
     if (!worker) {
-      worker = new Worker(
-        new URL('../../../workers/vad/vad.worker.ts', import.meta.url),
-        { type: 'module' },
-      )
+      worker = createEngineWorker('vad')
       errorListener = (_event: Event) => {
         state = 'error'
         operationMutex.cancel()

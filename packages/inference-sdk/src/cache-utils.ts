@@ -1,5 +1,5 @@
-import { cacheKeyForModel } from '../../workers/web-rwkv/cache'
-import { NativeAI } from '../native-ai'
+import { cacheKeyForModel } from './cache-key'
+import { getNativeModelCache } from './runtime'
 
 // The cache name used by transformers.js / ONNX runtime
 const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
@@ -11,6 +11,25 @@ const MOSS_OPFS_DIR_NAME = 'nano-reader-browser-model-store'
 const WEBLLM_CACHE_NAMES = ['webllm/model', 'webllm/wasm', 'webllm/config'] as const
 export const NEEDLE_CACHE_NAME = 'needle-cache'
 export const LAYA_CACHE_NAME = 'laya-cache'
+
+/**
+ * List the host's platform-native model cache.
+ *
+ * The SDK cannot talk to the native plugin itself (see `./runtime`), so this is
+ * a read through the injected {@link NativeModelCache}. An unconfigured cache
+ * reads as empty, which is what a browser-only host wants.
+ */
+async function listNativeCachedModels(): Promise<{ models: Array<{ modelId: string, filePath?: string }>, totalSizeBytes: number }> {
+  const nativeCache = getNativeModelCache()
+  if (!nativeCache)
+    return { models: [], totalSizeBytes: 0 }
+  try {
+    return await nativeCache.list()
+  }
+  catch {
+    return { models: [], totalSizeBytes: 0 }
+  }
+}
 
 async function getDirectorySizeRecursive(dirHandle: FileSystemDirectoryHandle): Promise<number> {
   let size = 0
@@ -217,7 +236,7 @@ export async function getModelCacheSize(): Promise<number> {
     getWebLlmCacheSize(),
     getNeedleCacheSize(),
     getLayaCacheSize(),
-    NativeAI.listCachedModels().then(res => res.totalSizeBytes).catch(() => 0),
+    listNativeCachedModels().then(res => res.totalSizeBytes),
   ])
 
   return transformersSize + opfsSize + mossSize + webLlmSize + needleSize + layaSize + nativeSize
@@ -266,11 +285,14 @@ export async function clearModelCache(): Promise<void> {
     clearWebLlmCache(),
     clearNeedleCache(),
     clearLayaCache(),
-    NativeAI.listCachedModels().then(async (res) => {
+    listNativeCachedModels().then(async (res) => {
+      const nativeCache = getNativeModelCache()
+      if (!nativeCache)
+        return
       for (const m of res.models) {
-        await NativeAI.deleteCachedModel({ modelId: m.modelId }).catch(() => {})
+        await nativeCache.delete(m.modelId).catch(() => {})
       }
-    }).catch(() => {}),
+    }),
   ])
 }
 
@@ -279,7 +301,7 @@ export async function clearModelCache(): Promise<void> {
  */
 export async function clearSingleModelCache(modelId: string): Promise<void> {
   if (modelId.includes('coreml') || modelId.includes('Gemma-4-E2B') || modelId.includes('okayuji') || modelId.includes('aoiandroid')) {
-    await NativeAI.deleteCachedModel({ modelId }).catch(() => {})
+    await getNativeModelCache()?.delete(modelId).catch(() => {})
     return
   }
   if (modelId === 'moss-tts-nano') {
@@ -620,9 +642,9 @@ export async function isLayaModelCached(): Promise<boolean> {
  */
 export async function isModelCached(modelId: string): Promise<boolean> {
   if (modelId.includes('coreml') || modelId.includes('Gemma-4-E2B') || modelId.includes('okayuji') || modelId.includes('aoiandroid')) {
-    const res = await NativeAI.listCachedModels().catch(() => ({ models: [] }))
+    const res = await listNativeCachedModels()
     const sanitized = modelId.replace(/\//g, '_')
-    return res.models.some(m => m.modelId.includes(sanitized) || m.modelId.includes(modelId) || m.filePath.includes(sanitized))
+    return res.models.some(m => m.modelId.includes(sanitized) || m.modelId.includes(modelId) || m.filePath?.includes(sanitized))
   }
   if (modelId === 'moss-tts-nano') {
     return isMossModelCached()

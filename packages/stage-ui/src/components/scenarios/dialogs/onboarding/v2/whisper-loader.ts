@@ -1,6 +1,6 @@
-import type { ProgressPayload } from '../../../../../libs/inference/protocol'
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
-import { getWhisperAdapter } from '../../../../../libs/inference/adapters/whisper'
+import { getWhisperAdapter } from '../../../../../libs/inference'
 
 /**
  * V2 onboarding bridge: explicitly (re)load the in-browser Whisper model with a

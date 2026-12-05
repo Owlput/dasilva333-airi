@@ -1,8 +1,9 @@
+import { getGPUCoordinator, getGpuExecutor } from '@proj-airi/inference-sdk/coordinator'
+import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
+
 import searchWorkerUrl from './search.worker?worker&url'
 
 import { updateInferenceStatus } from '../../../composables/use-inference-status'
-import { getGPUCoordinator, getGpuExecutor } from '../../inference/coordinator'
-import { GPU_PRIORITY } from '../../inference/gpu-executor'
 
 let worker: Worker | null = null
 let nextId = 1

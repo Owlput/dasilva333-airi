@@ -7,7 +7,7 @@
  * coupling to individual adapters.
  */
 
-import type { ErrorPayload, ProgressPayload } from '../libs/inference/protocol'
+import type { ErrorPayload, ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 import { computed, reactive } from 'vue'
 

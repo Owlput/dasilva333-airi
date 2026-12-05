@@ -1,6 +1,6 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import { getMoondreamAdapter } from '../../../libs/inference/adapters/moondream'
+import { getMoondreamAdapter } from '../../../libs/inference'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
 export interface MoondreamProviderConfig {

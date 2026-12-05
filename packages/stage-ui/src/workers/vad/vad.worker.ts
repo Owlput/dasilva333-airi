@@ -6,7 +6,7 @@
  */
 
 import type { PreTrainedModel } from '@huggingface/transformers'
-
+import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/engines/vad'
 import type {
   ErrorResponse,
   InferenceResultResponse,
@@ -15,24 +15,17 @@ import type {
   ProgressResponse,
   RunInferenceRequest,
   WorkerInboundMessage,
-} from '../../libs/inference/protocol'
+} from '@proj-airi/inference-sdk/protocol'
 
 import { AutoModel, env, Tensor } from '@huggingface/transformers'
-
-import { classifyError, isRecoverable } from '../../libs/inference/protocol'
+import { classifyError, isRecoverable } from '@proj-airi/inference-sdk/protocol'
 
 // ---------------------------------------------------------------------------
 // Inference-specific input/output types
 // ---------------------------------------------------------------------------
 
-export interface VADInput {
-  buffer: Float32Array
-  sampleRate: number
-}
-
-export interface VADOutput {
-  speechProb: number
-}
+// Shapes shared with the main-thread adapter; the declaration lives in the SDK.
+export type { VADInput, VADOutput } from '@proj-airi/inference-sdk/engines/vad'
 
 // ---------------------------------------------------------------------------
 // Model and State singletons

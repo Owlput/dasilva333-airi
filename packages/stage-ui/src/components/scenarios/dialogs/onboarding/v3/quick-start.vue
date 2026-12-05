@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { isApplePlatform } from '@proj-airi/stage-shared'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -6,8 +7,7 @@ import { toast } from 'vue-sonner'
 
 import { getStarterCharacter } from '../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroAdapter } from '../../../../../libs/inference/adapters/kokoro'
-import { WEB_LLM_MODELS } from '../../../../../libs/inference/constants'
+import { getKokoroAdapter } from '../../../../../libs/inference'
 import { NativeAI } from '../../../../../libs/native-ai'
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
@@ -699,7 +699,7 @@ async function handleStartChatting() {
     if (llmProvider.value === 'web-llm') {
       prepSteps.value[0].desc = 'Checking on-device WebLLM model cache...'
       try {
-        const { getWebLlmAdapter } = await import('../../../../../libs/inference/adapters/web-llm')
+        const { getWebLlmAdapter } = await import('../../../../../libs/inference')
         const adapter = await getWebLlmAdapter()
         if (adapter.state !== 'ready' || adapter.manifest?.modelId !== llmModel.value) {
           prepSteps.value[0].desc = 'Downloading WebLLM model weights...'

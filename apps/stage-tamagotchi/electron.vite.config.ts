@@ -233,6 +233,7 @@ export default defineConfig({
         { find: '@proj-airi/stage-ui-three', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui-three', 'src')) },
         { find: '@proj-airi/stage-pages', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')) },
         { find: '@proj-airi/stage-shared', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')) },
+        { find: '@proj-airi/inference-sdk', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')) },
         { find: '@proj-airi/electron-vueuse', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'electron-vueuse', 'src')) },
         { find: '@proj-airi/stage-layouts', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src')) },
         { find: '@proj-airi/model-driver-magic-live2d', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-magic-live2d', 'src')) },

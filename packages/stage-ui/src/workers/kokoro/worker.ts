@@ -1,25 +1,24 @@
 /**
  * Kokoro TTS Web Worker entry point.
  *
- * Speaks the Eventa inference contract (see `libs/inference/contract.ts`).
+ * Speaks the Eventa inference contract (see `@proj-airi/inference-sdk/contract`).
  * Load is a server-streaming invoke (progress chunks then a terminal `ready`);
  * generate is a server-streaming invoke that emits synthesized audio segments.
  */
 
-import type { InferenceDevice, KokoroGenerateChunk, KokoroGenerateRequest, LoadModelRequest, LoadStreamItem } from '../../libs/inference/contract'
+import type { InferenceDevice, KokoroGenerateChunk, KokoroGenerateRequest, LoadModelRequest, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 
 import { env } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
 import { errorMessageFrom } from '@moeru/std'
-import { KokoroTTS, TextSplitterStream } from 'kokoro-js'
-
-import { MODEL_IDS } from '../../libs/inference/constants'
+import { MODEL_IDS } from '@proj-airi/inference-sdk/constants'
 import {
   kokoroGenerateEvent,
   kokoroLoadEvent,
   kokoroUnloadEvent,
-} from '../../libs/inference/contract'
+} from '@proj-airi/inference-sdk/contract'
+import { KokoroTTS, TextSplitterStream } from 'kokoro-js'
 
 env.backends.onnx.logLevel = 'error'
 

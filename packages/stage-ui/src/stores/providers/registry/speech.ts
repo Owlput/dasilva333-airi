@@ -1,3 +1,4 @@
+import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
 // Speech (TTS) provider metadata registry. Extracted from providers.ts during the Phase 1 provider-store registry restructure.
 import type { SpeechProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { ProgressInfo } from '@xsai-transformers/shared/types'
@@ -11,7 +12,6 @@ import type {
 } from 'unspeech'
 import type { ComposerTranslation } from 'vue-i18n'
 
-import type { PocketTtsVoiceEmbedding } from '../../../libs/inference/contract'
 import type { ModelInfo, ProviderMetadata, SpeechCapabilitiesInfo, VoiceInfo } from '../types'
 import type { VoicevoxSynthesisParameters } from '../voicevox/engine'
 
@@ -36,7 +36,7 @@ import {
   isStarterVoiceId,
   STARTER_VOICE_CATALOG,
 } from '../../../constants/voices/starter-voice-catalog'
-import { getKokoroAdapter } from '../../../libs/inference/adapters/kokoro'
+import { getKokoroAdapter } from '../../../libs/inference'
 import { getDefaultKokoroModel, getKokoroVoiceList, KOKORO_MODELS, kokoroModelsToModelInfo } from '../../../workers/kokoro/constants'
 import { models as elevenLabsModels } from '../elevenlabs/list-models'
 import { createNativeElevenLabsProvider } from '../elevenlabs/native'

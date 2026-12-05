@@ -50,7 +50,7 @@ To safely bolt a built-in WebGPU LLM onto AIRI's local model suite, we must addr
 ### 1. The Queue & Coordination Layer
 Without execution queuing, running a speech-to-text inference (Whisper) *while* generating a token stream (RWKV) *while* generating synthesized audio (Kokoro) will cause simultaneous WebGPU submissions. This leads to out-of-memory states, execution timeouts, and browser-enforced `GPUDevice` losses.
 
-- **Queued Execution Registry:** Introduce a centralized scheduling queue in `packages/stage-ui/src/libs/inference/coordinator.ts` or as an Eventa service. All local WebGPU providers must register their execution payloads (`run-inference` tasks) through this coordinator.
+- **Queued Execution Registry:** Introduce a centralized scheduling queue in `packages/inference-sdk/src/coordinator.ts` or as an Eventa service. All local WebGPU providers must register their execution payloads (`run-inference` tasks) through this coordinator.
 - **VRAM Bookkeeping:** Build upon the existing `gpu-resource-coordinator.ts` to actively delay or yield execution turns if the estimated VRAM pressure exceeds a predefined threshold.
 
 ### 2. Eventa-Based Model Streaming Contract
@@ -361,7 +361,7 @@ This is one of the less obvious design decisions in the web-rwkv integration. An
 
 #### Background: RWKV's Sampler Has 5 Parameters, OpenAI Has 2
 
-The `NucleusSampler` inside `web-rwkv-wasm` accepts five independent parameters per generation call (as defined in [`WebRwkvGenerateRequest`](../packages/stage-ui/src/libs/inference/contract.ts)):
+The `NucleusSampler` inside `web-rwkv-wasm` accepts five independent parameters per generation call (as defined in [`WebRwkvGenerateRequest`](../packages/inference-sdk/src/contract.ts)):
 
 | Parameter | What it does | Maps to OpenAI? |
 |---|---|---|
@@ -509,7 +509,7 @@ This complements **Web-RWKV 0.1B** (the background attention guard) by providing
 #### [MODIFY] [`cache-utils.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/inference/cache-utils.ts)
 - Added `getWebLlmCacheSize()`, `clearWebLlmCache()`, and `isWebLlmModelCached()` for Cache Storage API (`webllm/model`, `webllm/wasm`, `webllm/config`) inspection and deletion.
 
-#### [MODIFY] [`constants.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/inference/constants.ts)
+#### [MODIFY] [`constants.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/inference-sdk/src/constants.ts)
 - Added `WEB_LLM_MODELS` curated top-5 model catalog with exact VRAM footprints and WASM library URLs.
 
 #### [MODIFY] [`local-engines.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/stores/providers/registry/local-engines.ts)

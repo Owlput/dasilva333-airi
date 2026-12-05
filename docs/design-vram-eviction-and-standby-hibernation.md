@@ -81,7 +81,7 @@ If an always-on AIRI instance has processed one voice turn and one image inspect
 ## 4. Multi-Tier Eviction Triggers
 
 ### 4.1 Trigger 1: Active Memory Pressure (OOM Prevention)
-Managed by `GPUResourceCoordinator` (`packages/stage-ui/src/libs/inference/gpu-resource-coordinator.ts`):
+Managed by `GPUResourceCoordinator` (`packages/inference-sdk/src/gpu-resource-coordinator.ts`):
 
 - **Safety Budget**: `budget = estimatedVRAM * 0.70` (leaves 30% headroom for OS desktop compositing, Three.js, and other applications).
 - **Thresholds**:
@@ -105,7 +105,7 @@ Managed by `GPUResourceCoordinator` (`packages/stage-ui/src/libs/inference/gpu-r
   ```
 
 ### 4.2 Trigger 2: Inactivity Time-to-Live (TTL Expiration)
-Managed by `createGpuWorkerHost` (`packages/stage-ui/src/libs/inference/gpu-worker-host.ts`):
+Managed by `createGpuWorkerHost` (`packages/inference-sdk/src/gpu-worker-host.ts`):
 
 - Every adapter execution (`runOnGpu` / `runExclusive`) resets the worker's internal inactivity timer:
   ```ts

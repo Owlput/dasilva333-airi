@@ -1,101 +1,16 @@
-export { createLocalVisionAdapter } from './adapters/blip'
-export type { LocalVisionAdapter } from './adapters/blip'
-export { createLayaAdapter, getLayaAdapter } from './adapters/laya'
-export type { LayaAdapter, LayaDecideOptions, LayaPrecision } from './adapters/laya'
-export { createLocalMoondreamAdapter, getMoondreamAdapter } from './adapters/moondream'
-export type { LocalMoondreamAdapter } from './adapters/moondream'
-export { createNeedleClient, needleClient } from './adapters/needle-client'
-export type { NeedleClient } from './adapters/needle-client'
-export { createWebRwkvAdapter, getWebRwkvAdapter } from './adapters/web-rwkv'
-export type { WebRwkvAdapter, WebRwkvGenerateOptions } from './adapters/web-rwkv'
-export {
-  clearLayaCache,
-  clearModelCache,
-  clearNeedleCache,
-  clearSingleModelCache,
-  clearWebLlmCache,
-  clearWebRwkvCache,
-  evictOtherWhisperModels,
-  formatBytes,
-  getLayaCacheSize,
-  getModelCacheSize,
-  getNeedleCacheSize,
-  getWebLlmCacheSize,
-  isLayaModelCached,
-  isModelCached,
-  isNeedleModelCached,
-  isWebLlmModelCached,
-  isWebRwkvSlotOccupied,
-  LAYA_CACHE_NAME,
-} from './cache-utils'
-export {
-  DEFAULT_WEB_LLM_FP32_MODEL,
-  DEFAULT_WEB_LLM_MODEL,
-  DEFAULT_WEB_RWKV_MODEL,
-  MAX_RESTARTS,
-  MODEL_IDS,
-  MODEL_NAMES,
-  RESTART_DELAY_MS,
-  TIMEOUTS,
-  WEB_LLM_MODELS,
-  WEB_RWKV_MODELS,
-} from './constants'
-export type { WebRwkvModelInfo } from './constants'
-export { DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS } from './constants'
-export {
-  getGPUCoordinator,
-  getGpuExecutor,
-  MODEL_VRAM_ESTIMATES,
-} from './coordinator'
-export {
-  createGpuExecutor,
-  GPU_PRIORITY,
-} from './gpu-executor'
-export type {
-  GpuExecutor,
-} from './gpu-executor'
-export {
-  createGPUResourceCoordinator,
-} from './gpu-resource-coordinator'
-export type {
-  AllocationToken,
-  EvictionHandler,
-  GPUResourceCoordinator,
-  GPUResourceUsage,
-  MemoryPressureLevel,
-} from './gpu-resource-coordinator'
-export {
-  createGpuWorkerHost,
-  DEFAULT_INACTIVITY_TTL_MS,
-} from './gpu-worker-host'
-export type {
-  GpuWork,
-  GpuWorkerHost,
-  GpuWorkerHostOptions,
-  WorkerHostPhase,
-} from './gpu-worker-host'
-export {
-  deleteLayaModel,
-  downloadLayaModel,
-  ensureOrtConfigured,
-  isLayaDownloaded,
-  LAYA_FP16_MODEL_FILE,
-  LAYA_HF_REPO,
-  LAYA_INT8_MODEL_FILE,
-  loadLayaSession,
-  loadLayaTokenizer,
-  resetLayaSession,
-  runLayaSystemOne,
-  terminateLayaWorker,
-} from './laya-engine'
-export type { LayaDownloadProgress, LayaSessionOptions } from './laya-engine'
-export {
-  classifyError,
-  createRequestId,
-} from './protocol'
-export type {
-  ErrorPayload,
-  InferenceErrorCode,
-  ProgressPayload,
-  ProgressPhase,
-} from './protocol'
+/**
+ * Application-facing local inference surface.
+ *
+ * Everything this barrel used to own — the engine adapters, the model cache
+ * utilities, the Laya System-1 facade — now lives in `@proj-airi/inference-sdk`
+ * and is re-exported from here for the app.
+ *
+ * `./runtime` is imported first, for its side effect: it hands the SDK this
+ * app's worker entry points, reactive status sink and native model cache. It
+ * must be configured before any adapter is imported, so app modules should keep
+ * importing this barrel (never an adapter path directly).
+ */
+
+import './runtime'
+
+export * from '@proj-airi/inference-sdk'

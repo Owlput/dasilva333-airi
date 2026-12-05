@@ -5,13 +5,13 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { errorMessageFrom } from '@moeru/std'
 import { Mutex } from 'async-mutex'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { MODEL_NAMES, TIMEOUTS } from '../constants'
 import { consumeLoadStream, layaDecideEvent, layaLoadEvent, layaUnloadEvent, signalWithTimeout } from '../contract'
 import { MODEL_VRAM_ESTIMATES } from '../coordinator'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 export type LayaPrecision = 'int8' | 'fp16'
 
@@ -57,7 +57,7 @@ export function createLayaAdapter(workerUrl?: string | URL): LayaAdapter {
     modelId: () => lastManifest ? `laya-${lastManifest.precision}` : MODEL_NAMES.LAYA,
     createWorker: () => workerUrl != null
       ? new Worker(workerUrl, { type: 'module' })
-      : new Worker(new URL('../../../workers/laya/worker.ts', import.meta.url), { type: 'module' }),
+      : createEngineWorker('laya'),
     createRpc: createLayaRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.LAYA)

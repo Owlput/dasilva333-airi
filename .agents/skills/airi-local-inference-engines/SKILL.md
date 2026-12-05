@@ -12,10 +12,10 @@ This skill provides comprehensive guidelines and exact code paths for local brow
 
 AIRI executes local neural models directly in the browser via dedicated Web Worker threads:
 - **Kokoro TTS Worker**: Local neural speech synthesis (`packages/stage-ui/src/workers/kokoro/`).
-- **Whisper STT Worker**: Local speech-to-text inference with Eventa server streaming (`packages/stage-ui/src/libs/workers/worker.ts`, adapter at `packages/stage-ui/src/libs/inference/adapters/whisper.ts`, provider `whisper-local`).
+- **Whisper STT Worker**: Local speech-to-text inference with Eventa server streaming (`packages/stage-ui/src/libs/workers/worker.ts`, adapter at `packages/inference-sdk/src/adapters/whisper.ts`, provider `whisper-local`).
 - **WebLLM Worker**: Local LLM text generation (`packages/stage-ui/src/workers/web-llm/`).
 - **Web-RWKV Worker**: Local RWKV-7 RNN model execution (`packages/stage-ui/src/workers/web-rwkv/`).
-- **Moondream VLM Worker**: Local 1.6B vision-language model inference (`packages/stage-ui/src/workers/moondream/`, adapter at `packages/stage-ui/src/libs/inference/adapters/moondream.ts`, provider `moondream-local`).
+- **Moondream VLM Worker**: Local 1.6B vision-language model inference (`packages/stage-ui/src/workers/moondream/`, adapter at `packages/inference-sdk/src/adapters/moondream.ts`, provider `moondream-local`).
 - **Apple Core AI Bridge**: Hardware-accelerated speculative dialogue and on-device vision via Apple Neural Engine (ANE) and Metal (`NativeAI` bridge).
 
 VRAM budget accounting, WebGPU hardware feature detection, memory pressure telemetry, and worker load queues are coordinated by `GpuResourceCoordinator`.
@@ -23,18 +23,25 @@ VRAM budget accounting, WebGPU hardware feature detection, memory pressure telem
 ## 2. Key Code Paths
 
 ### Protocol & Coordinator
-- `packages/stage-ui/src/libs/inference/gpu-resource-coordinator.ts` — `GpuResourceCoordinator`. Manages estimated VRAM budget accounting, WebGPU device locks, memory pressure telemetry, and LRU worker eviction.
-- `packages/stage-ui/src/libs/inference/gpu-worker-host.ts` — `createGpuWorkerHost`. Resilient single-tenant worker lifecycle wrapper: manages lazy worker creation, exclusive execution locks (`runExclusive`), shared GPU priority execution slots (`runOnGpu`), device-loss telemetry, exponential restart backoff, and **GPU OOM circuit breaker**.
-- `packages/stage-ui/src/libs/inference/protocol.ts` — Message protocol schemas, error classification (`classifyError`), and worker error sanitization (`serializeWorkerError`).
-- `packages/stage-ui/src/libs/inference/adapters/web-llm-channel.ts` — Single-owner WebLLM coordinator using `airi:inference:web-llm` BroadcastChannel. Elects `mainWindow` as Inference Leader to prevent duplicate VRAM allocation across multiple Electron renderers.
-- `packages/stage-ui/src/libs/inference/adapters/` — Thin UI adapters bridging Pinia stores to underlying Web Workers (e.g. `whisper.ts`, `blip.ts`, `web-llm.ts`).
+The infrastructure is the `@proj-airi/inference-sdk` package (`packages/inference-sdk/src/`, source-only, no build step). `stage-ui` imports it as `@proj-airi/inference-sdk/<entry>`, one entry per file name below.
+
+- `packages/inference-sdk/src/contract.ts` — The Eventa wire contract shared by every main-thread adapter and worker: load/generate/transcribe/process/decide/unload events, `LoadStreamItem`, `consumeLoadStream`, `signalWithTimeout`, `createIdleTimeout`. Engine payload types live beside it (`src/engines/web-llm.ts`).
+- `packages/inference-sdk/src/gpu-executor.ts` — `GpuExecutor`. The arbitration gate: priority slots (`GPU_PRIORITY`), aging, cooperative yield, abort. Concurrency 1 across loads and inference.
+- `packages/inference-sdk/src/gpu-resource-coordinator.ts` — `GpuResourceCoordinator`. Manages estimated VRAM budget accounting, WebGPU device locks, memory pressure telemetry, and LRU worker eviction.
+- `packages/inference-sdk/src/gpu-worker-host.ts` — `createGpuWorkerHost`. Resilient single-tenant worker lifecycle wrapper: manages lazy worker creation, exclusive execution locks (`runExclusive`), shared GPU priority execution slots (`runOnGpu`), device-loss telemetry, exponential restart backoff, and **GPU OOM circuit breaker**.
+- `packages/inference-sdk/src/coordinator.ts` — The process-wide singletons (`getGPUCoordinator()`, `getGpuExecutor()`) and `MODEL_VRAM_ESTIMATES`.
+- `packages/inference-sdk/src/protocol.ts` — Message protocol schemas, error classification (`classifyError`), and worker error sanitization (`serializeWorkerError`).
+- `packages/inference-sdk/src/runtime.ts` — The injection surface: `configureInferenceRuntime({ createWorker, updateStatus, removeStatus, nativeModelCache })`, `createEngineWorker(kind)`, `getNativeModelCache()`. Adapters never learn a worker URL, never import Vue/Pinia, and never touch the native plugin; the app injects all three through this module. Status shape: `src/status.ts`.
+- `packages/inference-sdk/src/adapters/web-llm-channel.ts` — Single-owner WebLLM coordinator using `airi:inference:web-llm` BroadcastChannel. Elects `mainWindow` as Inference Leader to prevent duplicate VRAM allocation across multiple Electron renderers.
+- `packages/inference-sdk/src/adapters/` — Thin engine adapters bridging a worker to the provider contract (e.g. `whisper.ts`, `blip.ts`, `web-llm.ts`). They use the gate/ledger/host and the injected runtime; `cache-utils.ts` and `laya-engine.ts` sit beside them in `src/`.
+- `packages/stage-ui/src/libs/inference/runtime.ts` — The app's binding: one `?worker&url` import per engine (the SDK cannot own worker entry points), `updateInferenceStatus`/`removeInferenceStatus` as the status sink, and `NativeAI` as the native model cache. Side-effect module, loaded by `libs/inference/index.ts` above its re-exports of the SDK.
 
 ### Local Worker Locations
 - `packages/stage-ui/src/workers/kokoro/` — Kokoro WASM/WebGPU TTS worker implementation.
 - `packages/stage-ui/src/libs/workers/worker.ts` — Eventa WebGPU/WASM Whisper STT worker.
 - `packages/stage-ui/src/workers/web-llm/` — WebLLM (TVM WebGPU) worker implementation.
 - `packages/stage-ui/src/workers/web-rwkv/` — Web-RWKV WebGPU worker implementation.
-- `packages/stage-ui/src/workers/moondream/` — Moondream2 (`Xenova/moondream2`) WebGPU/WASM VLM worker (`Moondream1ForConditionalGeneration`). Adapter at `packages/stage-ui/src/libs/inference/adapters/moondream.ts`, chat provider with `/chat/completions` interception at `packages/stage-ui/src/stores/providers/moondream/index.ts`.
+- `packages/stage-ui/src/workers/moondream/` — Moondream2 (`Xenova/moondream2`) WebGPU/WASM VLM worker (`Moondream1ForConditionalGeneration`). Adapter at `packages/inference-sdk/src/adapters/moondream.ts`, chat provider with `/chat/completions` interception at `packages/stage-ui/src/stores/providers/moondream/index.ts`.
 
 ### Related Specs
 - `docs/design-local-whisper-stt.md` — Comprehensive design doc for Local Whisper STT engine, Eventa worker, GPU queuing, and single-tenant cache.
@@ -46,7 +53,13 @@ VRAM budget accounting, WebGPU hardware feature detection, memory pressure telem
 1. Place the worker entry script under `packages/stage-ui/src/workers/<name>/` or `packages/stage-ui/src/libs/workers/`.
 2. Wrap the worker using `createGpuWorkerHost` in the adapter to inherit single-tenant lifecycle management, GPU slot locking (`runOnGpu`), device-loss telemetry, and OOM circuit breaking.
 3. Catch all worker errors and serialize them with `serializeWorkerError(error)` before re-throwing or posting to avoid `DataCloneError`.
-4. Add a thin adapter in `packages/stage-ui/src/libs/inference/adapters/` and register with `GpuResourceCoordinator`.
+4. Add a thin adapter in `packages/inference-sdk/src/adapters/`, spawn the worker with `createEngineWorker('<kind>')` from `src/runtime.ts`, and register the worker URL in the app's `packages/stage-ui/src/libs/inference/runtime.ts` (add the kind to `InferenceEngineKind` in the SDK).
+
+### 1b. Where an Engine Binding Lives
+- **Worker script** → `packages/stage-ui/src/workers/<name>/` (app-owned; Vite must see the literal entry).
+- **Adapter + its types** → `packages/inference-sdk/src/adapters/<name>.ts`; shared I/O shapes go in `src/engines/<name>.ts` so the worker can import them without pulling the adapter.
+- **Worker URL + status sink + native cache** → `packages/stage-ui/src/libs/inference/runtime.ts` (injected at import time).
+- App code imports the barrel `@proj-airi/stage-ui/libs/inference` (never an adapter file) so the runtime is configured before any adapter runs.
 
 ### 2. Multi-Window Inference & Single-Owner Leader Architecture
 In Electron or multi-tab web, each BrowserWindow or tab possesses an isolated V8 heap.
@@ -85,8 +98,8 @@ In Electron or multi-tab web, each BrowserWindow or tab possesses an isolated V8
 
 ## 5. Verification Workflows
 
-- **Inference Suite Tests**: `pnpm -F @proj-airi/stage-ui test run src/libs/inference/`
-- **Typecheck**: `pnpm -F @proj-airi/stage-ui typecheck`
+- **Inference Suite Tests**: `pnpm -F @proj-airi/inference-sdk test` — the infrastructure suites (protocol, contract, gate, ledger, residency host, composed stack) plus the engine-adapter suites that moved here (`src/adapters/*.test.ts`, `src/cache-utils.test.ts`). `pnpm -F @proj-airi/stage-ui test:run src/libs/inference/` now finds no suites: everything under `libs/inference/` is the app binding and its barrel.
+- **Typecheck**: `pnpm -F @proj-airi/inference-sdk typecheck` and `pnpm -F @proj-airi/stage-ui typecheck`
 - **Hardware Check**: Test WebGPU availability in DevTools console via `navigator.gpu.requestAdapter()`.
 
 ### Authoritative Design & Architecture Documents
@@ -101,6 +114,7 @@ In Electron or multi-tab web, each BrowserWindow or tab possesses an isolated V8
 - [docs/proposal-moss-tts-nano-provider-unified-webgpu.md](docs/proposal-moss-tts-nano-provider-unified-webgpu.md) — MOSS TTS nano provider unified WebGPU proposal.
 - [docs/research-moss-tts-nano-report.md](docs/research-moss-tts-nano-report.md) — MOSS TTS nano research report.
 - [docs/design-vram-eviction-and-standby-hibernation.md](docs/design-vram-eviction-and-standby-hibernation.md) — VRAM eviction, LRU pressure reclamation, and multi-tier standby hibernation specification.
+- [docs/design-worker-management.md](docs/design-worker-management.md) — the generic worker layer (contract registry, `serveWorker`, `createWorkerClient`, prime handshake, restart and liveness) with local inference as its first consumer and the semantic-search worker as its second. Covers the current 13-entry inventory, the engine plugin split by framework, and the migration phases.
 
 ## Related Skills & References
 

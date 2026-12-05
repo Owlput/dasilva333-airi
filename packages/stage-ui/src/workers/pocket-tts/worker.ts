@@ -3,12 +3,12 @@
  * Speaks the Eventa inference contract for Pocket TTS.
  */
 
-import type { LoadModelRequest, LoadStreamItem, PocketTtsGenerateChunk, PocketTtsGenerateRequest, PocketTtsVoiceEmbedding } from '../../libs/inference/contract'
+import type { LoadModelRequest, LoadStreamItem, PocketTtsGenerateChunk, PocketTtsGenerateRequest, PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
 
 import { defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
+import { pocketTtsGenerateEvent, pocketTtsLoadEvent } from '@proj-airi/inference-sdk/contract'
 
-import { pocketTtsGenerateEvent, pocketTtsLoadEvent } from '../../libs/inference/contract'
 import { ensureExternalBrowserOnnxModels } from './pocket_model_store'
 import { encodePocketVoiceEmbedding, getOrLoadPocketSessions, synthesizePocketSpeech } from './pocket_onnx_engine'
 

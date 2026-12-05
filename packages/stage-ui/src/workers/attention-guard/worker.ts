@@ -15,20 +15,21 @@
  * renderer's `process()` is stateless.
  */
 
-import type { AttentionGuardProcessResult, InferenceDevice } from '../../libs/inference/contract'
+import type { AttentionGuardProcessResult, InferenceDevice } from '@proj-airi/inference-sdk/contract'
+
 import type { DeltaBBox, GrayBuffer } from './engine/pixels'
 
 import { env, RawImage } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
-
 import {
   attentionGuardLoadEvent,
   attentionGuardProcessEvent,
 
   attentionGuardUnloadEvent,
 
-} from '../../libs/inference/contract'
+} from '@proj-airi/inference-sdk/contract'
+
 import {
   DEFAULT_ERROR_PATTERNS,
   disposeOcrEngine,

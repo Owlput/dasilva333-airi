@@ -242,9 +242,9 @@ The moss adapter currently doesn't register in the coordinator. Integration poin
 
 | Integration | File | Function |
 |---|---|---|
-| Add VRAM estimate | `packages/stage-ui/src/libs/inference/coordinator.ts` | Add entry: `'moss-tts-nano': 400 * 1024 * 1024` (~400 MB for the graphs + weights) |
-| Register in `TIMEOUTS` | `packages/stage-ui/src/libs/inference/constants.ts` | Add `MOSS_LOAD`, `MOSS_GENERATE_FIRST_CHUNK`, `MOSS_GENERATE_IDLE` |
-| Register in `GPU_PRIORITY` | `packages/stage-ui/src/libs/inference/gpu-executor.ts` | Add `MOSS_TTS_GENERATE: 20` (same tier as TTS) |
+| Add VRAM estimate | `packages/inference-sdk/src/coordinator.ts` | Add entry: `'moss-tts-nano': 400 * 1024 * 1024` (~400 MB for the graphs + weights) |
+| Register in `TIMEOUTS` | `packages/inference-sdk/src/constants.ts` | Add `MOSS_LOAD`, `MOSS_GENERATE_FIRST_CHUNK`, `MOSS_GENERATE_IDLE` |
+| Register in `GPU_PRIORITY` | `packages/inference-sdk/src/gpu-executor.ts` | Add `MOSS_TTS_GENERATE: 20` (same tier as TTS) |
 
 ---
 

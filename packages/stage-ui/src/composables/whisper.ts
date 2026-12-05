@@ -1,10 +1,11 @@
-import type { WhisperEvent } from '../libs/inference/adapters/whisper'
-import type { ProgressPayload } from '../libs/inference/protocol'
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+
+import type { WhisperEvent } from '../libs/inference'
 
 import { merge } from '@moeru/std'
 import { onUnmounted, ref } from 'vue'
 
-import { createWhisperAdapter } from '../libs/inference/adapters/whisper'
+import { createWhisperAdapter } from '../libs/inference'
 
 export interface UseWhisperOptions {
   onLoading: (message: string) => void

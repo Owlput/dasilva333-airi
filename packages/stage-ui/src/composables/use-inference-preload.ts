@@ -9,11 +9,10 @@
  * onMounted, after stores are initialized).
  */
 
+import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 import { detectWebGPU, getCachedWebGPUCapabilities, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 
-import { getKokoroAdapter } from '../libs/inference/adapters/kokoro'
-import { getWebRwkvAdapter } from '../libs/inference/adapters/web-rwkv'
-import { DEFAULT_WEB_RWKV_MODEL } from '../libs/inference/constants'
+import { getKokoroAdapter, getWebRwkvAdapter } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
 import { getDefaultKokoroModel, KOKORO_MODELS } from '../workers/kokoro/constants'
 import { useModelPreload } from './use-model-preload'

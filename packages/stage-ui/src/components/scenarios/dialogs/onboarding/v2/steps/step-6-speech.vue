@@ -5,7 +5,7 @@ import { toast } from 'vue-sonner'
 import CompanionBubble from '../components/companion-bubble.vue'
 
 import { getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
-import { getKokoroAdapter } from '../../../../../../libs/inference/adapters/kokoro'
+import { getKokoroAdapter } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getMossAdapterInstance } from '../../../../../../stores/providers/moss-audio-utils'

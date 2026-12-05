@@ -1,11 +1,11 @@
 import type { ProviderMetadata } from '../types'
 
+import { DEFAULT_WEB_LLM_MODEL, DEFAULT_WEB_RWKV_MODEL, WEB_LLM_MODELS, WEB_RWKV_MODELS } from '@proj-airi/inference-sdk/constants'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { detectWebGPU, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 import { computed } from 'vue'
 
 import { createLocalVisionAdapter, DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS } from '../../../libs/inference'
-import { DEFAULT_WEB_LLM_MODEL, DEFAULT_WEB_RWKV_MODEL, WEB_LLM_MODELS, WEB_RWKV_MODELS } from '../../../libs/inference/constants'
 import { NativeAI } from '../../../libs/native-ai'
 import { createAppleCoreAIChatProvider, DEFAULT_APPLE_CORE_AI_MODEL } from '../apple-core-ai'
 import { createMoondreamChatProvider } from '../moondream'

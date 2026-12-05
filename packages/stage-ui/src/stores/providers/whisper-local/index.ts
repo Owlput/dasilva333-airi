@@ -1,7 +1,8 @@
 import type { TranscriptionProvider } from '@xsai-ext/providers/utils'
 
-import { getWhisperAdapter } from '../../../libs/inference/adapters/whisper'
-import { DEFAULT_WHISPER_MODEL } from '../../../libs/inference/constants'
+import { DEFAULT_WHISPER_MODEL } from '@proj-airi/inference-sdk/constants'
+
+import { getWhisperAdapter } from '../../../libs/inference'
 
 /** Sample rate Whisper's processor expects (16 kHz mono PCM). */
 const WHISPER_SAMPLE_RATE = 16000

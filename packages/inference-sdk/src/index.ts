@@ -1,0 +1,48 @@
+/**
+ * Local inference SDK.
+ *
+ * Everything an on-device inference engine needs on the main thread: the Eventa
+ * wire contract, failure classification, the GPU arbitration gate, the VRAM
+ * ledger, the worker residency host — and the engine adapters that bind a
+ * specific worker to all of it.
+ *
+ * What this package does *not* own is the host application's side of the seam:
+ * worker script URLs, reactive status state and the native model cache. Those
+ * are injected once through {@link configureInferenceRuntime} (`./runtime`).
+ */
+
+export * from './adapters'
+export * from './cache-utils'
+export * from './constants'
+export * from './contract'
+export * from './coordinator'
+export * from './engines/kokoro'
+export * from './engines/vad'
+export * from './engines/web-llm'
+export * from './gpu-executor'
+export * from './gpu-resource-coordinator'
+export * from './gpu-worker-host'
+export * from './laya-engine'
+// `protocol` and `contract` both spell a `LoadModelRequest` (the legacy
+// postMessage shape and the Eventa wire shape). The wire shape wins; the
+// legacy one is reachable from the `./protocol` entry for the worker-side
+// helpers that still speak it.
+export {
+  classifyDeviceLossReason,
+  classifyError,
+  createRequestId,
+  InferenceAbortError,
+  InferenceTimeoutError,
+  isRecoverable,
+  serializeWorkerError,
+  throwIfAborted,
+} from './protocol'
+export type {
+  DeviceLossReason,
+  ErrorPayload,
+  InferenceErrorCode,
+  ProgressPayload,
+  ProgressPhase,
+} from './protocol'
+export * from './runtime'
+export * from './status'

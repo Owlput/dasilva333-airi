@@ -2,7 +2,7 @@
  * Background removal inference adapter.
  *
  * Talks to the Xenova/modnet worker over the Eventa inference contract
- * (`libs/inference/contract.ts`): load is a server-streaming invoke (progress
+ * (`@proj-airi/inference-sdk/contract`): load is a server-streaming invoke (progress
  * then a terminal `ready`); process is a unary invoke whose mask buffer is
  * transferred back zero-copy. Worker lifecycle and device-loss resilience are
  * delegated to {@link createGpuWorkerHost}; this module owns the background
@@ -15,13 +15,13 @@ import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
-import { removeInferenceStatus, updateInferenceStatus } from '../../../composables/use-inference-status'
 import { MODEL_NAMES, TIMEOUTS } from '../constants'
 import { backgroundRemovalLoadEvent, backgroundRemovalProcessEvent, consumeLoadStream, signalWithTimeout } from '../contract'
 import { MODEL_VRAM_ESTIMATES } from '../coordinator'
 import { GPU_PRIORITY } from '../gpu-executor'
 import { createGpuWorkerHost } from '../gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '../protocol'
+import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '../runtime'
 
 export interface BackgroundRemovalAdapter {
   /**
@@ -75,10 +75,7 @@ type BgRemovalRpc = ReturnType<typeof createBgRemovalRpc>
 export function createBackgroundRemovalAdapter(): BackgroundRemovalAdapter {
   const host = createGpuWorkerHost<BgRemovalRpc>({
     modelId: MODEL_NAMES.BG_REMOVAL,
-    createWorker: () => new Worker(
-      new URL('../../../workers/background-removal/worker.ts', import.meta.url),
-      { type: 'module' },
-    ),
+    createWorker: () => createEngineWorker('background-removal'),
     createRpc: createBgRemovalRpc,
     onTerminate: () => removeInferenceStatus(MODEL_NAMES.BG_REMOVAL),
   })

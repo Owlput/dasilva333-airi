@@ -201,26 +201,34 @@ interface ProviderMetadata {
 ```
 
 ### Inference Protocol (Local Models)
-- **Protocol contract**: `packages/stage-ui/src/libs/inference/protocol.ts` — message types (`load-model`, `run-inference`, `cancel`, `unload-model`) and responses (`progress`, `model-ready`, `inference-result`, `error`).
-- **Coordinator**: `packages/stage-ui/src/libs/inference/coordinator.ts` — serialized model loads via `getLoadQueue()`.
-- **GPU Resource Coordinator**: `packages/stage-ui/src/libs/inference/gpu-resource-coordinator.ts` — VRAM bookkeeping, pressure telemetry, device-loss fallback.
+- **SDK**: `packages/inference-sdk/` (`@proj-airi/inference-sdk`) — the engine-agnostic local inference infrastructure, source-only with no build step. Entry points mirror the file names below, so `@proj-airi/inference-sdk/contract` etc. resolve straight to source.
+- **Wire contract**: `packages/inference-sdk/src/contract.ts` — Eventa events and payloads for every on-device engine (load, generate/transcribe/process/decide, unload), plus `consumeLoadStream`, `signalWithTimeout`, `createIdleTimeout`. Engine payload types that used to sit with their worker are here: `src/engines/web-llm.ts`.
+- **Protocol helpers**: `packages/inference-sdk/src/protocol.ts` — error classification (`classifyError`, `classifyDeviceLossReason`), abort/timeout errors, request ids, worker error sanitization.
+- **Coordinator singleton**: `packages/inference-sdk/src/coordinator.ts` — process-wide ledger and gate (`getGPUCoordinator()`, `getGpuExecutor()`), plus the per-model VRAM estimates.
+- **GPU Resource Coordinator**: `packages/inference-sdk/src/gpu-resource-coordinator.ts` — VRAM bookkeeping, pressure telemetry, LRU eviction, device-loss fallback.
+- **Gate**: `packages/inference-sdk/src/gpu-executor.ts` — priority + aging arbitration at concurrency 1, cooperative yield, abort.
+- **Residency host**: `packages/inference-sdk/src/gpu-worker-host.ts` — lazy spawn, restart backoff, OOM circuit breaker, inactivity TTL, device-loss promotion.
+- **Model catalog & timeouts**: `packages/inference-sdk/src/constants.ts`.
+- **Injection surface**: `packages/inference-sdk/src/runtime.ts` — `configureInferenceRuntime({ createWorker, updateStatus, removeStatus, nativeModelCache })`, `createEngineWorker(kind)`, `getNativeModelCache()`. The three things the SDK cannot own (worker script URLs, reactive status state, the native bridge) are injected here once; adapters call it and never learn a worker URL. Status shape: `src/status.ts`. Engine metadata: `src/engines/` (`web-llm.ts`, `kokoro.ts` voice catalog, `vad.ts` I/O shapes). Cache keys: `src/cache-key.ts`.
 - **WebGPU detection**: `packages/stage-shared/src/webgpu/detect.ts`.
-- **Workers vs Adapters**: Worker implementations live in **`packages/stage-ui/src/workers/`** (`kokoro`, `web-llm`, `web-rwkv`, `vad`, `blip`, `moondream`, `attention-guard`, `background-removal`, `moss`, `pocket-tts`); thin **`adapters/`** in `libs/inference/` bridge workers → provider contract. **Exception**: `whisper` worker is at `libs/workers/worker.ts`, not under `workers/`.
+- **Workers vs Adapters**: Worker implementations live in **`packages/stage-ui/src/workers/`** (`kokoro`, `web-llm`, `web-rwkv`, `vad`, `blip`, `moondream`, `attention-guard`, `background-removal`, `moss`, `pocket-tts`) and thin **adapters** live in **`packages/inference-sdk/src/adapters/`** (one module per engine, plus `cache-utils.ts` and `laya-engine.ts` in `src/`). The workers stay app-side (the SDK cannot own worker entry points); the adapters are engine-agnostic bindings and reach the app only through `src/runtime.ts`. The app's binding lives in **`packages/stage-ui/src/libs/inference/runtime.ts`** (one `?worker&url` import per engine + the status sink + `NativeAI` cache); `libs/inference/index.ts` imports it for its side effect and then re-exports the SDK. **Exception**: the `whisper` worker is at `libs/workers/worker.ts`, not under `workers/`.
+
+- **Worker management**: [`docs/design-worker-management.md`](./design-worker-management.md) — the generic worker layer (contract registry, `serveWorker` shell, `createWorkerClient`, prime handshake), with local inference as its first consumer and the semantic-search worker as the second that keeps it honest. Covers the 13-entry inventory, the plugin split by framework, and the migration phases. The injection seam is shipped; the generic layer is proposed.
 
 ### Local TTS Reference (Kokoro)
 - **Worker**: `packages/stage-ui/src/workers/kokoro/worker.ts`
-- **Adapter**: `packages/stage-ui/src/libs/inference/adapters/kokoro.ts` — uses load queue, GPU coordinator, device-loss promotion.
+- **Adapter**: `packages/inference-sdk/src/adapters/kokoro.ts` — uses load queue, GPU coordinator, device-loss promotion. Voice catalog: `packages/inference-sdk/src/engines/kokoro.ts`.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/speech/kokoro-local.vue`
 
 ### Local VLM Reference (Moondream2)
 - **Worker**: `packages/stage-ui/src/workers/moondream/worker.ts`
-- **Adapter**: `packages/stage-ui/src/libs/inference/adapters/moondream.ts` — uses `createGpuWorkerHost`, priority queuing, OOM circuit breaker.
+- **Adapter**: `packages/inference-sdk/src/adapters/moondream.ts` — uses `createGpuWorkerHost`, priority queuing, OOM circuit breaker.
 - **Provider store**: `packages/stage-ui/src/stores/providers/moondream/index.ts` — `createMoondreamChatProvider` implementing `ChatProvider` with `/chat/completions` interception.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/chat/moondream-local.vue`
 
 ### Local LLM Reference (Web-RWKV)
 - **Worker**: `packages/stage-ui/src/workers/web-rwkv/worker.ts` — WebGPU RNN executor using `@cryscan/web-rwkv-wasm`.
-- **Adapter**: `packages/stage-ui/src/libs/inference/adapters/web-rwkv.ts` — manages OPFS cache, VRAM estimates, load tokens, and quantization resolution.
+- **Adapter**: `packages/inference-sdk/src/adapters/web-rwkv.ts` — manages OPFS cache, VRAM estimates, load tokens, and quantization resolution.
 - **Provider store**: `packages/stage-ui/src/stores/providers/web-rwkv/index.ts` — `createWebRwkvChatProvider` with single-slot model caching and streaming chat loops.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/chat/web-rwkv.vue`
 - **Domain skill**: [`.agents/skills/airi-rwkv-webgpu-engine/SKILL.md`](../.agents/skills/airi-rwkv-webgpu-engine/SKILL.md)
@@ -301,9 +309,9 @@ Microphone → VadDetector → AudioBuffer → STTProvider inference → text �
 | **UST processing** | Packaged within the provider fetch flow — strips asterisks, mutes narrative brackets, replaces tildes, strips emojis before text reaches TTS |
 | **Audio Studio** | [`feat-audio-studio.md`](./feat-audio-studio.md) — full spec for the voice profile management UI |
 | **Kokoro worker** | `packages/stage-ui/src/workers/kokoro/worker.ts` — reference local TTS implementation |
-| **Kokoro adapter** | `packages/stage-ui/src/libs/inference/adapters/kokoro.ts` — load queue, GPU coordinator, device-loss promotion, WAV encoding |
+| **Kokoro adapter** | `packages/inference-sdk/src/adapters/kokoro.ts` — load queue, GPU coordinator, device-loss promotion, WAV encoding |
 | **Whisper worker** | `packages/stage-ui/src/libs/workers/worker.ts` — reference local STT implementation (note: lives under `libs/workers/`, NOT `workers/`) |
-| **Whisper adapter** | `packages/stage-ui/src/libs/inference/adapters/whisper.ts` |
+| **Whisper adapter** | `packages/inference-sdk/src/adapters/whisper.ts` |
 | **Audio Studio UST proposal** | [`proposal-higgs-audio-v3-tts-integration.md`](./proposal-higgs-audio-v3-tts-integration.md) |
 | **MOSS-TTS-Nano proposal** | [`proposal-moss-tts-nano-provider-unified-webgpu.md`](./proposal-moss-tts-nano-provider-unified-webgpu.md) |
 | **Conversational Pacing & Thinking Fillers proposal** | [`proposal-conversational-pacing-thinking-fillers.md`](./proposal-conversational-pacing-thinking-fillers.md) — dynamic audio thinking fillers, CoT cue interception, post-CoT text velocity |
@@ -517,7 +525,7 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | `airi:custom-vrma-sync` | `stage-ui-three/src/stores/custom-vrm-animations.ts` | Custom VRMA animation import/deletion sync |
 | `airi::beat-sync` | `stage-shared/src/beat-sync/eventa.ts` | **(raw `new BroadcastChannel`, note `::`)** Audio beat detection & lip-sync amplitude relay across processes/windows |
 | `dating-sim-sync` | `stores/dating-sim.ts` | **(raw `new BroadcastChannel`)** Dating-sim game-state sync across windows; a dedicated `live2d-dsl-bridge` channel relays DSL motion commands |
-| `airi:inference:web-llm` | `stage-ui/src/libs/inference/adapters/web-llm-channel.ts` | Single-owner WebLLM coordinator (leader election over BroadcastChannel, preventing multi-window VRAM duplication) |
+| `airi:inference:web-llm` | `inference-sdk/src/adapters/web-llm-channel.ts` | Single-owner WebLLM coordinator (leader election over BroadcastChannel, preventing multi-window VRAM duplication) |
 | `airi:nan0:state-sync` | `stage-ui/src/stores/modules/nan0.ts` | Single-owner Nan0 cognition state sync (Main Stage Window leader broadcasts emotional vectors, reflex badges, and executive decisions to secondary windows like Chatbox) |
 
 ---
@@ -527,12 +535,13 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 
 | Directory | Role |
 | :--- | :--- |
-| `packages/stage-ui` | Core business logic, components, Pinia stores, database layer, inference |
+| `packages/stage-ui` | Core business logic, components, Pinia stores, database layer |
+| `packages/inference-sdk` | Local inference SDK: wire contract, GPU gate, VRAM ledger, worker residency host, per-engine adapters, cache utilities, Laya session |
 | `packages/stage-ui/src/stores/modules/` | All feature modules (consciousness, speech, hearing, vision, discord, artistry, etc.) |
 | `packages/stage-ui/src/stores/chat/` | Chat-specific stores (session, stream, context, orchestrator) & decomposed pure helpers (error-formatter, tool-bridge, intrusions, grounding-assembler) |
 | `packages/stage-ui/src/stores/providers/` | Provider adapter helpers and converters |
 | `packages/stage-ui/src/database/` | `storage.ts` + `repos/` (persistence layer) |
-| `packages/stage-ui/src/libs/inference/` | Protocol, coordinator, GPU resource tracking, per-model adapters |
+| `packages/stage-ui/src/libs/inference/` | The app's binding to the SDK: `runtime.ts` (worker URLs + status sink + `NativeAI` cache) and a barrel that re-exports `@proj-airi/inference-sdk` |
 | `packages/stage-ui/src/libs/search/` | Semantic search index (`layered-memory.ts`) |
 | `packages/stage-ui/src/workers/` | Web Worker implementations (kokoro, whisper, moss-nano) |
 | `packages/stage-ui/src/composables/` | Business-oriented Vue composables |

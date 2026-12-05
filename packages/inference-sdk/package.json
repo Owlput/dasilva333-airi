@@ -1,0 +1,52 @@
+{
+  "name": "@proj-airi/inference-sdk",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local inference infrastructure SDK: GPU arbitration gate, VRAM ledger, worker residency host, failure classification, and the Eventa wire contract for on-device inference workers",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/inference-sdk"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./adapters/*": "./src/adapters/*.ts",
+    "./cache-key": "./src/cache-key.ts",
+    "./cache-utils": "./src/cache-utils.ts",
+    "./constants": "./src/constants.ts",
+    "./contract": "./src/contract.ts",
+    "./coordinator": "./src/coordinator.ts",
+    "./engines/kokoro": "./src/engines/kokoro.ts",
+    "./engines/vad": "./src/engines/vad.ts",
+    "./engines/web-llm": "./src/engines/web-llm.ts",
+    "./gpu-executor": "./src/gpu-executor.ts",
+    "./gpu-resource-coordinator": "./src/gpu-resource-coordinator.ts",
+    "./gpu-worker-host": "./src/gpu-worker-host.ts",
+    "./laya-engine": "./src/laya-engine.ts",
+    "./protocol": "./src/protocol.ts",
+    "./runtime": "./src/runtime.ts",
+    "./status": "./src/status.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@moeru/eventa": "catalog:",
+    "@moeru/std": "catalog:",
+    "@proj-airi/stage-shared": "workspace:^",
+    "async-mutex": "catalog:"
+  },
+  "devDependencies": {
+    "kokoro-js": "^1.2.1",
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

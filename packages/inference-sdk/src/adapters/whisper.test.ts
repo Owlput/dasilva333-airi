@@ -53,7 +53,11 @@ class MockWorker {
 vi.stubGlobal('Worker', MockWorker)
 
 // Mock dependencies that require browser APIs or Vue
-vi.mock('../../../composables/use-inference-status', () => ({
+// The adapters report through the SDK's injected runtime. Stand in a worker
+// factory so `createEngineWorker` spawns the mocked Worker below, and no-op
+// status sinks (the real sink forwards to the app's store).
+vi.mock('../runtime', () => ({
+  createEngineWorker: vi.fn(() => new Worker('mock://engine-worker', { type: 'module' })),
   updateInferenceStatus: vi.fn(),
   removeInferenceStatus: vi.fn(),
 }))

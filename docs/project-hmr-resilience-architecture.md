@@ -227,13 +227,13 @@ if (import.meta.hot) {
 | `packages/stage-ui/src/stores/proactivity.ts` | `proactivity` | **Phase 0C (Lifecycle)** | Sensor poll `useIntervalFn` (L247), raw `setInterval` heartbeat (L835) | Single dispose ledger clearing interval & heartbeat, `acceptHMRUpdate`. |
 | `packages/stage-ui/src/stores/character/orchestrator/store.ts` | `character-orchestrator` | **Phase 0C (Lifecycle)** | Raw interval timers, event subscriptions | Single dispose ledger clearing timers, `acceptHMRUpdate`. |
 | `packages/stage-ui/src/stores/audio.ts` | `audio` | **Phase 0D (Hard Invalidate)** | AudioContext lifecycle, PCM WebAudio nodes | `import.meta.hot.invalidate('AudioContext HMR hard reload')`. |
-| `packages/stage-ui/src/libs/inference/coordinator.ts` | N/A | **Phase 0D (Hard Invalidate)** | WebGPU device allocators, VRAM priority queues | `import.meta.hot.invalidate('WebGPU coordinator HMR hard reload')`. |
+| `packages/inference-sdk/src/coordinator.ts` | N/A | **Phase 0D (Hard Invalidate)** | WebGPU device allocators, VRAM priority queues | `import.meta.hot.invalidate('WebGPU coordinator HMR hard reload')`. |
 
 ---
 
 ## 6. WebGPU & Background Worker Concurrency Protections
 
-Local model drivers (Kokoro TTS, Whisper STT, WebLLM, Web-RWKV) rely on WebGPU allocators in [`packages/stage-ui/src/libs/inference/coordinator.ts`](./packages/stage-ui/src/libs/inference/coordinator.ts#L18-L19) and dedicated Web Workers.
+Local model drivers (Kokoro TTS, Whisper STT, WebLLM, Web-RWKV) rely on WebGPU allocators in [`packages/inference-sdk/src/coordinator.ts`](./packages/inference-sdk/src/coordinator.ts#L18-L19) and dedicated Web Workers.
 
 * **Phase 0D Requirement**: Worker and GPU adapter modules call `import.meta.hot.invalidate('WebGPU coordinator update')` to force a clean window reload.
 * **Future Worker Owner Design**: Any future worker-preservation design must enforce worker-reply generation IDs so late messages from superseded workers cannot mutate current state.

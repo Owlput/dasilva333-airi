@@ -9,8 +9,7 @@ import {
   ProviderSettingsLayout,
   TranscriptionPlayground,
 } from '@proj-airi/stage-ui/components'
-import { getWhisperAdapter } from '@proj-airi/stage-ui/libs/inference/adapters/whisper'
-import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference/constants'
+import { DEFAULT_WHISPER_MODEL, getWhisperAdapter, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button, FieldSelect, Progress } from '@proj-airi/ui'

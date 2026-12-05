@@ -8,6 +8,7 @@
  */
 
 import { isNeedleModelCached } from '../cache-utils'
+import { createEngineWorker } from '../runtime'
 
 export interface NeedleClient {
   isReady: () => boolean
@@ -33,10 +34,7 @@ function ensureWorker(): Worker | null {
     return null
   if (!workerInstance) {
     try {
-      workerInstance = new Worker(
-        new URL('../../../workers/needle/worker.ts', import.meta.url),
-        { type: 'module' },
-      )
+      workerInstance = createEngineWorker('needle')
     }
     catch (err) {
       console.warn('[NeedleClient] Failed to instantiate worker:', err)

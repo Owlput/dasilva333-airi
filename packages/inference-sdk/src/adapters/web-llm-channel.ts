@@ -9,7 +9,7 @@
  * 'airi:inference:web-llm' BroadcastChannel.
  */
 
-import type { WebLlmGenerateRequest } from '../../../workers/web-llm/contract'
+import type { WebLlmGenerateRequest } from '../engines/web-llm'
 import type { ProgressPayload } from '../protocol'
 import type { WebLlmAdapter, WebLlmGenerateOptions, WebLlmLoadTarget } from './web-llm'
 

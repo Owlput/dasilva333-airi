@@ -1,10 +1,11 @@
+import type { WebRwkvGenerateRequest } from '@proj-airi/inference-sdk/contract'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import type { WebRwkvGenerateRequest } from '../../../libs/inference/contract'
 import type { ChatMessage } from './format'
 
-import { getWebRwkvAdapter, resolveWebRwkvQuantization } from '../../../libs/inference/adapters/web-rwkv'
-import { DEFAULT_WEB_RWKV_MODEL } from '../../../libs/inference/constants'
+import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
+
+import { getWebRwkvAdapter, resolveWebRwkvQuantization } from '../../../libs/inference'
 import { buildRwkvPrompt, createThinkPrefixStripper, openAIChatChunk, openAIChatCompletion, SSE_DONE } from './format'
 
 export { buildRwkvPrompt, createThinkPrefixStripper } from './format'
