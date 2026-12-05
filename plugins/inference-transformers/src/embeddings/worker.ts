@@ -37,6 +37,9 @@ interface SearchSnapshot {
 }
 
 let embedder: any = null
+// The device the embedder actually landed on, which the load reply reports so the
+// status sink does not have to assume the one it asked for.
+let embedderDevice: 'webgpu' | 'wasm' | 'cpu' | 'unknown' = 'unknown'
 let documents = new Map<string, SearchDocument>()
 let averageDocumentLength = 0
 let documentFrequency = new Map<string, number>()
@@ -129,6 +132,7 @@ async function getEmbedder() {
 
   try {
     embedder = await pipeline('feature-extraction', MODEL_ID, { device })
+    embedderDevice = device
   }
   catch (error) {
     // The probe can be wrong about a host that has an adapter but no usable one.
@@ -136,6 +140,7 @@ async function getEmbedder() {
       throw error
     console.warn('search.worker: WebGPU pipeline failed, falling back to wasm/cpu:', error)
     embedder = await pipeline('feature-extraction', MODEL_ID, { device: 'wasm' })
+    embedderDevice = 'wasm'
   }
 
   return embedder
@@ -402,7 +407,7 @@ globalThis.addEventListener('message', async (e) => {
 
       case 'load-model': {
         await getEmbedder()
-        globalThis.postMessage({ id, type: 'model-ready' })
+        globalThis.postMessage({ id, type: 'model-ready', device: embedderDevice })
         break
       }
 

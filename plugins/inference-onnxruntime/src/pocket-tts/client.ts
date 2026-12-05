@@ -23,8 +23,9 @@ import type {
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
-import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent, pocketTtsUnloadEvent } from '@proj-airi/inference-sdk/contract'
+import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent } from '@proj-airi/inference-sdk/contract'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
@@ -150,7 +151,6 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
 }
 
 export function createPocketTtsEngine(): PocketTtsEngine {
-  let worker: Worker | null = null
   let state: PocketTtsEngine['state'] = 'idle'
   let codecConfig: { sample_rate: number, channels: number } | null = null
   // Which language bundle is resident. Adapter-owned; the worker keeps its own
@@ -158,15 +158,28 @@ export function createPocketTtsEngine(): PocketTtsEngine {
   let loadedLanguage: string | null = null
   const mutex = new Mutex()
 
-  function ensureWorker(): Worker {
-    if (!worker) {
-      worker = createEngineWorker('pocket-tts')
+  // The residency host, GPU half unused: Pocket TTS is WASM with its own thread
+  // budget. It owns spawn, teardown, crash detection, restart backoff and the
+  // OOM-storm halt; the engine keeps its own lock because its critical sections span
+  // status transitions the host knows nothing about. TTL is off — there is no
+  // unload-the-weights op here, so an idle eviction would only cost a re-download.
+  const host = createGpuWorkerHost({
+    modelId: POCKET_STATUS_ID,
+    createWorker: () => {
+      const worker = createEngineWorker('pocket-tts')
       worker.addEventListener('error', () => {
         state = 'error'
       })
-    }
-    return worker
-  }
+      return worker
+    },
+    createRpc: worker => ({ worker }),
+    inactivityTtlMs: null,
+    onTerminate: () => {
+      codecConfig = null
+      loadedLanguage = null
+      removeInferenceStatus(POCKET_STATUS_ID)
+    },
+  })
 
   async function doLoadModel(language: string, options?: EngineActivationOptions): Promise<void> {
     state = 'loading'
@@ -177,7 +190,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
     })
 
     const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
-    const w = ensureWorker()
+    const w = host.ensure().worker
     const { context } = createContext(w)
     const invokeLoad = defineStreamInvoke(context, pocketTtsLoadEvent)
 
@@ -258,7 +271,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
           updateInferenceStatus(POCKET_STATUS_ID, { state: 'running' })
 
           const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
-          const w = ensureWorker()
+          const w = host.ensure().worker
           const { context } = createContext(w)
           const invokeGenerate = defineStreamInvoke(context, pocketTtsGenerateEvent)
 
@@ -342,20 +355,8 @@ export function createPocketTtsEngine(): PocketTtsEngine {
   }
 
   function terminate(): void {
-    if (worker) {
-      try {
-        const { context } = createContext(worker)
-        const invokeUnload = defineStreamInvoke(context, pocketTtsUnloadEvent)
-        invokeUnload(undefined)
-      }
-      catch {}
-      worker.terminate()
-      worker = null
-    }
+    host.terminate()
     state = 'terminated'
-    codecConfig = null
-    loadedLanguage = null
-    removeInferenceStatus(POCKET_STATUS_ID)
   }
 
   return {

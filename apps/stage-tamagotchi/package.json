@@ -178,7 +178,6 @@
     "h3": "^2.0.1-rc.14",
     "less": "^4.5.1",
     "mkcert": "catalog:",
-    "onnxruntime-web": "^1.24.2",
     "remark-rehype": "^11.1.2",
     "shiki": "^3.23.0",
     "splitpanes": "catalog:",

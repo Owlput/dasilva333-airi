@@ -56,7 +56,7 @@ Engine entries moved out of the app into one private, source-only package per fr
 
 Nothing engine-related is left in `packages/stage-ui/src/workers/` — the directory is gone. VAD moved to `packages/vad` (`@proj-airi/vad`: types, `createVADStates`, the `VAD` policy and its AudioWorklet); the Kokoro model/voice catalog **and its main-thread client** moved to `plugins/inference-kokoro/src/kokoro/`. The legacy `kokoro/index.ts` manager, `kokoro/types.ts`, `libs/workers/types.ts`, the `workers/index.ts` barrel, the old `workers/vad/` and `libs/audio/vad.ts` are deleted — do not resurrect them. `packages/stage-ui/src/libs/search/` keeps the memory index and scoring; only its worker moved.
 
-Moondream detail: `Moondream1ForConditionalGeneration` from `Xenova/moondream2`; adapter at `packages/inference-sdk/src/adapters/moondream.ts`, chat provider with `/chat/completions` interception at `packages/stage-ui/src/stores/providers/moondream/index.ts`.
+Moondream detail: `Moondream1ForConditionalGeneration` from `Xenova/moondream2`; engine client at `plugins/inference-transformers/src/moondream/client.ts` (`getMoondreamEngine()`), chat provider with `/chat/completions` interception at `packages/stage-ui/src/stores/providers/moondream/index.ts`.
 
 ### Related Specs
 - `docs/design-local-whisper-stt.md` — Comprehensive design doc for Local Whisper STT engine, Eventa worker, GPU queuing, and single-tenant cache.
@@ -110,7 +110,7 @@ The root `eslint.config.js` carries two `no-restricted-imports` blocks that enco
 - **`onnxruntime-web` / `onnxruntime-node` / `onnxruntime-common` are importable only from `packages/onnx-runner`.** Anywhere else it is either a second pin (old binaries beside new JavaScript) or a hand-written wasm URL — both fail in a browser, never in CI.
 - **App code may not import an inference framework at all** (`@huggingface/transformers`, `kokoro-js`, `@mlc-ai/web-llm`, `@cryscan/web-rwkv-wasm`, `tesseract.js`, plus the ORT family) under `packages/stage-ui/src` and `apps/*/src`. The engine registry in `libs/inference/engines.ts` is the way in.
 
-The second rule exists because the MODNet devtools page (`apps/{stage-web,stage-pocket}/src/pages/devtools/background-removal.vue`) did load `AutoModel.from_pretrained(id, { device: 'webgpu' })` on the main thread — a second copy of the `background-removal` engine, with no ORT configuration and no device negotiation. It now drives the resident engine (`getBackgroundRemovalEngine().activate()` then `.convert(ImageData)`), and that page is the reference for a main-thread consumer of an engine.
+The second rule exists because the MODNet devtools page (`packages/stage-pages/src/pages/devtools/background-removal.vue`, auto-routed by both apps from the merged `routesFolder`) did load `AutoModel.from_pretrained(id, { device: 'webgpu' })` on the main thread — a second copy of the `background-removal` engine, with no ORT configuration and no device negotiation. It now drives the resident engine (`getBackgroundRemovalEngine().activate()` then `.convert(ImageData)`), and that page is the reference for a main-thread consumer of an engine.
 
 ## 4. Known Pitfalls & Failure Modes
 

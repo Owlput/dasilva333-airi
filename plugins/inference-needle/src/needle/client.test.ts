@@ -1,4 +1,5 @@
 import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
+import { configureInferenceRuntime } from '@proj-airi/inference-sdk/runtime'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'
@@ -87,4 +88,60 @@ describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
     expect(() => engine.terminate()).not.toThrow()
     expect(engine.state).toBe('terminated')
   })
+
+  it('falls back to the rule engine when the worker dies before answering', async () => {
+    // A worker whose script fails to load reports only `error`; it never answers.
+    // Without a listener the handle stayed set, so every later prepare waited out
+    // its full 60 s timeout and the engine never respawned.
+    const dead = new DeadWorker()
+    vi.stubGlobal('Worker', DeadWorker)
+    configureInferenceRuntime({ createWorker: () => dead as unknown as Worker })
+
+    try {
+      const engine = createNeedleEngine()
+      const activation = engine.activate()
+      dead.fail('the worker script could not be loaded')
+
+      const outcome = await Promise.race([
+        activation,
+        new Promise(resolve => setTimeout(() => resolve('timeout'), 1000)),
+      ])
+
+      // The point of the test: it settles now, not after the download timeout.
+      expect(outcome).not.toBe('timeout')
+      expect(outcome).toMatchObject({ ok: true, value: { details: { wasm: false } } })
+    }
+    finally {
+      vi.unstubAllGlobals()
+      configureInferenceRuntime({ createWorker: undefined })
+    }
+  })
 })
+
+/**
+ * The smallest thing a client can be handed that behaves like a worker that never
+ * loads: `addEventListener`, `postMessage`, `terminate`, and an `error` it can be
+ * made to emit.
+ */
+class DeadWorker {
+  private listeners = new Map<string, Set<(event: unknown) => void>>()
+
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    if (!this.listeners.has(type))
+      this.listeners.set(type, new Set())
+    this.listeners.get(type)!.add(listener)
+  }
+
+  removeEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.get(type)?.delete(listener)
+  }
+
+  postMessage(): void {}
+
+  terminate(): void {}
+
+  fail(message: string): void {
+    for (const listener of this.listeners.get('error') ?? [])
+      listener({ message })
+  }
+}

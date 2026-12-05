@@ -153,17 +153,20 @@ async function loadEmbeddingModel(): Promise<void> {
   }
 
   isModelLoading = true
-  reportStatus({ state: 'downloading', device: 'webgpu' })
+  // No device yet: the model is being fetched, and the worker is the only one that
+  // knows whether the session it opens ends up on the GPU. Reporting `webgpu` here
+  // made every wasm fallback show up in the UI as a GPU load.
+  reportStatus({ state: 'downloading' })
 
   modelLoadPromise = getGpuExecutor().run(EMBEDDING_MODEL_ID, GPU_PRIORITY.BG_REMOVAL_LOAD + 1, async () => {
     try {
-      await callWorker('load-model')
+      const { device } = await callWorker('load-model')
 
       // Track VRAM allocation (~100 MB footprint)
       getGPUCoordinator().requestAllocation(EMBEDDING_MODEL_ID, 100 * 1024 * 1024)
 
       isModelLoaded = true
-      reportStatus({ state: 'ready', device: 'webgpu' })
+      reportStatus({ state: 'ready', device })
     }
     catch (error) {
       reportStatus({ state: 'error' })

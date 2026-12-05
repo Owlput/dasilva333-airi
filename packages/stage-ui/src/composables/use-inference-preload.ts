@@ -16,23 +16,27 @@
 
 import { getDefaultKokoroModel, KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
-import { detectWebGPU, getCachedWebGPUCapabilities, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
+import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
 
-import { findEngineManifests, getKokoroEngine, getWebRwkvEngine, unwrapContractResult } from '../libs/inference'
+import { findEngineManifests, getKokoroEngine, getWebRwkvEngine, probeDeviceCapabilities, unwrapContractResult } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
 import { useModelPreload } from './use-model-preload'
 
 /**
  * The engines this device can run, decided by what each one declares.
  *
- * Only WebGPU is probed: it is the requirement that decides whether preloading is
- * worth attempting at all, and asking for it costs nothing. WASM and OPFS are
- * left unknown rather than asserted, so an engine needing them is not filtered
- * out — it fails at load with its own message instead of vanishing from the UI.
+ * The probe is the SDK's, not a second `isWebGPUSupported()` call: the same result
+ * the engine directory asks for is what the rest of the app caches, and delegating
+ * is what keeps one answer per realm.
+ *
+ * Only `webgpu` is passed to the directory. It is the requirement that decides
+ * whether preloading is worth attempting at all. WASM and OPFS are left unknown
+ * rather than asserted, so an engine needing them is not filtered out — it fails
+ * at load with its own message instead of vanishing from the list.
  */
 async function availableEngineIds(): Promise<Set<string>> {
-  const capabilities = { webgpu: await isWebGPUSupported() }
-  return new Set(findEngineManifests({ capabilities }).map(manifest => manifest.id))
+  const { webgpu } = await probeDeviceCapabilities()
+  return new Set(findEngineManifests({ capabilities: { webgpu } }).map(manifest => manifest.id))
 }
 
 export interface UseInferencePreloadOptions {
@@ -52,9 +56,9 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
    * Should be called once after app stores are initialized.
    */
   async function triggerPreload(): Promise<void> {
-    // Ensure WebGPU capabilities are cached for downstream use
-    await detectWebGPU()
-
+    // No separate probe here: `availableEngineIds` asks the SDK, which performs
+    // the adapter round trip and caches it for `getCachedWebGPUCapabilities`
+    // below.
     const providersStore = useProvidersStore()
     const availableEngines = await availableEngineIds()
     const tasks: { modelId: string, loader: (signal: AbortSignal) => Promise<void> }[] = []

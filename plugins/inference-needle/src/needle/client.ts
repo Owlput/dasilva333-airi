@@ -35,6 +35,7 @@ import type {
 
 import { isNeedleModelCached } from '@proj-airi/inference-sdk/cache-utils'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
 import { createEngineWorker } from '@proj-airi/inference-sdk/runtime'
 
@@ -100,29 +101,54 @@ function createRequestId(): string {
 }
 
 export function createNeedleEngine(): NeedleEngine {
-  let workerInstance: Worker | null = null
   let isInitialized = false
   let isPreparingInternal = false
   let preparePromise: Promise<boolean> | null = null
   let activeProbes = 0
   let terminated = false
+  // Settles an in-flight prepare when the worker itself fails, so pacing falls back
+  // to the rule engine immediately instead of waiting out the 60 s download timeout.
+  let onWorkerFailure: (() => void) | null = null
+
+  // The residency host, GPU half unused: needle runs WASM in its own worker. It owns
+  // spawn, the single `terminate()`, crash detection and restart backoff; the engine
+  // keeps its own prepare/generate bookkeeping. TTL is off — the 14 MB asset has no
+  // unload-weights op here, so evicting an idle worker would only cost a re-download.
+  const host = createGpuWorkerHost({
+    modelId: 'needle',
+    createWorker: () => {
+      const worker = createEngineWorker('needle')
+      // A terminated engine that is asked to work again is a fresh one: the host
+      // discarded the worker, so the phase is idle again.
+      terminated = false
+      // A worker whose script fails to load reports only here — no `message` ever
+      // arrives — so the pending prepare has to be settled from this listener.
+      worker.addEventListener('error', () => {
+        if (host.rpc?.worker !== worker)
+          return
+        onWorkerFailure?.()
+        onWorkerFailure = null
+        isInitialized = false
+        isPreparingInternal = false
+        preparePromise = null
+      })
+      return worker
+    },
+    createRpc: worker => ({ worker }),
+    inactivityTtlMs: null,
+    onTerminate: () => {
+      terminated = true
+      isInitialized = false
+      isPreparingInternal = false
+      preparePromise = null
+    },
+  })
 
   function ensureWorker(): Worker | null {
+    // No Worker in this realm (Node, a test harness): the degraded path, unchanged.
     if (typeof Worker === 'undefined')
       return null
-    if (!workerInstance) {
-      try {
-        workerInstance = createEngineWorker('needle')
-        // A terminated engine that is asked to work again is a fresh one: the
-        // worker was discarded, so the phase is idle again.
-        terminated = false
-      }
-      catch (err) {
-        console.warn('[NeedleEngine] Failed to instantiate worker:', err)
-        return null
-      }
-    }
-    return workerInstance
+    return host.ensure().worker
   }
 
   /**
@@ -164,6 +190,7 @@ export function createNeedleEngine(): NeedleEngine {
         signal?.removeEventListener('abort', onAbort)
         isPreparingInternal = false
         preparePromise = null
+        onWorkerFailure = null
       }
 
       function onAbort() {
@@ -198,6 +225,16 @@ export function createNeedleEngine(): NeedleEngine {
 
       signal?.addEventListener('abort', onAbort)
       worker.addEventListener('message', handler)
+
+      // The worker died mid-prepare: answer as the rule-engine fallback, which is
+      // the same answer a failed download gets, rather than stalling the turn.
+      onWorkerFailure = () => {
+        isInitialized = true
+        cleanup()
+        onProgress?.(1.0)
+        resolve(false)
+      }
+
       worker.postMessage({ type: 'prepare', requestId })
 
       // Safety timeout (e.g. 60s for download)
@@ -327,14 +364,7 @@ export function createNeedleEngine(): NeedleEngine {
   }
 
   function terminate(): void {
-    terminated = true
-    if (workerInstance) {
-      workerInstance.terminate()
-      workerInstance = null
-      isInitialized = false
-      isPreparingInternal = false
-      preparePromise = null
-    }
+    host.terminate()
   }
 
   return {

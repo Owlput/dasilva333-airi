@@ -34,6 +34,7 @@ import type { AllocationToken } from '@proj-airi/inference-sdk/gpu-resource-coor
 import { getGPUCoordinator, getGpuExecutor } from '@proj-airi/inference-sdk/coordinator'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
+import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { createRequestId, InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
 import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
@@ -92,34 +93,39 @@ const LOAD_TIMEOUT = 120_000
 const INFERENCE_TIMEOUT = 10_000
 
 export function createVADEngine(): VadEngine {
-  let worker: Worker | null = null
   let phase: VadEngine['state'] = 'idle'
   let loaded: VadLoadedModel | null = null
   let allocationToken: AllocationToken | null = null
-  let errorListener: ((event: Event) => void) | null = null
 
   const operationMutex = new Mutex()
 
+  // The residency host, GPU half unused: Silero runs on WASM, so this engine keeps
+  // its executor slot and VRAM token (it allocates for the session) but hands the
+  // worker's *lifetime* to the host — lazy spawn, one terminate, crash detection and
+  // restart backoff, which it had been reimplementing here by hand.
+  const host = createGpuWorkerHost({
+    modelId: VAD_MODEL_ID,
+    createWorker: () => {
+      const worker = createEngineWorker('vad')
+      worker.addEventListener('error', () => {
+        phase = 'error'
+        operationMutex.cancel()
+      })
+      return worker
+    },
+    createRpc: worker => ({ worker }),
+    inactivityTtlMs: null,
+    onTerminate: () => {
+      operationMutex.cancel()
+    },
+  })
+
   function destroyWorker(): void {
-    if (worker) {
-      if (errorListener)
-        worker.removeEventListener('error', errorListener)
-      errorListener = null
-      worker.terminate()
-      worker = null
-    }
+    host.terminate()
   }
 
   function ensureWorker(): Worker {
-    if (!worker) {
-      worker = createEngineWorker('vad')
-      errorListener = (_event: Event) => {
-        phase = 'error'
-        operationMutex.cancel()
-      }
-      worker.addEventListener('error', errorListener)
-    }
-    return worker
+    return host.ensure().worker
   }
 
   /**
@@ -268,6 +274,9 @@ export function createVADEngine(): VadEngine {
     throwIfAborted(signal)
     return operationMutex.runExclusive(async () => {
       throwIfAborted(signal)
+      // The host owns the handle; a null rpc is the same "not spawned" this check
+      // used to read off its own variable.
+      const worker = host.rpc?.worker
       if (!worker || (phase !== 'ready' && phase !== 'running'))
         throw new Error('VAD model not loaded. Call activate() first.')
 

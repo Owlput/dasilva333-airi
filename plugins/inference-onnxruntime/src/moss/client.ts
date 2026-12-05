@@ -26,9 +26,9 @@ import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '@proj-airi/inference-sdk/contract'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
-import { Mutex } from 'async-mutex'
 
 /** The one model this engine ships, and the status id it reports under. */
 export const MOSS_MODEL_ID = 'moss-tts-nano-100m'
@@ -140,20 +140,8 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
 }
 
 export function createMossEngine(): MossEngine {
-  let worker: Worker | null = null
   let state: MossEngine['state'] = 'idle'
   let codecConfig: { sample_rate: number, channels: number } | null = null
-  const mutex = new Mutex()
-
-  function ensureWorker(): Worker {
-    if (!worker) {
-      worker = createEngineWorker('moss')
-      worker.addEventListener('error', () => {
-        state = 'error'
-      })
-    }
-    return worker
-  }
 
   function getRpc(w: Worker) {
     const { context } = createContext(w)
@@ -163,6 +151,33 @@ export function createMossEngine(): MossEngine {
       unload: defineStreamInvoke(context, mossUnloadEvent),
     }
   }
+
+  // The residency host, with its GPU half unused: MOSS runs on WASM under its own
+  // thread budget, so nothing here allocates VRAM or takes the shared GPU slot. What
+  // it does buy is supervision — lazy spawn, one owner for `terminate()`, crash
+  // detection, restart backoff and the OOM-storm halt.
+  //
+  // TTL is off: this engine has no "unload the weights, keep the worker" op, and the
+  // 100 MB model re-downloads from cache on every reload, so an idle eviction costs
+  // far more than the idle heap it frees.
+  const host = createGpuWorkerHost({
+    modelId: MOSS_STATUS_ID,
+    createWorker: () => {
+      const worker = createEngineWorker('moss')
+      // The host owns teardown; this listener exists only so the engine's own state
+      // and the status sink still report a crash.
+      worker.addEventListener('error', () => {
+        state = 'error'
+      })
+      return worker
+    },
+    createRpc: getRpc,
+    inactivityTtlMs: null,
+    onTerminate: () => {
+      state = 'terminated'
+      removeInferenceStatus(MOSS_STATUS_ID)
+    },
+  })
 
   async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
     if (options?.model && options.model !== MOSS_MODEL_ID) {
@@ -177,13 +192,12 @@ export function createMossEngine(): MossEngine {
     }
 
     try {
-      await mutex.runExclusive(async () => {
+      await host.runExclusive(async () => {
         state = 'loading'
         updateInferenceStatus(MOSS_STATUS_ID, { state: 'downloading', device: 'wasm' })
 
         try {
-          const w = ensureWorker()
-          const rpc = getRpc(w)
+          const rpc = host.ensure()
           const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
           const stream = rpc.load(
             { device: 'wasm', dtype: 'fp32', hfToken },
@@ -227,14 +241,13 @@ export function createMossEngine(): MossEngine {
     options?: EngineInvokeOptions,
   ): Promise<ContractResult<ArrayBuffer>> {
     try {
-      const wav = await mutex.runExclusive(async () => {
+      const wav = await host.runExclusive(async () => {
         if (state !== 'ready')
           throw new Error('MOSS: model is not loaded. Call activate() first.')
         state = 'running'
 
         try {
-          const w = ensureWorker()
-          const rpc = getRpc(w)
+          const rpc = host.ensure()
           const stream = rpc.generate(
             {
               text: input.text,
@@ -309,12 +322,7 @@ export function createMossEngine(): MossEngine {
   }
 
   function terminate(): void {
-    if (worker) {
-      worker.terminate()
-      worker = null
-    }
-    state = 'terminated'
-    removeInferenceStatus(MOSS_STATUS_ID)
+    host.terminate()
   }
 
   return {
