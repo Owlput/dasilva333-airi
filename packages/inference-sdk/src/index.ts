@@ -22,6 +22,7 @@ export * from './engines/web-llm'
 export * from './gpu-executor'
 export * from './gpu-resource-coordinator'
 export * from './gpu-worker-host'
+export * from './hardware'
 // `protocol` and `contract` both spell a `LoadModelRequest` (the legacy
 // postMessage shape and the Eventa wire shape). The wire shape wins; the
 // legacy one is reachable from the `./protocol` entry for the worker-side

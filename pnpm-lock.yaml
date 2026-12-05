@@ -3781,6 +3781,9 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:^
         version: link:../../packages/inference-sdk
+      '@proj-airi/onnx-runner':
+        specifier: workspace:^
+        version: link:../../packages/onnx-runner
       '@proj-airi/stage-shared':
         specifier: workspace:^
         version: link:../../packages/stage-shared

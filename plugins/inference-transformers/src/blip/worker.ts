@@ -12,6 +12,12 @@ import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from 
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
 import { DEFAULT_LOCAL_VISION_MODEL } from '@proj-airi/inference-sdk/constants'
 import { blipLoadEvent, blipProcessEvent, blipUnloadEvent } from '@proj-airi/inference-sdk/contract'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
+import { configureOrt } from '@proj-airi/onnx-runner'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 const { context } = createContext()
 
@@ -23,21 +29,6 @@ let imageToTextPipeline: any = null
 let taggerModel: any = null
 let taggerProcessor: any = null
 let taggerTags: TaggerTag[] = []
-
-/**
- * Detect whether WebGPU is available in the worker context.
- */
-async function detectWebGPUInWorker(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.gpu)
-      return false
-    const adapter = await navigator.gpu.requestAdapter()
-    return adapter != null
-  }
-  catch {
-    return false
-  }
-}
 
 interface TaggerTag {
   name: string
@@ -131,15 +122,11 @@ defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<any, any>(asyn
   activeModelId = modelId
 
   // Determine device
-  let device = payload.device ?? 'webgpu'
-  if (device === 'webgpu') {
-    const hasWebGPU = await detectWebGPUInWorker()
-    if (!hasWebGPU) {
-      console.warn('[Vision Worker] WebGPU not available, falling back to WASM')
-      device = 'wasm'
-    }
-  }
-  resolvedDevice = device as any
+  const negotiated = await resolveInferenceDevice(payload.device ?? 'webgpu')
+  if (negotiated.downgraded)
+    console.warn('[Vision Worker] WebGPU not available, falling back to WASM')
+  const device = negotiated.device
+  resolvedDevice = device
 
   env.backends.onnx.logLevel = 'error'
   env.backends.onnx.wasm!.proxy = false

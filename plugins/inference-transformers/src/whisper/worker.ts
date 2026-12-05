@@ -34,6 +34,12 @@ import {
   whisperTranscribeEvent,
   whisperUnloadEvent,
 } from '@proj-airi/inference-sdk/contract'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
+import { configureOrt } from '@proj-airi/onnx-runner'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 // Initialize HuggingFace environment
 env.allowLocalModels = false
@@ -78,23 +84,6 @@ function whisperMelBins(modelId: string): number {
   return modelId.includes('large-v3') ? 128 : 80
 }
 
-/**
- * Detect whether WebGPU is available inside the worker.
- * Workers don't have access to `navigator.gpu` on all browsers,
- * so we do a simple feature check.
- */
-async function detectWebGPUInWorker(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.gpu)
-      return false
-    const adapter = await navigator.gpu.requestAdapter()
-    return adapter != null
-  }
-  catch {
-    return false
-  }
-}
-
 let resolvedDevice: 'webgpu' | 'wasm' | 'cpu' = 'webgpu'
 
 class AutomaticSpeechRecognitionPipeline {
@@ -119,14 +108,10 @@ class AutomaticSpeechRecognitionPipeline {
     }
     this.model_id = modelId
 
-    let actualDevice = device
-    if (device === 'webgpu') {
-      const hasWebGPU = await detectWebGPUInWorker()
-      if (!hasWebGPU) {
-        console.warn('[Whisper Worker] WebGPU not available, falling back to WASM')
-        actualDevice = 'wasm'
-      }
-    }
+    const negotiated = await resolveInferenceDevice(device)
+    if (negotiated.downgraded)
+      console.warn('[Whisper Worker] WebGPU not available, falling back to WASM')
+    const actualDevice = negotiated.device
     resolvedDevice = actualDevice
 
     this.tokenizer ??= AutoTokenizer.from_pretrained(this.model_id, {

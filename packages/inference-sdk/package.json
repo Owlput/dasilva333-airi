@@ -30,6 +30,7 @@
     "./gpu-executor": "./src/gpu-executor.ts",
     "./gpu-resource-coordinator": "./src/gpu-resource-coordinator.ts",
     "./gpu-worker-host": "./src/gpu-worker-host.ts",
+    "./hardware": "./src/hardware.ts",
     "./laya-engine": "./src/laya-engine.ts",
     "./protocol": "./src/protocol.ts",
     "./runtime": "./src/runtime.ts",

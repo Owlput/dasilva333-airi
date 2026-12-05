@@ -14,6 +14,12 @@ import { AutoProcessor, AutoTokenizer, env, Moondream1ForConditionalGeneration, 
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
 import { moondreamLoadEvent, moondreamProcessEvent, moondreamUnloadEvent } from '@proj-airi/inference-sdk/contract'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
+import { configureOrt } from '@proj-airi/onnx-runner'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 const { context } = createContext()
 
@@ -24,21 +30,6 @@ let model: any = null
 let processor: any = null
 let tokenizer: any = null
 let numImageTokens: number | null = null
-
-/**
- * Detect whether WebGPU is available in the worker context.
- */
-async function detectWebGPUInWorker(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.gpu)
-      return false
-    const adapter = await navigator.gpu.requestAdapter()
-    return adapter != null
-  }
-  catch {
-    return false
-  }
-}
 
 function disposeTensors(...objs: any[]) {
   for (const obj of objs) {
@@ -65,15 +56,10 @@ function disposeTensors(...objs: any[]) {
 
 defineStreamInvokeHandler(context, moondreamLoadEvent, toStreamHandler<any, any>(async ({ payload, emit }) => {
   // Determine device
-  let device = payload?.device ?? 'webgpu'
-  if (device === 'webgpu') {
-    const hasWebGPU = await detectWebGPUInWorker()
-    if (!hasWebGPU) {
-      console.warn('[Moondream Worker] WebGPU not available, falling back to WASM')
-      device = 'wasm'
-    }
-  }
-  resolvedDevice = device as InferenceDevice
+  const negotiated = await resolveInferenceDevice(payload?.device ?? 'webgpu')
+  if (negotiated.downgraded)
+    console.warn('[Moondream Worker] WebGPU not available, falling back to WASM')
+  resolvedDevice = negotiated.device
 
   env.backends.onnx.logLevel = 'error'
   if (env.backends.onnx.wasm) {

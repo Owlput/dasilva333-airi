@@ -20,6 +20,12 @@ import {
   backgroundRemovalProcessEvent,
   backgroundRemovalUnloadEvent,
 } from '@proj-airi/inference-sdk/contract'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
+import { configureOrt } from '@proj-airi/onnx-runner'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 const { context } = createContext()
 
@@ -29,35 +35,16 @@ let resolvedDevice: InferenceDevice = 'webgpu'
 
 const MODEL_ID = MODEL_IDS.BG_REMOVAL
 
-/**
- * Detect whether WebGPU is available inside the worker.
- */
-async function detectWebGPUInWorker(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.gpu)
-      return false
-    const adapter = await navigator.gpu.requestAdapter()
-    return adapter != null
-  }
-  catch {
-    return false
-  }
-}
-
 defineStreamInvokeHandler(context, backgroundRemovalLoadEvent, toStreamHandler<LoadModelRequest, LoadStreamItem>(async ({ payload, emit }) => {
   if (model && processor) {
     emit({ kind: 'ready', info: { device: resolvedDevice } })
     return
   }
 
-  let device = payload.device ?? 'webgpu'
-  if (device === 'webgpu') {
-    const hasWebGPU = await detectWebGPUInWorker()
-    if (!hasWebGPU) {
-      console.warn('[BG Removal Worker] WebGPU not available, falling back to WASM')
-      device = 'wasm'
-    }
-  }
+  const negotiated = await resolveInferenceDevice(payload.device ?? 'webgpu')
+  if (negotiated.downgraded)
+    console.warn('[BG Removal Worker] WebGPU not available, falling back to WASM')
+  const device = negotiated.device
   resolvedDevice = device
 
   env.backends.onnx.logLevel = 'error'

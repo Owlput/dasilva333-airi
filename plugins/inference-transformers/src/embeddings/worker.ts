@@ -1,4 +1,9 @@
 import { env, pipeline } from '@huggingface/transformers'
+import { configureOrt } from '@proj-airi/onnx-runner'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 // Suppress noisy ONNX Runtime warnings
 env.backends.onnx.logLevel = 'error'

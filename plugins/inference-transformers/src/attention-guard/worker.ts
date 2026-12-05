@@ -29,6 +29,8 @@ import {
   attentionGuardUnloadEvent,
 
 } from '@proj-airi/inference-sdk/contract'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
+import { configureOrt } from '@proj-airi/onnx-runner'
 
 import {
   DEFAULT_ERROR_PATTERNS,
@@ -44,6 +46,10 @@ import {
 import { boxResizeGray, computeAHash, computeDeltaBBox, hammingDistance, STAGE0_HAMMING_MIN, toGray } from './engine/pixels'
 import { activeWindowLabel, buildSummary, disposeVlmForwarder, generateCaption, primeCaptioner, themeFromGray } from './engine/summarizer'
 import { calculateCosineDistance, centroidOf, classifyZeroShot, disposeTextEncoder, disposeVisionEncoder, getVisionEmbedding, warmupVision } from './engine/vision'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 const { context } = createContext()
 
@@ -69,19 +75,6 @@ const state: GuardState = {
   accepted: [],
   enableVlm: false,
   device: 'webgpu',
-}
-
-/** Detect WebGPU availability inside the worker (mirrors the blip worker). */
-async function detectWebGPUInWorker(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.gpu)
-      return false
-    const adapter = await navigator.gpu.requestAdapter()
-    return adapter != null
-  }
-  catch {
-    return false
-  }
 }
 
 function resetTickState(): void {
@@ -178,14 +171,10 @@ async function decodeDataUrlToRawImage(dataUrl: string): Promise<RawImage> {
 }
 
 defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<any, any>(async ({ payload, emit }) => {
-  let device = payload.device ?? 'webgpu'
-  if (device === 'webgpu') {
-    const hasWebGPU = await detectWebGPUInWorker()
-    if (!hasWebGPU) {
-      console.warn('[Attention Guard Worker] WebGPU unavailable, falling back to WASM')
-      device = 'wasm'
-    }
-  }
+  const negotiated = await resolveInferenceDevice(payload.device ?? 'webgpu')
+  if (negotiated.downgraded)
+    console.warn('[Attention Guard Worker] WebGPU unavailable, falling back to WASM')
+  const device = negotiated.device
   state.device = device
   state.enableVlm = !!payload.enableVlm
 

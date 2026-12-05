@@ -15,6 +15,12 @@
  * execution provider, and it also serves plain WASM sessions, so a single pair of
  * artifacts covers every engine in the repo. Bundling the non-jsep pair as well
  * would double the payload for no additional capability.
+ *
+ * NOTICE: these have to stay `?url` imports built by an *application* build.
+ * Vite's library mode inlines assets, which turns the 24 MB binary into a
+ * `data:application/wasm;base64` string inside the JavaScript — once per import
+ * site, so two entries sharing this module produced a 97 MB chunk. Serving the
+ * files beside the runtime is the whole point of importing them this way.
  */
 
 import type { OrtHostEnvironment } from './threads'

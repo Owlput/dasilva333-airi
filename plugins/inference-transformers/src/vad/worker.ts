@@ -18,7 +18,13 @@ import type {
 } from '@proj-airi/inference-sdk/protocol'
 
 import { AutoModel, env, Tensor } from '@huggingface/transformers'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
 import { classifyError, isRecoverable } from '@proj-airi/inference-sdk/protocol'
+import { configureOrt } from '@proj-airi/onnx-runner'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
+// itself at import time.
+configureOrt()
 
 // ---------------------------------------------------------------------------
 // Inference-specific input/output types
@@ -91,21 +97,6 @@ function clearCancelled(requestId: string): void {
   cancelledRequestIds.delete(requestId)
 }
 
-/**
- * Detect whether WebGPU is available inside the worker.
- */
-async function detectWebGPUInWorker(): Promise<boolean> {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.gpu)
-      return false
-    const adapter = await navigator.gpu.requestAdapter()
-    return adapter != null
-  }
-  catch {
-    return false
-  }
-}
-
 let resolvedDevice: 'webgpu' | 'wasm' | 'cpu' = 'wasm' // Silero VAD usually runs beautifully on WASM/CPU due to low compute requirement
 
 async function loadModel(request: LoadModelRequest): Promise<void> {
@@ -127,15 +118,11 @@ async function loadModel(request: LoadModelRequest): Promise<void> {
       return
     }
 
-    let device = request.device ?? 'wasm'
-    if (device === 'webgpu') {
-      const hasWebGPU = await detectWebGPUInWorker()
-      if (!hasWebGPU) {
-        console.warn('[VAD Worker] WebGPU not available, falling back to WASM')
-        device = 'wasm'
-      }
-    }
-    resolvedDevice = device as 'webgpu' | 'wasm' | 'cpu'
+    const negotiated = await resolveInferenceDevice(request.device ?? 'wasm')
+    if (negotiated.downgraded)
+      console.warn('[VAD Worker] WebGPU not available, falling back to WASM')
+    const device = negotiated.device
+    resolvedDevice = device
 
     env.backends.onnx.logLevel = 'error'
     env.backends.onnx.wasm!.proxy = false
