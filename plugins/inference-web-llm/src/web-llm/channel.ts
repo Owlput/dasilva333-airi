@@ -1,52 +1,65 @@
 /**
- * Single-owner WebLLM coordinator using BroadcastChannel.
+ * Single-owner WebLLM engine using BroadcastChannel.
  *
  * Ensures only ONE WebLLM engine / GPUDevice is resident in VRAM across all
  * windows (main stage, chat, onboarding, dating sim).
  *
- * The elected Leader (typically mainWindow) hosts the physical createWebLlmAdapter(),
- * while secondary windows proxy their loadModel and generate calls over the
- * 'airi:inference:web-llm' BroadcastChannel.
+ * The elected Leader (typically mainWindow) hosts the physical
+ * createWebLlmEngine() and is the only window that allocates VRAM. Secondary
+ * windows proxy `activate` and `generate` over the
+ * 'airi:inference:web-llm' BroadcastChannel and answer in the same contract
+ * shapes — a follower's call is indistinguishable from a leader's, down to the
+ * failure code, because the leader's `ContractFailure` is what crosses the wire.
  */
 
+import type {
+  ContractFailure,
+  ContractResult,
+  EngineActivationReport,
+  GenerateEvent,
+} from '@proj-airi/inference-sdk/engine-contract'
 import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web-llm'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
-import type { WebLlmAdapter, WebLlmGenerateOptions, WebLlmLoadTarget } from './client'
+import type { WebLlmActivationOptions, WebLlmEngine, WebLlmLoadedModel } from './client'
 
-import { createRequestId, serializeWorkerError } from '@proj-airi/inference-sdk/protocol'
+import { InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { createRequestId, InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 
-import { createWebLlmAdapter } from './client'
+import { createWebLlmEngine, WEB_LLM_ENGINE_MANIFEST } from './client'
 
 const CHANNEL_NAME = 'airi:inference:web-llm'
 const PING_TIMEOUT_MS = 150
 
+/**
+ * The cloneable half of an activation.
+ *
+ * A `BroadcastChannel` carries structured clones, so the caller's `signal` and
+ * `onProgress` stay in the calling window: the leader gets its own abort
+ * controller and forwards progress back as messages.
+ */
+export type WebLlmActivationRequest = Omit<WebLlmActivationOptions, 'onProgress' | 'signal'>
+
+interface EngineSnapshot {
+  state: WebLlmEngine['state']
+  loaded: WebLlmLoadedModel | null
+  deviceLossCount: number
+}
+
 export type WebLlmChannelMessage
   = | { type: 'ping', senderId: string }
-    | {
-      type: 'pong'
-      senderId: string
-      leaderId: string
-      state: WebLlmAdapter['state']
-      manifest: { modelId: string } | null
-      deviceLossCount: number
-    }
-    | { type: 'load', requestId: string, senderId: string, target: WebLlmLoadTarget }
-    | { type: 'load-progress', requestId: string, payload: ProgressPayload }
-    | { type: 'load-done', requestId: string }
-    | { type: 'load-error', requestId: string, error: { name: string, message: string, stack?: string } }
+    | ({ type: 'pong', senderId: string, leaderId: string } & EngineSnapshot)
+    | { type: 'activate', requestId: string, senderId: string, request: WebLlmActivationRequest }
+    | { type: 'activate-progress', requestId: string, payload: ProgressPayload }
+    | { type: 'activate-done', requestId: string, report: EngineActivationReport }
+    | { type: 'activate-failed', requestId: string, error: ContractFailure }
     | { type: 'generate', requestId: string, senderId: string, request: WebLlmGenerateRequest }
-    | { type: 'generate-token', requestId: string, text: string }
+    | { type: 'generate-delta', requestId: string, text: string }
+    | { type: 'generate-progress', requestId: string, payload: ProgressPayload }
     | { type: 'generate-done', requestId: string, text: string }
-    | { type: 'generate-error', requestId: string, error: { name: string, message: string, stack?: string } }
+    | { type: 'generate-failed', requestId: string, error: ContractFailure }
     | { type: 'cancel', requestId: string, senderId: string }
-    | {
-      type: 'state-change'
-      leaderId: string
-      state: WebLlmAdapter['state']
-      manifest: { modelId: string } | null
-      deviceLossCount: number
-    }
+    | ({ type: 'state-change', leaderId: string } & EngineSnapshot)
 
 export function isMainWindow(): boolean {
   if (typeof window === 'undefined')
@@ -56,21 +69,21 @@ export function isMainWindow(): boolean {
 }
 
 /**
- * Creates a single-owner WebLLM adapter:
+ * Creates a single-owner WebLLM engine:
  * - If running in mainWindow (or if no leader is detected), acts as Leader hosting the real Web Worker.
- * - If running in a secondary window, acts as a Client proxying load/generate calls over BroadcastChannel.
+ * - If running in a secondary window, acts as a Client proxying activate/generate over BroadcastChannel.
  */
-export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: boolean }): Promise<WebLlmAdapter> {
+export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: boolean }): Promise<WebLlmEngine> {
   if (typeof BroadcastChannel === 'undefined') {
-    return createWebLlmAdapter()
+    return createWebLlmEngine()
   }
 
   const channel = new BroadcastChannel(CHANNEL_NAME)
   const localId = createRequestId()
 
   let isLeader = options?.forceLeader || isMainWindow()
-  let leaderState: WebLlmAdapter['state'] = 'idle'
-  let leaderManifest: { modelId: string } | null = null
+  let leaderState: WebLlmEngine['state'] = 'idle'
+  let leaderLoaded: WebLlmLoadedModel | null = null
   let leaderDeviceLossCount = 0
 
   if (!isLeader) {
@@ -92,7 +105,7 @@ export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: b
             clearTimeout(timeout)
             channel.removeEventListener('message', handlePong)
             leaderState = event.data.state
-            leaderManifest = event.data.manifest
+            leaderLoaded = event.data.loaded
             leaderDeviceLossCount = event.data.deviceLossCount
             resolve(true)
           }
@@ -111,17 +124,17 @@ export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: b
 
   if (isLeader) {
     // --- LEADER MODE ---
-    const localAdapter = createWebLlmAdapter()
+    const localEngine = createWebLlmEngine()
     const activeAborts = new Map<string, AbortController>()
 
+    const snapshot = (): EngineSnapshot => ({
+      state: localEngine.state,
+      loaded: localEngine.loaded,
+      deviceLossCount: localEngine.deviceLossCount,
+    })
+
     function broadcastState() {
-      channel.postMessage({
-        type: 'state-change',
-        leaderId: localId,
-        state: localAdapter.state,
-        manifest: localAdapter.manifest,
-        deviceLossCount: localAdapter.deviceLossCount,
-      })
+      channel.postMessage({ type: 'state-change', leaderId: localId, ...snapshot() })
     }
 
     channel.addEventListener('message', async (event: MessageEvent<WebLlmChannelMessage>) => {
@@ -130,14 +143,7 @@ export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: b
         return
 
       if (msg.type === 'ping') {
-        channel.postMessage({
-          type: 'pong',
-          senderId: localId,
-          leaderId: localId,
-          state: localAdapter.state,
-          manifest: localAdapter.manifest,
-          deviceLossCount: localAdapter.deviceLossCount,
-        })
+        channel.postMessage({ type: 'pong', senderId: localId, leaderId: localId, ...snapshot() })
         return
       }
 
@@ -150,28 +156,27 @@ export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: b
         return
       }
 
-      if (msg.type === 'load') {
+      if (msg.type === 'activate') {
         const abortController = new AbortController()
         activeAborts.set(msg.requestId, abortController)
         broadcastState()
         try {
-          await localAdapter.loadModel(msg.target, {
+          const result = await localEngine.activate({
+            ...msg.request,
             signal: abortController.signal,
-            onProgress: (p) => {
-              channel.postMessage({ type: 'load-progress', requestId: msg.requestId, payload: p })
+            onProgress: (progress) => {
+              channel.postMessage({ type: 'activate-progress', requestId: msg.requestId, payload: progress })
             },
           })
           broadcastState()
-          channel.postMessage({ type: 'load-done', requestId: msg.requestId })
+          if (result.ok)
+            channel.postMessage({ type: 'activate-done', requestId: msg.requestId, report: result.value })
+          else
+            channel.postMessage({ type: 'activate-failed', requestId: msg.requestId, error: result.error })
         }
-        catch (err) {
+        catch (error) {
           broadcastState()
-          const serialized = serializeWorkerError(err)
-          channel.postMessage({
-            type: 'load-error',
-            requestId: msg.requestId,
-            error: { name: serialized.name, message: serialized.message, stack: serialized.stack },
-          })
+          channel.postMessage({ type: 'activate-failed', requestId: msg.requestId, error: toContractFailure(error, 'load') })
         }
         finally {
           activeAborts.delete(msg.requestId)
@@ -183,50 +188,65 @@ export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: b
         const abortController = new AbortController()
         activeAborts.set(msg.requestId, abortController)
         broadcastState()
+
+        let text: string | null = null
+        let failure: ContractFailure | null = null
         try {
-          const text = await localAdapter.generate(msg.request, {
-            signal: abortController.signal,
-            onToken: (token) => {
-              channel.postMessage({ type: 'generate-token', requestId: msg.requestId, text: token })
-            },
-          })
-          broadcastState()
-          channel.postMessage({ type: 'generate-done', requestId: msg.requestId, text })
+          for await (const item of localEngine.generate(msg.request, { signal: abortController.signal })) {
+            if (item.type === 'delta')
+              channel.postMessage({ type: 'generate-delta', requestId: msg.requestId, text: item.text })
+            else if (item.type === 'progress')
+              channel.postMessage({ type: 'generate-progress', requestId: msg.requestId, payload: item.progress })
+            else if (item.type === 'error')
+              failure = item.error
+            else
+              text = item.value
+          }
         }
-        catch (err) {
-          broadcastState()
-          const serialized = serializeWorkerError(err)
-          channel.postMessage({
-            type: 'generate-error',
-            requestId: msg.requestId,
-            error: { name: serialized.name, message: serialized.message, stack: serialized.stack },
-          })
+        catch (error) {
+          failure = toContractFailure(error)
         }
         finally {
           activeAborts.delete(msg.requestId)
+        }
+
+        broadcastState()
+        if (failure) {
+          channel.postMessage({ type: 'generate-failed', requestId: msg.requestId, error: failure })
+        }
+        else if (text === null) {
+          // A stream that ended without a result is a contract violation, not an
+          // empty completion — say so instead of reporting success.
+          channel.postMessage({
+            type: 'generate-failed',
+            requestId: msg.requestId,
+            error: { code: 'INFERENCE_FAILED', message: 'web-llm generate stream ended without a result', recoverable: false },
+          })
+        }
+        else {
+          channel.postMessage({ type: 'generate-done', requestId: msg.requestId, text })
         }
       }
     })
 
     return {
-      loadModel: async (target, opts) => {
-        const res = await localAdapter.loadModel(target, opts)
+      manifest: localEngine.manifest,
+      activate: async (activation) => {
+        const result = await localEngine.activate(activation)
         broadcastState()
-        return res
+        return result
       },
-      generate: async (req, opts) => {
-        const res = await localAdapter.generate(req, opts)
-        broadcastState()
-        return res
-      },
+      // Delegate lazily: the leader's own callers iterate the same engine stream
+      // the channel forwards to followers.
+      generate: (request, invocation) => localEngine.generate(request, invocation),
       terminate: () => {
-        localAdapter.terminate()
+        localEngine.terminate()
         broadcastState()
         channel.close()
       },
-      get state() { return localAdapter.state },
-      get manifest() { return localAdapter.manifest },
-      get deviceLossCount() { return localAdapter.deviceLossCount },
+      get loaded() { return localEngine.loaded },
+      get state() { return localEngine.state },
+      get deviceLossCount() { return localEngine.deviceLossCount },
     }
   }
 
@@ -238,140 +258,144 @@ export async function createSingleOwnerWebLlmAdapter(options?: { forceLeader?: b
 
     if (msg.type === 'state-change' || msg.type === 'pong') {
       leaderState = msg.state
-      leaderManifest = msg.manifest
+      leaderLoaded = msg.loaded
       leaderDeviceLossCount = msg.deviceLossCount
     }
   })
 
-  async function loadModel(
-    target: WebLlmLoadTarget,
-    opts?: { onProgress?: (p: ProgressPayload) => void, signal?: AbortSignal },
-  ): Promise<void> {
+  function activate(options?: WebLlmActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+    const { signal, onProgress, ...request } = options ?? {}
     const requestId = createRequestId()
     leaderState = 'loading'
 
-    return new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        channel.removeEventListener('message', handleMessage)
-        if (opts?.signal)
-          opts.signal.removeEventListener('abort', onAbort)
-      }
-
-      const onAbort = () => {
+    return new Promise<ContractResult<EngineActivationReport>>((resolve, reject) => {
+      function onAbort() {
         channel.postMessage({ type: 'cancel', requestId, senderId: localId })
         cleanup()
-        reject(new Error('Operation aborted'))
+        reject(new InferenceAbortError(typeof signal?.reason === 'string' ? signal.reason : undefined))
       }
 
-      if (opts?.signal?.aborted) {
+      function cleanup() {
+        channel.removeEventListener('message', handleMessage)
+        signal?.removeEventListener('abort', onAbort)
+      }
+
+      if (signal?.aborted) {
         onAbort()
         return
       }
 
-      opts?.signal?.addEventListener('abort', onAbort)
+      signal?.addEventListener('abort', onAbort)
 
       function handleMessage(event: MessageEvent<WebLlmChannelMessage>) {
         const msg = event.data
         if (!msg || typeof msg !== 'object' || !('requestId' in msg) || msg.requestId !== requestId)
           return
 
-        if (msg.type === 'load-progress') {
-          opts?.onProgress?.(msg.payload)
+        if (msg.type === 'activate-progress') {
+          onProgress?.(msg.payload)
           return
         }
 
-        if (msg.type === 'load-done') {
+        if (msg.type === 'activate-done') {
           cleanup()
           leaderState = 'ready'
-          leaderManifest = { modelId: target.modelId }
-          resolve()
+          leaderLoaded = {
+            model: msg.report.model ?? request.model ?? '',
+            custom: !!request.modelUrl,
+          }
+          resolve({ ok: true, value: msg.report })
           return
         }
 
-        if (msg.type === 'load-error') {
+        if (msg.type === 'activate-failed') {
           cleanup()
           leaderState = 'error'
-          const err = new Error(msg.error.message)
-          err.name = msg.error.name || 'Error'
-          if (msg.error.stack)
-            err.stack = msg.error.stack
-          reject(err)
+          resolve({ ok: false, error: msg.error })
         }
       }
 
       channel.addEventListener('message', handleMessage)
-      channel.postMessage({ type: 'load', requestId, senderId: localId, target })
-    })
+      channel.postMessage({ type: 'activate', requestId, senderId: localId, request })
+    }).catch(error => ({ ok: false as const, error: toContractFailure(error, 'load') }))
   }
 
-  async function generate(
+  function generate(
     request: WebLlmGenerateRequest,
-    opts?: WebLlmGenerateOptions,
-  ): Promise<string> {
-    const requestId = createRequestId()
-    leaderState = 'running'
+    invocation?: { signal?: AbortSignal },
+  ): AsyncIterable<GenerateEvent<string>> {
+    // NOTICE: the leader's deltas arrive as channel messages, so this side is a
+    // push producer bridged into the contract's stream.
+    return streamFromProducer<string>(async (emit) => {
+      const requestId = createRequestId()
+      leaderState = 'running'
 
-    return new Promise<string>((resolve, reject) => {
-      const cleanup = () => {
-        channel.removeEventListener('message', handleMessage)
-        if (opts?.signal)
-          opts.signal.removeEventListener('abort', onAbort)
-      }
-
-      const onAbort = () => {
-        channel.postMessage({ type: 'cancel', requestId, senderId: localId })
-        cleanup()
-        reject(new Error('Operation aborted'))
-      }
-
-      if (opts?.signal?.aborted) {
-        onAbort()
-        return
-      }
-
-      opts?.signal?.addEventListener('abort', onAbort)
-
-      function handleMessage(event: MessageEvent<WebLlmChannelMessage>) {
-        const msg = event.data
-        if (!msg || typeof msg !== 'object' || !('requestId' in msg) || msg.requestId !== requestId)
-          return
-
-        if (msg.type === 'generate-token') {
-          opts?.onToken?.(msg.text)
-          return
+      return new Promise<string>((resolve, reject) => {
+        function cleanup() {
+          channel.removeEventListener('message', handleMessage)
+          invocation?.signal?.removeEventListener('abort', onAbort)
         }
 
-        if (msg.type === 'generate-done') {
+        function onAbort() {
+          channel.postMessage({ type: 'cancel', requestId, senderId: localId })
           cleanup()
           leaderState = 'ready'
-          resolve(msg.text)
+          reject(new InferenceAbortError(typeof invocation?.signal?.reason === 'string' ? invocation.signal.reason : undefined))
+        }
+
+        if (invocation?.signal?.aborted) {
+          onAbort()
           return
         }
 
-        if (msg.type === 'generate-error') {
-          cleanup()
-          leaderState = 'error'
-          const err = new Error(msg.error.message)
-          err.name = msg.error.name || 'Error'
-          if (msg.error.stack)
-            err.stack = msg.error.stack
-          reject(err)
-        }
-      }
+        invocation?.signal?.addEventListener('abort', onAbort)
 
-      channel.addEventListener('message', handleMessage)
-      channel.postMessage({ type: 'generate', requestId, senderId: localId, request })
+        function handleMessage(event: MessageEvent<WebLlmChannelMessage>) {
+          const msg = event.data
+          if (!msg || typeof msg !== 'object' || !('requestId' in msg) || msg.requestId !== requestId)
+            return
+
+          if (msg.type === 'generate-delta') {
+            emit({ type: 'delta', text: msg.text })
+            return
+          }
+
+          if (msg.type === 'generate-progress') {
+            emit({ type: 'progress', progress: msg.payload })
+            return
+          }
+
+          if (msg.type === 'generate-done') {
+            cleanup()
+            leaderState = 'ready'
+            resolve(msg.text)
+            return
+          }
+
+          if (msg.type === 'generate-failed') {
+            cleanup()
+            leaderState = msg.error.code === 'CANCELLED' ? 'ready' : 'error'
+            reject(new InferenceContractError(msg.error))
+          }
+        }
+
+        channel.addEventListener('message', handleMessage)
+        channel.postMessage({ type: 'generate', requestId, senderId: localId, request })
+      })
     })
   }
 
   return {
-    loadModel,
+    // The declaration is static data, so a follower window publishes the same one
+    // without spawning a worker of its own.
+    manifest: WEB_LLM_ENGINE_MANIFEST,
+    activate,
     generate,
     terminate: () => {
       channel.close()
     },
+    get loaded() { return leaderLoaded },
     get state() { return leaderState },
-    get manifest() { return leaderManifest },
     get deviceLossCount() { return leaderDeviceLossCount },
   }
 }

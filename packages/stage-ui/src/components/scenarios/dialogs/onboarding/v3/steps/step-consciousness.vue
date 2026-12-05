@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
-import type { WebLlmLoadTarget } from '../../../../../../libs/inference'
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { Capacitor } from '@capacitor/core'
@@ -305,9 +304,9 @@ async function checkModelResident() {
   if (!isWebLlmSelected.value)
     return
   try {
-    const { getWebLlmAdapter } = await import('../../../../../../libs/inference')
-    const adapter = await getWebLlmAdapter()
-    if (adapter.state === 'ready' && adapter.manifest?.modelId === selectedLlmModel.value) {
+    const { getWebLlmEngine } = await import('../../../../../../libs/inference')
+    const engine = await getWebLlmEngine()
+    if (engine.state === 'ready' && engine.loaded?.model === selectedLlmModel.value) {
       downloadState.value = 'ready'
       downloadProgress.value = 100
     }
@@ -349,13 +348,14 @@ async function startWebLlmDownload() {
   downloadStatusText.value = 'Preparing model…'
   downloadErrorMessage.value = ''
   try {
-    const { getWebLlmAdapter } = await import('../../../../../../libs/inference')
-    const adapter = await getWebLlmAdapter()
+    const { getWebLlmEngine, unwrapContractResult } = await import('../../../../../../libs/inference')
+    const engine = await getWebLlmEngine()
 
     const curated = WEB_LLM_MODELS.find(m => m.id === selectedLlmModel.value)
-    const target: WebLlmLoadTarget = { modelId: selectedLlmModel.value, vramMB: curated?.vramMB }
 
-    await adapter.loadModel(target, {
+    unwrapContractResult(await engine.activate({
+      model: selectedLlmModel.value,
+      vramMB: curated?.vramMB,
       signal: controller.signal,
       onProgress: (p: ProgressPayload) => {
         const percent = typeof p?.percent === 'number' && p.percent >= 0
@@ -364,7 +364,7 @@ async function startWebLlmDownload() {
         downloadProgress.value = Math.min(100, Math.max(0, percent))
         downloadStatusText.value = (p as any)?.status || (p as any)?.file || 'Downloading weight shards…'
       },
-    })
+    }))
     if (!controller.signal.aborted) {
       downloadState.value = 'ready'
       downloadProgress.value = 100

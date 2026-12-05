@@ -699,23 +699,22 @@ async function handleStartChatting() {
     if (llmProvider.value === 'web-llm') {
       prepSteps.value[0].desc = 'Checking on-device WebLLM model cache...'
       try {
-        const { getWebLlmAdapter } = await import('../../../../../libs/inference')
-        const adapter = await getWebLlmAdapter()
-        if (adapter.state !== 'ready' || adapter.manifest?.modelId !== llmModel.value) {
+        const { getWebLlmEngine, unwrapContractResult } = await import('../../../../../libs/inference')
+        const engine = await getWebLlmEngine()
+        if (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value) {
           prepSteps.value[0].desc = 'Downloading WebLLM model weights...'
           const curated = WEB_LLM_MODELS.find(m => m.id === llmModel.value)
-          await adapter.loadModel(
-            { modelId: llmModel.value, vramMB: curated?.vramMB },
-            {
-              onProgress: (p: any) => {
-                const percent = typeof p?.percent === 'number' && p.percent >= 0
-                  ? p.percent
-                  : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
-                prepSteps.value[0].desc = `Downloading WebLLM (${Math.round(percent)}%)...`
-                preparationProgress.value = Math.max(5, Math.min(24, Math.round(5 + (percent * 0.2))))
-              },
+          unwrapContractResult(await engine.activate({
+            model: llmModel.value,
+            vramMB: curated?.vramMB,
+            onProgress: (p: any) => {
+              const percent = typeof p?.percent === 'number' && p.percent >= 0
+                ? p.percent
+                : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
+              prepSteps.value[0].desc = `Downloading WebLLM (${Math.round(percent)}%)...`
+              preparationProgress.value = Math.max(5, Math.min(24, Math.round(5 + (percent * 0.2))))
             },
-          )
+          }))
         }
       }
       catch (err) {

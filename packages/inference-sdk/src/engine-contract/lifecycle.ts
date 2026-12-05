@@ -89,6 +89,13 @@ export function toContractFailure(
   error: unknown,
   phase: 'load' | 'inference' = 'inference',
 ): ContractFailure {
+  // A failure that already crossed a contract boundary keeps its own code.
+  // Re-classifying it by message would turn a forwarded `OOM` into a generic
+  // inference failure — relevant to proxies, which rethrow what a leader reported.
+  if (error instanceof InferenceContractError) {
+    return { code: error.code, message: error.message, recoverable: error.recoverable }
+  }
+
   const code = error instanceof InferenceAbortError
     ? 'CANCELLED'
     : error instanceof InferenceTimeoutError
@@ -271,6 +278,71 @@ export function isDecideEngine(engine: EngineRuntime): engine is DecideEngine {
 
 export function isMeasureEngine(engine: EngineRuntime): engine is MeasureEngine {
   return engine.manifest.kind === 'measure'
+}
+
+/**
+ * Bridge a push-style producer into the event stream a generator promises.
+ *
+ * Generation is rarely pull-driven: the worker posts a token, a channel delivers
+ * a message, a pipeline stage logs its progress. Those producers push while a
+ * promise runs, so an engine has to queue the pushes and wake the consumer —
+ * this is that queue, once, instead of in every engine. `run` emits its own
+ * `delta`/`progress` and resolves with the terminal artifact; a throw becomes
+ * the terminal `error` event rather than escaping the stream.
+ *
+ * NOTICE: the producer keeps running if the consumer abandons the iteration
+ * (`for await` + `break`). Hand the work a `signal` when it must stop.
+ */
+export function streamFromProducer<TOut>(
+  run: (emit: (event: GenerateEvent<TOut>) => void) => Promise<TOut>,
+): AsyncIterable<GenerateEvent<TOut>> {
+  const queue: GenerateEvent<TOut>[] = []
+  let notify: (() => void) | null = null
+  let finished = false
+  let failure: unknown = null
+
+  // Waking through a local keeps the closure's narrowing out of it: `notify` is
+  // assigned both here and in the generator body below.
+  const wake = () => {
+    const resume = notify
+    notify = null
+    resume?.()
+  }
+
+  const push = (event: GenerateEvent<TOut>) => {
+    queue.push(event)
+    wake()
+  }
+
+  const task = (async () => {
+    try {
+      push({ type: 'result', value: await run(push) })
+    }
+    catch (error) {
+      failure = error
+    }
+    finally {
+      finished = true
+      wake()
+    }
+  })()
+
+  async function* events(): AsyncIterable<GenerateEvent<TOut>> {
+    while (true) {
+      while (queue.length > 0)
+        yield queue.shift()!
+      if (finished)
+        break
+      await new Promise<void>((resolve) => {
+        notify = resolve
+      })
+    }
+    await task
+    if (failure)
+      yield { type: 'error', error: toContractFailure(failure) }
+  }
+
+  return events()
 }
 
 /**

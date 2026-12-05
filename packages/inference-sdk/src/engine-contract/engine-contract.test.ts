@@ -11,6 +11,7 @@ import {
   isDecideEngine,
   isGenerateEngine,
   isMeasureEngine,
+  streamFromProducer,
   toContractFailure,
   unwrapContractResult,
 } from './lifecycle'
@@ -222,5 +223,43 @@ describe('engine contract', () => {
     // must re-raise the canonical error rather than a generic contract failure.
     const cancelled = () => unwrapContractResult({ ok: false, error: { code: 'CANCELLED', message: 'stop', recoverable: false } })
     expect(cancelled).toThrow(InferenceAbortError)
+  })
+
+  it('keeps a forwarded failure code instead of re-classifying it by message', () => {
+    // A proxy window forwards what the leader reported. Re-deriving the code from
+    // the message would lose OOM/DEVICE_LOST, which are the ones callers branch on.
+    const forwarded = toContractFailure(new InferenceContractError({ code: 'DEVICE_LOST', message: 'gone', recoverable: true }))
+
+    expect(forwarded).toEqual({ code: 'DEVICE_LOST', message: 'gone', recoverable: true })
+  })
+
+  it('bridges a push producer into a stream, ending on its terminal artifact', async () => {
+    const events: string[] = []
+    const stream = streamFromProducer<string>(async (emit) => {
+      emit({ type: 'progress', progress: { phase: 'inference', percent: 0 } })
+      await Promise.resolve()
+      emit({ type: 'delta', text: 'ab' })
+      emit({ type: 'delta', text: 'cd' })
+      return 'abcd'
+    })
+
+    for await (const event of stream) {
+      events.push(event.type === 'delta' ? event.text : event.type)
+    }
+
+    expect(events).toEqual(['progress', 'ab', 'cd', 'result'])
+  })
+
+  it('reports a rejecting producer as a terminal in-stream error', async () => {
+    const seen: string[] = []
+    for await (const event of streamFromProducer<string>(async (emit) => {
+      emit({ type: 'delta', text: 'partial' })
+      throw new Error('GPUOutOfMemoryError: out of memory')
+    })) {
+      seen.push(event.type)
+    }
+
+    // The stream ends after the failure: an error event is terminal, no result follows.
+    expect(seen).toEqual(['delta', 'error'])
   })
 })

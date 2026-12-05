@@ -1,50 +1,66 @@
+import type { GenerateEvent } from '@proj-airi/inference-sdk/engine-contract'
+
+import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSingleOwnerWebLlmAdapter, isMainWindow } from './channel'
+import { createSingleOwnerWebLlmEngine, isMainWindow } from './channel'
 
 // Leader election reads `window.location.hash`, so stand in a `window` object
 // under the Node test environment (the app's own vitest setup does the same).
 if (typeof window === 'undefined')
   (globalThis as any).window = globalThis
 
-// Mock createWebLlmAdapter
-const mockLoadModel = vi.fn(async (_target: any, opts?: any) => {
-  opts?.onProgress?.({ phase: 'download', percent: 50, message: 'Downloading...' })
-  opts?.onProgress?.({ phase: 'download', percent: 100, message: 'Loaded' })
-})
-const mockGenerate = vi.fn(async (_req: any, opts?: any) => {
-  opts?.onToken?.('Hello')
-  opts?.onToken?.(' world')
-  return 'Hello world'
+// Mock the local engine the leader hosts.
+const mockActivate = vi.fn(async (options?: any) => {
+  options?.onProgress?.({ phase: 'download', percent: 50, message: 'Downloading...' })
+  options?.onProgress?.({ phase: 'download', percent: 100, message: 'Loaded' })
+  if (options?.model === 'missing')
+    return { ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } }
+  return { ok: true, value: { model: options?.model } }
 })
 const mockTerminate = vi.fn()
 
 let mockState = 'idle'
-let mockManifest: { modelId: string } | null = null
+let mockLoaded: { model: string, custom: boolean } | null = null
 
 vi.mock('./client', () => ({
-  createWebLlmAdapter: () => ({
-    loadModel: async (target: any, opts?: any) => {
+  WEB_LLM_ENGINE_MANIFEST: { id: 'web-llm', kind: 'generate' },
+  createWebLlmEngine: () => ({
+    manifest: { id: 'web-llm', kind: 'generate' },
+    activate: async (options?: any) => {
       mockState = 'loading'
-      await mockLoadModel(target, opts)
-      mockState = 'ready'
-      mockManifest = { modelId: target.modelId }
+      const result = await mockActivate(options)
+      mockState = result.ok ? 'ready' : 'error'
+      if (result.ok)
+        mockLoaded = { model: options?.model ?? '', custom: !!options?.modelUrl }
+      return result
     },
-    generate: async (req: any, opts?: any) => {
+    async* generate() {
       mockState = 'running'
-      const res = await mockGenerate(req, opts)
+      yield { type: 'delta', text: 'Hello' }
+      yield { type: 'delta', text: ' world' }
       mockState = 'ready'
-      return res
+      yield { type: 'result', value: 'Hello world' }
     },
     terminate: () => {
       mockState = 'terminated'
       mockTerminate()
     },
+    get loaded() { return mockLoaded },
     get state() { return mockState },
-    get manifest() { return mockManifest },
     get deviceLossCount() { return 0 },
   }),
 }))
+
+/** Drain a stream of generation events into the deltas a chat consumer renders. */
+async function collect(stream: AsyncIterable<GenerateEvent<string>>) {
+  const deltas: string[] = []
+  for await (const event of stream) {
+    if (event.type === 'delta')
+      deltas.push(event.text)
+  }
+  return deltas
+}
 
 describe('isMainWindow', () => {
   const originalLocation = window.location
@@ -88,44 +104,39 @@ describe('isMainWindow', () => {
   })
 })
 
-describe('singleOwnerWebLlmAdapter (Leader / Client coordination)', () => {
+describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockState = 'idle'
-    mockManifest = null
+    mockLoaded = null
   })
 
-  it('leader executes loadModel and generate directly', async () => {
-    const leader = await createSingleOwnerWebLlmAdapter({ forceLeader: true })
+  it('leader activates and generates on its own engine directly', async () => {
+    const leader = await createSingleOwnerWebLlmEngine({ forceLeader: true })
     expect(leader.state).toBe('idle')
 
-    const progressLogs: any[] = []
-    await leader.loadModel({ modelId: 'test-qwen' }, {
+    const progressLogs: number[] = []
+    const activated = await leader.activate({
+      model: 'test-qwen',
       onProgress: p => progressLogs.push(p.percent),
     })
 
-    expect(mockLoadModel).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: 'test-qwen' }),
-      expect.anything(),
-    )
+    expect(mockActivate).toHaveBeenCalledWith(expect.objectContaining({ model: 'test-qwen' }))
     expect(progressLogs).toEqual([50, 100])
+    expect(activated).toEqual({ ok: true, value: { model: 'test-qwen' } })
     expect(leader.state).toBe('ready')
-    expect(leader.manifest).toEqual({ modelId: 'test-qwen' })
+    expect(leader.loaded).toEqual({ model: 'test-qwen', custom: false })
 
-    const tokens: string[] = []
-    const result = await leader.generate({ modelId: 'test-qwen', messages: [] }, {
-      onToken: t => tokens.push(t),
-    })
-
-    expect(tokens).toEqual(['Hello', ' world'])
-    expect(result).toBe('Hello world')
+    expect(await collect(leader.generate({ modelId: 'test-qwen', messages: [] }))).toEqual(['Hello', ' world'])
+    expect(mockState).toBe('ready')
 
     leader.terminate()
+    expect(mockTerminate).toHaveBeenCalled()
   })
 
-  it('client window proxies loadModel and generate to leader across BroadcastChannel', async () => {
+  it('client window proxies activation and generation to the leader across BroadcastChannel', async () => {
     // 1. Start leader
-    const leader = await createSingleOwnerWebLlmAdapter({ forceLeader: true })
+    const leader = await createSingleOwnerWebLlmEngine({ forceLeader: true })
 
     // 2. Start client in secondary window
     Object.defineProperty(window, 'location', {
@@ -133,31 +144,46 @@ describe('singleOwnerWebLlmAdapter (Leader / Client coordination)', () => {
       writable: true,
     })
 
-    const client = await createSingleOwnerWebLlmAdapter()
+    const client = await createSingleOwnerWebLlmEngine()
     expect(client).toBeDefined()
 
-    // 3. Client calls loadModel
-    const clientProgress: any[] = []
-    await client.loadModel({ modelId: 'qwen-proxy' }, {
+    // 3. Client activates through the leader
+    const clientProgress: number[] = []
+    const activated = await client.activate({
+      model: 'qwen-proxy',
       onProgress: p => clientProgress.push(p.percent),
     })
 
-    expect(mockLoadModel).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: 'qwen-proxy' }),
-      expect.anything(),
-    )
+    expect(mockActivate).toHaveBeenCalledWith(expect.objectContaining({ model: 'qwen-proxy' }))
     expect(clientProgress).toEqual([50, 100])
+    expect(activated).toEqual({ ok: true, value: { model: 'qwen-proxy' } })
     expect(client.state).toBe('ready')
-    expect(client.manifest).toEqual({ modelId: 'qwen-proxy' })
+    expect(client.loaded).toEqual({ model: 'qwen-proxy', custom: false })
 
-    // 4. Client calls generate
-    const clientTokens: string[] = []
-    const clientResult = await client.generate({ modelId: 'qwen-proxy', messages: [] }, {
-      onToken: t => clientTokens.push(t),
+    // 4. Client streams deltas the leader decoded
+    expect(await collect(client.generate({ modelId: 'qwen-proxy', messages: [] }))).toEqual(['Hello', ' world'])
+
+    // 5. The leader's failure code survives the channel rather than being
+    //    re-classified by message on the client side.
+    const refused = await client.activate({ model: 'missing' })
+    expect(refused).toEqual({ ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } })
+
+    client.terminate()
+    leader.terminate()
+  })
+
+  it('a follower reports the leader stream as one terminal result when drained', async () => {
+    const leader = await createSingleOwnerWebLlmEngine({ forceLeader: true })
+    Object.defineProperty(window, 'location', {
+      value: { hash: '#/chat' },
+      writable: true,
     })
+    const client = await createSingleOwnerWebLlmEngine()
 
-    expect(clientTokens).toEqual(['Hello', ' world'])
-    expect(clientResult).toBe('Hello world')
+    expect(await drainGenerate(client.generate({ modelId: 'qwen-proxy', messages: [] }))).toEqual({
+      ok: true,
+      value: 'Hello world',
+    })
 
     client.terminate()
     leader.terminate()
