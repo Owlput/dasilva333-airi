@@ -804,7 +804,7 @@ async function handleStartChatting() {
         prepSteps.value[2].desc = 'Loading Pocket-TTS weights...'
         try {
           const adapter = await getPocketTtsAdapterInstance()
-          await adapter.loadModel({ language: ttsModel.value || 'english_2026-04' })
+          unwrapContractResult(await adapter.activate({ model: ttsModel.value || 'english_2026-04' }))
         }
         catch (err) {
           console.warn('[QuickStart] Pocket-TTS notice:', err)

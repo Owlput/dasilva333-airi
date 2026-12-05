@@ -1,52 +1,98 @@
 /**
- * Kyutai Pocket TTS inference adapter.
- * Handles the Web Worker lifecycle and Eventa stream/unary RPC invoke routing.
+ * Kyutai Pocket TTS engine.
+ *
+ * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * text plus a voice in, one WAV artifact out. The worker streams PCM and may
+ * emit a freshly encoded voice embedding; the engine accumulates the first into
+ * one buffer, persists the second, and answers the contract with the artifact.
+ *
+ * Like MOSS, this one does not ride `GpuWorkerHost` — Pocket TTS runs on WASM
+ * under its own mutex — and the contract does not require it: an engine answers
+ * `activate` and its kind's call, whatever it uses to stay alive.
  */
 
 import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
-import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type {
+  ContractResult,
+  ConvertEngine,
+  ConvertManifest,
+  EngineActivationOptions,
+  EngineActivationReport,
+  EngineInvokeOptions,
+} from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent, pocketTtsUnloadEvent } from '@proj-airi/inference-sdk/contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
-export interface PocketTtsAdapter {
-  /**
-   * Load the Pocket TTS model weights (from OPFS cache or Hugging Face download).
-   */
-  loadModel: (options?: {
-    language?: string
-    onProgress?: (p: ProgressPayload) => void
-    signal?: AbortSignal
-  }) => Promise<void>
+const POCKET_STATUS_ID = 'pocket-tts-local'
+/** The bundle a caller gets when it does not name one. */
+export const POCKET_TTS_DEFAULT_MODEL = 'english_2026-04'
 
-  /**
-   * Synthesize speech audio from text using a specified voice preset or reference buffer.
-   */
-  generate: (
-    text: string,
-    voiceId: string,
-    options: {
-      language?: string
-      cpuThreads?: number
-      promptAudioWaveform?: Float32Array
-      promptAudioChannels?: number
-      promptVoiceEmbedding?: PocketTtsVoiceEmbedding
-      predefinedVoiceName?: string
-      signal?: AbortSignal
-    },
-  ) => Promise<ArrayBuffer>
+/**
+ * What a Pocket TTS conversion reads: the sentence, the voice, and the codec
+ * conditioning. A cloned voice arrives either as a conditioned waveform (fresh)
+ * or as a cached embedding (a repeat voice), never both.
+ */
+export interface PocketTtsConvertInput {
+  text: string
+  voiceId: string
+  /** Language bundle; overrides the engine's activated language for this call. */
+  language?: string
+  cpuThreads?: number
+  promptAudioWaveform?: Float32Array
+  promptAudioChannels?: number
+  promptVoiceEmbedding?: PocketTtsVoiceEmbedding
+  predefinedVoiceName?: string
+}
 
-  /** Terminate the worker */
-  terminate: () => void
-
-  /** Current state */
+export interface PocketTtsEngine extends ConvertEngine<PocketTtsConvertInput, ArrayBuffer> {
+  /** Load the weights for `model` (a language bundle); defaults to English. */
+  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-
   /** Codec packing info reported by the worker after load. */
   readonly codecConfig: { sample_rate: number, channels: number } | null
+}
+
+/**
+ * What Pocket TTS declares before any of its code runs.
+ *
+ * `catalog.models` are the language bundles this build ships. The list is not
+ * closed: the worker takes any bundle folder the caller names (it normalizes
+ * aliases like `english` to `english_2026-04`), so an unlisted one is a custom
+ * bundle rather than a mistake.
+ *
+ * `determinism` is `sampled`: the codec decoder samples, so the same sentence
+ * and voice may legitimately differ and must never be keyed into a result cache.
+ */
+export const POCKET_TTS_ENGINE_MANIFEST: ConvertManifest = {
+  id: 'pocket-tts',
+  kind: 'convert',
+  name: 'Pocket TTS',
+  engineVersion: '0.1.0',
+  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  reads: ['text'],
+  writes: 'audio',
+  shape: 'unary',
+  residency: 'resident',
+  determinism: 'sampled',
+  statefulness: 'stateless',
+  requirements: { wasm: true, worker: true },
+  entry: { worker: '@proj-airi/inference-onnxruntime/pocket-tts/worker.ts' },
+  catalog: {
+    models: [
+      { id: 'english_2026-04', label: 'English (2026-04)' },
+      { id: 'french_24l', label: 'French' },
+      { id: 'spanish_24l', label: 'Spanish' },
+      { id: 'german_24l', label: 'German' },
+      { id: 'portuguese_24l', label: 'Portuguese' },
+      { id: 'italian_24l', label: 'Italian' },
+    ],
+  },
 }
 
 function encodeWav(samples: Float32Array, sampleRate: number, numChannels = 1): ArrayBuffer {
@@ -103,10 +149,13 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
   return out
 }
 
-export function createPocketTtsAdapter(): PocketTtsAdapter {
+export function createPocketTtsEngine(): PocketTtsEngine {
   let worker: Worker | null = null
-  let state: PocketTtsAdapter['state'] = 'idle'
+  let state: PocketTtsEngine['state'] = 'idle'
   let codecConfig: { sample_rate: number, channels: number } | null = null
+  // Which language bundle is resident. Adapter-owned; the worker keeps its own
+  // copy, but only this side can answer "is the requested bundle the loaded one".
+  let loadedLanguage: string | null = null
   const mutex = new Mutex()
 
   function ensureWorker(): Worker {
@@ -119,41 +168,32 @@ export function createPocketTtsAdapter(): PocketTtsAdapter {
     return worker
   }
 
-  const modelStatusId = 'pocket-tts-local'
-
-  async function doLoadModel(options?: {
-    language?: string
-    onProgress?: (p: ProgressPayload) => void
-    signal?: AbortSignal
-  }): Promise<void> {
-    console.info('[PocketTTS Adapter] doLoadModel() started. Current state:', state, 'Options:', options)
-    if (state === 'ready') {
-      console.info('[PocketTTS Adapter] Model is already in ready state. Skipping load.')
-      return
-    }
-
+  async function doLoadModel(language: string, options?: EngineActivationOptions): Promise<void> {
     state = 'loading'
-    updateInferenceStatus(modelStatusId, {
+    updateInferenceStatus(POCKET_STATUS_ID, {
       state: 'downloading',
       device: 'wasm',
       progress: { phase: 'download', percent: 0 },
     })
 
-    console.info(`[PocketTTS Adapter] Invoking worker stream for language/model: "${options?.language || 'english_2026-04'}"...`)
     const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
     const w = ensureWorker()
     const { context } = createContext(w)
     const invokeLoad = defineStreamInvoke(context, pocketTtsLoadEvent)
 
     const stream = invokeLoad(
-      { device: 'wasm', language: options?.language || 'english_2026-04', hfToken },
+      { device: 'wasm', language, hfToken },
       { signal: options?.signal },
     )
 
     const readyInfo = await consumeLoadStream(stream, (progress) => {
-      console.info('[PocketTTS Adapter] Load progress update:', progress)
-      updateInferenceStatus(modelStatusId, { progress })
+      updateInferenceStatus(POCKET_STATUS_ID, { progress })
       options?.onProgress?.(progress)
+    }).catch((error) => {
+      // Normalize caller-driven aborts so the caller sees CANCELLED.
+      if (options?.signal?.aborted)
+        throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+      throw error
     })
 
     const codec = (readyInfo?.metadata as any)?.codecConfig
@@ -161,137 +201,143 @@ export function createPocketTtsAdapter(): PocketTtsAdapter {
       codecConfig = { sample_rate: codec.sample_rate, channels: codec.channels }
     }
 
+    loadedLanguage = language
     state = 'ready'
-    console.info('[PocketTTS Adapter] Model successfully loaded & ready.')
-    updateInferenceStatus(modelStatusId, { state: 'ready' })
+    updateInferenceStatus(POCKET_STATUS_ID, { state: 'ready' })
   }
 
-  async function loadModel(options?: {
-    language?: string
-    onProgress?: (p: ProgressPayload) => void
-    signal?: AbortSignal
-  }): Promise<void> {
-    console.info('[PocketTTS Adapter] loadModel() invoked. Acquiring mutex lock...')
-    const release = await mutex.acquire()
+  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+    const language = options?.model ?? POCKET_TTS_DEFAULT_MODEL
+
+    // Re-activating the bundle that is already resident is a no-op, so a caller
+    // may ask unconditionally before speaking.
+    if (state === 'ready' && loadedLanguage === language) {
+      options?.onProgress?.({ phase: 'download', percent: 100 })
+      return { ok: true, value: { model: language } }
+    }
+
     try {
-      console.info('[PocketTTS Adapter] Mutex lock acquired for loadModel(). Proceeding to doLoadModel()...')
-      await doLoadModel(options)
+      const release = await mutex.acquire()
+      try {
+        // Another caller may have loaded it while this one waited on the lock.
+        if (state !== 'ready' || loadedLanguage !== language)
+          await doLoadModel(language, options)
+      }
+      catch (err) {
+        state = 'error'
+        updateInferenceStatus(POCKET_STATUS_ID, { state: 'error' })
+        throw err
+      }
+      finally {
+        release()
+      }
+
+      return { ok: true, value: { model: language, details: { codec: codecConfig } } }
     }
-    catch (err) {
-      console.error('[PocketTTS Adapter] Model load failed:', err)
-      state = 'error'
-      updateInferenceStatus(modelStatusId, { state: 'error' })
-      throw err
-    }
-    finally {
-      console.info('[PocketTTS Adapter] Releasing mutex lock for loadModel().')
-      release()
+    catch (error) {
+      return { ok: false, error: toContractFailure(error, 'load') }
     }
   }
 
-  async function generate(
-    text: string,
-    voiceId: string,
-    options: {
-      language?: string
-      cpuThreads?: number
-      promptAudioWaveform?: Float32Array
-      promptAudioChannels?: number
-      promptVoiceEmbedding?: PocketTtsVoiceEmbedding
-      predefinedVoiceName?: string
-      signal?: AbortSignal
-    },
-  ): Promise<ArrayBuffer> {
-    console.info('[PocketTTS Adapter] generate() invoked.', { textLength: text.length, voiceId, state, options })
-    console.info('[PocketTTS Adapter] Acquiring mutex lock for generate()...')
-    const release = await mutex.acquire()
+  async function convert(
+    input: PocketTtsConvertInput,
+    options?: EngineInvokeOptions,
+  ): Promise<ContractResult<ArrayBuffer>> {
+    const language = input.language ?? loadedLanguage ?? POCKET_TTS_DEFAULT_MODEL
+
     try {
-      console.info('[PocketTTS Adapter] Mutex lock acquired for generate(). Checking state...')
-      if (state !== 'ready') {
-        console.info('[PocketTTS Adapter] State is not ready. Calling doLoadModel()...')
-        await doLoadModel({ language: options.language, signal: options.signal })
-      }
-
-      state = 'running'
-      updateInferenceStatus(modelStatusId, { state: 'running' })
-
-      const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
-      const w = ensureWorker()
-      const { context } = createContext(w)
-      const invokeGenerate = defineStreamInvoke(context, pocketTtsGenerateEvent)
-
-      console.info('[PocketTTS Adapter] Invoking worker stream for audio generation...')
-      const stream = invokeGenerate(
-        {
-          text,
-          voiceId,
-          language: options.language,
-          cpuThreads: options.cpuThreads,
-          promptAudioWaveform: options.promptAudioWaveform,
-          promptAudioChannels: options.promptAudioChannels,
-          promptVoiceEmbedding: options.promptVoiceEmbedding,
-          predefinedVoiceName: options.predefinedVoiceName,
-          hfToken,
-        },
-        { signal: options.signal },
-      )
-
-      const chunks: Float32Array[] = []
-      let samplingRate = 24000
-      let freshlyEncodedEmbedding: PocketTtsVoiceEmbedding | undefined
-
-      for await (const chunk of stream) {
-        if (chunk.kind === 'voice-embedding' && chunk.voiceEmbedding) {
-          console.info('[PocketTTS Adapter] Received freshly-encoded voice embedding from worker.')
-          freshlyEncodedEmbedding = chunk.voiceEmbedding
-          continue
-        }
-        if (chunk.samples) {
-          chunks.push(chunk.samples)
-          if (chunk.samplingRate)
-            samplingRate = chunk.samplingRate
-        }
-      }
-
-      console.info(`[PocketTTS Adapter] Stream complete. Total chunks received: ${chunks.length}`)
-
-      // Persist freshly-encoded voice embedding for subsequent cache hits
-      if (freshlyEncodedEmbedding) {
+      const wav = await (async () => {
+        const release = await mutex.acquire()
         try {
-          const { default: localforage } = await import('localforage')
-          const metaStore = localforage.createInstance({ name: 'pocket-voice-profiles-metadata' })
-          const existing = await metaStore.getItem<any>(voiceId)
-          if (existing) {
-            await metaStore.setItem(voiceId, { ...existing, promptVoiceEmbedding: freshlyEncodedEmbedding })
-            console.info('[PocketTTS Adapter] Persisted promptVoiceEmbedding to localforage for voiceId:', voiceId)
+          // Load-on-demand, preserving this engine's pre-existing behaviour: a
+          // call that arrives before any activate() loads the bundle it needs.
+          if (state !== 'ready' || loadedLanguage !== language)
+            await doLoadModel(language, { signal: options?.signal })
+
+          state = 'running'
+          updateInferenceStatus(POCKET_STATUS_ID, { state: 'running' })
+
+          const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+          const w = ensureWorker()
+          const { context } = createContext(w)
+          const invokeGenerate = defineStreamInvoke(context, pocketTtsGenerateEvent)
+
+          const stream = invokeGenerate(
+            {
+              text: input.text,
+              voiceId: input.voiceId,
+              language: input.language,
+              cpuThreads: input.cpuThreads,
+              promptAudioWaveform: input.promptAudioWaveform,
+              promptAudioChannels: input.promptAudioChannels,
+              promptVoiceEmbedding: input.promptVoiceEmbedding,
+              predefinedVoiceName: input.predefinedVoiceName,
+              hfToken,
+            },
+            { signal: options?.signal },
+          )
+
+          const chunks: Float32Array[] = []
+          let samplingRate = 24000
+          let freshlyEncodedEmbedding: PocketTtsVoiceEmbedding | undefined
+
+          for await (const chunk of stream) {
+            if (chunk.kind === 'voice-embedding' && chunk.voiceEmbedding) {
+              freshlyEncodedEmbedding = chunk.voiceEmbedding
+              continue
+            }
+            if (chunk.samples) {
+              chunks.push(chunk.samples)
+              if (chunk.samplingRate)
+                samplingRate = chunk.samplingRate
+            }
           }
+
+          // Persist freshly-encoded voice embedding for subsequent cache hits
+          if (freshlyEncodedEmbedding) {
+            try {
+              const { default: localforage } = await import('localforage')
+              const metaStore = localforage.createInstance({ name: 'pocket-voice-profiles-metadata' })
+              const existing = await metaStore.getItem<any>(input.voiceId)
+              if (existing)
+                await metaStore.setItem(input.voiceId, { ...existing, promptVoiceEmbedding: freshlyEncodedEmbedding })
+            }
+            catch (err) {
+              // Non-fatal: caching is an optimization only
+              console.warn('[PocketTtsEngine] Failed to persist promptVoiceEmbedding:', err)
+            }
+          }
+
+          state = 'ready'
+          updateInferenceStatus(POCKET_STATUS_ID, { state: 'ready' })
+
+          // A completed stream with no audio is a dropped result, not a valid
+          // silent utterance — surface it rather than returning a header-only WAV.
+          if (chunks.length === 0)
+            throw new Error('Pocket TTS: worker yielded no audio samples.')
+
+          return encodeWav(concatFloat32(chunks), samplingRate, 1)
         }
         catch (err) {
-          console.warn('[PocketTTS Adapter] Failed to persist promptVoiceEmbedding to localforage:', err)
+          // A caller cancellation is request-level, not a worker failure: the
+          // worker and the loaded bundle are intact, so return to 'ready'.
+          if (options?.signal?.aborted) {
+            state = 'ready'
+            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+          }
+          state = 'error'
+          updateInferenceStatus(POCKET_STATUS_ID, { state: 'error' })
+          throw err
         }
-      }
+        finally {
+          release()
+        }
+      })()
 
-      state = 'ready'
-      updateInferenceStatus(modelStatusId, { state: 'ready' })
-
-      if (chunks.length === 0) {
-        throw new Error('Pocket TTS worker yielded no audio samples.')
-      }
-
-      const merged = concatFloat32(chunks)
-      const wavBuffer = encodeWav(merged, samplingRate, 1)
-      console.info(`[PocketTTS Adapter] Audio generation completed successfully! WAV size: ${wavBuffer.byteLength} bytes.`)
-      return wavBuffer
+      return { ok: true, value: wav }
     }
-    catch (err) {
-      console.error('[PocketTTS Adapter] Speech generation failed:', err)
-      state = 'error'
-      updateInferenceStatus(modelStatusId, { state: 'error' })
-      throw err
-    }
-    finally {
-      console.info('[PocketTTS Adapter] Releasing mutex lock for generate().')
-      release()
+    catch (error) {
+      return { ok: false, error: toContractFailure(error, 'inference') }
     }
   }
 
@@ -308,14 +354,16 @@ export function createPocketTtsAdapter(): PocketTtsAdapter {
     }
     state = 'terminated'
     codecConfig = null
-    removeInferenceStatus(modelStatusId)
+    loadedLanguage = null
+    removeInferenceStatus(POCKET_STATUS_ID)
   }
 
   return {
+    manifest: POCKET_TTS_ENGINE_MANIFEST,
+    activate,
+    convert,
+    terminate,
     get state() { return state },
     get codecConfig() { return codecConfig },
-    loadModel,
-    generate,
-    terminate,
   }
 }

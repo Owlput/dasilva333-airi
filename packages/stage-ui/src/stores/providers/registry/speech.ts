@@ -725,19 +725,17 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                     }
                   }
 
-                  console.info('[PocketTTS Provider] Calling adapter.generate()...')
-                  const wavBuffer = await adapter.generate(
+                  console.info('[PocketTTS Provider] Calling adapter.convert()...')
+                  const wavBuffer = unwrapContractResult<ArrayBuffer>(await adapter.convert({
                     text,
-                    voiceId || 'default',
-                    {
-                      language: body.language || 'english_2026-04',
-                      cpuThreads: 4,
-                      promptAudioWaveform,
-                      promptAudioChannels,
-                      promptVoiceEmbedding,
-                      predefinedVoiceName,
-                    },
-                  )
+                    voiceId: voiceId || 'default',
+                    language: body.language || 'english_2026-04',
+                    cpuThreads: 4,
+                    promptAudioWaveform,
+                    promptAudioChannels,
+                    promptVoiceEmbedding,
+                    predefinedVoiceName,
+                  }))
 
                   console.info('[PocketTTS Provider] Returning HTTP 200 Response with WAV buffer size:', wavBuffer.byteLength)
                   return new Response(wavBuffer, {
@@ -800,8 +798,8 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
         },
         loadModel: async (_config: Record<string, unknown>, hooks?: { onProgress?: (progress: ProgressInfo) => Promise<void> | void }) => {
           const adapter = await getPocketTtsAdapterInstance()
-          await adapter.loadModel({
-            language: (_config.language as string) || 'english',
+          unwrapContractResult(await adapter.activate({
+            model: (_config.language as string) || 'english',
             onProgress: (p: any) => {
               if (hooks?.onProgress) {
                 hooks.onProgress({
@@ -814,7 +812,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                 })
               }
             },
-          })
+          }))
         },
         listVoices: async (config: Record<string, unknown>) => {
           const starterVoices: VoiceInfo[] = STARTER_VOICE_CATALOG.map(v => ({

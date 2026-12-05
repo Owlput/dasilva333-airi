@@ -678,13 +678,13 @@ async function activateAndDownloadEngine() {
 
     if (normId === 'pocket-tts-local') {
       const adapter = await getPocketTtsAdapterInstance()
-      await adapter.loadModel({
-        language: selectedModel.value || 'english_2026-04',
+      unwrapContractResult(await adapter.activate({
+        model: selectedModel.value || 'english_2026-04',
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
           downloadStatusText.value = p.file || p.name || p.message || 'Downloading Pocket TTS weights...'
         },
-      })
+      }))
     }
     else if (normId === 'kokoro-local') {
       const engine = await getKokoroEngine()
