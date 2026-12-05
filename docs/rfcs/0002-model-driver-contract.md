@@ -887,151 +887,150 @@ container. The last two require authenticating with the manager, and the registr
 access to resources only after that succeeds. The authentication between runtimes and managers is the
 driver's implementation.
 
-## Amendment 1 — contract `0.1` (Phase 0)
+## Amendment 1 — contract 0.1 (Phase 0)
 
-This amendment is normative. It records what the published contract of `0.1` contains beyond the body
+This amendment is normative. It records what the published contract of 0.1 contains beyond the body
 above, so that the conformance map in the implementation plan is true rather than aspirational. Every
-item below landed in `@proj-airi/stage-renderer-sdk` before any host code depended on it; nothing in
-the application imports the package yet.
+item below landed in the contract package before any host code depended on it; nothing in the
+application imports the package yet.
 
-### A1.1 Added symbols
+### A1.1 What the contract adds
 
-| Symbol | What it fixes |
+| Concern | What it fixes |
 | :--- | :--- |
-| `RegistryHandle` (`log`, `requestRenderer`, `listDrivers`, `isEnabled`, `onChange`) | A manager runs where there is no DOM, so it needs a way to ask for a renderer — and it gets **no storage**, because main has no IndexedDB. |
-| `ModelDriverManagerFactory` | The shape the `entry.manager` module exports: `createManager(handle)`, called once, owning no window and no storage. |
-| `RequestRendererResult` / `RendererRequestRefusal` | The four host-owned refusal reasons (`window-unavailable`, `entry-failed`, `driver-disabled`, `shutting-down`), so a driver never invents one. |
-| `ManagerChannel` | The opaque manager↔window message pair (`send`/`onMessage`). The host transports it and does not interpret it; the pair `(window, driver)` is the whole authentication. |
-| `MountId` + `HostRegistryClient.registerMount` | Mount identities are **issued by the registry**, never minted by a renderer. A mount is unaddressable between creation and the answer, and readiness does not begin before it. |
-| `ModelDriverEntryKind` + `EntrypointRequest` + `EntrypointResolution` | `ModelDriverManager.resolveEntrypoint` answers which module implements `provider`/`mount`/`panels`/`picker`/`import` for a given surface and purpose, and `null` for a kind the driver does not ship. The kind is the only distinction between them, and the adapter's loader table is keyed by it. |
-| `LegacyRestorePayload` | The data path for a revert: one model's retained pre-contract entry, carrying the **legacy identity** the legacy record is recreated under. |
-| `PendingModelPayload` | A payload the user did not confirm: AIRI's record, with **no `modelId` and no `profileId`**, so it cannot construct a `LoadCue` and `pending-import` is not a model state. This supersedes the `pending-import` row of §5.1: a state that only exists inside a transaction was a fifth value every reader had to handle, while a payload with no identity is not a model at all. |
-| `isContractCompatible` + `compatibility.ts` | The compatibility predicate, with a readable rejection. The revision is a full semantic version, so a patch difference is compatible in either direction; a pre-1.0 revision must match the host minor exactly, which is what refuses a `0.0.x` manifest. |
-| `ContractFailureCode.PROFILE_MISSING` | The one unavailable-model reason that is an error rather than a lost referent: a binding whose model resolves and whose profile does not. |
-| `ContractFailureCode.INVALID_ENTRYPOINT` | The manager named a module the adapter cannot import. The adapter never substitutes a default. |
-| `ContractFailureCode.MODEL_REFERENCED` / `PROFILE_REFERENCED` / `CANCELLED` / `WINDOW_GONE` | The reference gate's two refusals (with `ContractFailure.references` naming the character), the never-ran settlement, and the window that went away — distinct from `aborted`, which ran and was stopped. |
-| `ContractFailureCode.CONTRACT_VERSION_MISMATCH` | The revision refusal, raised when the declaration is read. |
-| `READINESS_TRANSITIONS`, `isReady`, `isReadinessTransitionAllowed`, `assertReadinessTransition` | §8.4's states, transitions and readiness as data rather than prose. Only `ready-for-model` and `model-loaded` are ready; a redundant re-emit is legal and is not a transition. |
-| `ModelDriverManager.deliver` / `withdraw` / `onModelsChanged` / `queryMount` / `commandMount` / `resolveSpeechAnalyzer` | Manager-side delivery, the six withdrawals, the enumeration-change nudge, the two cross-window query paths of §8.6, and the analyzer request of §12. |
-| `CueTransactionState`, `CueWithdrawalKind`, `CueWithdrawalRequest`, `CueWithdrawalReport`, `CueWithdrawalOutcome`, `CUE_WITHDRAWAL_LIMITS` | §9.7 as values: seven states, six requests, one result per target, and the host's bounds (64 correlations per request, 256 report entries). |
-| `CueTransactionReceipt` | The acceptance/settlement split of §9.3: `{ nonce, settled }`, where `settled` resolves when the outcome is decided. |
-| `ModelPromptPublication` + `ModelPromptSnapshot` | §10.4's pair, versioned per model **and** profile. |
-| `ModelCapabilityKind.EFFECT`, `EffectCue`, `ResetScope.EFFECT`, `GazeMode.POINT_OF_INTEREST`, `CueRejection.NO_TARGET`, `OptionalCueKind` | The §9.5 vocabulary deltas, and "those beyond loading" as a type. |
-| Host reference evidence, `classifyBindingAvailability` | The one documented bridge between `DriverStatus` and `UnavailableModelReason`, with a fixed precedence. |
+| Asking a window for a renderer | A manager runs where there is no DOM, so it needs a way to ask for a renderer — and it gets **no storage**, because main has no IndexedDB. |
+| What a manager entry exports | One factory, called once with the host's handle, owning no window and no storage. |
+| Refusing a renderer request | The four host-owned reasons (window unavailable, entry failed, driver disabled, shutting down), so a driver never invents one. |
+| The manager↔window channel | An opaque message pair the host transports and does not interpret. The window and driver pair is the whole authentication. |
+| Mount identity | Identities are **issued by the registry**, never minted by a renderer. A mount is unaddressable between creation and the answer, and readiness does not begin before it. |
+| Resolving an entry kind | A manager answers which module implements provider, mount, panels, picker or import for a given surface and purpose, and nothing for a kind the driver does not ship. The kind is the only distinction between them, and the host's loader table is keyed by it. |
+| The revert path | One model's retained pre-contract entry, carrying the **legacy identity** the legacy record is recreated under. |
+| An unconfirmed payload | AIRI's record, with **no model identity and no profile identity**, so it cannot construct a load and "pending import" is not a model state. This supersedes the pending-import row of §5.1: a state that only exists inside a transaction was a fifth value every reader had to handle, while a payload with no identity is not a model at all. |
+| Compatibility | A readable rejection. The revision is a full semantic version, so a patch difference is compatible in either direction; a pre-1.0 revision must match the host minor exactly, which is what refuses a 0.0.x declaration. |
+| A missing profile | The one unavailable-model reason that is an error rather than a lost referent: a binding whose model resolves and whose profile does not. |
+| An unresolvable entry | The manager named a module the host cannot import. The host never substitutes a default. |
+| The reference gate | Two refusals that name the character holding the reference, the settlement that never ran, and the window that went away — distinct from an abort, which ran and was stopped. |
+| A revision refusal | Raised when the declaration is read. |
+| Readiness as values | §8.4's states, transitions and readiness as data rather than prose. Only ready-for-model and model-loaded are ready; a redundant re-emit is legal and is not a transition. |
+| Manager-side operations | Delivery, the six withdrawals, the enumeration-change nudge, the two cross-window query paths of §8.6, and the speech analyzer request of §12. |
+| Cancellation and withdrawal | §9.7 as values: seven states, six requests, one result per target, and the host's bounds (64 correlations per request, 256 report entries). |
+| Acceptance and settlement | The acceptance/settlement split of §9.3: a correlation value and a promise that settles when the outcome is decided. |
+| The prompt pair | §10.4's pair, versioned per model **and** profile. |
+| The effect and gaze vocabulary | The §9.5 deltas — effects as a cue kind, the visual-effects spelling kept, reset covering effects, the point-of-interest gaze mode, and the no-target rejection — plus a declared cue list that means the kinds beyond loading. |
+| Binding availability | The one documented bridge between a driver's status and an unavailable-model reason, with a fixed precedence. |
 
 ### A1.2 Cue addressing and acknowledgement
 
-§9.2's rule is now the only shape: `CueEnvelope.target` is required and names
-`{ modelDriverId, surface?, purpose? }`, and the envelope names **no mount**. §9.3's split is explicit:
-`send` resolves with a receipt (`{ nonce, settled }`), the broker mints the nonce on acceptance, and
-the acknowledgement — which names the answering `modelDriverId` and may carry driver debug text —
-arrives when the outcome is decided. The host-minted `requestId` is removed; it was a second
-correlation value for the same fact.
+§9.2's rule is now the only shape: a cue's target is required, names the driver it is for and optionally
+the surface and purpose it applies to, and the envelope names **no mount** — which mounts it reaches is
+the host's decision. §9.3's split is explicit: acceptance answers with a receipt carrying a correlation
+value and a promise, the broker mints that correlation value on acceptance, and the acknowledgement —
+which names the answering driver and may carry driver debug text — arrives when the outcome is decided.
+The second, host-minted correlation value is removed; it was the same fact twice.
 
-`CueAck.mountId` remains, for one purpose only: a broker that crosses a process boundary rejects an ack
-attributed to a window that does not own the mount. It is **not** an address, and no caller routes by
-it.
+The answering mount's identity still travels with the acknowledgement, for one purpose only: a broker
+that crosses a process boundary rejects an acknowledgement attributed to a window that does not own the
+mount. It is **not** an address, and no caller routes by it.
 
-`NO_TARGET` is the broker's decision, delivered to the originating adapter as a settled transaction with
-`handled: false` and one rejected outcome per slot. It is not delivered to, or decided by, a renderer.
+A cue that matches no target is the broker's decision, delivered to the originating side as a settled
+transaction that handled nothing, with one rejected outcome per slot. It is not delivered to, or decided
+by, a renderer.
 
 ### A1.3 The declaration, and where the rest of the code lives
 
-§6.1 is now literal. `ModelDriverEntryPoints` is `{ manager: string }` and nothing else; a declaration
-that also names `provider`, `mount`, `panels`, `picker` or `import` is refused by `validateManifest`, because that
-is the shape that lets a DOM-free process pull renderer code into main. Everything else is resolved at
-the moment a window needs it (§6.5), by the manager, and imported by the adapter through its own loader
-table. The kind set is those five entries and `ModelDriverEntryKind` is the only distinction between them: the
-loader table is keyed by kind, and what a module exports is the contract's answer per kind — a component for
-`mount`/`picker`, declarations for `panels`, `startProviderEntry` for `provider`, `createImportEntry` for `import`.
-`capabilities.interactionModes` (§6.4) and `capabilities.prompt` (§10.4, D5) join the capability
-key set, which a probe must report completely.
+§6.1 is now literal. A declaration names its manager entry and nothing else; a declaration that also
+names a provider, mount, panels, picker or import entry is refused when the declaration is read, because
+that is the shape that lets a DOM-free process pull renderer code into main. Everything else is resolved
+at the moment a window needs it (§6.5), by the manager, and imported by the host through its own loader
+table. The kind set is those five, and the kind is the only distinction between them: the loader table is
+keyed by kind, and what a module must export is the contract's answer per kind — a component for mount
+and picker, declarations for panels, a provider start for provider, an import entry for import.
+Interaction modes (§6.4) and prompt support (§10.4, D5) join the capability key set, which a probe must
+report completely.
 
 ### A1.4 Mounts, readiness and queries
 
 A mount's identity comes from the registry (§A1.1), not from the adapter; Appendix A's earlier wording
 ("the mount identity the adapter minted beforehand") is superseded. No size is passed: the container's
-box **is** the viewport, and a mount measures its own container — `RendererMountProps.viewport` is
-removed, along with the `RendererMountViewport` shape.
+box **is** the viewport, and a mount measures its own container — the viewport member and the viewport
+shape are both removed.
 
-§8.6's queries are reachable from outside the creating window: `ModelDriverManager.queryMount` and
-`commandMount` take a selection (`surface`, `purpose`, and optionally `modelId`/`characterId`) and
-answer one entry per mount that matched. An empty answer is a successful "nothing matched", not an
-error. The live-instance members stay for the window that created the mount.
+§8.6's queries are reachable from outside the creating window: a query or a command takes a selection
+(surface, purpose, and optionally model and character) and answers one entry per mount that matched. An
+empty answer is a successful "nothing matched", not an error. The live-instance operations stay for the
+window that created the mount.
 
 ### A1.5 Pre-contract data is per model, in both directions
 
 §13.1's bag is superseded by a **per-model** handover, because the offer is made per model and
-materialised lazily — one model's bytes in memory at a time, never the whole library:
+materialised lazily — one model's bytes in memory at a time, never the whole library. An entry is one
+model, offered once, and carries everything a driver needs to absorb it without a second question:
 
-```ts
-interface ModelDriverLegacyHandoverEntry {
-  schemaVersion: 1
-  driverId: ModelDriverId
-  createdAt: number
-  modelId: ModelId // fresh, adapter-minted
-  legacyModelId: string // provenance, and what a revert restores
-  meta: { name: string, nsfw?: boolean, groups?: string[], tags?: string[], searchKeyInputs?: string[] }
-  settings: { selectedModelId?: string, values: Record<string, unknown> } // window-global values, and the model they described
-  values?: Record<string, unknown>
-  placement?: { x: number, y: number, scale: number }
-  outfits?: unknown[]
-  prompt?: string
-  files?: Array<{ name: string, mimeType?: string, bytes: Uint8Array }>
-  url?: string
-  assets?: Array<{ key: string, mimeType?: string, bytes: Uint8Array, deleted?: boolean }>
-}
+- **What it is.** The schema revision it was written under, the driver it belongs to, and when it was
+  collected.
+- **Two identities that are not interchangeable.** The model id the host minted for the new record,
+  and the legacy id it came from. The first is identity; the second is provenance, and is what a
+  revert restores.
+- **What the model was called, and how it was found.** Display name, the content flag, group and tag
+  membership, and the inputs the legacy search key was built from — so the host rebuilds that key
+  instead of keeping a copy of the old string.
+- **The window-global settings, and the model they described.** Those values are not per model, so
+  without the selection travelling beside them a driver could only guess what they applied to. The
+  model's own settings travel separately and stay raw: the driver interprets them, the host never
+  does.
+- **The model itself.** An optional stage placement; the legacy outfit list, which the driver converts
+  and the host never touches; and the expression prompt as it stood at cutover, frozen and never
+  restored by migration. The bytes follow — one file for a single-file format, model plus textures for
+  a package — or a URL for a preset model with nothing to copy. Companion assets are carried beside
+  the bytes with their media type, and an asset the legacy record remembered as deleted stays deleted:
+  the driver must not resurrect it.
 
-interface ModelDriverLegacyHandoverReport {
-  retained: boolean // the driver kept the payload in its own storage
-  unused?: string[]
-  warnings?: string[]
-}
-```
+The driver absorbs one entry and answers with three facts, no more: whether it **retained** the payload
+in its own storage, which legacy members it will never interpret (the host keeps those alive rather than
+losing them), and any non-fatal warnings worth surfacing — everything not named was absorbed. Not
+retaining is a normal answer, not a host error to repair: no migration marker is written, the model
+stays legacy-shaped, and it is offered again. There is no separate "absorbed" answer and no per-driver
+aggregate: "did this model transfer" is retention, and "did the whole driver transfer" is a marker per
+model. What the driver does retain, it MUST consume **by reference** on import, so the retained entry
+and the imported row are never two copies of the same bytes.
 
-`migrate(entry)` absorbs one entry and reports `retained`; a `retained: false` means the host writes no
-migration marker and the model stays legacy-shaped. There is no `absorbed` boolean and no per-driver
-aggregate — "did this model transfer" is `retained`, and "did the whole driver transfer" is a marker per
-model. The driver MUST retain what it received and consume it **by reference** on import, so the
-retained entry and the imported row are never two copies of the same bytes.
+The reverse direction hands the same members back plus the legacy identity, so that a revert can
+recreate the legacy record. It refuses — readably, never by returning an empty payload — when the model
+has no retained pre-contract origin. The migration capability covers both directions.
 
-The reverse direction is `ModelDriverRuntime.restoreLegacy(modelId) → LegacyRestorePayload`, which
-carries the same members back plus the legacy identity. It refuses — readably, never by returning an
-empty payload — when the model has no retained pre-contract origin. `capabilities.migration` covers both
-directions.
-
-`confirmImport` gains the probe input (`input?`, absent for a retry, a restore, or a payload already
-retained) and settles **one entry per selection**, so one uncommittable part of a package leaves the
-others committed. `ModelImportMigration` is provenance only: no migration path sets `overwrite`, because
-migration's import is the create.
+An import confirmed as part of migration accepts the probe input (absent for a retry, a restore, or a
+payload already retained) and settles **one entry per selection**, so one uncommittable part of a
+package leaves the others committed. What migration records about an import is provenance only: no
+migration path overwrites an existing model, because migration's import is the create.
 
 ### A1.6 The prompt is one versioned pair
 
-§10.4's pair is `ModelPromptPublication` — `{ modelDriverId, modelId, profileId, text, tokens, version,
-publishedAt }` — and the card's copy is `ModelPromptSnapshot`, the same value without the driver id. A
-publication that is not **strictly newer by `version`** never supersedes the held one and is discarded;
-`publishedAt` is not an ordering input, because device clocks disagree. An empty publication
-(`text: ''`, `tokens: []`) is a valid publication and is stored as one; a prompt-capable driver that has
-published nothing for a model it serves is a runtime fault surfaced in its panel, never an implicit
-empty prompt and never a migration gate.
+§10.4's pair carries the driver, model and profile it belongs to, the text, the tokens, a version and
+the moment it was published; the card keeps the same value without the driver identity. A publication
+that is not **strictly newer by version** never supersedes the held one and is discarded; the
+publication moment is not an ordering input, because device clocks disagree. An empty publication is a
+valid publication and is stored as one; a prompt-capable driver that has published nothing for a model
+it serves is a runtime fault surfaced in its panel, never an implicit empty prompt and never a
+migration gate.
 
 ### A1.7 Vocabulary deltas
 
-- The surface, purpose and host-window value `ACTOR` is renamed **`ACTING`** (`'acting'`).
-- The cue kind and capability kind are `effect`; `ActTokenKind.VFX` keeps its spelling because it names
-  a family that appears inside prompt text.
-- `CueKind.ACT` is spelled `'act'`.
-- `ResetScope` gains `effect`.
-- `GazeMode` gains `pointOfInterest`, and `GazeCue` carries `pointOfInterestId` for it.
-- A declared cue list is "the kinds **beyond** loading": `load` cannot be declared, because every mount
-  must handle it.
-- `load`, `reset` and `caption` have no transient form: an envelope with `persistent: false` carrying
-  one of them is malformed.
-- `ContractFailureCode.RENDERER_UNAVAILABLE` is renamed **`DRIVER_UNAVAILABLE`**, because the missing
-  thing is the driver and not one of its mounts.
-- `UnavailableModelReason` gains **`profile-missing`**, the only reason that is an error rather than a
-  lost referent, and it is reported by the driver (via `ContractFailureCode.PROFILE_MISSING`) rather
-  than derived from a driver's health.
+- The surface, purpose and host-window value once called actor is now named acting; the old name is
+  retired, and nothing reads it.
+- Effects are a cue kind and a capability kind; the visual-effects abbreviation keeps its spelling
+  because it names a family that appears inside prompt text.
+- The act cue kind is spelled act.
+- Reset covers effects as well as the members it already covered.
+- Gaze gains a point-of-interest mode, and a gaze cue names the point it looks at.
+- A declared cue list means the kinds **beyond** loading: loading cannot be declared, because every
+  mount must handle it.
+- Loading, reset and caption have no transient form: an envelope that carries one of them with
+  persistence switched off is malformed.
+- The refusal for a missing renderer now names the driver rather than one of its mounts, because the
+  missing thing is the driver.
+- Unavailable-model reasons gain a missing profile. It is the only reason that is an error rather than a
+  lost referent, the driver reports it rather than the host deriving it from a driver's health, and the
+  reason is named for the profile that is missing.
 
 ### A1.8 What this amendment does not change
 
@@ -1039,24 +1038,24 @@ Capture remains a cue, not a query (§8.6). A mount remains independent, with no
 snapshot. Speech stays latest-wins observation and never travels as a cue (§12). Panels still never
 write AIRI state (§11.1), and settings remain separate from selection (§11.2).
 
-## Amendment 2 — contract `0.1` (Phase 3): live values
+## Amendment 2 — contract 0.1 (Phase 3): live values
 
-This amendment is normative and additive: no symbol above changes shape, and a driver that ignores it is
+This amendment is normative and additive: nothing above changes shape, and a driver that ignores it is
 unaffected. It records the second half of the storage port, which the body of this RFC did not have room
 for because §10.2 only describes durable per-driver storage.
 
 ### A2.1 A live value is a host service, and it is not storage
 
-`HostServices` gains **`sharedValue`**. The port is isolated per driver exactly as storage is, and its
-keys are the driver's own (they may be the same dotted strings as the durable records they mirror).
+The host offers a **live value** beside storage. The port is isolated per driver exactly as storage is,
+and its keys are the driver's own (they may be the same dotted names as the durable records they mirror).
 
 A live value is held **in memory** and is never persisted. It is read synchronously in the window that
 holds it, so a renderer can follow an interaction at the rate the input arrives rather than at the rate
 of a durable backend.
 
-The split is the driver's to use: the live value is the value while an interaction is in progress, and
-`storage` is the commit that ends it. The host **MUST NOT** schedule, delay or coalesce a storage write
-on the driver's behalf — "when the record is written" is the driver's decision.
+The split is the driver's to use: the live value is the value while an interaction is in progress, and a
+durable write is the commit that ends it. The host **MUST NOT** schedule, delay or coalesce a durable
+write on the driver's behalf — "when the record is written" is the driver's decision.
 
 ### A2.2 A value that crosses a window boundary carries a version
 
@@ -1070,7 +1069,7 @@ capability; a window without it still has the value locally). When it does:
 3. a message the receiver cannot decode **MUST** be dropped whole rather than applied in part, and the
    wire **MUST** carry its own revision so an incompatible encoder is refused before any field is read;
 4. a host **MUST NOT** persist a live value, and a window that has just opened holds none: a mount seeds
-   itself from `storage`;
+   itself from durable storage;
 5. a host that offers a repair exchange (a request for the current value, answered by the holders) **MUST**
    retransmit the entry each participant already holds, with its existing version, and **MUST NOT** mint a
    version for asking or answering. The exchange therefore converges every participant that receives the
@@ -1078,11 +1077,11 @@ capability; a window without it still has the value locally). When it does:
    is not an edit.
 
 A live value is therefore not a state channel: it is the transient half of an edit. A driver that needs
-a value to survive a reload writes it to `storage`.
+a value to survive a reload writes it to durable storage.
 
-## Amendment 3 — contract `0.1` (Phase 3): the pointer has two sources
+## Amendment 3 — contract 0.1 (Phase 3): the pointer has two sources
 
-This amendment is normative and additive: no symbol above changes shape, and a renderer that only ever
+This amendment is normative and additive: nothing above changes shape, and a renderer that only ever
 sees DOM-derived events is unaffected. It fills in the promise §10.3 already makes — "pointer events that
 happen outside of the renderer window can only be listened on the service" — which the body of this RFC
 never said how a host keeps.
@@ -1095,28 +1094,28 @@ example by polling the operating system's cursor. When it does:
 1. it **MUST** deliver that position through the same per-mount subscription, converted against the same
    container box and in the same CSS-pixel space as §10.3, and **MUST NOT** require the renderer to convert
    a window or screen coordinate itself;
-2. it **MUST** deliver it as a `move`, because that is what it is: there is no separate phase;
-3. it **MUST** say which measurement the event is, through `source` (`RendererPointerSource`). One cursor can
-   be measured twice — by the browser event and by the platform — and the two do not agree exactly, so a
+2. it **MUST** deliver it as a move, because that is what it is: there is no separate phase;
+3. it **MUST** say which measurement the event is, through the source it reports. One cursor can be
+   measured twice — by the browser event and by the platform — and the two do not agree exactly, so a
    renderer **MUST** be able to pick one rather than average two numbers that differ by the window frame;
 4. it MAY deliver a point outside the container's box, unclamped, exactly as §10.3 permits for a captured
    gesture. A renderer clamps what it draws, not what it receives.
 
-A renderer that steers something by the cursor **SHOULD** follow `source: 'platform'` once it has seen one,
-and fall back to `source: 'element'` only until then, because the platform measurement is the one that keeps
+A renderer that steers something by the cursor **SHOULD** follow the platform source once it has seen one,
+and fall back to the element source only until then, because the platform measurement is the one that keeps
 arriving after the cursor leaves the element. Which source is available is the host's: a browser window has
 none, so it keeps the element stream it always had.
 
-### A3.2 A `leave` is not a position
+### A3.2 A leave is not a position
 
-A `leave` or `cancel` means **there is no pointer**, not "the pointer is where it last was". A renderer that
+A leave or a cancel means **there is no pointer**, not "the pointer is where it last was". A renderer that
 derives position or orientation from the pointer **MUST NOT** keep using the last received position after
 either phase. What it does instead — rest, continue its own idle motion, look at a cue target — is the
 renderer's business.
 
 The phase is a property of the element, so a renderer that has switched to the platform source is not obliged
 to clear on it: the platform cursor still knows where it is, and the element leaving is exactly what that
-source exists for. A renderer that follows `source: 'element'` has no such source and **MUST** clear.
+source exists for. A renderer that follows the element source has no such source and **MUST** clear.
 
 ### A3.3 The platform source is not a second pointer
 
@@ -1125,32 +1124,35 @@ none (no registered box), and **SHOULD** report a platform position to a mount t
 that a renderer loading under a resting cursor has a pointer instead of none. Delivery is a snapshot, never
 a replay: a renderer is not owed the positions it missed while it was not subscribed.
 
-## Amendment 4 — contract `0.1` (Phase 3): bytes are a storage method
+## Amendment 4 — contract 0.1 (Phase 3): bytes are a storage method
 
-This amendment is normative and additive: no symbol above changes shape and no existing key changes meaning. It
+This amendment is normative and additive: nothing above changes shape and no existing key changes meaning. It
 fills in §10.2, which said what a driver stores but not what it may store *bytes* in, and it retires a workaround
 (P3-D32): a base64 string in place of the archive.
 
-### A4.1 `HostStorageInterface` carries a byte pair
+### A4.1 The storage port carries a byte pair
 
-1. The interface gains `getBytes(key)` and `setBytes(key, bytes)`. They address the same driver-scoped key space as
-   `get`/`set`, are subject to the same isolation, and appear in the same `keys()` enumeration; only the encoding
+1. The storage port gains a byte pair beside its serialized pair. Both address the same driver-scoped key
+   space, are subject to the same isolation, and appear in the same key enumeration; only the encoding
    differs. A driver **MAY** keep an archive and its record side by side.
-2. `setBytes` stores the array as bytes. A host **MUST NOT** serialize it, encode it, or hand it back as a string.
-3. `getBytes` answers `undefined` when the key holds no byte value. That includes a key written as a serialized
-   (for example base64) string by an older revision: a host **MUST NOT** guess a decode. A driver that changes its
-   own encoding therefore reads with `get` and decodes what it finds, and **SHOULD** write only the new form.
-4. `get`/`set` are unchanged and remain the serialized pair. A value that is not JSON-safe (a `Uint8Array`, a
-   `Blob`, a `Map`) still belongs on the byte pair or in a driver-chosen encoding; this amendment does not make
-   `set` a general container.
-5. A host **MUST** implement both methods for every driver it hosts, including in-process and test hosts. The
+2. Writing a byte value stores the array as bytes. A host **MUST NOT** serialize it, encode it, or hand it
+   back as a string.
+3. Reading a key that holds no byte value answers nothing. That includes a key written as a serialized
+   (for example base64) string by an older revision: a host **MUST NOT** guess a decode. A driver that
+   changes its own encoding therefore reads the serialized form and decodes what it finds, and **SHOULD**
+   write only the new form.
+4. The serialized pair is unchanged. A value that is not JSON-safe (bytes, a blob, a map) still belongs on
+   the byte pair or in a driver-chosen encoding; this amendment does not make the serialized pair a general
+   container.
+5. A host **MUST** implement both halves for every driver it hosts, including in-process and test hosts. The
    reason is layering rather than convenience: only the host knows what its backend can store natively, so only
    the host can decide whether the byte pair costs a copy or a base64 round trip.
 
 ### A4.2 What this amendment does not change
 
-The contract version stays `0.1`, because nothing above is a breaking change: a driver that keeps using `get`/`set`
-for everything still works, and a host that stores bytes natively is indistinguishable to it. The prompt, the
-profiles, the cues and the mount lifecycle are untouched. Byte *transfer* across a device boundary — a backup
-bundle, a driver's `driverTransfer` payload — remains Phase 7's format, and is not specified here.
+The contract version stays 0.1, because nothing above is a breaking change: a driver that keeps using the
+serialized pair for everything still works, and a host that stores bytes natively is indistinguishable to
+it. The prompt, the profiles, the cues and the mount lifecycle are untouched. Byte *transfer* across a
+device boundary — a backup bundle, a driver's transfer payload — remains Phase 7's format, and is not
+specified here.
 
