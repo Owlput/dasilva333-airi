@@ -5,7 +5,7 @@ import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage
 import { detectWebGPU, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 import { computed } from 'vue'
 
-import { createLocalVisionAdapter, DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS } from '../../../libs/inference'
+import { createLocalVisionEngine, DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS, unwrapContractResult } from '../../../libs/inference'
 import { NativeAI } from '../../../libs/native-ai'
 import { createAppleCoreAIChatProvider, DEFAULT_APPLE_CORE_AI_MODEL } from '../apple-core-ai'
 import { createMoondreamChatProvider } from '../moondream'
@@ -190,13 +190,24 @@ export const localEngineMetadata: Record<string, ProviderMetadata> = {
       model: DEFAULT_LOCAL_VISION_MODEL,
     }),
     createProvider: async (config) => {
-      const adapter = createLocalVisionAdapter()
+      const engine = createLocalVisionEngine()
       return {
-        captionImage: (url: string, opts?: any) => adapter.captionImage(url, opts),
-        loadModel: (opts?: any) => adapter.load(config.model as string, undefined, opts),
-        state: computed(() => adapter.state),
-        deviceLossCount: computed(() => adapter.deviceLossCount),
-        terminate: () => adapter.terminate(),
+        captionImage: async (url: string, opts?: any) => unwrapContractResult(await engine.convert(
+          {
+            imageUrl: url,
+            generalThreshold: opts?.generalThreshold,
+            characterThreshold: opts?.characterThreshold,
+          },
+          { signal: opts?.signal },
+        )),
+        loadModel: async (opts?: any) => unwrapContractResult(await engine.activate({
+          model: config.model as string,
+          onProgress: opts?.onProgress,
+          signal: opts?.signal,
+        })),
+        state: computed(() => engine.state),
+        deviceLossCount: computed(() => engine.deviceLossCount),
+        terminate: () => engine.terminate(),
       } as any
     },
     capabilities: {
