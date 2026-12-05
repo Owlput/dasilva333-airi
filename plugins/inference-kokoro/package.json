@@ -30,6 +30,7 @@
     "@moeru/eventa": "catalog:",
     "@moeru/std": "catalog:",
     "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/onnx-runner": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
     "async-mutex": "catalog:",
     "kokoro-js": "^1.2.1"

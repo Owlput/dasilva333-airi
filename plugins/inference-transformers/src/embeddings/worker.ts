@@ -1,4 +1,5 @@
 import { env, pipeline } from '@huggingface/transformers'
+import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
 import { configureOrt } from '@proj-airi/onnx-runner'
 
 // Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
@@ -117,19 +118,26 @@ const STOPWORDS = new Set([
 ])
 
 async function getEmbedder() {
-  if (!embedder) {
-    try {
-      embedder = await pipeline('feature-extraction', MODEL_ID, {
-        device: 'webgpu',
-      })
-    }
-    catch (e) {
-      console.warn('search.worker: WebGPU pipeline failed, falling back to wasm/cpu:', e)
-      embedder = await pipeline('feature-extraction', MODEL_ID, {
-        device: 'wasm',
-      })
-    }
+  if (embedder)
+    return embedder
+
+  // Ask the adapter before paying for a failed session. Provoking the WebGPU
+  // failure instead and catching it leaves ORT's "no available backend found"
+  // rejection unhandled: it is logged as an unhandled error in the browser and
+  // fails an end-to-end run outright, even though the wasm retry below works.
+  const { device } = await resolveInferenceDevice('webgpu')
+
+  try {
+    embedder = await pipeline('feature-extraction', MODEL_ID, { device })
   }
+  catch (error) {
+    // The probe can be wrong about a host that has an adapter but no usable one.
+    if (device === 'wasm')
+      throw error
+    console.warn('search.worker: WebGPU pipeline failed, falling back to wasm/cpu:', error)
+    embedder = await pipeline('feature-extraction', MODEL_ID, { device: 'wasm' })
+  }
+
   return embedder
 }
 

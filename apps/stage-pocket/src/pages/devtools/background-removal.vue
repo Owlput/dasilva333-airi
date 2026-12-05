@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import type { PreTrainedModel, Processor } from '@huggingface/transformers'
-
-import { AutoModel, AutoProcessor, env, RawImage } from '@huggingface/transformers'
+import { getBackgroundRemovalEngine } from '@proj-airi/stage-ui/libs/inference'
 import { Button, Checkbox, InputFile } from '@proj-airi/ui'
-import { check } from 'gpuu/webgpu'
 import { computed, onMounted, ref, watch } from 'vue'
 
-const model = ref<PreTrainedModel>()
-const processor = ref<Processor>()
-const error = ref<unknown>()
+// NOTICE: this page used to load MODNet itself — `AutoModel.from_pretrained(id, { device: 'webgpu' })`
+// on the main thread, with no ORT configuration and no device negotiation — which made it a second
+// copy of the engine in `plugins/inference-transformers`. It now drives the resident engine from the
+// registry: one model download per process, the shared GPU slot, and the same WebGPU → WASM promotion
+// the rest of the app gets.
+const engine = getBackgroundRemovalEngine()
+const error = ref<string>()
 const loading = ref(true)
+const loadPercent = ref(-1)
 const processing = ref(false)
 const progressPercent = ref(0)
 const currentProcessingIndex = ref(-1)
@@ -61,63 +63,42 @@ watch(autoProcess, (enabled) => {
 })
 
 onMounted(async () => {
-  try {
-    if (!((await check()).supported)) {
-      throw new Error('WebGPU is not supported in this browser.')
-    }
+  const activated = await engine.activate({
+    onProgress: (progress) => {
+      loadPercent.value = progress.percent
+    },
+  })
 
-    const model_id = 'Xenova/modnet'
-    env.backends.onnx.wasm!.proxy = false
-    model.value ??= await AutoModel.from_pretrained(model_id, {
-      device: 'webgpu',
-    })
-
-    processor.value ??= await AutoProcessor.from_pretrained(model_id, {})
-  }
-  catch (err) {
-    error.value = err
-  }
+  if (!activated.ok)
+    error.value = activated.error.message
 
   loading.value = false
 })
 
 async function processImage(item: ImageItem, index: number): Promise<void> {
-  if (!model.value || !processor.value)
-    return
-
   try {
     item.status = 'processing'
     currentProcessingIndex.value = index
 
-    // Load image
-    const img = await RawImage.fromURL(item.originalUrl)
-
-    // Pre-process image
-    const { pixel_values } = await processor.value(img)
-
-    // Predict alpha matte
-    const { output } = await model.value({ input: pixel_values })
-
-    const maskData = (await RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(img.width, img.height)).data
-
-    // Create new canvas
+    // The engine takes and returns `ImageData`; the alpha matte is already
+    // composited into the returned pixels, so this page only turns the file into
+    // pixels and the pixels back into a data URL.
+    const bitmap = await createImageBitmap(item.file)
     const canvas = document.createElement('canvas')
-    canvas.width = img.width
-    canvas.height = img.height
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
     const ctx = canvas.getContext('2d')
     if (!ctx)
-      return
+      throw new Error('2D canvas is unavailable')
 
-    // Draw original image output to canvas
-    ctx.drawImage(img.toCanvas(), 0, 0)
+    ctx.drawImage(bitmap, 0, 0)
+    bitmap.close()
 
-    // Update alpha channel
-    const pixelData = ctx.getImageData(0, 0, img.width, img.height)
-    for (let j = 0; j < maskData.length; ++j) {
-      pixelData.data[4 * j + 3] = maskData[j]
-    }
+    const result = await engine.convert(ctx.getImageData(0, 0, canvas.width, canvas.height))
+    if (!result.ok)
+      throw new Error(result.error.message)
 
-    ctx.putImageData(pixelData, 0, 0)
+    ctx.putImageData(result.value, 0, 0)
     item.processedUrl = canvas.toDataURL('image/png')
     item.status = 'done'
   }
@@ -127,7 +108,7 @@ async function processImage(item: ImageItem, index: number): Promise<void> {
 }
 
 async function processAllImages() {
-  if (!model.value || !processor.value || processing.value)
+  if (loading.value || error.value || processing.value)
     return
 
   processing.value = true
@@ -211,7 +192,7 @@ function hidePreview() {
     <!-- Loading state -->
     <div v-if="loading" flex items-center justify-center gap-2 py-8 text-neutral-500>
       <div i-svg-spinners:ring-resize text-2xl />
-      <span>Loading model...</span>
+      <span>Loading model{{ loadPercent >= 0 ? ` (${loadPercent}%)` : '' }}...</span>
     </div>
 
     <!-- Error state -->
@@ -236,7 +217,7 @@ function hidePreview() {
           <Button
             v-if="pendingCount > 0"
             :label="processing ? `Processing... ${progressPercent}%` : `Process ${pendingCount} image${pendingCount > 1 ? 's' : ''}`"
-            :disabled="processing || !model"
+            :disabled="processing || loading || !!error"
             :loading="processing"
             @click="processAllImages"
           />

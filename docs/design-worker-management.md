@@ -208,7 +208,7 @@ The inference SDK keeps what is genuinely about models and GPUs and should deleg
 | Priority arbitration, VRAM budget, LRU eviction | `inference-sdk` (`gpu-executor`, `gpu-resource-coordinator`) | shipped |
 | OOM circuit breaker, device-loss → wasm promotion, idle TTL | `inference-sdk` (`gpu-worker-host`) | shipped |
 | Engine kinds, per-engine device/dtype policy, status patching | `inference-sdk` adapters | shipped |
-| Worker URLs, status sink, native cache | the app's `runtime.ts` | shipped, now stale (§9.1) |
+| Worker URLs, status sink, native cache | the app's `runtime.ts` | shipped, repointed at the plugin packages (§9.1) |
 
 The shipped seam already has the right shape for this split:
 
@@ -265,8 +265,8 @@ What stayed in the app, and why:
 The embedding engine is the first one whose worker entry is spawned by the package itself
 (`new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })`) instead of by an app
 `?worker&url` binding. A throwaway Vite build confirmed this emits and links a worker chunk when
-the package is aliased to source, so the app no longer needs a URL for it — the shape phase 2
-should adopt for the other entries (§9.1).
+the package is aliased to source, so the app no longer needs a URL for it — the shape FlowMDM also
+uses, and the counter-example to the `?worker&url` map for the other entries (§9.1).
 
 ### 7b. The first `worker-sdk` consumer: FlowMDM motion
 
@@ -302,7 +302,8 @@ the engine code living only in the 942 kB worker chunk.
 ```bash
 pnpm -F @proj-airi/worker-sdk typecheck   # tsc --noEmit
 pnpm -F @proj-airi/worker-sdk test        # 6 files / 64 tests, node environment
-pnpm -F @proj-airi/inference-sdk test     # 12 files / 161 tests
+pnpm -F @proj-airi/inference-sdk test     # 12 files / 164 tests
+pnpm -F @proj-airi/inference-e2e test     # 2 files / 10 tests, real browser + real model (opt-in)
 ```
 
 Each plugin package carries `typecheck: tsc --noEmit`; the six of them compile clean.
@@ -323,7 +324,7 @@ The worker-sdk suites are:
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | `worker-sdk` core: contract, shell, client, transports, prime, restart, liveness | **done** |
-| 2 | Repoint the app at the six plugin packages (worker URLs, `libs/index.ts`) | pending — §9.1 |
+| 2 | Repoint the app at the six plugin packages (worker URLs, `libs/index.ts`) | **done** — §9.1 |
 | 3 | Kokoro adapter as the first consumer, behind its existing API (18 tests are the gate) | pending |
 | 3a | FlowMDM motion engine on `worker-sdk` — the first real consumer (§7b) | **done** |
 | 4 | Search worker as the next consumer — the genericity gate | pending |
@@ -331,38 +332,51 @@ The worker-sdk suites are:
 | 6 | ONNX group, then web-llm + web-rwkv (extra ops, two-asset prime config) | pending |
 | 7 | Delete the last app-side shims; leave the app with the URL map, status sink and settings | pending |
 
-### 9.1 The adaptation gap, exactly
+### 9.1 The adaptation, and how the cross-package URL was answered
 
-`packages/stage-ui/src/libs/inference/runtime.ts` still imports the 13 `?worker&url` paths that
-no longer exist. This is **invisible to `tsc`** — `vite/client` declares a wildcard module for
-`*?worker&url`, so a missing target still typechecks — and fails only when Vite resolves it, i.e.
-at `stage-web` build or dev-server start. Nobody should read "stage-ui typechecks" as "the app
-builds" until this is repointed.
+`packages/stage-ui/src/libs/inference/runtime.ts` used to import the 13 `?worker&url` paths that no
+longer existed after the move. That is **invisible to `tsc`** — `vite/client` declares a wildcard
+module for `*?worker&url`, so a missing target still typechecks — and fails only when Vite resolves
+it, i.e. at `stage-web` build or dev-server start. It is repointed now: each entry is imported off
+the plugin's `exports` map instead of `stage-ui`'s tree.
+
+```ts
+import whisperWorkerUrl from '@proj-airi/inference-transformers/whisper/worker.ts?worker&url'
+```
+
+The answer to the §10 question is that this form **works, and needs no alias**: thirteen such
+imports in one throwaway application build emitted thirteen worker chunks and linked each one from
+the main chunk (probe root at the repo root, `worker.format: 'es'`, the `stage-web` aliases applied
+so both resolution paths were covered — package `exports` for the four un-aliased plugins, the
+source alias for `inference-transformers` / `inference-onnxruntime`). Two properties are worth
+recording because they are build behaviour, not guesses: each worker is bundled as its own rollup
+build, and identical `?url` artifacts collapse by content hash — the 24.9 MB ORT `.wasm` was emitted
+**once** even though seven of the thirteen workers import `configureOrt()`.
+
+The cost of the form is that a package cannot do it for itself: `?worker&url` has to appear in the
+app build, so adding an engine means exporting the worker from the plugin's `exports` map **and**
+adding one line to `runtime.ts`. The per-engine `new Worker(new URL('./worker.ts', import.meta.url))`
+form the embedding and FlowMDM engines use avoids the second step but needs a Vite alias per plugin
+and cannot be used when the app owns the handle (the URL map is typed as a complete
+`Record<InferenceEngineKind, string>`, and adding an engine kind without a worker is a compile error).
 
 One dangling reference was *not* invisible and is already fixed: `libs/index.ts` re-exported the
 whisper worker module (`export * from './workers/worker'`), which broke `stage-ui`'s typecheck
 outright. The line was removed; the app's typecheck is green again.
-
-Two engines no longer depend on this gap at all. The embedding worker and the FlowMDM pipeline
-moved into the plugin packages and the app was repointed at them in the same change: `stage-ui`
-gained `@proj-airi/inference-transformers` and `@proj-airi/inference-onnxruntime` as workspace
-dependencies, the three app Vite configs gained an alias each, and the embedding client spawns its
-own worker. So the remaining stale bindings are exactly the 13 in `runtime.ts` — those are the
-adaptation, and nothing else is waiting on them.
 
 ## 10. Risks and open questions
 
 - **Vite statically analyses worker URLs.** Neither layer can construct a worker from a runtime
   string; a static `?worker&url` import must happen in app or plugin code. This is why entries
   stay per-package and per-engine rather than one generic entry.
-- **Cross-package `?worker&url` is still unproven here.** A source-only package exporting a `.ts`
-  worker entry may work in dev and fail a production build. What *is* proven now: a package that
-  spawns its own entry with `new Worker(new URL('./worker.ts', import.meta.url))` builds correctly
-  when the app aliases the package to source — a throwaway Vite build emitted the worker as its own
-  chunk and linked it from the main chunk. That is why the embeddings and FlowMDM engines need no
-  app-side URL; the remaining 13 keep their `?worker&url` bindings until phase 2, which is where the
-  cross-package form still has to be answered. Fallbacks: a Vite alias per plugin (already added for
-  the two packages the app now imports), or a per-plugin `worker-url.ts` module.
+- **Cross-package `?worker&url` works — settled, with a cost.** A source-only package exporting a
+  `.ts` worker entry can be imported as `<pkg>/<engine>/worker.ts?worker&url` from app code, and an
+  application build emits and links the chunk (§9.1). What it buys is one line in `runtime.ts` per
+  engine and no Vite alias; what it costs is that the plugin cannot do it alone. The alternative is
+  proven too: a package that spawns its own entry with
+  `new Worker(new URL('./worker.ts', import.meta.url))` needs a source alias but no app-side URL, and
+  that is why the embeddings and FlowMDM engines use it. Neither form is invisible to `tsc`, so a
+  worker entry that moves must be caught by a build.
 - **Eventa's stream client ignores the context signal.** Its unary client rejects pending
   invokes when the context aborts, but `defineStreamInvoke` only watches the caller's signal, so
   a stream to a dead worker waits forever. The Eventa transport here wraps every call in its own

@@ -54,6 +54,30 @@ let modelLoadPromise: Promise<void> | null = null
 export async function getSearchWorker() {
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+
+    // NOTICE: without this, a worker that fails to load (a moved entry, a blocked
+    // script, a dependency that throws at module scope) is invisible: `error`
+    // never reaches the `message` handler below, so every request posted to it
+    // waits forever. Rejecting them turns a hang into a diagnosable failure, and
+    // dropping the handle lets the next call respawn.
+    const failPending = (reason: string) => {
+      const error = new Error(`search worker failed: ${reason}`)
+      for (const [id, promise] of pending) {
+        pending.delete(id)
+        promise.reject(error)
+      }
+      worker = null
+      isModelLoaded = false
+      isModelLoading = false
+      modelLoadPromise = null
+    }
+
+    // A module-load failure reports an empty message, so the type is the only clue.
+    worker.addEventListener('error', event =>
+      failPending(event.message || 'the worker script could not be loaded'))
+    worker.addEventListener('messageerror', () =>
+      failPending('the worker sent a message that could not be deserialised'))
+
     worker.addEventListener('message', (e) => {
       const { id, type, results, snapshot, count, error } = e.data
       const promise = pending.get(id)

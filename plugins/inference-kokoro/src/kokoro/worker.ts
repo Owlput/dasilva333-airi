@@ -18,7 +18,14 @@ import {
   kokoroLoadEvent,
   kokoroUnloadEvent,
 } from '@proj-airi/inference-sdk/contract'
+import { configureOrt } from '@proj-airi/onnx-runner'
 import { KokoroTTS, TextSplitterStream } from 'kokoro-js'
+
+// Bundled ONNX artifacts, replacing the CDN wasm paths `@huggingface/transformers`
+// writes for itself at import time. kokoro-js reaches transformers through its own
+// import, but the `onnxruntime-web` module it lands on is the workspace-wide single
+// copy, so this one call configures the runtime both paths end up using.
+configureOrt()
 
 env.backends.onnx.logLevel = 'error'
 

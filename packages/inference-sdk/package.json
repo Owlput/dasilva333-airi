@@ -17,7 +17,6 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./adapters/*": "./src/adapters/*.ts",
     "./cache-key": "./src/cache-key.ts",
     "./cache-utils": "./src/cache-utils.ts",
     "./constants": "./src/constants.ts",
@@ -31,7 +30,6 @@
     "./gpu-resource-coordinator": "./src/gpu-resource-coordinator.ts",
     "./gpu-worker-host": "./src/gpu-worker-host.ts",
     "./hardware": "./src/hardware.ts",
-    "./laya-engine": "./src/laya-engine.ts",
     "./protocol": "./src/protocol.ts",
     "./runtime": "./src/runtime.ts",
     "./status": "./src/status.ts"
