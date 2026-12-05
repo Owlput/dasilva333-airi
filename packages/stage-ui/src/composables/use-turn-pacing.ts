@@ -1,3 +1,4 @@
+import type { NeedleGenerateInput } from '@proj-airi/inference-needle/needle/client'
 import type { PlaybackItem } from '@proj-airi/pipelines-audio'
 import type { Ref } from 'vue'
 
@@ -5,16 +6,29 @@ import type { AiriThinkingFiller } from '../types/card.schema'
 import type { ChatStreamEventContext } from '../types/chat'
 import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types/pacing'
 
+import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
-import { needleClient } from '../libs/inference'
+import { getNeedleEngine } from '../libs/inference'
 import { createThinkingAudioFingerprintParams } from '../libs/pacing/pacing-cache'
 import { PacingPlaybackBridge, resolveFillerCandidate } from '../libs/pacing/pacing-playback-bridge'
 import { TurnPacingCoordinator } from '../libs/pacing/turn-pacing-coordinator'
 import { useAudioContext } from '../stores/audio'
 import { useConsciousnessStore } from '../stores/modules/consciousness'
 import { useSpeechStore } from '../stores/modules/speech'
+
+/**
+ * Ask Needle for a filler or a pivot, as a value.
+ *
+ * The engine answers a stream (with a 1-3 s budget, a miss is a `result` of
+ * `null`, never an error); pacing wants the artifact, so it drains. Nothing here
+ * rejects — a turn must not fail because a decorative probe found nothing.
+ */
+async function probeNeedle(input: NeedleGenerateInput): Promise<string | null> {
+  const result = await drainGenerate(getNeedleEngine().generate(input))
+  return result.ok ? result.value : null
+}
 
 export interface UseTurnPacingOptions {
   activeCard: Ref<any>
@@ -253,7 +267,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
     // Task 2: Fast-path probe on user prompt at t = 0 racing against TTFT
     const promptText = userPrompt || (typeof context?.message?.content === 'string' ? context.message.content : '')
     if (policy.semanticExtractorEnabled && promptText) {
-      void needleClient.probeInitialReaction(promptText, policy.armMinMs ?? 900).then((reaction) => {
+      void probeNeedle({ probe: 'reaction', text: promptText, budgetMs: policy.armMinMs ?? 900 }).then((reaction) => {
         if (reaction && activeCoordinator && activeCoordinator.generation === gen && !activeCoordinator.pacingClosed && activeCoordinator.state !== 'SETTLED') {
           console.log(`[TurnPacing:Needle] Task 2 probe yielded initial candidate: "${reaction}"`)
           coordinator.submitAsideCandidate({
@@ -305,7 +319,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
       lastCotExtractionAtMs = now
       const windowSnippet = activeReasoningBuffer.slice(-600)
       const currentGen = activeCoordinator.generation
-      void needleClient.probeCotPivot(windowSnippet, 1500).then((pivot) => {
+      void probeNeedle({ probe: 'pivot', text: windowSnippet, budgetMs: 1500 }).then((pivot) => {
         if (pivot && activeCoordinator && activeCoordinator.generation === currentGen && !activeCoordinator.pacingClosed && activeCoordinator.state !== 'SETTLED') {
           console.log(`[TurnPacing:Needle] Task 3 CoT pivot yielded candidate: "${pivot}"`)
           activeCoordinator.submitAsideCandidate({

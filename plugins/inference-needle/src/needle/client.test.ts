@@ -1,64 +1,90 @@
+import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createNeedleClient } from './client'
+import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'
 
-describe('needleClient (Needle 2 Subconscious Runtime)', () => {
-  it('instantiates and provides expected interface', () => {
-    const client = createNeedleClient()
-    expect(typeof client.isReady).toBe('function')
-    expect(typeof client.isPreparing).toBe('function')
-    expect(typeof client.isCached).toBe('function')
-    expect(typeof client.prepare).toBe('function')
-    expect(typeof client.probeInitialReaction).toBe('function')
-    expect(typeof client.probeCotPivot).toBe('function')
-    expect(typeof client.terminate).toBe('function')
+/** Drain one probe the way a pacing loop does: the artifact, or `null` for a miss. */
+async function probe(
+  engine: ReturnType<typeof createNeedleEngine>,
+  input: Parameters<ReturnType<typeof createNeedleEngine>['generate']>[0],
+) {
+  const result = await drainGenerate(engine.generate(input))
+  return result.ok ? result.value : Symbol.for('failed')
+}
+
+describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
+  it('declares itself a generator with no catalog', () => {
+    // The artifact is free-form language, not a member of a bounded set, so the
+    // kind is `generate`; the worker bundles one asset and offers no choice, so
+    // there is nothing to enumerate before activation.
+    expect(NEEDLE_ENGINE_MANIFEST.kind).toBe('generate')
+    expect(NEEDLE_ENGINE_MANIFEST.catalog).toBeUndefined()
   })
 
-  it('prepares and reports progress', async () => {
-    const client = createNeedleClient()
+  it('activates, reporting whether the WASM path or the fallback answered', async () => {
+    const engine = createNeedleEngine()
     const progressSpy = vi.fn()
 
-    const ready = await client.prepare(progressSpy)
-    expect(ready).toBe(true)
-    expect(client.isReady()).toBe(true)
-    expect(progressSpy).toHaveBeenCalledWith(1.0)
+    const activated = await engine.activate({ onProgress: progressSpy })
+
+    // Node has no Worker, so activation takes the degraded path — and that is
+    // still success: pacing must not stall on a missing asset.
+    expect(activated.ok).toBe(true)
+    expect(activated.ok && activated.value.details).toMatchObject({ wasm: true })
+    expect(progressSpy).toHaveBeenCalledWith({ phase: 'download', percent: 100 })
+    expect(engine.state).toBe('ready')
   })
 
-  it('probes initial reaction (Task 2) on user prompt', async () => {
-    const client = createNeedleClient()
+  it('probes the initial reaction (Task 2) on a user prompt', async () => {
+    const engine = createNeedleEngine()
 
-    const reactionMath = await client.probeInitialReaction('Can you solve this algorithm challenge for me?')
-    expect(reactionMath).toBeTruthy()
-    expect(typeof reactionMath).toBe('string')
+    // Not prepared yet: the probe abstains rather than starting a download inside
+    // an active turn.
+    expect(await probe(engine, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
 
-    const reactionQuestion = await client.probeInitialReaction('Why is the sky blue?')
-    expect(reactionQuestion).toBeTruthy()
-    expect(typeof reactionQuestion).toBe('string')
+    await engine.activate()
 
-    // Empty prompt returns null
-    const reactionEmpty = await client.probeInitialReaction('')
-    expect(reactionEmpty).toBeNull()
+    // Prepared, but there is no Worker under Node: the probe abstains instead of
+    // inventing a filler the engine cannot actually produce.
+    expect(await probe(engine, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
+    // An empty prompt is a miss, not an error.
+    expect(await probe(engine, { probe: 'reaction', text: '   ' })).toBeNull()
   })
 
-  it('probes CoT pivot (Task 3) on streaming reasoning snippet', async () => {
-    const client = createNeedleClient()
+  it('probes the CoT pivot (Task 3) on a reasoning snippet', async () => {
+    const engine = createNeedleEngine()
+    await engine.activate()
 
-    // Snippet with a clear pivot
-    const reasoningWithPivot = 'We started with method A. Wait, actually that creates an edge case where items exceed capacity.'
-    const pivot = await client.probeCotPivot(reasoningWithPivot)
-    // In Node test environment where Worker is undefined, probeCotPivot returns null or fallback safely
-    if (pivot) {
-      expect(pivot.toLowerCase()).toContain('wait')
-    }
+    // The worker lives in a browser; here the probe answers null rather than
+    // throwing, which is the same thing the caller does on a budget miss.
+    expect(await probe(engine, { probe: 'pivot', text: 'We started with method A. Wait, that creates an edge case.' })).toBeNull()
+    // Too short to hold a pivot: answered without asking the worker.
+    expect(await probe(engine, { probe: 'pivot', text: 'Calculating...' })).toBeNull()
+  })
 
-    // Snippet with no pivot or too short
-    const shortSnippet = 'Calculating...'
-    const emptyPivot = await client.probeCotPivot(shortSnippet)
-    expect(emptyPivot).toBeNull()
+  it('refuses an aborted probe as cancelled, not as a miss', async () => {
+    const engine = createNeedleEngine()
+    await engine.activate()
+
+    const controller = new AbortController()
+    controller.abort()
+    const result = await drainGenerate(engine.generate({ probe: 'reaction', text: 'hello' }, { signal: controller.signal }))
+
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.error.code).toBe('CANCELLED')
+  })
+
+  it('reports cache state without loading the asset', async () => {
+    const engine = createNeedleEngine()
+
+    // CacheStorage is absent under Node, so the probe answers false instead of
+    // throwing — the same contract the settings page relies on.
+    expect(await engine.isCached()).toBe(false)
   })
 
   it('handles terminate cleanly', () => {
-    const client = createNeedleClient()
-    expect(() => client.terminate()).not.toThrow()
+    const engine = createNeedleEngine()
+    expect(() => engine.terminate()).not.toThrow()
+    expect(engine.state).toBe('terminated')
   })
 })

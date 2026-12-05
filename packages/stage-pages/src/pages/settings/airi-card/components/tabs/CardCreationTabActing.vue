@@ -6,7 +6,7 @@ import type { PacingProfileId, ThinkingCategory, ThinkingFillerPhrase } from '@p
 
 import { extractTokensFromPrompt } from '@proj-airi/stage-ui/composables'
 import { DEFAULT_THINK_ALOUD_PROMPT } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
-import { isNeedleModelCached, needleClient } from '@proj-airi/stage-ui/libs/inference'
+import { isNeedleModelCached, getNeedleEngine } from '@proj-airi/stage-ui/libs/inference'
 import {
   clearThinkingAudioCache,
   getThinkingAudio,
@@ -487,10 +487,14 @@ async function downloadAndPrepareNeedle() {
   isNeedleDownloading.value = true
   needleDownloadProgress.value = 0
   try {
-    const ok = await needleClient.prepare((ratio) => {
-      needleDownloadProgress.value = Math.round(ratio * 100)
+    const activated = await getNeedleEngine().activate({
+      onProgress: (progress) => {
+        needleDownloadProgress.value = Math.round(progress.percent)
+      },
     })
-    isNeedlePrepared.value = ok || await isNeedleModelCached()
+    // A degraded activation (`wasm: false`) means the worker fell back to its
+    // rule engine — prepared enough to speak, but not the neural path.
+    isNeedlePrepared.value = (activated.ok && activated.value.details?.wasm === true) || await isNeedleModelCached()
   }
   catch (err) {
     console.warn('[ActingTab] Failed to prepare Needle 2:', err)

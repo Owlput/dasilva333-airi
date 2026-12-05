@@ -96,7 +96,11 @@ export function toContractFailure(
     return { code: error.code, message: error.message, recoverable: error.recoverable }
   }
 
-  const code = error instanceof InferenceAbortError
+  // Cancellation is recognized by name, not only by class: `AbortSignal.reason`
+  // is a DOMException named 'AbortError' whenever a signal is aborted without a
+  // reason, and `throwIfAborted` rethrows that reason verbatim.
+  const cancelled = error instanceof InferenceAbortError || (error as Error)?.name === 'AbortError'
+  const code = cancelled
     ? 'CANCELLED'
     : error instanceof InferenceTimeoutError
       ? 'TIMEOUT'

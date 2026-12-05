@@ -1,71 +1,148 @@
 /**
- * Needle 2 inference client adapter.
+ * Needle 2 engine.
  *
- * Provides a typed interface to the Needle 2 Web Worker:
- * - Cache status and manual pre-warming / preparation with progress reporting
- * - Task 2: Fast-path probe on user prompt at t = 0 racing against TTFT
- * - Task 3: Background extraction on streaming CoT reasoning buffer ahead of interval cadence
+ * Implements `GenerateEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * a prompt or a reasoning snippet in, one short piece of text out — a filler the
+ * assistant can say while the real answer is still coming, or a pivot spotted in
+ * its own reasoning. The kind is `generate` and not `decide` because the artifact
+ * is free-form language: the worker answers `text`, there is no vocabulary to
+ * pick from, and nothing checks the answer against a documented set. Its
+ * rule-based fallback (candidate lines chosen by prompt hash) does emit from a
+ * fixed list, but that is the degraded path, not the engine's promise.
+ *
+ * Two properties the contract has to carry:
+ *
+ * - **The artifact may be `null`.** Every probe is best-effort inside a deadline
+ *   (TTFT for the filler, an interval tick for the pivot): a miss, an error or an
+ *   un-prepared worker answers "nothing worth saying". That is a valid answer for
+ *   a pacing probe, so it is a `result` of `null` rather than a failure — a caller
+ *   that treated it as an error would turn a budget miss into a broken turn.
+ * - **This engine is not on `GpuWorkerHost`.** It runs a 14 MB WASM asset in its
+ *   own worker with a hand-rolled `postMessage` protocol, so there is no GPU slot
+ *   to arbitrate and no device loss to survive. The contract does not require the
+ *   host: it asks for `activate` and the kind's call.
  */
 
+import type {
+  ContractResult,
+  EngineActivationOptions,
+  EngineActivationReport,
+  EngineInvokeOptions,
+  GenerateEngine,
+  GenerateEvent,
+  GenerateManifest,
+} from '@proj-airi/inference-sdk/engine-contract'
+
 import { isNeedleModelCached } from '@proj-airi/inference-sdk/cache-utils'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
 import { createEngineWorker } from '@proj-airi/inference-sdk/runtime'
 
-export interface NeedleClient {
-  isReady: () => boolean
-  isPreparing: () => boolean
-  isCached: () => Promise<boolean>
-  prepare: (onProgress?: (ratio: number) => void) => Promise<boolean>
-  probeInitialReaction: (userPrompt: string, budgetMs?: number) => Promise<string | null>
-  probeCotPivot: (reasoningSnippet: string, budgetMs?: number) => Promise<string | null>
-  terminate: () => void
+/** Which probe to run. */
+export type NeedleProbe = 'reaction' | 'pivot'
+
+/**
+ * What a probe reads.
+ *
+ * `text` is the user prompt for `reaction` and the trailing reasoning window for
+ * `pivot`; `budgetMs` is how long the assistant is willing to wait for it.
+ */
+export interface NeedleGenerateInput {
+  probe: NeedleProbe
+  text: string
+  /** Deadline; the engine answers `null` rather than holding the turn. */
+  budgetMs?: number
 }
 
-let workerInstance: Worker | null = null
-let isInitialized = false
-let isPreparingInternal = false
-let preparePromise: Promise<boolean> | null = null
+/** What Needle declares before any of its code runs. */
+export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
+  id: 'needle',
+  kind: 'generate',
+  name: 'Needle 2',
+  engineVersion: '0.1.0',
+  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  reads: ['text'],
+  writes: 'text',
+  shape: 'unary',
+  residency: 'resident',
+  determinism: 'sampled',
+  statefulness: 'stateless',
+  requirements: { wasm: true, worker: true },
+  entry: { worker: '@proj-airi/inference-needle/needle/worker.ts' },
+  // No catalog: the worker ships exactly one bundled asset and offers no choice.
+}
+
+/** Needle as the app sees it: the contract members plus the asset questions a UI asks. */
+export interface NeedleEngine extends GenerateEngine<NeedleGenerateInput, string | null> {
+  /**
+   * Prepare the asset (`activate`).
+   *
+   * A fallback prepare still answers `{ ok: true }` — with `details.wasm: false`,
+   * meaning the worker is running its rule-based path. Pacing must not stall
+   * because a 14 MB asset could not download, which is why a degraded prepare is
+   * success with a detail rather than a failure.
+   */
+  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  /** Whether the asset is in CacheStorage, without loading it. */
+  isCached: () => Promise<boolean>
+  /** Whether a prepare is in flight. */
+  readonly isPreparing: boolean
+  /** Lifecycle phase; a probe in flight is `running`. */
+  readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
+}
+
+const DEFAULT_REACTION_BUDGET_MS = 1200
+const DEFAULT_PIVOT_BUDGET_MS = 2000
+const PREPARE_TIMEOUT_MS = 60_000
 
 function createRequestId(): string {
   return `needle-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function ensureWorker(): Worker | null {
-  if (typeof Worker === 'undefined')
-    return null
-  if (!workerInstance) {
-    try {
-      workerInstance = createEngineWorker('needle')
-    }
-    catch (err) {
-      console.warn('[NeedleClient] Failed to instantiate worker:', err)
+export function createNeedleEngine(): NeedleEngine {
+  let workerInstance: Worker | null = null
+  let isInitialized = false
+  let isPreparingInternal = false
+  let preparePromise: Promise<boolean> | null = null
+  let activeProbes = 0
+  let terminated = false
+
+  function ensureWorker(): Worker | null {
+    if (typeof Worker === 'undefined')
       return null
+    if (!workerInstance) {
+      try {
+        workerInstance = createEngineWorker('needle')
+        // A terminated engine that is asked to work again is a fresh one: the
+        // worker was discarded, so the phase is idle again.
+        terminated = false
+      }
+      catch (err) {
+        console.warn('[NeedleEngine] Failed to instantiate worker:', err)
+        return null
+      }
     }
-  }
-  return workerInstance
-}
-
-export function createNeedleClient(): NeedleClient {
-  function isReady(): boolean {
-    return isInitialized
+    return workerInstance
   }
 
-  function isPreparing(): boolean {
-    return isPreparingInternal
-  }
+  /**
+   * Prepare the asset, resolving whether the worker reached its WASM path.
+   *
+   * Never rejects for a download or compile failure: the worker's own fallback
+   * is a working rule engine, and pacing prefers a filler from the rules to no
+   * filler at all. It does reject for a caller abort, which is a decision, not a
+   * failure to recover from.
+   */
+  async function prepare(onProgress?: (ratio: number) => void, signal?: AbortSignal): Promise<boolean> {
+    throwIfAborted(signal)
 
-  async function isCached(): Promise<boolean> {
-    return await isNeedleModelCached()
-  }
-
-  async function prepare(onProgress?: (ratio: number) => void): Promise<boolean> {
     if (isInitialized) {
       onProgress?.(1.0)
       return true
     }
 
-    if (preparePromise) {
+    if (preparePromise)
       return preparePromise
-    }
 
     const worker = ensureWorker()
     if (!worker) {
@@ -77,18 +154,24 @@ export function createNeedleClient(): NeedleClient {
     isPreparingInternal = true
     const requestId = createRequestId()
 
-    preparePromise = new Promise<boolean>((resolve) => {
+    preparePromise = new Promise<boolean>((resolve, reject) => {
       let timeoutId: any
 
       const cleanup = () => {
         if (timeoutId)
           clearTimeout(timeoutId)
         worker.removeEventListener('message', handler)
+        signal?.removeEventListener('abort', onAbort)
         isPreparingInternal = false
         preparePromise = null
       }
 
-      const handler = (event: MessageEvent) => {
+      function onAbort() {
+        cleanup()
+        reject(new InferenceAbortError(typeof signal?.reason === 'string' ? signal.reason : undefined))
+      }
+
+      function handler(event: MessageEvent) {
         const data = event.data || {}
         if (data.requestId !== requestId)
           return
@@ -105,7 +188,7 @@ export function createNeedleClient(): NeedleClient {
           resolve(Boolean(data.ok))
         }
         else if (data.type === 'error') {
-          console.warn('[NeedleClient] Worker prepare error:', data.message)
+          console.warn('[NeedleEngine] Worker prepare error:', data.message)
           // Fallback to ready state so pacing doesn't stall
           isInitialized = true
           cleanup()
@@ -113,38 +196,58 @@ export function createNeedleClient(): NeedleClient {
         }
       }
 
+      signal?.addEventListener('abort', onAbort)
       worker.addEventListener('message', handler)
       worker.postMessage({ type: 'prepare', requestId })
 
       // Safety timeout (e.g. 60s for download)
       timeoutId = setTimeout(() => {
-        console.warn('[NeedleClient] Prepare timed out, marking fallback ready')
+        console.warn('[NeedleEngine] Prepare timed out, marking fallback ready')
         isInitialized = true
         cleanup()
         resolve(false)
-      }, 60000)
+      }, PREPARE_TIMEOUT_MS)
     })
 
     return preparePromise
   }
 
-  async function probeInitialReaction(userPrompt: string, budgetMs: number = 1200): Promise<string | null> {
-    if (!userPrompt || !userPrompt.trim())
-      return null
+  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+    try {
+      throwIfAborted(options?.signal)
+      const progress = options?.onProgress
+      const wasm = await prepare(
+        progress ? ratio => progress({ phase: 'download', percent: Math.round(ratio * 100) }) : undefined,
+        options?.signal,
+      )
+      return {
+        ok: true,
+        value: { details: { wasm, cached: await isNeedleModelCached() } },
+      }
+    }
+    catch (error) {
+      return { ok: false, error: toContractFailure(error, 'load') }
+    }
+  }
 
+  /**
+   * One `postMessage` probe with a deadline.
+   *
+   * Answers `null` for every way a probe can miss — no worker, not prepared,
+   * timeout, worker error, caller abort — because the caller is a pacing loop
+   * that must not be held or broken by a probe it did not need.
+   */
+  function runTextProbe(
+    message: (requestId: string) => Record<string, unknown>,
+    budgetMs: number,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
     const worker = ensureWorker()
-    if (!worker) {
-      // In non-worker environments (e.g. tests), return immediate fallback candidate
-      return 'Let me see...'
-    }
-
-    // Active inference bailout: If Needle is not prepared yet, do not kick off heavy 14MB download and WASM
-    // compilation during an active streaming turn. Return null and let Tier 3 (heuristics/regex) handle it.
-    if (!isInitialized) {
-      return null
-    }
+    if (!worker)
+      return Promise.resolve(null)
 
     const requestId = createRequestId()
+    activeProbes++
 
     return new Promise<string | null>((resolve) => {
       let timeoutId: any
@@ -153,9 +256,16 @@ export function createNeedleClient(): NeedleClient {
         if (timeoutId)
           clearTimeout(timeoutId)
         worker.removeEventListener('message', handler)
+        signal?.removeEventListener('abort', onAbort)
+        activeProbes--
       }
 
-      const handler = (event: MessageEvent) => {
+      function onAbort() {
+        cleanup()
+        resolve(null)
+      }
+
+      function handler(event: MessageEvent) {
         const data = event.data || {}
         if (data.requestId !== requestId)
           return
@@ -171,7 +281,8 @@ export function createNeedleClient(): NeedleClient {
       }
 
       worker.addEventListener('message', handler)
-      worker.postMessage({ type: 'probe_initial_reaction', requestId, prompt: userPrompt })
+      signal?.addEventListener('abort', onAbort)
+      worker.postMessage(message(requestId))
 
       timeoutId = setTimeout(() => {
         cleanup()
@@ -180,52 +291,43 @@ export function createNeedleClient(): NeedleClient {
     })
   }
 
-  async function probeCotPivot(reasoningSnippet: string, budgetMs: number = 2000): Promise<string | null> {
-    if (!reasoningSnippet || reasoningSnippet.length < 15)
-      return null
+  function generate(
+    input: NeedleGenerateInput,
+    options?: EngineInvokeOptions,
+  ): AsyncIterable<GenerateEvent<string | null>> {
+    return streamFromProducer<string | null>(async () => {
+      throwIfAborted(options?.signal)
 
-    const worker = ensureWorker()
-    if (!worker) {
-      return null
-    }
+      const text = input.text?.trim()
+      if (!text)
+        return null
 
-    const requestId = createRequestId()
+      // The pivot probe needs enough reasoning to have a pivot in it; below this
+      // the answer is a certain miss, and asking the worker wastes a tick.
+      if (input.probe === 'pivot' && text.length < 15)
+        return null
 
-    return new Promise<string | null>((resolve) => {
-      let timeoutId: any
+      // The filler probe is only worth asking once the worker is prepared: an
+      // unprepared probe would start the 14 MB download inside an active turn.
+      if (input.probe === 'reaction' && !isInitialized)
+        return null
 
-      const cleanup = () => {
-        if (timeoutId)
-          clearTimeout(timeoutId)
-        worker.removeEventListener('message', handler)
-      }
-
-      const handler = (event: MessageEvent) => {
-        const data = event.data || {}
-        if (data.requestId !== requestId)
-          return
-
-        if (data.type === 'response') {
-          cleanup()
-          resolve(data.text || null)
-        }
-        else if (data.type === 'error') {
-          cleanup()
-          resolve(null)
-        }
-      }
-
-      worker.addEventListener('message', handler)
-      worker.postMessage({ type: 'probe_cot_pivot', requestId, snippet: reasoningSnippet })
-
-      timeoutId = setTimeout(() => {
-        cleanup()
-        resolve(null)
-      }, budgetMs)
+      return input.probe === 'reaction'
+        ? await runTextProbe(
+            requestId => ({ type: 'probe_initial_reaction', requestId, prompt: text }),
+            input.budgetMs ?? DEFAULT_REACTION_BUDGET_MS,
+            options?.signal,
+          )
+        : await runTextProbe(
+            requestId => ({ type: 'probe_cot_pivot', requestId, snippet: text }),
+            input.budgetMs ?? DEFAULT_PIVOT_BUDGET_MS,
+            options?.signal,
+          )
     })
   }
 
   function terminate(): void {
+    terminated = true
     if (workerInstance) {
       workerInstance.terminate()
       workerInstance = null
@@ -236,14 +338,28 @@ export function createNeedleClient(): NeedleClient {
   }
 
   return {
-    isReady,
-    isPreparing,
-    isCached,
-    prepare,
-    probeInitialReaction,
-    probeCotPivot,
+    manifest: NEEDLE_ENGINE_MANIFEST,
+    activate,
+    generate,
+    isCached: () => isNeedleModelCached(),
     terminate,
+    get isPreparing() { return isPreparingInternal },
+    get state() {
+      if (terminated)
+        return 'terminated'
+      if (isPreparingInternal)
+        return 'loading'
+      if (activeProbes > 0)
+        return 'running'
+      return isInitialized ? 'ready' : 'idle'
+    },
   }
 }
 
-export const needleClient = createNeedleClient()
+let sharedNeedleEngine: NeedleEngine | null = null
+
+/** The process-wide Needle engine; the worker spawns on first use. */
+export function getNeedleEngine(): NeedleEngine {
+  sharedNeedleEngine ??= createNeedleEngine()
+  return sharedNeedleEngine
+}

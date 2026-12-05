@@ -26,9 +26,15 @@
  * |            | blip (image→text); embeddings (text→vector); background-removal        |
  * |            | (image→image); the OCR stage of attention-guard                        |
  * | `generate` | web-llm, web-rwkv (text→text); moondream (image+text→text);            |
- * |            | flowmdm (text→motion)                                                  |
- * | `decide`   | needle (probe), laya (decide/act), the gate stage of attention-guard  |
+ * |            | flowmdm (text→motion); needle (prompt→filler sentence)                 |
+ * | `decide`   | laya (decide/act), the gate stage of attention-guard                  |
  * | `measure`  | vad (speech probability per frame)                                     |
+ *
+ * Needle is the case that separates `generate` from `decide` without a doubt:
+ * its answer is a sentence ("Let me see...") with no vocabulary to check it
+ * against, so it is generation even though the caller treats it as a probe. Its
+ * rule-based fallback picks a line from a fixed list, but a degraded path does
+ * not reclassify an engine.
  *
  * Conversion is not always lossless — a transcript drops prosody, a matte drops
  * the background — but the intent is representation, not invention. That is the

@@ -200,6 +200,9 @@ describe('engine contract', () => {
 
   it('translates a thrown error into the failure shape at the phase that threw', () => {
     expect(toContractFailure(new InferenceAbortError()).code).toBe('CANCELLED')
+    // `AbortSignal.reason` is a DOMException named 'AbortError', not one of our
+    // classes, and `throwIfAborted` rethrows it verbatim.
+    expect(toContractFailure(new DOMException('This operation was aborted', 'AbortError')).code).toBe('CANCELLED')
     expect(toContractFailure(new Error('GPUOutOfMemoryError: out of memory'))).toMatchObject({ code: 'OOM', recoverable: false })
     // A wedge is a timeout, not a device loss, even though both restart the worker.
     expect(toContractFailure(new Error('inference: stream idle timeout')).code).toBe('TIMEOUT')
