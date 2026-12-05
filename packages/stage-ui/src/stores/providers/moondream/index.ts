@@ -1,6 +1,6 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import { getMoondreamAdapter } from '../../../libs/inference'
+import { drainGenerate, getMoondreamEngine, unwrapContractResult } from '../../../libs/inference'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
 export interface MoondreamProviderConfig {
@@ -56,7 +56,12 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
   terminate: () => void
 } {
   const defaultModelId = config.model || 'Xenova/moondream2'
-  const adapter = getMoondreamAdapter()
+  const engine = getMoondreamEngine()
+
+  /** Drain one answer out of the engine's stream, throwing the failure. */
+  async function answer(imageUrl: string, prompt: string, signal?: AbortSignal): Promise<string> {
+    return unwrapContractResult(await drainGenerate(engine.generate({ imageUrl, prompt }, { signal })))
+  }
 
   const chatProvider: ChatProvider = {
     chat: (model: string) => ({
@@ -67,8 +72,11 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
         const body = (init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {}) as OpenAIChatBody
         const modelId = body.model?.trim() || defaultModelId
 
-        if (adapter.state !== 'ready') {
-          await adapter.load(undefined, { signal: init?.signal ?? undefined })
+        if (engine.state !== 'ready') {
+          unwrapContractResult(await engine.activate({
+            model: defaultModelId,
+            signal: init?.signal ?? undefined,
+          }))
         }
 
         const { imageUrl, prompt } = extractImageAndPrompt(body.messages ?? [])
@@ -86,7 +94,7 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
             async start(controller) {
               try {
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { role: 'assistant' }, null)))
-                const text = await adapter.generateText(imageUrl, prompt, { signal: init?.signal ?? undefined })
+                const text = await answer(imageUrl, prompt, init?.signal ?? undefined)
                 if (text) {
                   controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { content: text }, null)))
                 }
@@ -106,7 +114,7 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
           })
         }
 
-        const text = await adapter.generateText(imageUrl, prompt, { signal: init?.signal ?? undefined })
+        const text = await answer(imageUrl, prompt, init?.signal ?? undefined)
         return new Response(openAIChatCompletion(id, created, modelId, text, 0, 0), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -116,8 +124,8 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
   }
 
   return Object.assign(chatProvider, {
-    captionImage: (url: string, opts?: any) => adapter.generateText(url, opts?.prompt, opts),
-    loadModel: (onProgressOrOpts?: any, maybeOpts?: any) => {
+    captionImage: (url: string, opts?: any) => answer(url, opts?.prompt, opts?.signal),
+    loadModel: async (onProgressOrOpts?: any, maybeOpts?: any) => {
       let onProgress: ((p: any) => void) | undefined
       let options: { signal?: AbortSignal } | undefined
 
@@ -132,17 +140,17 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
         options = onProgressOrOpts
       }
 
-      return adapter.load(onProgress, options)
+      unwrapContractResult(await engine.activate({ model: defaultModelId, onProgress, signal: options?.signal }))
     },
     get state() {
-      return adapter.state
+      return engine.state
     },
     get isModelLoaded() {
-      return adapter.state === 'ready'
+      return engine.state === 'ready'
     },
     get deviceLossCount() {
-      return adapter.deviceLossCount
+      return engine.deviceLossCount
     },
-    terminate: () => adapter.terminate(),
+    terminate: () => engine.terminate(),
   })
 }
