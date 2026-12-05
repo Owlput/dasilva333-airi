@@ -479,9 +479,8 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                   }
 
                   // Load model on demand if not ready
-                  if (adapter.state !== 'ready') {
-                    await adapter.loadModel()
-                  }
+                  if (adapter.state !== 'ready')
+                    unwrapContractResult(await adapter.activate())
 
                   // Fetch custom voice from IndexedDB if needed
                   // Phase B: prefer cached prompt_audio_codes; else decode/condition
@@ -544,7 +543,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                     promptAudioCodes,
                   }
 
-                  const wavBuffer = await adapter.generate(text, voiceId, options)
+                  const wavBuffer = unwrapContractResult<ArrayBuffer>(await adapter.convert({ text, voiceId, ...options }))
 
                   return new Response(wavBuffer, {
                     status: 200,
@@ -576,7 +575,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
         },
         loadModel: async (_config: Record<string, unknown>, _hooks?: { onProgress?: (progress: ProgressInfo) => Promise<void> | void }) => {
           const adapter = await getMossAdapterInstance()
-          await adapter.loadModel({
+          unwrapContractResult(await adapter.activate({
             onProgress: (p: any) => {
               if (_hooks?.onProgress) {
                 _hooks.onProgress({
@@ -589,7 +588,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                 })
               }
             },
-          })
+          }))
         },
         listVoices: async (_config: Record<string, unknown>) => {
           const starterVoices: VoiceInfo[] = STARTER_VOICE_CATALOG.map(v => ({

@@ -699,12 +699,12 @@ async function activateAndDownloadEngine() {
     }
     else if (normId === 'moss-nano-local') {
       const adapter = await getMossAdapterInstance()
-      await adapter.loadModel({
+      unwrapContractResult(await adapter.activate({
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
           downloadStatusText.value = p.file || p.name || 'Downloading MOSS weights...'
         },
-      })
+      }))
     }
 
     isEngineReady.value = true

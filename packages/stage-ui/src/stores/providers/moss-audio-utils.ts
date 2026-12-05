@@ -20,8 +20,8 @@ let mossAdapter: any = null
  */
 export async function getMossAdapterInstance() {
   if (!mossAdapter) {
-    const { createMossAdapter } = await import('../../libs/inference')
-    mossAdapter = createMossAdapter()
+    const { createMossEngine } = await import('../../libs/inference')
+    mossAdapter = createMossEngine()
   }
   return mossAdapter
 }

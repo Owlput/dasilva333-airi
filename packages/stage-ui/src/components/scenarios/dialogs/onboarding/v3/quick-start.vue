@@ -813,7 +813,7 @@ async function handleStartChatting() {
       else if (normSpeechId === 'moss-nano-local') {
         try {
           const adapter = await getMossAdapterInstance()
-          await adapter.loadModel()
+          unwrapContractResult(await adapter.activate())
         }
         catch (err) {
           console.warn('[QuickStart] Moss notice:', err)
