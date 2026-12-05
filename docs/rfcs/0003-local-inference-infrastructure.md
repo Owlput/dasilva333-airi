@@ -19,7 +19,7 @@ own answer to four questions that no engine should answer alone.
 - When loaded state goes away, and what happens when it does.
 - What a failure means, and what the user is told about it.
 
-The cost of leaving those questions to each engine is no longer hypothetical. Three symptoms recur.
+Three symptoms recur.
 
 **Ownership is duplicated.** Two windows that need the same engine each make their own copy. One engine
 family elects a single owner; every other engine, the heaviest ones included, has no such arrangement.
@@ -58,7 +58,7 @@ transport, a runtime, or a library.
 - No wire format, transport, or message shape between windows.
 - No UI design. The status surface is required to exist and to be truthful; where it is drawn is not
   decided here.
-- No hard memory guarantee. The budget is an estimate, and §7 says so out loud.
+- No hard memory guarantee. The budget is an estimate (§7).
 - No autotuning, batching policy, or throughput optimisation.
 - No load balancing across devices, and no support for more than one accelerator.
 - No cancellation of acquisition. A download that has started runs to completion or fails.
@@ -66,13 +66,11 @@ transport, a runtime, or a library.
 
 ## 3. The rules
 
-Two rules produce the whole contract.
-
 **Ask before you compute.** The device is shared, finite and contended. No engine begins heavy work
 without being admitted, and admission is the host's to give.
 
-**Only the holder can release.** Memory is returned by whoever allocated it. A bookkeeper that deletes
-a record has released nothing; it has only forgotten.
+**Only the holder can release.** Memory is returned by whoever allocated it. Deleting a record releases
+nothing.
 
 | Concept        | Owner            | What it is                                                                  |
 | :--- | :--- | :--- |
@@ -96,7 +94,7 @@ a record has released nothing; it has only forgotten.
 | Choosing the device path         | AIRI, per engine capability |
 | Persisting weights               | Engine-scoped   |
 
-The split matters. An engine may know how to free what it holds; it must not decide whether a
+An engine may know how to free what it holds; it must not decide whether a
 competing request outranks another, and it must not be trusted to remember how much it holds.
 
 ## 4. Architecture
@@ -123,7 +121,7 @@ is not the leader does not host, and a request from such a window reaches the le
 
 ### 4.2 Exchanges
 
-Three kinds of exchange, and no fourth.
+Three kinds of exchange.
 
 - **Requests** carry a result and can fail: load, run, unload, and a question about residency. Every
   request settles exactly once, into success or one fault from §9.1.
@@ -137,7 +135,7 @@ it, even when the leader that served it disappeared mid-flight (§8.3).
 
 ### 4.3 Time
 
-The contract distinguishes three clocks, because they are confused constantly.
+There are three clocks, each expiring into a different outcome.
 
 - **The idle clock** starts when an engine last produced useful work and expires into retirement (§5.4).
 - **The patience clock** runs during one request and expires into a wedged-engine fault (§9.5).
@@ -147,31 +145,27 @@ An engine that is slow is not idle, and an engine that is idle is not wedged.
 
 ## 5. Residency
 
-### 5.1 A load is one transaction
+### 5.1 Load transaction
 
 Acquiring weights, compiling them and warming them up are phases of a single transaction with a single
 outcome. While it runs, the engine is *loading* and its progress may be observed. When it ends it is
 either *ready* — with every weight it needs resident — or it failed and left nothing behind.
 
-There is no partially ready engine. An engine that is ready can serve every request in its
-capabilities; an engine that cannot must not describe itself as ready.
+An engine that is ready can serve every request in its capabilities; an engine that cannot must not
+describe itself as ready.
 
-### 5.2 Reclamation is real
+### 5.2 Reclamation
 
-An engine is unloaded only when it has returned the memory it held. This is the central requirement of
-this RFC and the one most easily faked.
+An engine is unloaded only when it has returned the memory it held.
 
 > After an engine is retired, the memory it reported holding is available to another engine, without
 > restarting the application.
 
 The host MUST NOT treat the disappearance of an engine from the ledger as evidence of reclamation. The
-ledger follows the engine, never the other way around: AIRI records a retirement only after the engine
-confirms it, and an engine that cannot confirm must be treated as still resident (§5.3).
+ledger follows the engine: AIRI records a retirement only after the engine
+confirms it, and an engine that cannot confirm is treated as still resident (§5.3).
 
-A bookkeeping-only retirement is a defect, not an optimisation. It converts a recoverable memory
-situation into an unbounded one, because the application reloads on top of what it never freed.
-
-### 5.3 The ledger never disagrees with reality
+### 5.3 Ledger accuracy
 
 At any moment, the set of engines the ledger calls resident and the set of engines actually resident
 are the same set. Where they can disagree — a failed unload, a runtime that died without notice, a
@@ -181,23 +175,20 @@ fault rather than smoothed away.
 For this to hold, every retirement path reports its outcome: the idle deadline, critical pressure, deep
 hibernation, window teardown, and an explicit user request.
 
-### 5.4 Idle is a deadline
+### 5.4 Idle retirement
 
 An engine that has been asked for nothing for the idle window is retired. The window is long enough that
 ordinary pauses in conversation do not thrash it, short enough that an unattended machine is not pinned.
-The user may disable retirement; a machine that is never idle-retired is a choice, not an accident, and
-the status surface says which choice is in force.
+The user may disable retirement; the status surface says whether retirement is in force.
 
-### 5.5 Hibernation is total
+### 5.5 Hibernation
 
 When the user has been absent for an extended period — a locked screen, a suspended machine — every
-engine that is not serving live work is retired. Hibernation is the same requirement as §5.2 with a
-different trigger, and it is subject to the same rule: memory actually returns.
+engine that is not serving live work is retired, and its memory returns.
 
-Hibernation is not a teardown of the application and not a teardown of the runtime. It is the removal of
-residency, and nothing else.
+Hibernation removes residency; it does not tear down the application or the runtime.
 
-### 5.6 Rehydration is transparent and bounded
+### 5.6 Rehydration
 
 The user should not be able to tell that an engine was hibernated, beyond a short pause on the next
 turn.
@@ -205,11 +196,7 @@ turn.
 > Returning to use after a retirement loads the engine exactly once, from local state, without a network
 > request.
 
-Exactly once is the point. A return that loads twice — once to rehydrate, once because the first load
-was not believed — is as wrong as one that never loads. A retirement that leaves the engine warm and
-then reloads on top of it is worse than either.
-
-### 5.7 Eviction never discards live work
+### 5.7 Eviction safety
 
 An engine serving a request is never retired, by a timer or by pressure. When activity is uncertain, the
 answer is *live*: a false negative costs a delayed eviction, a false positive costs the user's request.
@@ -217,26 +204,24 @@ answer is *live*: a false negative costs a delayed eviction, a false positive co
 A retirement that cannot proceed re-arms rather than loses its turn, so a busy engine is reconsidered
 after it goes quiet instead of starving behind a permanently busy neighbour.
 
-### 5.8 What is resident is attributable
+### 5.8 Attribution
 
 At any moment the host can name the engines holding budget, the engine holding the device, and the
-reason each is resident. This is what makes every other requirement in this section checkable, and what
-lets the user decide to keep or drop an engine.
+reason each is resident.
 
 ## 6. Arbitration
 
-### 6.1 One gate
+### 6.1 The gate
 
 All device work passes the gate: loads and inference alike, for every engine. No two engines run
-concurrently. Where the platform can genuinely overlap small work, that is a future decision (§13), not
-an assumption an engine may make.
+concurrently.
 
-### 6.2 Priority is latency-inverted
+### 6.2 Priority
 
 Ordering follows what the user is waiting for, not what the pipeline suggests:
 
-1. Output the user is listening to — speech synthesis — above everything else, because an interruption
-   in audio is heard, while a slower transcription is merely late.
+1. Output the user is listening to — speech synthesis — above everything else: interrupted audio is
+   heard, while a delayed transcript is not.
 2. On-device judgement that gates the turn: generated language, or classification that decides what
    happens next.
 3. Listening — transcription of what the user said.
@@ -246,7 +231,7 @@ Ordering follows what the user is waiting for, not what the pipeline suggests:
 Equal class means equal standing. No engine may be skipped indefinitely because work of its own class
 keeps arriving.
 
-### 6.3 Preemption is cooperative
+### 6.3 Preemption
 
 Work that produces a sequence of units — audio segments, tokens, frames — yields the gate between
 units. If higher-priority work is waiting, the yielding request pauses, the waiting request runs, and
@@ -255,76 +240,73 @@ the paused request resumes.
 Resumption continues; it does not restart. A preempted request has already produced its first units, and
 the user has already heard or read them.
 
-### 6.4 Nothing starves
+### 6.4 Fairness
 
 A request that keeps being outranked accrues standing until it outranks the work that is preempting it.
-Bounded waiting is part of the contract; "it eventually runs" is not a guarantee unless it is bounded.
+A request is guaranteed to run within a bounded wait.
 
-### 6.5 A load never runs beside an inference
+### 6.5 Loads and inference
 
 Preparing an engine and using an engine are equally expensive and equally exclusive. A load may be
 preempted by a synthesis request; a load may never overlap one.
 
-### 6.6 Cancellation frees the gate
+### 6.6 Cancellation
 
 A request that is cancelled because the user stopped it, or because the turn moved on, settles as
 cancelled — not as a fault — and the gate is released immediately. Work that has already started is not
 interrupted mid-unit; it stops at the next yield point and its units are discarded.
 
-### 6.7 Ordering is legible
+### 6.7 Queue observability
 
-The queue is observable: what holds the gate, what is waiting, in what order. A user-visible or
-developer-visible view of that queue is the difference between a scheduling policy and a mystery.
+The queue is observable: what holds the gate, what is waiting, in what order.
 
 ## 7. Budget
 
-### 7.1 Advisory, and honest about it
+### 7.1 An advisory budget
 
 The budget is an estimate of what the device can hold, reduced by a safety margin. It is not a promise
-and it must not be presented as one. What it buys is early warning: enough room to retire something
+and it must not be presented as one. Its purpose is early warning: enough room to retire something
 before the device refuses work outright.
 
-### 7.2 Two levels
+### 7.2 Pressure levels
 
-- **Warning** at most of the budget: telemetry, and a reason to prefer retirement when idle.
-- **Critical** close to the budget: act.
+- **Warning**, when most of the budget is in use: telemetry, and a reason to prefer retirement when the
+  engine is idle.
+- **Critical**, when the budget is nearly exhausted: the least-recently-used engine that is not serving
+  live work is retired, and its memory is released (§5.2).
 
-### 7.3 Critical pressure acts once per event
-
-At critical pressure the host retires the least-recently-used engine that is not serving live work, and
-releases its memory for real (§5.2). One retirement per event: repeated allocation re-triggers pressure
-and retires progressively, instead of a single event emptying the machine.
+One retirement per event: repeated allocation re-triggers pressure and retires progressively, instead of
+a single event emptying the machine.
 
 An engine with no way to be retired is skipped rather than counted as relief.
 
-### 7.4 An unknown budget is not a budget
+### 7.3 Unknown budget
 
-If the platform cannot report a usable estimate, the budget is unenforced. Unenforced is allowed; silent
-is not. The status surface MUST distinguish "no pressure" from "not measuring", because the two are
-indistinguishable to a user watching memory climb.
+If the platform cannot report a usable estimate, the budget is unenforced, and the status surface MUST
+distinguish "no pressure" from "not measuring", because the two are indistinguishable to a user watching
+memory climb.
 
-### 7.5 The estimate is established once, and stays true
+### 7.4 Budget establishment
 
 The budget is derived from platform facts that become available asynchronously. Two requirements follow.
 
 - A request admitted before those facts exist MUST NOT lock the session into an unenforced budget
   forever. Either the budget is re-established when the facts arrive, or the request waits.
 - A change to the facts after the budget exists — a user override, a re-detection — MUST reach the
-  budget in force, or be refused loudly. Accepting a setting that has no effect is a defect.
+  budget in force, or be refused loudly.
 
 ## 8. Ownership across windows
 
-### 8.1 One copy
+### 8.1 One copy per application
 
-An engine is resident at most once per application. This is not an optimisation of the common case; it
-is the property that makes §7 meaningful, because two copies are two budgets spent on one engine.
+An engine is resident at most once per application.
 
-### 8.2 The leader is elected
+### 8.2 Leader election
 
 The first window that needs an engine either becomes its leader or finds the one that already is. An
 engine never chooses, and never has to know.
 
-### 8.3 A leader can go away
+### 8.3 Leader loss
 
 A window closes, crashes, or is replaced. When the leader for an engine disappears:
 
@@ -332,23 +314,23 @@ A window closes, crashes, or is replaced. When the leader for an engine disappea
 - Requests in flight settle once: they complete, or they fail with one fault from §9.1.
 - A window that still needs the engine elects a new leader, which establishes residency again.
 
-Being left waiting on a window that no longer exists is a defect.
+No request is left waiting on a window that no longer exists.
 
-### 8.4 Every window sees the same truth
+### 8.4 Shared state
 
 Residency, state, device and progress are facts about the application, not about a window. A window
 that did not load an engine still sees it as ready, and a window that is not the leader still sees
 progress.
 
-### 8.5 A follower never allocates
+### 8.5 Followers
 
 A window that cannot host — because another already does, or because it must not — refuses or forwards.
 It does not quietly make a second copy. Where a request genuinely cannot be served, the fault names
-that, instead of spending memory to avoid saying it.
+that.
 
 ## 9. Failure
 
-### 9.1 One vocabulary
+### 9.1 Fault vocabulary
 
 | Fault             | Meaning                                                                     |
 | :--- | :--- |
@@ -363,93 +345,86 @@ that, instead of spending memory to avoid saying it.
 An engine may add detail to a fault. It may not add categories, and the host may not have to parse text
 to know which of the seven it has.
 
-### 9.2 One settled outcome
+### 9.2 Settlement
 
 Every request ends in success or in exactly one fault. No request is left pending because a runtime
 died, a leader vanished, or an acknowledgement went missing.
 
-### 9.3 Recovery is bounded and observable
+### 9.3 Recovery
 
 A failed runtime is restarted with a growing delay, up to a cap. A success resets the count. The
 retries, the delays and the decision to stop are visible in logs; the user sees at most a state change.
 
-### 9.4 Out of memory is terminal until something changes
+### 9.4 Out of memory
 
-Running out of memory is not retried automatically. An automatic retry after an out-of-memory fault is a
-reload storm: it repeatedly fails at the most expensive point and takes the surrounding work down with
-it.
+Running out of memory is not retried automatically. An automatic retry repeats the failure and takes the
+surrounding work down with it.
 
 An engine in this state stays failed until the user, or the host on the user's behalf, changes something
 — a smaller model, a different device path, or an explicit retry. The state is reported, not hidden.
 
-### 9.5 Silence is not slowness
+### 9.5 Wedge detection
 
 A request has a patience budget: generous for the first unit, tighter between units once the engine has
 proven it is working. Producing nothing for the whole budget is a wedged engine and is recoverable by
 restart. Producing units slowly is not a fault and must not be restarted.
 
-This distinction is the difference between recovering a hung engine in seconds and killing a working one
-on every long sentence.
-
-### 9.6 Device loss degrades, once
+### 9.6 Device loss
 
 An engine that can run on more than one device path begins on the accelerated one. After repeated losses
 on that path, subsequent loads for that engine use the fallback for the rest of the session, and the
 status surface reflects it.
 
-The number is small and the policy is sticky: the third attempt on a path that has failed twice is not
-optimism, it is a loop.
+The threshold is small and the choice is sticky: a path that has failed twice is not tried a third
+time.
 
-### 9.7 A failure never holds the gate
+### 9.7 Gate release on failure
 
-Whatever happens to a runtime — crash, silence, timeout, cancellation — the gate is released. Waiting
-out a fault's own budget while holding the single slot is the most expensive way an engine can fail.
+Whatever happens to a runtime — crash, silence, timeout, cancellation — the gate is released.
 
-### 9.8 A stopped engine is not a stopped application
+### 9.8 Containment
 
 AIRI keeps working with the engines that remain. What fails, fails visibly: the user is told which
-engine, what happened, and what they can do. A silent fallback to behaviour the user did not choose is
-worse than the failure it covers.
+engine, what happened, and what they can do.
 
 ## 10. Acquisition
 
-### 10.1 First use may acquire
+### 10.1 First use
 
 An engine that is not cached is acquired on first use, which may mean a download. The cost is announced
-before it starts, in size or in class, and the announcement is not optional because the user's disk and
-network are being spent.
+before it starts, in size or in class.
 
-### 10.2 Progress is honest
+### 10.2 Progress
 
 While acquiring, progress is a fraction when the size is known and indeterminate when it is not. The
 phases are named — acquiring, preparing, warming — so a user watching a stalled bar knows which kind of
 stall it is.
 
-### 10.3 Local state is enumerable and clearable
+### 10.3 Local cache visibility
 
 Cached weights, their size, and the fact that they are cached are visible to the user, who can clear
-them. A cache the user cannot see is a cache the user cannot budget for.
+them.
 
-### 10.4 A cache belongs to one engine
+### 10.4 Cache scoping
 
 Artifacts are scoped so that one engine's cache cannot collide with another's, and evicting one does not
 silently invalidate another. Where an engine holds a single slot by design, replacing its occupant
 destroys the previous occupant and says so.
 
-### 10.5 Partial is not ready
+### 10.5 Partial artifacts
 
 A partially acquired, partially compiled or partially warmed engine is not ready and is not advertised
 as such. If it cannot complete, it leaves nothing that a later session will mistake for a working
 install.
 
-### 10.6 Reuse over re-acquisition
+### 10.6 Reuse
 
-Loading the same configuration a second time makes no network request. The second load is allowed to be
-slow; it is not allowed to be a download.
+Loading the same configuration a second time makes no network request. The second load may be slow; it
+does not download.
 
 ## 11. Status
 
-### 11.1 One vocabulary
+### 11.1 State vocabulary
 
 | State       | Meaning                                                        |
 | :--- | :--- |
@@ -463,39 +438,39 @@ slow; it is not allowed to be a download.
 
 An engine does not invent states, and the host does not infer them from messages.
 
-### 11.2 The device reported is the device used
+### 11.2 Device reporting
 
 Status names the device path the engine actually ran on, after any fallback. Reporting the requested
 path is how a user ends up believing they are on acceleration while they are not.
 
-### 11.3 Status is shared and edge-triggered
+### 11.3 Distribution
 
-A change is observed by every window that cares, once, in order. Polling for state that is known to
-change is a symptom of a missing notice.
+A change is observed by every window that cares, once, in order. Components are told about a change;
+they do not poll for it.
 
-### 11.4 Residency is user-visible
+### 11.4 Residency visibility
 
 The user can see which engines are resident, what they are estimated to hold, and which one holds the
-device. This is the human half of §5.8 and the only way a user can act on the budget.
+device.
 
-### 11.5 Status is not a log
+### 11.5 Status and logs
 
 Logging may be verbose. Status is a small, stable vocabulary with one current value per engine, and it
 is the same value in every window.
 
 ## 12. Degradation and unavailability
 
-### 12.1 Unavailable is a capability fact
+### 12.1 Unavailability
 
-An engine that this machine cannot run is *unavailable*, not failed. The distinction matters: a failure
-invites a retry, and an unavailable engine will fail every retry.
+An engine that this machine cannot run is *unavailable*, not failed. A failure invites a retry; an
+unavailable engine fails every retry.
 
-### 12.2 The requirement is stated
+### 12.2 Requirement disclosure
 
 The user is told what is missing — an acceleration capability, a memory class, a platform — and what
-would make the engine available. "Unavailable" alone is not an answer.
+would make the engine available.
 
-### 12.3 Quality never drops silently
+### 12.3 Silent quality loss
 
 Where an engine has a slower or lower-fidelity path, choosing it is announced. Two things must be true:
 the user knows which path is in force, and the switch happens once per session rather than per request.
@@ -515,7 +490,7 @@ the user knows which path is in force, and the switch happens once per session r
 6. Whether a request's patience budget should adapt to observed unit rate after the first unit, instead
    of switching once from a first-unit budget to an inter-unit budget.
 
-## Appendix A: The order of events for one spoken turn
+## Appendix A: Event order for one spoken turn
 
 1. A turn needs speech output and asks the host for it. The host determines whether an engine is
    resident; if not, it asks the leader — or becomes the leader — and begins one load transaction.
