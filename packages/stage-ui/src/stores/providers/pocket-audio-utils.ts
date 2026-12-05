@@ -6,23 +6,16 @@
  * rate — silence trimming, peak normalization).
  */
 
-import type { PocketTtsEngine } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
-
-let pocketTtsEngine: PocketTtsEngine | null = null
+import { getPocketTtsEngineInstance as resolvePocketTtsEngine } from '../../libs/inference/engines'
 
 /**
- * Singleton accessor for the Pocket TTS engine, lazily created on first use.
+ * Singleton accessor for the Pocket TTS engine.
  *
- * This helper is the engine's only owner in the app: the plugin exports the
- * factory, not a singleton, so one instance here means one worker.
+ * The instance is owned by `libs/inference/engines.ts`, beside the registration:
+ * the plugin exports the factory, not a singleton, so one owner means one worker.
+ * This alias keeps the provider's import path stable.
  */
-export async function getPocketTtsEngineInstance(): Promise<PocketTtsEngine> {
-  if (!pocketTtsEngine) {
-    const { createPocketTtsEngine } = await import('../../libs/inference')
-    pocketTtsEngine = createPocketTtsEngine()
-  }
-  return pocketTtsEngine
-}
+export const getPocketTtsEngineInstance = resolvePocketTtsEngine
 
 export interface PocketReferencePreprocessOptions {
   silenceThresholdDb: number

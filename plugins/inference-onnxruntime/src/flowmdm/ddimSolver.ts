@@ -1,6 +1,10 @@
-import * as ort from 'onnxruntime-web'
+import * as ort from '@proj-airi/onnx-runner'
 
 import { alphasCumprod } from './constants'
+
+// The denoiser session is created below on first use; point the runtime at the
+// bundled artifacts before that happens.
+ort.configureOrt()
 
 let sessionPromise: Promise<ort.InferenceSession | null> | null = null
 

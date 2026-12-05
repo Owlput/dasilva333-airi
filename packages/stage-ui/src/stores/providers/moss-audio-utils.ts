@@ -13,23 +13,16 @@
  * until both paths converge on one.
  */
 
-import type { MossEngine } from '@proj-airi/inference-onnxruntime/moss/client'
-
-let mossEngine: MossEngine | null = null
+import { getMossEngineInstance as resolveMossEngine } from '../../libs/inference/engines'
 
 /**
- * Singleton accessor for the MOSS engine, lazily created on first use.
+ * Singleton accessor for the MOSS engine.
  *
- * This helper is the engine's only owner in the app: the plugin exports the
- * factory, not a singleton, so one instance here means one worker.
+ * The instance is owned by `libs/inference/engines.ts`, beside the registration:
+ * the plugin exports the factory, not a singleton, so one owner means one worker.
+ * This alias keeps the provider's import path stable.
  */
-export async function getMossEngineInstance(): Promise<MossEngine> {
-  if (!mossEngine) {
-    const { createMossEngine } = await import('../../libs/inference')
-    mossEngine = createMossEngine()
-  }
-  return mossEngine
-}
+export const getMossEngineInstance = resolveMossEngine
 
 export interface MossReferencePreprocessOptions {
   silenceThresholdDb: number

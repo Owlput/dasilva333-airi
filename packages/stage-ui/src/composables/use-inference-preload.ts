@@ -5,6 +5,11 @@
  * models (Kokoro TTS, RWKV chat) in the background after a delay.
  * Only preloads models whose providers are configured and added by the user.
  *
+ * Which engine *can* be preloaded here is decided by the SDK's engine directory
+ * (`findEngineManifests` + each manifest's `requirements`), not by a comment
+ * about which backend an engine supports. Which engine the user *wants* is a
+ * provider choice, so the ids below stay explicit.
+ *
  * Call `triggerPreload()` once during app initialization (e.g. in App.vue
  * onMounted, after stores are initialized).
  */
@@ -13,9 +18,22 @@ import { getDefaultKokoroModel, KOKORO_MODELS } from '@proj-airi/inference-kokor
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 import { detectWebGPU, getCachedWebGPUCapabilities, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 
-import { getKokoroEngine, getWebRwkvEngine, unwrapContractResult } from '../libs/inference'
+import { findEngineManifests, getKokoroEngine, getWebRwkvEngine, unwrapContractResult } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
 import { useModelPreload } from './use-model-preload'
+
+/**
+ * The engines this device can run, decided by what each one declares.
+ *
+ * Only WebGPU is probed: it is the requirement that decides whether preloading is
+ * worth attempting at all, and asking for it costs nothing. WASM and OPFS are
+ * left unknown rather than asserted, so an engine needing them is not filtered
+ * out — it fails at load with its own message instead of vanishing from the UI.
+ */
+async function availableEngineIds(): Promise<Set<string>> {
+  const capabilities = { webgpu: await isWebGPUSupported() }
+  return new Set(findEngineManifests({ capabilities }).map(manifest => manifest.id))
+}
 
 export interface UseInferencePreloadOptions {
   /** Delay in ms before starting preloads (default: 3000) */
@@ -38,10 +56,11 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
     await detectWebGPU()
 
     const providersStore = useProvidersStore()
+    const availableEngines = await availableEngineIds()
     const tasks: { modelId: string, loader: (signal: AbortSignal) => Promise<void> }[] = []
 
     // Check if Kokoro TTS is configured
-    if (providersStore.configuredProviders['kokoro-local']) {
+    if (providersStore.configuredProviders['kokoro-local'] && availableEngines.has('kokoro')) {
       const config = providersStore.getProviderConfig('kokoro-local')
 
       // Determine which model to preload
@@ -59,12 +78,14 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
       }
     }
 
-    // Check if RWKV (local, WebGPU) is configured. web-rwkv is WebGPU-only (no
-    // WASM/CPU fallback), so skip the preload where WebGPU is unavailable rather
-    // than spawning a worker that can only fail. Preloading here loads the model
-    // outside any chat request — so it completes, populates the OPFS weight cache,
-    // and reaches `ready` before the first message instead of loading lazily mid-request.
-    if (providersStore.configuredProviders['web-rwkv'] && await isWebGPUSupported()) {
+    // Check if RWKV (local, WebGPU) is configured. Its manifest requires WebGPU
+    // (`requirements: { webgpu: true, opfs: true }`) and it has no WASM/CPU
+    // fallback, so the capability gate above drops it where WebGPU is
+    // unavailable rather than spawning a worker that can only fail. Preloading
+    // here loads the model outside any chat request — so it completes, populates
+    // the OPFS weight cache, and reaches `ready` before the first message instead
+    // of loading lazily mid-request.
+    if (providersStore.configuredProviders['web-rwkv'] && availableEngines.has('web-rwkv')) {
       const config = providersStore.getProviderConfig('web-rwkv')
       const modelUrl = (config?.model as string) || DEFAULT_WEB_RWKV_MODEL
       const vocab = (config?.vocab as string) || undefined

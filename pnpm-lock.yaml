@@ -2194,6 +2194,9 @@ importers:
       '@proj-airi/stage-shared':
         specifier: workspace:^
         version: link:../stage-shared
+      '@proj-airi/worker-sdk':
+        specifier: workspace:^
+        version: link:../worker-sdk
       async-mutex:
         specifier: 'catalog:'
         version: 0.5.0
@@ -2336,6 +2339,19 @@ importers:
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
+      vitest:
+        specifier: catalog:vitest
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@24.10.14)(@vitest/browser-playwright@4.0.18)(jiti@2.6.1)(jsdom@30.0.1(@noble/hashes@2.0.1)(canvas@3.2.1))(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+
+  packages/onnx-runner:
+    dependencies:
+      onnxruntime-web:
+        specifier: npm:onnxruntime-web@^1.24.2
+        version: 1.24.2
+    devDependencies:
+      vite:
+        specifier: ~6.2.5
+        version: 6.2.7(@types/node@24.10.14)(jiti@2.6.1)(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
       vitest:
         specifier: catalog:vitest
         version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@24.10.14)(@vitest/browser-playwright@4.0.18)(jiti@2.6.1)(jsdom@30.0.1(@noble/hashes@2.0.1)(canvas@3.2.1))(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
@@ -3737,15 +3753,15 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:^
         version: link:../../packages/inference-sdk
+      '@proj-airi/onnx-runner':
+        specifier: workspace:^
+        version: link:../../packages/onnx-runner
       '@proj-airi/worker-sdk':
         specifier: workspace:^
         version: link:../../packages/worker-sdk
       async-mutex:
         specifier: 'catalog:'
         version: 0.5.0
-      onnxruntime-web:
-        specifier: npm:onnxruntime-web@^1.24.2
-        version: 1.24.2
     devDependencies:
       vite:
         specifier: ~6.2.5

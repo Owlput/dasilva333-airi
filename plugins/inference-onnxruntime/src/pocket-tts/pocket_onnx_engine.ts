@@ -18,13 +18,13 @@
 
 import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
 
-import * as ort from 'onnxruntime-web'
+import * as ort from '@proj-airi/onnx-runner'
 
 import { ensurePredefinedVoiceEmbedding, ensureSentencePieceModule, readOpfsFileBlob, readOpfsFileBytes } from './pocket_model_store'
 
-// Set ONNX WASM SIMD CDN assets & thread count
-ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.2/dist/'
-ort.env.wasm.numThreads = 2
+// Bundled wasm artifacts and the shared thread policy; the engine used to pin
+// itself to 2 threads and a CDN copy of the runtime.
+ort.configureOrt()
 
 const INTERNAL_ROOT_DIR_NAME = 'pocket-tts-browser-model-store'
 

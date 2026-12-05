@@ -14,6 +14,14 @@
  */
 
 import './runtime'
+// After `./runtime`, never before: registration is data, but resolving an
+// engine it registers will spawn a worker whose URL `./runtime` configures.
+import './engines'
+
+// The engine directory: the registrations themselves, plus the singletons the
+// four factory-only engines need. Listed first because it is the app's half of
+// the seam; the plugin re-exports below are the raw clients it registers.
+export * from './engines'
 
 // Engine clients ship with their engine plugin; listed here so app modules keep
 // importing this barrel and never a plugin path directly.

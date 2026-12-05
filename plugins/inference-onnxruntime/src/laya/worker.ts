@@ -6,7 +6,7 @@ import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
 import { LAYA_CACHE_NAME } from '@proj-airi/inference-sdk/cache-utils'
 import { layaDecideEvent, layaLoadEvent, layaUnloadEvent } from '@proj-airi/inference-sdk/contract'
 
-import * as ort from 'onnxruntime-web'
+import * as ort from '@proj-airi/onnx-runner'
 
 import { decodeAnswers, QTYPES, renderOptions, serializeState, toInternal } from './prep'
 
@@ -22,21 +22,8 @@ let activeEp: 'wasm' | 'webgpu' | null = null
 let activeTokenizer: any = null
 let runLock: Promise<unknown> = Promise.resolve()
 
-function ensureOrtConfigured(): void {
-  if (!ort.env?.wasm)
-    return
-  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.2/dist/'
-  const isolated = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated
-  const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4
-  // NOTICE: threaded jsep build requires SharedArrayBuffer + COOP/COEP.
-  // Windows file:// renderers report crossOriginIsolated=false and hide SAB;
-  // forcing numThreads=1 avoids spawning pthreads into an unshareable heap.
-  ort.env.wasm.numThreads = isolated ? Math.min(4, cores) : 1
-  ort.env.wasm.simd = true
-  ort.env.wasm.proxy = false
-}
-
-ensureOrtConfigured()
+// Bundled wasm artifacts, one thread policy, one place — see `@proj-airi/onnx-runner`.
+ort.configureOrt()
 
 async function downloadFile(fileName: string, onProgress?: (loaded: number, total: number) => void): Promise<void> {
   const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${fileName}`
@@ -77,7 +64,7 @@ async function ensureSession(
   if (activeSession)
     return activeSession
 
-  ensureOrtConfigured()
+  ort.configureOrt()
   const targetFile = precision === 'fp16' ? LAYA_FP16_MODEL_FILE : LAYA_INT8_MODEL_FILE
   const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${targetFile}`
   const cache = await caches.open(LAYA_CACHE_NAME)

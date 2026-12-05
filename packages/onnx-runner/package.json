@@ -1,0 +1,32 @@
+{
+  "name": "@proj-airi/onnx-runner",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The one entrypoint for onnxruntime-web in AIRI: a single pinned runtime, its wasm artifacts bundled with the app, and one idempotent environment configuration shared by every ONNX model path",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/onnx-runner"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.24.2"
+  },
+  "devDependencies": {
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

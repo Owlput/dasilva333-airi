@@ -1,5 +1,5 @@
 // src/browser_onnx_runtime.js
-import * as ort from 'onnxruntime-web'
+import * as ort from '@proj-airi/onnx-runner'
 
 // src/tts_robust_normalizer.js
 const CJK_CHARS = '\\u3400-\\u4dbf\\u4e00-\\u9fff\\u3040-\\u30ff'
@@ -1435,10 +1435,11 @@ const BrowserOnnxTtsRuntime = class {
   }
 
   async ensureOrtConfigured() {
+    // Artifacts, SIMD and proxy come from the shared runner so the wasm matches
+    // the runtime. The thread count stays MOSS's own: it is derived from this
+    // engine's configuration, not from the host's core count.
+    ort.configureOrt()
     ort.env.wasm.numThreads = this.getEffectiveThreadCount()
-    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.2/dist/'
-    ort.env.wasm.simd = true
-    ort.env.wasm.proxy = false
   }
 
   async createOrtSession(relativePath, externalDataRelativePaths = []) {

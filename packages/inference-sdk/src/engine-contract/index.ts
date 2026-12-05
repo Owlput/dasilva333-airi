@@ -10,4 +10,5 @@
 
 export * from './lifecycle'
 export * from './manifest'
+export * from './registry'
 export * from './taxonomy'

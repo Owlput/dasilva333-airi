@@ -17,6 +17,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./client": "./src/client.ts",
     "./process.worklet": "./src/process.worklet.ts"
   },
   "scripts": {
