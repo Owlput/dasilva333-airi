@@ -3,15 +3,19 @@
  *
  * What runs here is not a mock of anything: a real Chromium spawns the real
  * worker entry (`new Worker(new URL('./worker.ts', import.meta.url))`), that
- * worker downloads `Xenova/bge-small-en-v1.5` from Hugging Face, and
- * `configureOrt()` makes ONNX Runtime load the `.wasm` artifact the bundler
- * emitted instead of the CDN copy transformers.js would have fetched.
+ * worker downloads `Xenova/bge-small-en-v1.5`, and `configureOrt()` makes ONNX
+ * Runtime load the `.wasm` artifact the bundler emitted instead of the CDN copy
+ * transformers.js would have fetched.
  *
  * That combination is the one thing no other suite can prove. The build proves
- * the artifacts are emitted; these suites prove they are *consumable* — that the
+ * the artifacts are emitted; these suites prove they are *consumable* —that the
  * object form of `env.wasm.wasmPaths` resolves at run time, that the worker
  * spawns across a package boundary, and that a real model produces vectors with
  * the shape and orientation the memory search depends on.
+ *
+ * The model files come from the disk cache the router installs
+ * (`src/support/commands.ts`); on a cold cache the first case pays for the
+ * download and every later run reads the same bytes off disk.
  */
 
 import type { EmbeddingDocument } from './documents'
@@ -20,29 +24,18 @@ import { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { EMBEDDING_DIMENSIONS, FIXTURE_DOCUMENTS, QUERIES } from './documents'
-import { warmTransformersCache } from './warm-model-cache'
+import { stamp } from './support/engine'
 
 let indexedCount = 0
-
-function stamp(label: string, startedAt: number) {
-  console.warn(`[e2e] ${label} (+${Date.now() - startedAt}ms)`)
-}
 
 beforeAll(async () => {
   // The client's whole lifecycle is invisible otherwise: the model download, the
   // wasm compile and the device it settled on all report through this sink.
   configureEmbeddingStatusSink((modelId, update) => {
-    console.warn(`[e2e] engine status: ${modelId} ${JSON.stringify(update)}`)
+    console.info(`[inference-e2e] engine status: ${modelId} ${JSON.stringify(update)}`)
   })
 
   const startedAt = Date.now()
-  const cache = await warmTransformersCache()
-  const seeded = cache.seeded.map(entry => `${entry.file} from ${entry.source}`).join(', ')
-  console.warn(`[e2e] model cache: ${cache.reused.length} reused (${cache.reused.join(', ') || 'none'})`)
-  if (seeded)
-    console.warn(`[e2e] model cache seeded: ${seeded}`)
-  stamp('model cache warm', startedAt)
-
   await searchWorker.init()
   stamp('worker answered init', startedAt)
 
@@ -73,7 +66,7 @@ describe('the resident embedding model', () => {
   it('ranks the semantically related document first for a paraphrase', async () => {
     // The query shares no content word with the document it has to find
     // ("buy a replacement" vs "stopped heating and was replaced"), so only a real
-    // embedding can put it first — a keyword index cannot.
+    // embedding can put it first —a keyword index cannot.
     const results = await searchWorker.search(QUERIES.paraphrase, 3)
     const hits = results.vectorHits as Array<{ id: string, score: number }>
 

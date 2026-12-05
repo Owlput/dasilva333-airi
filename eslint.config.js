@@ -27,6 +27,8 @@ export default defineConfig({
     'crates/**',
     '**/drizzle/**',
     '**/.astro/**',
+    // Downloaded model weights and their JSON neighbours; not source.
+    '**/model-cache/**',
     'CLAUDE.md', // Skip the symbolic link
   ],
 }, {

@@ -129,6 +129,7 @@ catalog:
   tsdown: ^0.20.3
   tsx: ^4.21.0
   uncrypto: ^0.1.3
+  undici: 6.21.3
   unified: ^11.0.5
   unplugin-info: ^1.2.4
   unstorage: ^1.17.4

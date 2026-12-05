@@ -26,6 +26,7 @@
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:vitest",
     "playwright": "^1.58.2",
+    "undici": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:vitest"
   }
