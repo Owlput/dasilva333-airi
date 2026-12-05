@@ -14,7 +14,7 @@
 
 import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
 
-import type { AttentionGuardAdapter } from '../../../libs/inference'
+import type { AttentionGuardEngine } from '../../../libs/inference'
 import type { SentinelQuestionConfig } from '../airi-card'
 
 import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
@@ -22,7 +22,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { ATTENTION_GUARD_WORKLOAD_ID } from '../../../composables/vision/use-vision-workloads'
-import { createAttentionGuardAdapter } from '../../../libs/inference'
+import { getAttentionGuardEngine, unwrapContractResult } from '../../../libs/inference'
 import { shouldDegradeBackgroundWork } from '../../../utils/memory-sentinel'
 import { useChatOrchestratorStore } from '../../chat'
 import { useEntityLedgerStore } from '../../entity-ledger'
@@ -181,14 +181,13 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
   const isLightweightReady = ref(false)
   const isVlmReady = ref(false)
 
-  // Guard adapter (lazy)
-  let guardAdapter: AttentionGuardAdapter | null = null
+  // Guard engine (lazy)
+  let guardEngine: AttentionGuardEngine | null = null
   let guardLoadPromise: Promise<void> | null = null
 
-  function ensureGuardAdapter(): AttentionGuardAdapter {
-    if (!guardAdapter)
-      guardAdapter = createAttentionGuardAdapter()
-    return guardAdapter
+  function ensureGuardEngine(): AttentionGuardEngine {
+    guardEngine ??= getAttentionGuardEngine()
+    return guardEngine
   }
 
   async function ensureGuardLoaded(options?: {
@@ -196,12 +195,12 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
     forceReload?: boolean
     onProgress?: (p: any) => void
     signal?: AbortSignal
-  }): Promise<AttentionGuardAdapter> {
-    const adapter = ensureGuardAdapter()
+  }): Promise<AttentionGuardEngine> {
+    const engine = ensureGuardEngine()
     const needsReload = Boolean(options?.forceReload)
-      || (Boolean(options?.enableVlm) && !adapter.lastLoadConfig?.enableVlm)
+      || (Boolean(options?.enableVlm) && !engine.loaded?.enableVlm)
 
-    if (!needsReload && (adapter.state === 'ready' || adapter.state === 'processing')) {
+    if (!needsReload && (engine.state === 'ready' || engine.state === 'running')) {
       if (options?.enableVlm) {
         isVlmReady.value = true
         isLightweightReady.value = true
@@ -209,13 +208,13 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
       else {
         isLightweightReady.value = true
       }
-      return adapter
+      return engine
     }
 
-    if (!guardLoadPromise || adapter.state === 'idle' || adapter.state === 'error' || adapter.state === 'terminated' || needsReload) {
+    if (!guardLoadPromise || engine.state === 'idle' || engine.state === 'error' || engine.state === 'terminated' || needsReload) {
       guardLoadPromise = (async () => {
         try {
-          await adapter.load({
+          unwrapContractResult(await engine.activate({
             enableVlm: options?.enableVlm,
             signal: options?.signal,
             onProgress: (p) => {
@@ -235,7 +234,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
               }
               options?.onProgress?.(p)
             },
-          })
+          }))
           if (options?.enableVlm) {
             isVlmReady.value = true
             isLightweightReady.value = true
@@ -257,7 +256,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
     }
 
     await guardLoadPromise
-    return adapter
+    return engine
   }
 
   async function provisionModels(options: { enableVlm?: boolean }): Promise<void> {
@@ -345,7 +344,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
     if (payload.workloadId === ATTENTION_GUARD_WORKLOAD_ID) {
       try {
         const isMoondream = payload.vlmTier === 'moondream' || (Boolean(payload.enableVlm) && payload.vlmTier !== 'external')
-        const adapter = await ensureGuardLoaded({ enableVlm: isMoondream })
+        const engine = await ensureGuardLoaded({ enableVlm: isMoondream })
         const tags = Array.isArray(payload.interestTags) ? Array.from(payload.interestTags).map(t => String(t)) : []
         const pngBytes = payload.pngBytes && payload.pngBytes.byteLength > 0
           ? payload.pngBytes
@@ -354,13 +353,16 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
         // (downscale-only, never upscale). Error-pattern/keyword matching
         // survives coarse glyphs; the WASM heap does not survive full-res OCR.
         const degraded = shouldDegradeBackgroundWork()
-        const result: AttentionGuardProcessResult = await adapter.process(
-          payload.dataUrl,
-          payload.width,
-          payload.height,
-          tags,
-          (pngBytes || degraded) ? { pngBytes, degraded } : undefined,
-        )
+        const result: AttentionGuardProcessResult = unwrapContractResult(await engine.decide(
+          {
+            dataUrl: payload.dataUrl,
+            width: payload.width,
+            height: payload.height,
+            interestTags: tags,
+            pngBytes,
+            degraded,
+          },
+        ))
 
         lastResultAt.value = Date.now()
         lastError.value = null
@@ -578,8 +580,8 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
   }
 
   function terminate(): void {
-    guardAdapter?.terminate()
-    guardAdapter = null
+    guardEngine?.terminate()
+    guardEngine = null
     guardLoadPromise = null
   }
 

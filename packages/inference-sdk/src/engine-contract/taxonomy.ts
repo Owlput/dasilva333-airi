@@ -24,17 +24,20 @@
  * | ---------- | ---------------------------------------------------------------------- |
  * | `convert`  | kokoro, pocket-tts, moss (text→audio); whisper (audio→text);           |
  * |            | blip (image→text); embeddings (text→vector); background-removal        |
- * |            | (image→image); the OCR stage of attention-guard                        |
+ * |            | (image→image)                                                          |
  * | `generate` | web-llm, web-rwkv (text→text); moondream (image+text→text);            |
  * |            | flowmdm (text→motion); needle (prompt→filler sentence)                 |
- * | `decide`   | laya (decide/act), the gate stage of attention-guard                  |
+ * | `decide`   | laya (decide/act); attention-guard (one frame → BASELINE | IGNORE |   |
+ * |            | NOTE | PROMOTE, with its hash/CLIP/OCR stages as evidence)             |
  * | `measure`  | vad (speech probability per frame)                                     |
  *
  * Needle is the case that separates `generate` from `decide` without a doubt:
  * its answer is a sentence ("Let me see...") with no vocabulary to check it
  * against, so it is generation even though the caller treats it as a probe. Its
  * rule-based fallback picks a line from a fixed list, but a degraded path does
- * not reclassify an engine.
+ * not reclassify an engine. Attention-guard is the mirror image: it runs OCR and
+ * CLIP internally, yet what it *answers* is one of four outcomes, so the whole
+ * cascade is one decider rather than a converter plus a decider.
  *
  * Conversion is not always lossless — a transcript drops prosody, a matte drops
  * the background — but the intent is representation, not invention. That is the

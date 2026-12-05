@@ -434,8 +434,8 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       const isMoondream = config.vlmTier === 'moondream' || (Boolean(config.enableVlm) && config.vlmTier !== 'external')
       if (workloadId === ATTENTION_GUARD_WORKLOAD_ID) {
         try {
-          const adapter = await visionOrchestrator.ensureGuardLoaded({ enableVlm: isMoondream })
-          if (adapter.state !== 'ready' && adapter.state !== 'processing') {
+          const engine = await visionOrchestrator.ensureGuardLoaded({ enableVlm: isMoondream })
+          if (engine.state !== 'ready' && engine.state !== 'running') {
             console.log('[ScreenWatcher:Tick] ⏳ Attention Ecology Guard is loading/downloading models, waiting for ready...')
             return
           }
