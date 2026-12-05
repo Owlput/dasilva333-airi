@@ -26,7 +26,7 @@ import type { WorkerClient } from '@proj-airi/worker-sdk/client'
 import type { FlowMdmGenerateRequest } from './contract'
 
 import { getGpuExecutor } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createWorkerClient } from '@proj-airi/worker-sdk/client'
 import { createEventaClientTransport } from '@proj-airi/worker-sdk/transport/eventa-main'
@@ -89,94 +89,52 @@ export function createFlowMdmEngine(): FlowMdmEngine {
    * Stream the worker's stages as contract events.
    *
    * The executor slot wraps the whole generation, so the worker's events are
-   * pushed into a queue and drained by the async generator: yielding while the
-   * slot is held would let the consumer resume work that this engine still
-   * occupies the GPU for.
+   * queued and drained by `streamFromProducer`: yielding while the slot is held
+   * would let the consumer resume work that this engine still occupies the GPU
+   * for.
    */
-  async function* generate(
+  function generate(
     request: FlowMdmGenerateRequest,
     options?: { signal?: AbortSignal },
   ): AsyncIterable<GenerateEvent<GeneratedMotion>> {
-    const queue: GenerateEvent<GeneratedMotion>[] = []
-    let notify: (() => void) | null = null
-    let finished = false
-    let failure: unknown = null
+    return streamFromProducer<GeneratedMotion>(async (emit) => {
+      return getGpuExecutor().run<GeneratedMotion>(
+        FLOWMDM_MODEL_ID,
+        GPU_PRIORITY.FLOWMDM_GENERATE,
+        async (slot) => {
+          let features: Float32Array | null = null
 
-    // Waking through a local keeps the closure's narrowing out of it: `notify` is
-    // assigned both here and in the generator body below.
-    const wake = () => {
-      const resume = notify
-      notify = null
-      resume?.()
-    }
-
-    const push = (event: GenerateEvent<GeneratedMotion>) => {
-      queue.push(event)
-      wake()
-    }
-
-    const task = (async () => {
-      try {
-        const value = await getGpuExecutor().run<GeneratedMotion>(
-          FLOWMDM_MODEL_ID,
-          GPU_PRIORITY.FLOWMDM_GENERATE,
-          async (slot) => {
-            let features: Float32Array | null = null
-
-            for await (const event of getClient().generate(request, { signal: options?.signal })) {
-              if (event.type === 'log') {
-                push({ type: 'progress', progress: { phase: 'inference', percent: -1, message: event.message } })
-              }
-              else if (event.type === 'progress') {
-                push({
-                  type: 'progress',
-                  progress: {
-                    phase: 'inference',
-                    percent: Math.round((event.step / event.total) * 100),
-                    message: `DDIM step ${event.step}/${event.total}`,
-                  },
-                })
-              }
-              else {
-                features = event.features
-              }
-
-              // Hand the slot over: a higher-priority unit waiting in the queue
-              // runs between steps, then this resumes.
-              await slot.yield()
+          for await (const event of getClient().generate(request, { signal: options?.signal })) {
+            if (event.type === 'log') {
+              emit({ type: 'progress', progress: { phase: 'inference', percent: -1, message: event.message } })
+            }
+            else if (event.type === 'progress') {
+              emit({
+                type: 'progress',
+                progress: {
+                  phase: 'inference',
+                  percent: Math.round((event.step / event.total) * 100),
+                  message: `DDIM step ${event.step}/${event.total}`,
+                },
+              })
+            }
+            else {
+              features = event.features
             }
 
-            if (!features)
-              throw new Error('FlowMDM worker closed without producing motion features')
+            // Hand the slot over: a higher-priority unit waiting in the queue
+            // runs between steps, then this resumes.
+            await slot.yield()
+          }
 
-            return { features, seqLen: request.seqLen }
-          },
-          { signal: options?.signal },
-        )
+          if (!features)
+            throw new Error('FlowMDM worker closed without producing motion features')
 
-        push({ type: 'result', value })
-      }
-      catch (error) {
-        failure = error
-      }
-      finally {
-        finished = true
-        wake()
-      }
-    })()
-
-    while (true) {
-      while (queue.length > 0)
-        yield queue.shift()!
-      if (finished)
-        break
-      await new Promise<void>((resolve) => {
-        notify = resolve
-      })
-    }
-    await task
-    if (failure)
-      yield { type: 'error', error: toContractFailure(failure, 'inference') }
+          return { features, seqLen: request.seqLen }
+        },
+        { signal: options?.signal },
+      )
+    })
   }
 
   function terminate(): void {
