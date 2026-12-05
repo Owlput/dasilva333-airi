@@ -9,7 +9,7 @@ import { stripMarkers, stripPacingEnvelopes } from '../../../../../../composable
 import { useLocalVoiceClone } from '../../../../../../composables/use-local-voice-clone'
 import { getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroAdapter } from '../../../../../../libs/inference'
+import { getKokoroEngine, unwrapContractResult } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getMossAdapterInstance } from '../../../../../../stores/providers/moss-audio-utils'
@@ -648,8 +648,8 @@ async function checkEngineReadiness() {
       isEngineReady.value = adapter.state === 'ready'
     }
     else if (normId === 'kokoro-local') {
-      const adapter = await getKokoroAdapter()
-      isEngineReady.value = adapter.state === 'ready'
+      const engine = await getKokoroEngine()
+      isEngineReady.value = engine.state === 'ready'
     }
     else if (normId === 'moss-nano-local') {
       const adapter = await getMossAdapterInstance()
@@ -687,14 +687,15 @@ async function activateAndDownloadEngine() {
       })
     }
     else if (normId === 'kokoro-local') {
-      const adapter = await getKokoroAdapter()
+      const engine = await getKokoroEngine()
       const modelDef = KOKORO_MODELS.find(m => m.id === selectedModel.value) || KOKORO_MODELS.find(m => m.id === 'q4') || KOKORO_MODELS[0]
-      await adapter.loadModel(modelDef.quantization, modelDef.platform, {
+      unwrapContractResult(await engine.activate({
+        model: modelDef.id,
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
           downloadStatusText.value = p.file || p.name || 'Downloading Kokoro weights...'
         },
-      })
+      }))
     }
     else if (normId === 'moss-nano-local') {
       const adapter = await getMossAdapterInstance()

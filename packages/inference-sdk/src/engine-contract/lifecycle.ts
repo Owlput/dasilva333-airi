@@ -15,6 +15,10 @@
 import type { ErrorPayload, ProgressPayload } from '../protocol'
 import type { ConvertManifest, DecideManifest, GenerateManifest, MeasureManifest } from './manifest'
 
+import { errorMessageFrom } from '@moeru/std'
+
+import { classifyError, InferenceAbortError, InferenceTimeoutError, isRecoverable } from '../protocol'
+
 /**
  * Either a value or a coded failure.
  *
@@ -31,6 +35,72 @@ export type ContractResult<T>
   = | { ok: true, value: T }
     | { ok: false, error: ContractFailure }
 
+/**
+ * A contract failure, thrown at a boundary whose own API cannot return a result.
+ *
+ * Most boundaries in AIRI can: a provider `fetch` returns a `Response`, a preload
+ * task resolves or rejects. Neither can return `ContractResult`, so they throw —
+ * and this carries the code and recoverability through the throw so the caller
+ * still sees what the engine reported.
+ */
+export class InferenceContractError extends Error {
+  override readonly name = 'InferenceContractError'
+  readonly code: ContractFailure['code']
+  readonly recoverable: boolean
+
+  constructor(failure: ContractFailure) {
+    super(failure.message)
+    this.code = failure.code
+    this.recoverable = failure.recoverable
+  }
+}
+
+/**
+ * Unwrap a result, throwing the failure for callers that cannot return one.
+ *
+ * `CANCELLED` and `TIMEOUT` are re-thrown as the SDK's canonical errors rather
+ * than as a generic contract error: downstream code recognizes cancellation by
+ * `name === 'AbortError'` (silence the caption) and a wedge by
+ * `name === 'TimeoutError'` (restart the worker), and unwrapping must not erase
+ * that distinction on the way out.
+ */
+export function unwrapContractResult<T>(result: ContractResult<T>): T {
+  if (result.ok)
+    return result.value
+
+  const { error } = result
+  if (error.code === 'CANCELLED')
+    throw new InferenceAbortError(error.message)
+  if (error.code === 'TIMEOUT')
+    throw new InferenceTimeoutError(error.message)
+  throw new InferenceContractError(error)
+}
+
+/**
+ * Translate a thrown error into the failure shape the contract returns.
+ *
+ * An engine still throws internally — the Eventa stream rejects, the host rejects
+ * on device loss, `throwIfAborted` throws — so every implementation needs this
+ * same translation at its boundary. `phase` only chooses the fallback code when
+ * the error carries none of its own (`OOM`, `DEVICE_LOST` and `TIMEOUT` win over
+ * the phase hint), so a load failure does not report itself as an inference one.
+ */
+export function toContractFailure(
+  error: unknown,
+  phase: 'load' | 'inference' = 'inference',
+): ContractFailure {
+  const code = error instanceof InferenceAbortError
+    ? 'CANCELLED'
+    : error instanceof InferenceTimeoutError
+      ? 'TIMEOUT'
+      : classifyError(error, phase)
+  return {
+    code,
+    message: errorMessageFrom(error) ?? String(error),
+    recoverable: isRecoverable(code),
+  }
+}
+
 /** Shared options on every engine call. */
 export interface EngineInvokeOptions {
   /**
@@ -43,10 +113,51 @@ export interface EngineInvokeOptions {
   onProgress?: (progress: ProgressPayload) => void
 }
 
+/**
+ * What the host passes when it asks an engine to become ready.
+ *
+ * `model` is an `EngineModelDescriptor.id` from the engine's own catalog, so the
+ * caller selects from what the engine published and never has to know a
+ * quantization or a device string.
+ */
+export interface EngineActivationOptions {
+  /** `EngineModelDescriptor.id`; absent asks for the engine's default model. */
+  model?: string
+  /** Cancels the load. A cancelled load resolves `{ ok: false }` with `CANCELLED`. */
+  signal?: AbortSignal
+  /** Download / compile / warmup progress, normalized to 0-100. */
+  onProgress?: (progress: ProgressPayload) => void
+}
+
+/**
+ * What activation settled on.
+ *
+ * `model` reports what is actually resident, which the engine may have changed
+ * while loading (device fallback, WASM promotion, a quantized replacement). The
+ * host keeps its own selection honest with it rather than assuming the request
+ * was honoured verbatim.
+ */
+export interface EngineActivationReport {
+  model?: string
+  /** Engine-native facts about the load (device, dtype, voices). Opaque to the host. */
+  details?: Readonly<Record<string, unknown>>
+}
+
 /** The two members every engine has, regardless of kind. */
 interface EngineLifecycle {
   /** Release the worker and its GPU allocation. Idempotent. */
   terminate: () => void
+  /**
+   * Load weights and become ready to serve `options.model`.
+   *
+   * Present on every engine that holds weights between calls — that is, every
+   * `residency` but `perCall`, where the invoke builds and discards. Repeated
+   * calls for the same model are a no-op; asking for another model replaces it.
+   *
+   * NOTICE: absent is legal only for `perCall` and `alwaysOn` engines, which are
+   * started by their consumer rather than loaded on demand.
+   */
+  activate?: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Release weights without destroying the client; absent when `residency` is `perCall`. */
   unload?: () => Promise<ContractResult<void>>
 }

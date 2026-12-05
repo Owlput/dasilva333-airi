@@ -237,11 +237,13 @@ interface ProviderMetadata {
 - **Other axes, carried as data on the manifest, not as separate interfaces**: `reads`/`writes` (`Modality`), `shape` (`unary` | `streaming` | `progressive` | `continuous` — generation is incremental, measurement continuous, conversion settles into one artifact even when the worker streams pieces), `residency` (`resident` | `perCall` | `alwaysOn`), `determinism` (what `cache-key` may cache), `statefulness` (`stateless` | `session`).
 - **Deliberately not axes**: hardware is `InferenceEngineRequirements` (a precondition, not a behaviour); urgency is `GPU_PRIORITY` (a property of the call); a quality metric belongs to whoever consumes the output; remote-vs-local is a provider concern, so an HTTP provider that synthesizes speech implements `convert` exactly like a worker does.
 - **Failures do not throw**: every call answers `ContractResult<T>` (`{ ok: true, value }` | `{ ok: false, error }`), reusing the wire's `ErrorPayload` codes, so a caller branches on OOM / DEVICE_LOST / CANCELLED without a try/catch per engine.
-- **Status**: the contract and its 6 tests are in place; the fourteen existing clients still export their own interfaces and are migrated one engine at a time, starting with kokoro.
+- **Loading is its own member, not part of the invoke**: `activate({ model, signal, onProgress })` → `ContractResult<EngineActivationReport>`, present on every engine that keeps weights between calls (`perCall` and `alwaysOn` engines have none). `model` is an `EngineModelDescriptor.id` from the manifest's catalog, so a caller never learns a quantization or a device string, and the report names what is *actually* resident after a device fallback so the caller's selection stays honest.
+- **Two boundary helpers**: `toContractFailure(error, phase)` converts a throw into a failure inside an engine; `unwrapContractResult(result)` converts a failure back into a throw where the consumer's API cannot return one (a provider `fetch`, a preload task), re-raising `CANCELLED` and `TIMEOUT` as the canonical `AbortError` / `TimeoutError` so the existing downstream checks still match.
+- **Status**: kokoro is migrated — `plugins/inference-kokoro/src/kokoro/client.ts` *is* a `ConvertEngine` (`getKokoroEngine()`, `activate` / `convert`, its catalog on the manifest), and the 123-test SDK suite carries 9 contract tests. The other thirteen clients still export their own interfaces and are migrated one engine at a time.
 
 ### Local TTS Reference (Kokoro)
 - **Worker**: `plugins/inference-kokoro/src/kokoro/worker.ts`
-- **Adapter**: `plugins/inference-kokoro/src/kokoro/client.ts` — uses load queue, GPU coordinator, device-loss promotion. Model catalog: `models.ts`; voice catalog: `voices.ts`.
+- **Engine**: `plugins/inference-kokoro/src/kokoro/client.ts` — `getKokoroEngine()`: implements `ConvertEngine` (`activate` / `convert`), and owns the load queue, GPU coordinator, device-loss promotion and WAV encoding. Model catalog: `models.ts`; voice catalog: `voices.ts`.
 - **Provider page**: `packages/stage-pages/src/pages/settings/providers/speech/kokoro-local.vue`
 
 ### Local VLM Reference (Moondream2)

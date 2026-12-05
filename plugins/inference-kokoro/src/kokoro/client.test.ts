@@ -52,7 +52,7 @@ class MockWorker {
   /**
    * Simulate a real fatal worker ErrorEvent dispatch, which fires BOTH the
    * `onerror` property (set by Eventa's createContext, which rejects in-flight
-   * invokes) and every `addEventListener('error', …)` handler (the adapter's
+   * invokes) and every `addEventListener('error', …)` handler (the engine's
    * native device-loss listener). Used to reproduce the double-handling path.
    */
   emitFatalError(error: unknown): void {
@@ -66,7 +66,7 @@ class MockWorker {
 vi.stubGlobal('Worker', MockWorker)
 
 // Mock dependencies that require browser APIs or Vue
-// The adapters report through the SDK's injected runtime. Stand in a worker
+// The engines report through the SDK's injected runtime. Stand in a worker
 // factory so `createEngineWorker` spawns the mocked Worker below, and no-op
 // status sinks (the real sink forwards to the app's store).
 vi.mock('@proj-airi/inference-sdk/runtime', () => ({
@@ -101,15 +101,15 @@ vi.mock('@proj-airi/stage-shared', () => ({
 
 // Keep the contract real, but make `consumeLoadStream` a spy that delegates to
 // the real consumer by default. One test overrides it to resolve immediately so
-// the adapter can reach 'ready' without driving the full Eventa load stream
-// protocol — leaving the actual code under test (the unary `generate` worker-
-// error path) fully real.
+// the engine can reach 'ready' without driving the full Eventa load stream
+// protocol — leaving the actual code under test (the convert failure path)
+// fully real.
 vi.mock('@proj-airi/inference-sdk/contract', async (importActual) => {
   const actual = await importActual<typeof import('@proj-airi/inference-sdk/contract')>()
   return { ...actual, consumeLoadStream: vi.fn(actual.consumeLoadStream) }
 })
 
-describe('kokoro adapter - singleton recovery', () => {
+describe('kokoro engine - singleton recovery', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -119,34 +119,60 @@ describe('kokoro adapter - singleton recovery', () => {
     vi.restoreAllMocks()
   })
 
-  it('should create adapter with idle state', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
-    expect(adapter.state).toBe('idle')
+  it('should create an engine with idle state', async () => {
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
+    expect(engine.state).toBe('idle')
   })
 
   it('should transition to terminated state after calling terminate', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
-    adapter.terminate()
-    expect(adapter.state).toBe('terminated')
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
+    engine.terminate()
+    expect(engine.state).toBe('terminated')
   })
 
   it('should expose state getter correctly across transitions', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    expect(adapter.state).toBe('idle')
-    adapter.terminate()
-    expect(adapter.state).toBe('terminated')
+    expect(engine.state).toBe('idle')
+    engine.terminate()
+    expect(engine.state).toBe('terminated')
   })
 
-  it('should reject generation before the model is ready without changing lifecycle state', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+  it('should declare itself as a convert engine with a catalog before any load', async () => {
+    const { createKokoroEngine, KOKORO_ENGINE_MANIFEST } = await import('./client')
+    const engine = createKokoroEngine()
 
-    await expect(adapter.generate('hello', 'af_heart' as any)).rejects.toThrow('Model not loaded. Call loadModel() first.')
-    expect(adapter.state).toBe('idle')
+    expect(engine.manifest.kind).toBe('convert')
+    expect(engine.manifest.reads).toEqual(['text'])
+    expect(engine.manifest.writes).toBe('audio')
+    // The catalog is the whole point of declaring: a picker can list models and
+    // voices without downloading a weight.
+    expect(engine.manifest.catalog?.models?.length).toBeGreaterThan(0)
+    expect(engine.manifest.catalog?.selections?.some(selection => selection.id === 'af_heart')).toBe(true)
+    expect(engine.manifest).toBe(KOKORO_ENGINE_MANIFEST)
+  })
+
+  it('should fail conversion before the model is ready without changing lifecycle state', async () => {
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
+
+    const result = await engine.convert({ text: 'hello', voice: 'af_heart' as any })
+
+    expect(result).toMatchObject({ ok: false, error: { message: 'Model not loaded. Call activate() first.' } })
+    expect(engine.state).toBe('idle')
+  })
+
+  it('should refuse an unknown catalog model instead of loading something arbitrary', async () => {
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
+
+    const result = await engine.activate({ model: 'no-such-model' })
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'LOAD_FAILED' } })
+    expect(engine.state).toBe('idle')
   })
 })
 
@@ -162,7 +188,7 @@ describe('classifyError phase integration', () => {
   })
 })
 
-describe('kokoro adapter - device loss resilience', () => {
+describe('kokoro engine - device loss resilience', () => {
   beforeEach(() => {
     recordDeviceLoss.mockClear()
     runMock.mockClear()
@@ -174,39 +200,39 @@ describe('kokoro adapter - device loss resilience', () => {
     vi.restoreAllMocks()
   })
 
-  it('should start with zero device-loss count and null manifest', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+  it('should start with zero device-loss count and no loaded model', async () => {
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    expect(adapter.deviceLossCount).toBe(0)
-    expect(adapter.manifest).toBeNull()
+    expect(engine.deviceLossCount).toBe(0)
+    expect(engine.loaded).toBeNull()
   })
 
-  it('should expose manifest and deviceLossCount as readonly getters', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+  it('should expose loaded and deviceLossCount as readonly getters', async () => {
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    expect(typeof adapter.deviceLossCount).toBe('number')
-    expect(adapter.manifest).toBeNull()
+    expect(typeof engine.deviceLossCount).toBe('number')
+    expect(engine.loaded).toBeNull()
   })
 
-  it('should reject a load whose signal is already aborted with AbortError', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+  it('should resolve a cancelled load as CANCELLED rather than throwing', async () => {
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
     const controller = new AbortController()
     controller.abort('cancel preload')
 
-    await expect(adapter.loadModel('q4', 'webgpu', { signal: controller.signal }))
-      .rejects
-      .toMatchObject({ name: 'AbortError' })
+    const result = await engine.activate({ model: 'q4-webgpu', signal: controller.signal })
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
   })
 
   it('should pass the caller abort signal through to the GPU executor', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
     const controller = new AbortController()
 
-    const loading = adapter.loadModel('q4', 'webgpu', { signal: controller.signal }).catch(() => {})
+    const loading = engine.activate({ model: 'q4-webgpu', signal: controller.signal })
 
     await vi.waitFor(() => expect(runMock).toHaveBeenCalled())
 
@@ -226,39 +252,39 @@ describe('kokoro adapter - device loss resilience', () => {
   })
 
   it('should classify worker device-loss errors before restarting', async () => {
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
     runMock.mockImplementationOnce(() => new Promise(() => {}))
-    const loading = adapter.loadModel('q4', 'webgpu').catch(error => error)
+    const loading = engine.activate({ model: 'q4-webgpu' })
 
     await vi.waitFor(() => expect(MockWorker.instances.length).toBeGreaterThan(0))
 
     const worker = MockWorker.instances.at(-1)!
-    // Eventa wires worker.onerror → workerErrorEvent → adapter.handleWorkerError.
+    // Eventa wires worker.onerror → workerErrorEvent → engine.handleWorkerError.
     worker.emitError(new Error('WebGPU device lost while loading'))
 
-    expect(adapter.deviceLossCount).toBe(1)
+    expect(engine.deviceLossCount).toBe(1)
     expect(recordDeviceLoss).toHaveBeenCalledWith(expect.objectContaining({
       modelId: 'kokoro-q4',
       reason: 'unknown',
       occurredAt: expect.any(Number),
     }))
 
-    adapter.terminate()
+    engine.terminate()
     void loading
   })
 
   // https://github.com/moeru-ai/airi PR review: chatgpt-codex-connector
-  it('should handle a single in-flight generate worker crash exactly once (Issue: double handleWorkerError)', async () => {
+  it('should handle a single in-flight convert worker crash exactly once (Issue: double handleWorkerError)', async () => {
     // ROOT CAUSE:
     //
-    // A fatal worker ErrorEvent during an in-flight streaming `generate` reaches
+    // A fatal worker ErrorEvent during an in-flight streaming convert reaches
     // handleWorkerError twice for the SAME crash:
     //   1. the native 'error' listener (initializeWorker) -> handleWorkerError,
-    //      which aborts the in-flight generate via `inflightAbort`.
-    //   2. that abort errors the generate stream, whose rejection surfaces in
-    //      generate's catch -> handleWorkerError again.
+    //      which aborts the in-flight convert via `inflightAbort`.
+    //   2. that abort errors the convert stream, whose rejection surfaces in
+    //      convert's catch -> handleWorkerError again.
     //
     // handleWorkerError had no idempotency guard, so one device loss advanced
     // deviceLossCount / recordDeviceLoss and scheduled the restart twice,
@@ -267,27 +293,27 @@ describe('kokoro adapter - device loss resilience', () => {
     // We fixed this with a re-entrancy guard so one worker death is handled
     // once; the guard re-arms when a fresh worker is created. (A stream invoke
     // does not reject on a fatal worker error in beta.5 — hence `inflightAbort`
-    // is what unblocks the in-flight generate.)
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    // is what unblocks the in-flight convert.)
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
     // Reach 'ready' without driving the full load stream protocol: resolve the
-    // load consumer directly. The generate path below stays fully real.
+    // load consumer directly. The convert path below stays fully real.
     vi.mocked(consumeLoadStream).mockResolvedValueOnce({
       device: 'webgpu',
       metadata: { voices: { af_heart: {} } },
     } as any)
-    await adapter.loadModel('q4', 'webgpu')
-    expect(adapter.state).toBe('ready')
+    await engine.activate({ model: 'q4-webgpu' })
+    expect(engine.state).toBe('ready')
 
     const worker = MockWorker.instances.at(-1)!
 
-    // Start a real streaming generate; the worker never emits a chunk, so the
+    // Start a real streaming convert; the worker never emits a chunk, so the
     // stream is genuinely in flight when the crash arrives.
-    const generating = adapter.generate('hello', 'af_heart' as any).catch(error => error)
+    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any })
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled())
 
-    // Spy installed AFTER the in-flight invoke is posted, so the generate's
+    // Spy installed AFTER the in-flight invoke is posted, so the convert's
     // inactivity timer (createIdleTimeout, armed during setup) is already running
     // and not counted here; the crash reject path uses microtasks, not setTimeout.
     // The counted restart timer is therefore exactly scheduleRestart's, and the
@@ -295,28 +321,28 @@ describe('kokoro adapter - device loss resilience', () => {
     const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation((() => 0) as any)
 
     // Real dispatch fires the native 'error' listener -> handleWorkerError, which
-    // aborts the in-flight generate stream; its rejection re-enters
+    // aborts the in-flight convert stream; its rejection re-enters
     // handleWorkerError — the scenario that previously double-counted.
     worker.emitFatalError(new Error('WebGPU device lost during generate'))
 
-    await generating
+    await converting
 
-    expect(adapter.deviceLossCount).toBe(1)
+    expect(engine.deviceLossCount).toBe(1)
     expect(recordDeviceLoss).toHaveBeenCalledTimes(1)
     // Exactly one restart scheduled — the idle timer was armed before the spy,
     // and no chunk streamed (so no idle.reset()), leaving scheduleRestart as the
     // only setTimeout the spy observes.
     expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
 
-    adapter.terminate()
+    engine.terminate()
   })
 
-  // Self-review finding (Claude): generate() routed caller cancellation through
-  // handleWorkerError, unlike loadModel which exempts AbortError.
-  it('should restore ready and keep the worker alive when an in-flight generate is cancelled (Issue: abort routed to handleWorkerError)', async () => {
+  // Self-review finding (Claude): convert() routed caller cancellation through
+  // handleWorkerError, unlike activate which exempts cancellation.
+  it('should restore ready and keep the worker alive when an in-flight convert is cancelled (Issue: abort routed to handleWorkerError)', async () => {
     // ROOT CAUSE:
     //
-    // generate()'s outer `.catch` routed every non-notReady error through
+    // convert()'s outer catch routed every non-notReady error through
     // handleWorkerError(), including the InferenceAbortError produced by a caller
     // cancellation:
     //
@@ -329,48 +355,48 @@ describe('kokoro adapter - device loss resilience', () => {
     // handleWorkerError tears the worker down (destroyWorker) and schedules a
     // restart, so cancelling one generation unloaded the model (state fell back
     // to 'idle' after the restart) and advanced restartAttempts — even though the
-    // worker never failed. loadModel already exempts AbortError; generate did not.
+    // worker never failed. activate already exempts cancellation; convert did not.
     //
     // We fixed this by restoring state='ready' on caller-abort (worker + loaded
-    // model are intact) and exempting AbortError from the outer catch.
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    // model are intact) and exempting cancellation from the outer catch.
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    // Reach 'ready' without driving the full load stream; the generate path
+    // Reach 'ready' without driving the full load stream; the convert path
     // below stays fully real.
     vi.mocked(consumeLoadStream).mockResolvedValueOnce({
       device: 'webgpu',
       metadata: { voices: { af_heart: {} } },
     } as any)
-    await adapter.loadModel('q4', 'webgpu')
-    expect(adapter.state).toBe('ready')
+    await engine.activate({ model: 'q4-webgpu' })
+    expect(engine.state).toBe('ready')
 
     const worker = MockWorker.instances.at(-1)!
     const controller = new AbortController()
 
-    // Real in-flight unary generate; the worker never answers, so the invoke is
+    // Real in-flight unary convert; the worker never answers, so the invoke is
     // genuinely in flight when the caller cancels.
-    const generating = adapter.generate('hello', 'af_heart' as any, { signal: controller.signal }).catch(error => error)
+    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any }, { signal: controller.signal })
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled())
 
     controller.abort('user cancelled')
-    const result = await generating
+    const result = await converting
 
-    // Cancellation surfaces as an AbortError to the caller ...
-    expect((result as Error).name).toBe('AbortError')
+    // Cancellation surfaces as a CANCELLED contract failure to the caller ...
+    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
     // ... but it is request-level: the worker must NOT be torn down and the model
-    // must stay loaded and ready for the next generate().
+    // must stay loaded and ready for the next convert().
     expect(worker.terminate).not.toHaveBeenCalled()
-    expect(adapter.state).toBe('ready')
+    expect(engine.state).toBe('ready')
     // A cancel is not a device loss and must not pollute resilience accounting.
-    expect(adapter.deviceLossCount).toBe(0)
+    expect(engine.deviceLossCount).toBe(0)
     expect(recordDeviceLoss).not.toHaveBeenCalled()
 
-    adapter.terminate()
+    engine.terminate()
   })
 })
 
-describe('kokoro adapter - restart timer cleanup', () => {
+describe('kokoro engine - restart timer cleanup', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     recordDeviceLoss.mockClear()
@@ -391,34 +417,34 @@ describe('kokoro adapter - restart timer cleanup', () => {
     //
     // scheduleRestart() called setTimeout() but discarded the handle, and
     // terminate() never cleared it. After a crash (state='error') the restart
-    // timer stayed armed; terminating the adapter — or replacing it via
-    // getKokoroAdapter(), which discards 'error'/'terminated' singletons —
+    // timer stayed armed; terminating the engine — or replacing it via
+    // getKokoroEngine(), which discards 'error'/'terminated' singletons —
     // dropped the reference while the timer kept ticking. It then fired
     // ensureStarted() -> initializeWorker(), spawning a Worker nobody owns and
     // nobody terminates (a leaked worker + GPUDevice).
     //
     // We fixed this by storing the timer handle and clearing it in terminate()
     // (and terminating the old singleton before replacing it in
-    // getKokoroAdapter).
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    // getKokoroEngine).
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
     vi.mocked(consumeLoadStream).mockResolvedValueOnce({
       device: 'webgpu',
       metadata: { voices: { af_heart: {} } },
     } as any)
-    await adapter.loadModel('q4', 'webgpu')
-    expect(adapter.state).toBe('ready')
+    await engine.activate({ model: 'q4-webgpu' })
+    expect(engine.state).toBe('ready')
 
     const worker = MockWorker.instances.at(-1)!
     // Crash the worker: handleWorkerError tears it down and arms the restart timer.
     worker.emitError(new Error('WebGPU device lost'))
-    expect(adapter.state).toBe('error')
+    expect(engine.state).toBe('error')
     const instancesAfterCrash = MockWorker.instances.length
 
     // Terminate before the backoff elapses; the armed restart timer must be cancelled.
-    adapter.terminate()
-    expect(adapter.state).toBe('terminated')
+    engine.terminate()
+    expect(engine.state).toBe('terminated')
 
     // Advance well past the longest backoff — no orphan worker may be created.
     await vi.advanceTimersByTimeAsync(RESTART_DELAY_MS * (MAX_RESTARTS + 1))
@@ -428,8 +454,8 @@ describe('kokoro adapter - restart timer cleanup', () => {
 
 // The webworkers `createContext` adapter is symmetric: it drives any endpoint
 // exposing `postMessage` + `onmessage`. We wire a worker-side context whose
-// sends cross over to the MockWorker the adapter created — a real, in-process
-// Eventa load + streaming-generate round-trip without a real Web Worker.
+// sends cross over to the MockWorker the engine created — a real, in-process
+// Eventa load + streaming-convert round-trip without a real Web Worker.
 // Mirrors whisper.test.ts's bridgeWorker.
 function bridgeWorker(
   mockWorker: MockWorker,
@@ -454,7 +480,7 @@ function bridgeWorker(
   defineStreamInvokeHandler(context, kokoroGenerateEvent, generate)
 }
 
-describe('kokoro adapter - streaming generate', () => {
+describe('kokoro engine - streaming convert', () => {
   beforeEach(() => {
     runMock.mockClear()
     runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
@@ -466,27 +492,29 @@ describe('kokoro adapter - streaming generate', () => {
     vi.restoreAllMocks()
   })
 
-  it('should stream synthesized segments and accumulate them into a WAV buffer', async () => {
+  it('should stream synthesized segments and accumulate them into one WAV artifact', async () => {
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       yield { samples: new Float32Array([0.1, 0.2]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
       yield { samples: new Float32Array([0.3]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
     })
 
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    await adapter.loadModel('q4', 'webgpu')
-    expect(adapter.state).toBe('ready')
+    const activated = await engine.activate({ model: 'q4-webgpu' })
+    expect(activated.ok).toBe(true)
+    expect(engine.state).toBe('ready')
 
-    const wav = await adapter.generate('hello', 'af_heart' as any)
+    const result = await engine.convert({ text: 'hello', voice: 'af_heart' as any })
 
     // Three streamed PCM samples → 44-byte WAV header + 3 × 2-byte int16 samples.
-    expect(wav.byteLength).toBe(44 + 3 * 2)
-    expect(adapter.state).toBe('ready')
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.value.byteLength).toBe(44 + 3 * 2)
+    expect(engine.state).toBe('ready')
   })
 })
 
-describe('kokoro adapter - generate inactivity timeout', () => {
+describe('kokoro engine - convert inactivity timeout', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     recordDeviceLoss.mockClear()
@@ -505,9 +533,9 @@ describe('kokoro adapter - generate inactivity timeout', () => {
   // but a wedged worker should be recovered by the generation timeout instead.
   it('should restart a wedged worker via the inactivity timeout without counting it as a device loss', async () => {
     // A worker that never streams an audio segment is wedged, not crashed: the
-    // native 'error' listener never fires. The adapter's first-output deadline
+    // native 'error' listener never fires. The engine's first-output deadline
     // (TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK) aborts the stream and surfaces a
-    // TimeoutError, which the outer catch routes through host.handleWorkerError
+    // TIMEOUT failure, which the catch routes through host.handleWorkerError
     // so the worker is torn down and restarted. A wedge is a TIMEOUT, not a
     // DEVICE_LOST, so device-loss accounting stays untouched.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
@@ -515,48 +543,48 @@ describe('kokoro adapter - generate inactivity timeout', () => {
       await new Promise<never>(() => {})
     })
 
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    await adapter.loadModel('q4', 'webgpu')
-    expect(adapter.state).toBe('ready')
+    await engine.activate({ model: 'q4-webgpu' })
+    expect(engine.state).toBe('ready')
     const worker = MockWorker.instances.at(-1)!
 
-    const generating = adapter.generate('hello', 'af_heart' as any).catch(error => error)
+    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any })
 
     // No chunk arrives, so advancing past the first-output deadline trips the
     // timeout. advanceTimersByTimeAsync also flushes the microtasks that carry
     // the invoke to the (hanging) worker handler.
     await vi.advanceTimersByTimeAsync(TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK)
 
-    const result = await generating
-    expect((result as Error).name).toBe('TimeoutError')
+    const result = await converting
+    expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
 
     // The wedged worker was torn down and a restart scheduled (handleWorkerError).
     expect(worker.terminate).toHaveBeenCalled()
-    expect(adapter.state).toBe('error')
+    expect(engine.state).toBe('error')
     // A timeout is not a device loss.
-    expect(adapter.deviceLossCount).toBe(0)
+    expect(engine.deviceLossCount).toBe(0)
     expect(recordDeviceLoss).not.toHaveBeenCalled()
 
     // Cancel the pending restart timer so it cannot spawn an orphan worker.
-    adapter.terminate()
+    engine.terminate()
   })
 
-  it('should re-acquire the model on the next generate after a wedge restart (Issue: bare worker after restart)', async () => {
+  it('should re-acquire the model on the next convert after a wedge restart (Issue: bare worker after restart)', async () => {
     // ROOT CAUSE:
     //
     // On a wedge, handleWorkerError respawns a BARE worker and sets phase
-    // 'idle', but the model was gone — so every subsequent generate() failed
-    // 'Model not loaded. Call loadModel() first.' until a caller manually
+    // 'idle', but the model was gone — so every subsequent convert() failed
+    // 'Model not loaded. Call activate() first.' until a caller manually
     // reloaded. scheduleRestart only did:
     //
     //   ensure()        // fresh, model-less worker
     //   phase = 'idle'
     //
-    // We fixed this with a load-on-demand guard in generate(): when the worker
-    // came back bare ('idle') and a prior load config is remembered, it replays
-    // loadModel before synthesizing. Recovery stays lazy (no eager reload), so a
+    // We fixed this with a load-on-demand guard in convert(): when the worker
+    // came back bare ('idle') and a prior activation is remembered, it replays
+    // activate before synthesizing. Recovery stays lazy (no eager reload), so a
     // model the caller has stopped using is never reloaded in the background.
     let generateCalls = 0
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
@@ -569,32 +597,33 @@ describe('kokoro adapter - generate inactivity timeout', () => {
       yield { samples: new Float32Array([0.1]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
     })
 
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    await adapter.loadModel('q4', 'webgpu')
-    expect(adapter.state).toBe('ready')
+    await engine.activate({ model: 'q4-webgpu' })
+    expect(engine.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
 
-    // Wedge the in-flight generate: the first-output deadline restarts the worker.
-    const generating = adapter.generate('hello', 'af_heart' as any).catch(error => error)
+    // Wedge the in-flight convert: the first-output deadline restarts the worker.
+    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK)
-    expect(((await generating) as Error).name).toBe('TimeoutError')
-    expect(adapter.state).toBe('error')
+    expect((await converting)).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    expect(engine.state).toBe('error')
 
     // Advance past the restart backoff: the host respawns a fresh worker (#2)
     // but leaves it BARE — recovery is lazy, so the model is not reloaded yet.
     await vi.advanceTimersByTimeAsync(RESTART_DELAY_MS)
     expect(MockWorker.instances.length).toBe(2)
-    expect(adapter.state).toBe('idle')
+    expect(engine.state).toBe('idle')
 
-    // The next generate re-acquires the model on demand, then synthesizes.
-    const wav = await adapter.generate('hello again', 'af_heart' as any)
-    expect(adapter.state).toBe('ready')
+    // The next convert re-acquires the model on demand, then synthesizes.
+    const result = await engine.convert({ text: 'hello again', voice: 'af_heart' as any })
+    expect(engine.state).toBe('ready')
+    expect(result.ok).toBe(true)
     // 44-byte WAV header + one 2-byte int16 sample.
-    expect(wav.byteLength).toBe(44 + 2)
+    expect(result.ok && result.value.byteLength).toBe(44 + 2)
 
-    adapter.terminate()
+    engine.terminate()
   })
 
   it('should use the relaxed WASM inter-segment idle timeout for WASM loads', async () => {
@@ -607,13 +636,14 @@ describe('kokoro adapter - generate inactivity timeout', () => {
       await new Promise<never>(() => {})
     })
 
-    const { createKokoroAdapter } = await import('./client')
-    const adapter = createKokoroAdapter()
+    const { createKokoroEngine } = await import('./client')
+    const engine = createKokoroEngine()
 
-    await adapter.loadModel('q4', 'wasm')
-    expect(adapter.state).toBe('ready')
+    // The WASM catalog id selects the relaxed inter-segment budget.
+    await engine.activate({ model: 'q4' })
+    expect(engine.state).toBe('ready')
 
-    const generating = adapter.generate('hello world', 'af_heart' as any).catch(error => error)
+    const converting = engine.convert({ text: 'hello world', voice: 'af_heart' as any })
 
     // Flush microtasks carrying segment 1 (armed for KOKORO_GENERATE_IDLE_WASM = 30_000ms)
     await vi.advanceTimersByTimeAsync(100)
@@ -621,14 +651,14 @@ describe('kokoro adapter - generate inactivity timeout', () => {
 
     // Advancing 15,000ms (well past the 5,000ms WebGPU idle timeout) must NOT trip when on WASM
     await vi.advanceTimersByTimeAsync(15_000)
-    expect(adapter.state).not.toBe('error')
+    expect(engine.state).not.toBe('error')
 
     // Advancing the remaining 15,000ms reaches the 30,000ms WASM idle budget and trips the timeout
     await vi.advanceTimersByTimeAsync(15_000)
-    const result = await generating
-    expect((result as Error).name).toBe('TimeoutError')
-    expect(adapter.state).toBe('error')
+    const result = await converting
+    expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    expect(engine.state).toBe('error')
 
-    adapter.terminate()
+    engine.terminate()
   })
 })

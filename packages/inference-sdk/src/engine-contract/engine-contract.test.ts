@@ -3,12 +3,16 @@ import type { ConvertManifest, DecideManifest, GenerateManifest, MeasureManifest
 
 import { describe, expect, it } from 'vitest'
 
+import { InferenceAbortError } from '../protocol'
 import {
   drainGenerate,
+  InferenceContractError,
   isConvertEngine,
   isDecideEngine,
   isGenerateEngine,
   isMeasureEngine,
+  toContractFailure,
+  unwrapContractResult,
 } from './lifecycle'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, isCompatibleEngineManifest } from './manifest'
 
@@ -33,6 +37,11 @@ function convertEngine(): ConvertEngine<string, Uint8Array> {
   }
   return {
     manifest,
+    activate: async (options) => {
+      if (options?.model === 'missing')
+        return { ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } }
+      return { ok: true, value: { model: options?.model ?? 'stub-default' } }
+    },
     convert: async input => ({ ok: true, value: new Uint8Array([input.length]) }),
     terminate: () => {},
   }
@@ -163,5 +172,41 @@ describe('engine contract', () => {
     expect(isCompatibleEngineManifest(manifest)).toBe(true)
     expect(isCompatibleEngineManifest({ ...manifest, contractVersion: { major: 0, minor: 2, patch: 0 } })).toBe(false)
     expect(isCompatibleEngineManifest({ ...manifest, contractVersion: { major: 1, minor: 0, patch: 0 } })).toBe(false)
+  })
+
+  it('activates against a catalog model id and reports what is resident', async () => {
+    const activated = await convertEngine().activate!({ model: 'fp16-webgpu' })
+    const refused = await convertEngine().activate!({ model: 'missing' })
+
+    expect(activated).toEqual({ ok: true, value: { model: 'fp16-webgpu' } })
+    expect(refused.ok).toBe(false)
+    expect(refused.ok === false && refused.error.code).toBe('LOAD_FAILED')
+  })
+
+  it('translates a thrown error into the failure shape at the phase that threw', () => {
+    expect(toContractFailure(new InferenceAbortError()).code).toBe('CANCELLED')
+    expect(toContractFailure(new Error('GPUOutOfMemoryError: out of memory'))).toMatchObject({ code: 'OOM', recoverable: false })
+    // A wedge is a timeout, not a device loss, even though both restart the worker.
+    expect(toContractFailure(new Error('inference: stream idle timeout')).code).toBe('TIMEOUT')
+    expect(toContractFailure(new Error('Unsupported model type: moondream1'), 'load').code).toBe('LOAD_FAILED')
+    expect(toContractFailure(new Error('cannot transcribe'), 'inference').code).toBe('INFERENCE_FAILED')
+    // The default phase is inference: an engine that could not answer a call.
+    expect(toContractFailure(new Error('something odd'))).toEqual({
+      code: 'INFERENCE_FAILED',
+      message: 'something odd',
+      recoverable: false,
+    })
+  })
+
+  it('unwraps a result at a boundary that cannot return one, keeping cancellation recognizable', () => {
+    expect(unwrapContractResult({ ok: true, value: 7 })).toBe(7)
+
+    const oom = () => unwrapContractResult({ ok: false, error: { code: 'OOM', message: 'vram', recoverable: false } })
+    expect(oom).toThrow(InferenceContractError)
+
+    // Downstream cancellation checks match on name === 'AbortError', so unwrapping
+    // must re-raise the canonical error rather than a generic contract failure.
+    const cancelled = () => unwrapContractResult({ ok: false, error: { code: 'CANCELLED', message: 'stop', recoverable: false } })
+    expect(cancelled).toThrow(InferenceAbortError)
   })
 })

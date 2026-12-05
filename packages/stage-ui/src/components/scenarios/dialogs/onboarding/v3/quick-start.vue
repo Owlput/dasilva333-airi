@@ -8,7 +8,7 @@ import { toast } from 'vue-sonner'
 
 import { getStarterCharacter } from '../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroAdapter } from '../../../../../libs/inference'
+import { getKokoroEngine, unwrapContractResult } from '../../../../../libs/inference'
 import { NativeAI } from '../../../../../libs/native-ai'
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
@@ -784,15 +784,16 @@ async function handleStartChatting() {
       if (normSpeechId === 'kokoro-local') {
         prepSteps.value[2].desc = 'Synthesizing Kokoro 82M voice weights...'
         try {
-          const adapter = await getKokoroAdapter()
+          const engine = await getKokoroEngine()
           const modelDef = KOKORO_MODELS.find(m => m.id === ttsModel.value) || KOKORO_MODELS.find(m => m.id === 'q4') || KOKORO_MODELS[0]
-          await adapter.loadModel(modelDef.quantization, modelDef.platform, {
+          unwrapContractResult(await engine.activate({
+            model: modelDef.id,
             onProgress: (p: any) => {
               const percent = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
               prepSteps.value[2].desc = `Loading Kokoro weights (${percent}%)...`
               preparationProgress.value = Math.max(50, Math.min(74, Math.round(50 + (percent * 0.24))))
             },
-          })
+          }))
           prepSteps.value[2].desc = `Kokoro 82M ready with voice "${charRawVoice}"`
         }
         catch (err) {

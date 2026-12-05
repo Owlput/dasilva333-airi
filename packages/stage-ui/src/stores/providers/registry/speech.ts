@@ -37,7 +37,7 @@ import {
   isStarterVoiceId,
   STARTER_VOICE_CATALOG,
 } from '../../../constants/voices/starter-voice-catalog'
-import { getKokoroAdapter } from '../../../libs/inference'
+import { getKokoroEngine, unwrapContractResult } from '../../../libs/inference'
 import { models as elevenLabsModels } from '../elevenlabs/list-models'
 import { createNativeElevenLabsProvider } from '../elevenlabs/native'
 import { logWarn, toProviderRootBaseUrl, toV1SpeechBaseUrl, validateProviderBaseUrl } from '../helpers'
@@ -300,8 +300,8 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
       },
 
       createProvider: async (_config) => {
-      // Import the adapter
-        const adapterPromise = getKokoroAdapter()
+      // Import the engine
+        const enginePromise = getKokoroEngine()
 
         const provider: SpeechProvider = {
           speech: () => {
@@ -322,19 +322,16 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                     throw new Error('Voice parameter is required')
                   }
 
-                  const adapter = await adapterPromise
+                  const engine = await enginePromise
 
-                  // Ensure the model is loaded before generating speech
+                  // Ensure the model is loaded before generating speech. The model id
+                  // is the engine catalog's, so the provider never learns a dtype.
                   const modelId = _config.model as string
-                  if (modelId) {
-                    const modelDef = KOKORO_MODELS.find(m => m.id === modelId)
-                    if (modelDef) {
-                      await adapter.loadModel(modelDef.quantization, modelDef.platform)
-                    }
-                  }
+                  if (modelId)
+                    unwrapContractResult(await engine.activate({ model: modelId }))
 
                   // Generate audio in the worker thread
-                  const buffer = await adapter.generate(text, voice)
+                  const buffer = unwrapContractResult(await engine.convert({ text, voice }))
 
                   return new Response(buffer, {
                     status: 200,
@@ -381,7 +378,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
           }
 
           try {
-            const adapter = await getKokoroAdapter()
+            const engine = await getKokoroEngine()
             const onProgress = _hooks?.onProgress
               ? (p: any) => {
                   _hooks.onProgress!({
@@ -394,7 +391,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                   })
                 }
               : undefined
-            await adapter.loadModel(modelDef.quantization, modelDef.platform, { onProgress })
+            unwrapContractResult(await engine.activate({ model: modelDef.id, onProgress }))
           }
           catch (error) {
             console.error('Failed to load Kokoro model:', error)
