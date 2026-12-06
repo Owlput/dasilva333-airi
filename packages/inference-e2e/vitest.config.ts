@@ -127,9 +127,18 @@ export default defineConfig({
         // `--disable-gpu` hides the adapter without hiding `navigator.gpu`, which
         // is exactly how a machine without a usable GPU looks to the engines, so
         // the CPU run exercises their real WASM fallback.
+        //
+        // NOTICE: on a hybrid-graphics machine Chromium asks the OS for its default
+        // adapter and gets the *integrated* one (`intel/gen-9` here), even though
+        // `requestAdapter({ powerPreference: 'high-performance' })` — which the
+        // engines do not pass — reports `nvidia/turing`. The preference is
+        // process-wide and set at launch, so it also covers the workers the engines
+        // spawn; without it a GPU run silently measures the iGPU.
         launchOptions: {
           channel: 'chromium',
-          args: useGpu ? ['--unlimited-storage'] : ['--unlimited-storage', '--disable-gpu'],
+          args: useGpu
+            ? ['--unlimited-storage', '--force_high_performance_gpu']
+            : ['--unlimited-storage', '--disable-gpu'],
         },
       }),
       headless: true,
