@@ -16,7 +16,8 @@
     "directory": "packages/onnx-runner"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./node-device": "./src/node-device.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

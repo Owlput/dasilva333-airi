@@ -2173,12 +2173,21 @@ importers:
 
   packages/inference-e2e:
     dependencies:
+      '@huggingface/transformers':
+        specifier: ^3.8.1
+        version: 3.8.1(patch_hash=b2de3b7badaf87ba0527799e94ebc88f95b4c18e17686f945866fa85ba3ab077)
+      '@proj-airi/inference-sdk':
+        specifier: workspace:^
+        version: link:../inference-sdk
       '@proj-airi/inference-transformers':
         specifier: workspace:^
         version: link:../../plugins/inference-transformers
       '@proj-airi/onnx-runner':
         specifier: workspace:^
         version: link:../onnx-runner
+      kokoro-js:
+        specifier: ^1.2.1
+        version: 1.2.1
     devDependencies:
       '@vitest/browser-playwright':
         specifier: catalog:vitest
@@ -2186,9 +2195,6 @@ importers:
       playwright:
         specifier: ^1.58.2
         version: 1.58.2
-      undici:
-        specifier: 'catalog:'
-        version: 6.21.3
       vite:
         specifier: ~6.2.5
         version: 6.2.7(@types/node@24.10.14)(jiti@2.6.1)(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
@@ -2213,6 +2219,9 @@ importers:
       async-mutex:
         specifier: 'catalog:'
         version: 0.5.0
+      undici:
+        specifier: 'catalog:'
+        version: 6.21.3
     devDependencies:
       kokoro-js:
         specifier: ^1.2.1

@@ -30,6 +30,7 @@
     "./gpu-resource-coordinator": "./src/gpu-resource-coordinator.ts",
     "./gpu-worker-host": "./src/gpu-worker-host.ts",
     "./hardware": "./src/hardware.ts",
+    "./node-model-cache": "./src/node-model-cache.ts",
     "./protocol": "./src/protocol.ts",
     "./runtime": "./src/runtime.ts",
     "./status": "./src/status.ts"
@@ -43,7 +44,8 @@
     "@moeru/std": "catalog:",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
-    "async-mutex": "catalog:"
+    "async-mutex": "catalog:",
+    "undici": "catalog:"
   },
   "devDependencies": {
     "kokoro-js": "^1.2.1",

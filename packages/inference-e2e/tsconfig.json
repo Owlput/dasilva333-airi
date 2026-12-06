@@ -26,7 +26,8 @@
   "include": [
     "src/**/*.ts",
     "global-setup.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.node.config.ts"
   ],
   "exclude": [
     "node_modules"

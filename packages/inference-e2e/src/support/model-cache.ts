@@ -1,17 +1,18 @@
 /**
- * Where the model bytes live between runs, and how a URL maps onto a file.
+ * Where the model bytes live between runs, and which hosts serve them.
  *
- * The cache is keyed by the URL the engine asked for, so nothing here has to know
- * which model an engine uses or which files it needs — an engine that asks for a
- * file nobody has asked for before simply populates the cache on its first run.
+ * The path mapping itself is the SDK's (`@proj-airi/inference-sdk/node-model-cache`),
+ * because the browser router here and the Node cache that transformers installs
+ * have to agree on it: a file this router writes is a file the Node suites read.
+ * What stays local is the part that belongs to a dev server — which hosts are
+ * model assets, and the content type to answer with.
+ *
  * `model-cache/` is gitignored: it is a cache, not a fixture.
- *
- * The query string is dropped from the key: Hugging Face serves the same blob at
- * `.../resolve/main/x.onnx` and `.../resolve/main/x.onnx?download=true`, and
- * keeping them apart would double the cache for no reason.
  */
 
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
+
+import { modelCachePath } from '@proj-airi/inference-sdk/node-model-cache'
 
 export const MODEL_CACHE_DIR = resolve(import.meta.dirname, '..', '..', 'model-cache')
 
@@ -36,8 +37,7 @@ export function isModelUrl(url: URL): boolean {
 
 /** Absolute path the body of `url` is cached at. */
 export function cachePathFor(url: URL): string {
-  const path = decodeURIComponent(url.pathname).replaceAll('\\', '/')
-  return join(MODEL_CACHE_DIR, url.hostname, ...path.split('/').filter(Boolean))
+  return modelCachePath(MODEL_CACHE_DIR, url)
 }
 
 const CONTENT_TYPES: Record<string, string> = {

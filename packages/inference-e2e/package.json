@@ -17,16 +17,20 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:all": "vitest run && vitest run --config vitest.node.config.ts",
+    "test:node": "vitest run --config vitest.node.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/inference-transformers": "workspace:^",
-    "@proj-airi/onnx-runner": "workspace:^"
+    "@proj-airi/onnx-runner": "workspace:^",
+    "kokoro-js": "^1.2.1"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:vitest",
     "playwright": "^1.58.2",
-    "undici": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:vitest"
   }

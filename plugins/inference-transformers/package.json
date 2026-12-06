@@ -21,6 +21,7 @@
     "./blip/worker.ts": "./src/blip/worker.ts",
     "./moondream/worker.ts": "./src/moondream/worker.ts",
     "./attention-guard/worker.ts": "./src/attention-guard/worker.ts",
+    "./attention-guard/engine/vision": "./src/attention-guard/engine/vision.ts",
     "./background-removal/worker.ts": "./src/background-removal/worker.ts",
     "./embeddings": "./src/embeddings/index.ts",
     "./embeddings/worker.ts": "./src/embeddings/worker.ts",

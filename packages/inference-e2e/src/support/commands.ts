@@ -34,10 +34,11 @@ import { Buffer } from 'node:buffer'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { env } from 'node:process'
 
+import { describeDownloadTransport, downloadModelFile } from '@proj-airi/inference-sdk/node-model-cache'
 import { defineBrowserCommand } from '@vitest/browser-playwright'
 
-import { describeTransport, downloadToFile } from './download'
 import { cachePathFor, isModelUrl } from './model-cache'
 
 /** Where preserved engine output lands: `packages/inference-e2e/artifacts/`, gitignored. */
@@ -56,17 +57,27 @@ export interface CacheReport {
  * Downloads in flight, keyed by cache path.
  *
  * Several engines ask for the same shard from more than one pipeline stage at
- * once. Two `downloadToFile` calls for the same path write the same `.part` file
- * and one of them renames a truncated result into place — which then fails as an
- * ONNX graph error, looking exactly like a broken model.
+ * once. Two downloads for the same path write the same `.part` file and one of
+ * them renames a truncated result into place — which then fails as an ONNX graph
+ * error, looking exactly like a broken model.
  */
 const inFlight = new Map<string, Promise<{ bytes: number }>>()
+
+/**
+ * Proxy for a model download, if the environment names one.
+ *
+ * `AIRI_E2E_PROXY` takes precedence over the conventional variables so a run can
+ * target a proxy without exporting one for everything else.
+ */
+function modelProxy(): string | undefined {
+  return env.AIRI_E2E_PROXY || env.HTTPS_PROXY || env.HTTP_PROXY || undefined
+}
 
 function downloadOnce(url: string, path: string): Promise<{ bytes: number }> {
   const existing = inFlight.get(path)
   if (existing)
     return existing
-  const task = downloadToFile(url, path).finally(() => inFlight.delete(path))
+  const task = downloadModelFile(url, path, { proxy: modelProxy() }).finally(() => inFlight.delete(path))
   inFlight.set(path, task)
   return task
 }
@@ -118,7 +129,7 @@ export const installModelCache = defineBrowserCommand(async (context: BrowserCom
         // disk and can go through a proxy, which `route.fetch()` cannot.
         const { bytes } = await downloadOnce(url.href, cached)
         report.recorded.push({ file: label, bytes, ms: Date.now() - startedAt })
-        console.info(`[inference-e2e] cached ${label} (${Math.round(bytes / 1024)} kB, ${Date.now() - startedAt} ms, ${describeTransport()})`)
+        console.info(`[inference-e2e] cached ${label} (${Math.round(bytes / 1024)} kB, ${Date.now() - startedAt} ms, ${describeDownloadTransport(modelProxy())})`)
         return route.fulfill(redirectToCache(url))
       }
       catch (error) {

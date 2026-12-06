@@ -1,7 +1,9 @@
 # @proj-airi/inference-e2e
 
 Real-browser end-to-end tests for the local inference engines: a real Chromium, a
-real worker, a real model, and one suite per engine (all fourteen).
+real worker, a real model, and one suite per engine (all fourteen). A second,
+browser-free half runs the same weights on `onnxruntime-node`, so the model itself
+can be checked without launching Chromium.
 
 This package is deliberately **not** in the root `vitest.config.ts` project list.
 It launches a browser and downloads gigabytes of weights, so it runs on purpose.
@@ -14,6 +16,12 @@ pnpm -F @proj-airi/inference-e2e test
 # GPU mode — full Chromium with a real adapter, for the engines with no CPU path
 # (web-llm, web-rwkv) and for the suites that need one (blip, whisper's round trip).
 AIRI_E2E_GPU=1 pnpm -F @proj-airi/inference-e2e test
+
+# Node mode — the model half through onnxruntime-node: no browser, no Chromium.
+pnpm -F @proj-airi/inference-e2e test:node
+
+# Both halves, browser first.
+pnpm -F @proj-airi/inference-e2e test:all
 
 # One-time browser install.
 pnpm -F @proj-airi/inference-e2e exec playwright install chromium
@@ -48,6 +56,86 @@ because the engine's original request is a cross-origin `fetch` to
 Set `AIRI_E2E_PROXY` (or `HTTPS_PROXY`) when the one-time downloads need a proxy,
 or when the machine's DNS answers for `huggingface.co` are wrong — Chromium
 resolves over DoH and succeeds while Node's `getaddrinfo` does not.
+
+## The Node half
+
+`test:node` runs `src/**/*.node.test.ts` through `vitest.node.config.ts`. It
+spawns no browser: `onnxruntime-node` runs the same weights, and the suites mirror
+their browser counterparts' fixtures and assertions, so the same property is
+measured on both backends.
+
+It covers **six of the fourteen engines plus the embedding worker**: `vad`,
+`embeddings`, `kokoro`, `whisper` (the Kokoro → Whisper round trip),
+`background-removal`, `moondream` and `attention-guard` (its CLIP stage). A warm
+run is 7 files / 29 tests in about 87 s on CPU and 62 s on the GPU.
+
+The rule for inclusion is whether the engine's **model stage is reachable from
+Node**: either it is a `@huggingface/transformers`/`kokoro-js` graph, or the engine
+already factors its model code into a browser-free module
+(`attention-guard/engine/vision.ts`, which the worker calls too). Nothing is
+re-implemented in a test file.
+
+That half exists for the cases where a browser is the wrong tool: CI without a
+Chromium download, a machine where a GPU run is minutes of waiting, and a
+regression worth seeing in seconds rather than after a two-minute launch.
+
+What it cannot cover is everything above the model. The engine clients spawn web
+workers and depend on `navigator.gpu`, Cache Storage and OPFS, and a Node run would
+have caught neither the `RawImage` patch defect nor the integrated-GPU selection
+defect. Eight engines stay browser-only, for one of three reasons:
+
+- **Session constructed in ORT-web worker code** — `laya`, `moss`, `pocket-tts`,
+  `flowmdm`. Their loops and tokenizers are worth testing, but a Node port would
+  either duplicate that code or require a session seam in the engine *and* a
+  Node entrypoint for `@proj-airi/onnx-runner` (today it pins `onnxruntime-web`
+  only, by design). That is a production refactor, not a test addition.
+- **No CPU-capable weights** — `blip`'s tagger repositories ship no quantised
+  export, which is why its browser suite is GPU-only.
+- **No browser-free runtime** — `web-llm` and `web-rwkv` are WebGPU runtimes, and
+  `needle`'s probes are rule-derived with no model numerics to measure.
+
+### GPU mode
+
+`AIRI_E2E_GPU=1` asks the Node lane for the GPU too. The only GPU provider the
+Node binding has on Windows is **DirectML**, and DirectML takes a DXGI adapter
+index — the default is the *integrated* adapter on a hybrid machine, the same one
+Chromium picks unless told otherwise. So the lane names the adapter explicitly:
+
+```powershell
+# Dedicated adapter (the default for the variable is 1).
+$env:AIRI_E2E_GPU='1'; pnpm -F @proj-airi/inference-e2e test:node
+# A machine whose enumeration differs, or a single-GPU box:
+$env:AIRI_E2E_GPU='1'; $env:AIRI_E2E_DML_DEVICE_ID='0'; pnpm -F @proj-airi/inference-e2e test:node
+```
+
+Measured on the reference laptop (RTX 2070 + Intel Xe), MODNet at 512², three
+runs each after warm-up:
+
+| provider | per run |
+|---|---:|
+| `cpu` | 733 ms |
+| DirectML, adapter 0 (integrated) | 401 ms |
+| DirectML, adapter 1 (discrete) | 28 ms |
+
+Whole-lane effect: **87 s → 62 s**, and the entire gain is `moondream`
+(54 s → 25 s). The small graphs get *slower* on DirectML because session setup
+costs more than the CPU run: `vad` 0.2 s → 0.9 s, `background-removal` 1.3 s →
+1.5 s, `embeddings` 1.2 s → 2.0 s. GPU mode is therefore for parity-checking the
+graph on a second provider and for the big model, not a blanket speed-up; CPU
+stays the default.
+
+Three suites stay on the CPU provider even in GPU mode, each for a measured
+reason: `kokoro` and `attention-guard` load through APIs that expose no
+`session_options`, so they cannot name the discrete adapter and would silently
+land on the integrated one; `whisper`'s q4 merged decoder produces an empty token
+sequence on DirectML (the same bytes transcribe correctly on CPU), so pinning the
+provider keeps it measuring the graph the browser ships.
+
+The weights come from the same `model-cache/` tree the browser router fills. In
+Node there is no request to intercept, so the SDK's `node-model-cache` entry
+installs the directory as transformers' own cache (`env.customCache`), keyed by
+the same full `https://huggingface.co/.../resolve/main/...` URL: one tree for both
+modes, and a miss is still downloaded once, streamed to a `.part` file and kept.
 
 ## The artifacts
 
