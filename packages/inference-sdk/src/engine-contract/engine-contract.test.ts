@@ -1,29 +1,26 @@
-import type { ConvertEngine, DecideEngine, GenerateEngine, MeasureEngine } from './lifecycle'
-import type { ConvertManifest, DecideManifest, GenerateManifest, MeasureManifest } from './manifest'
+import type { AudioClip } from './artifacts'
+import type { ConvertManifest } from './manifest'
+import type { InferenceEngine } from './stream'
 
 import { describe, expect, it } from 'vitest'
 
 import { InferenceAbortError } from '../protocol'
 import {
-  drainGenerate,
   InferenceContractError,
-  isConvertEngine,
-  isDecideEngine,
-  isGenerateEngine,
-  isMeasureEngine,
   streamFromProducer,
   toContractFailure,
   unwrapContractResult,
 } from './lifecycle'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, isCompatibleEngineManifest } from './manifest'
+import { unary } from './stream'
 
 const requirements = { worker: true }
 const entry = { worker: '@proj-airi/inference-kokoro/kokoro/worker.ts' }
 // Required by the manifest: every engine publishes at least one model.
 const catalog = { models: [{ id: 'stub-model', label: 'Stub model' }] }
 
-function convertEngine(): ConvertEngine<string, Uint8Array> {
-  const manifest: ConvertManifest = {
+function stubManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest {
+  return {
     id: 'stub-tts',
     kind: 'convert',
     name: 'Stub TTS',
@@ -38,157 +35,36 @@ function convertEngine(): ConvertEngine<string, Uint8Array> {
     requirements,
     entry,
     catalog,
+    ...overrides,
   }
+}
+
+/**
+ * An engine that answers one clip, without a worker of its own.
+ *
+ * The kind is only a manifest field now, so an `InferenceEngine` needs nothing
+ * kind-shaped to be one: `invoke` is the whole surface, and `unary` is how an
+ * engine whose answer is one value gets there.
+ */
+function stubEngine(overrides: Partial<ConvertManifest> = {}): InferenceEngine<'audio', string> {
   return {
-    manifest,
+    manifest: stubManifest(overrides),
     activate: async (options) => {
       if (options?.model === 'missing')
         return { ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } }
       return { ok: true, value: { model: options?.model ?? 'stub-default' } }
     },
-    convert: async input => ({ ok: true, value: new Uint8Array([input.length]) }),
-    terminate: () => {},
-  }
-}
-
-function generateEngine(): GenerateEngine<string, string> {
-  const manifest: GenerateManifest = {
-    id: 'stub-llm',
-    kind: 'generate',
-    name: 'Stub LLM',
-    engineVersion: '0.0.0',
-    contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
-    reads: ['text'],
-    writes: 'text',
-    shape: 'streaming',
-    residency: 'resident',
-    determinism: 'sampled',
-    statefulness: 'session',
-    requirements,
-    entry,
-    catalog,
-  }
-  return {
-    manifest,
-    async* generate(input) {
-      yield { type: 'delta', text: input.slice(0, 1) }
-      yield { type: 'result', value: input.toUpperCase() }
-    },
-    terminate: () => {},
-  }
-}
-
-function decideEngine(): DecideEngine<string, 'keep' | 'drop'> {
-  const manifest: DecideManifest = {
-    id: 'stub-gate',
-    kind: 'decide',
-    name: 'Stub Gate',
-    engineVersion: '0.0.0',
-    contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
-    reads: ['text'],
-    writes: 'label',
-    shape: 'unary',
-    residency: 'perCall',
-    determinism: 'deterministic',
-    statefulness: 'stateless',
-    requirements,
-    entry,
-    catalog,
-  }
-  return {
-    manifest,
-    decide: async () => ({ ok: true, value: 'keep' }),
-    terminate: () => {},
-  }
-}
-
-function measureEngine(): MeasureEngine<Float32Array, number> {
-  const manifest: MeasureManifest = {
-    id: 'stub-vad',
-    kind: 'measure',
-    name: 'Stub VAD',
-    engineVersion: '0.0.0',
-    contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
-    reads: ['audio'],
-    writes: 'signal',
-    shape: 'continuous',
-    residency: 'alwaysOn',
-    determinism: 'deterministic',
-    statefulness: 'session',
-    requirements,
-    entry,
-    catalog,
-  }
-  return {
-    manifest,
-    async* measure() {
-      yield { type: 'reading', at: 0, value: 0.5 }
-      yield { type: 'reading', at: 20, value: 0.75 }
-    },
+    invoke: unary<'audio', string, AudioClip>(async input => ({
+      ok: true,
+      value: { samples: new Float32Array([input.length]), sampleRate: 24000, channels: 1 },
+    })),
     terminate: () => {},
   }
 }
 
 describe('engine contract', () => {
-  it('names one kind per engine and narrows on it', () => {
-    const engines = [convertEngine(), generateEngine(), decideEngine(), measureEngine()]
-
-    expect(engines.map(engine => engine.manifest.kind)).toEqual(['convert', 'generate', 'decide', 'measure'])
-    expect(engines.filter(isConvertEngine)).toHaveLength(1)
-    expect(engines.filter(isGenerateEngine)).toHaveLength(1)
-    expect(engines.filter(isDecideEngine)).toHaveLength(1)
-    expect(engines.filter(isMeasureEngine)).toHaveLength(1)
-  })
-
-  it('converts to one artifact and reports it as a result', async () => {
-    const result = await convertEngine().convert('hello')
-
-    expect(result.ok).toBe(true)
-    expect(result.ok && result.value).toHaveLength(1)
-  })
-
-  it('drains a generator to its terminal value, discarding deltas', async () => {
-    const result = await drainGenerate(generateEngine().generate('hi'))
-
-    expect(result).toEqual({ ok: true, value: 'HI' })
-  })
-
-  it('reports a stream that ends without a result as a failure, not a throw', async () => {
-    async function* endsEarly() {
-      yield { type: 'delta' as const, text: 'h' }
-    }
-
-    const result = await drainGenerate(endsEarly())
-
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.error.code).toBe('INFERENCE_FAILED')
-  })
-
-  it('turns an in-stream failure into the same result shape, without waiting for a result', async () => {
-    // A stream has no return value to carry a failure, so a generator that fails
-    // mid-flight says so in the stream and `drainGenerate` hands it back exactly
-    // as a non-streaming call would.
-    async function* failsMidway() {
-      yield { type: 'delta' as const, text: 'partial' }
-      yield { type: 'error' as const, error: { code: 'OOM' as const, message: 'vram', recoverable: false } }
-    }
-
-    const result = await drainGenerate(failsMidway())
-
-    expect(result).toEqual({ ok: false, error: { code: 'OOM', message: 'vram', recoverable: false } })
-  })
-
-  it('measures with timestamps and no terminal answer', async () => {
-    const readings = []
-    for await (const event of measureEngine().measure(new Float32Array()))
-      readings.push(event)
-
-    expect(readings.map(reading => reading.at)).toEqual([0, 20])
-    expect(readings.map(reading => reading.value)).toEqual([0.5, 0.75])
-  })
-
   it('refuses a manifest built against another contract minor', () => {
-    const manifest = convertEngine().manifest
+    const manifest = stubManifest()
 
     expect(isCompatibleEngineManifest(manifest)).toBe(true)
     expect(isCompatibleEngineManifest({ ...manifest, contractVersion: { major: 0, minor: 2, patch: 0 } })).toBe(false)
@@ -196,8 +72,8 @@ describe('engine contract', () => {
   })
 
   it('activates against a catalog model id and reports what is resident', async () => {
-    const activated = await convertEngine().activate!({ model: 'fp16-webgpu' })
-    const refused = await convertEngine().activate!({ model: 'missing' })
+    const activated = await stubEngine().activate!({ model: 'fp16-webgpu' })
+    const refused = await stubEngine().activate!({ model: 'missing' })
 
     expect(activated).toEqual({ ok: true, value: { model: 'fp16-webgpu' } })
     expect(refused.ok).toBe(false)

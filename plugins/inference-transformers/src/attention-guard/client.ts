@@ -1,13 +1,13 @@
 /**
  * Attention Ecology Guard engine.
  *
- * Implements `DecideEngine` from `@proj-airi/inference-sdk/engine-contract`: one
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one
  * captured frame in, one outcome out of `BASELINE` | `IGNORE` | `NOTE` |
- * `PROMOTE` — "is this frame worth looking at, and how hard". The result carries
- * the evidence for the decision (the hash delta, the CLIP novelty, the OCR and
- * interest-tag hits, and on a promotion the caption summary), because the caller
- * acts on both: the decision routes the tick, the evidence becomes what the
- * assistant says about it.
+ * `PROMOTE` — "is this frame worth looking at, and how hard" — as the single
+ * stream every engine answers. The result carries the evidence for the decision
+ * (the hash delta, the CLIP novelty, the OCR and interest-tag hits, and on a
+ * promotion the caption summary), because the caller acts on both: the decision
+ * routes the tick, the evidence becomes what the assistant says about it.
  *
  * The stages that produce that evidence are not one engine each: a cheap hash
  * comparison, a CLIP novelty read, a localized OCR pass and — only when the tick
@@ -21,12 +21,11 @@
 import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
 import type {
   ContractResult,
-  DecideEngine,
   DecideManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -106,19 +105,9 @@ const LOAD_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_LOAD
 const PROCESS_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_PROCESS
 
 /** The guard as the app sees it: the contract members plus its lifecycle state. */
-export interface AttentionGuardEngine extends DecideEngine<AttentionGuardDecideInput, AttentionGuardProcessResult> {
+export interface AttentionGuardEngine extends InferenceEngine<'label', AttentionGuardDecideInput, AttentionGuardProcessResult> {
   /** Load the cascade. `enableVlm` primes the caption stage; there is no model id. */
   activate: (options?: AttentionGuardActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** Decide one captured frame. */
-  decide: (input: AttentionGuardDecideInput, options?: EngineInvokeOptions) => Promise<ContractResult<AttentionGuardProcessResult>>
-  /**
-   * The same answer as `decide`, as the one stream every engine answers.
-   *
-   * The outcome is a structured object, not a string, so a caller that reached
-   * this engine by capability (`findEngines({ writes: 'label' })`) holds the
-   * erased `unknown` floor and narrows it itself.
-   */
-  invoke: (input: AttentionGuardDecideInput, options?: EngineInvokeOptions) => EngineStream<'label', AttentionGuardProcessResult>
   /** Drop the worker-side sessions, keeping the client for a later activation. */
   unload: () => Promise<ContractResult<void>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -326,7 +315,6 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
   return {
     manifest: ATTENTION_GUARD_ENGINE_MANIFEST,
     activate,
-    decide,
     invoke: unary<'label', AttentionGuardDecideInput, AttentionGuardProcessResult>(decide),
     unload,
     terminate: () => host.terminate(),

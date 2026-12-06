@@ -1,9 +1,9 @@
 /**
  * Main-thread engine for the FlowMDM worker.
  *
- * Implements `GenerateEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one prompt in, one motion artifact out, with the pipeline's stages reported
- * as progress while it runs. The worker is spawned here with
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`: one prompt
+ * in, one motion artifact out, with the pipeline's stages reported as progress
+ * while it runs. The worker is spawned here with
  * `new Worker(new URL('./worker.ts', import.meta.url))`, so the app never learns
  * an engine's script location.
  *
@@ -16,11 +16,11 @@
  *   transport, which aborts the handler's context; the loop stops at its next
  *   step instead of running to completion invisibly.
  *
- * There is no `activate`: the first generate builds the ONNX session, and there
+ * There is no `activate`: the first invoke builds the ONNX session, and there
  * is no model id to choose — this worker runs exactly one pipeline.
  */
 
-import type { EngineInvokeOptions, EngineStream, GenerateEngine, GenerateEvent, GenerateManifest, MotionClip } from '@proj-airi/inference-sdk/engine-contract'
+import type { GenerateEvent, GenerateManifest, InferenceEngine, MotionClip } from '@proj-airi/inference-sdk/engine-contract'
 import type { WorkerClient } from '@proj-airi/worker-sdk/client'
 
 import type { FlowMdmGenerateRequest } from './contract'
@@ -80,16 +80,15 @@ export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   },
 }
 
-export interface FlowMdmEngine extends GenerateEngine<FlowMdmGenerateRequest, GeneratedMotion> {
-  /**
-   * The same answer as `generate`, as the one stream every engine answers.
-   *
-   * The DDIM loop reports each step, which carries no artifact; the clip is the one
-   * item and it is marked `done`. `MotionClip` is this engine's `GeneratedMotion`
-   * under the contract's name, so the mapping is an identity.
-   */
-  invoke: (request: FlowMdmGenerateRequest, options?: EngineInvokeOptions) => EngineStream<'motion'>
-  /** Terminate the worker; the next `generate` spawns a fresh one. */
+/**
+ * The engine's one call: a request in, the motion stream out.
+ *
+ * The DDIM loop reports each step, which carries no artifact; the clip is the one
+ * item and it is marked `done`. `MotionClip` is this engine's `GeneratedMotion`
+ * under the contract's name, so the mapping is an identity.
+ */
+export interface FlowMdmEngine extends InferenceEngine<'motion', FlowMdmGenerateRequest> {
+  /** Terminate the worker; the next `invoke` spawns a fresh one. */
   terminate: () => void
 }
 
@@ -169,7 +168,6 @@ export function createFlowMdmEngine(): FlowMdmEngine {
 
   return {
     manifest: FLOWMDM_ENGINE_MANIFEST,
-    generate,
     invoke: fromGenerate<'motion', FlowMdmGenerateRequest, GeneratedMotion, MotionClip>(generate),
     terminate,
   }

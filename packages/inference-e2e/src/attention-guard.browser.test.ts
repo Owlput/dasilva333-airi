@@ -15,6 +15,7 @@
  * possible if the perceptual hash really did reject the frame before any model.
  */
 
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { createAttentionGuardEngine } from '@proj-airi/inference-transformers/attention-guard/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -52,22 +53,22 @@ beforeAll(async () => {
 
   // A plain frame: nothing to read, nothing to compare against.
   const first = await toPngBytes(subjectCanvas(WIDTH, HEIGHT))
-  baseline = expectOk(await engine.decide({
+  baseline = await settle(engine.invoke({
     dataUrl: '',
     pngBytes: first.slice(0),
     width: WIDTH,
     height: HEIGHT,
     interestTags: [],
-  }), 'decide on the first frame')
+  }))
 
   // The same bytes, so stage 0 has nothing to report.
-  repeated = expectOk(await engine.decide({
+  repeated = await settle(engine.invoke({
     dataUrl: '',
     pngBytes: first.slice(0),
     width: WIDTH,
     height: HEIGHT,
     interestTags: [],
-  }), 'decide on an unchanged frame')
+  }))
 
   // Something to read, and visibly different from the first frame. The frame size
   // has to match the previous one exactly: the delta bounding box is only computed
@@ -76,13 +77,13 @@ beforeAll(async () => {
     'error: failed to load module',
     'please check the configuration',
   ], WIDTH, HEIGHT))
-  promoted = expectOk(await engine.decide({
+  promoted = await settle(engine.invoke({
     dataUrl: '',
     pngBytes: withError,
     width: WIDTH,
     height: HEIGHT,
     interestTags: [],
-  }), 'decide on a changed frame with an error')
+  }))
 
   stamp(`cascade: ${baseline.decision} -> ${repeated.decision} -> ${promoted.decision}`, startedAt)
   await preserveJson('attention-guard', 'cascade', { baseline, repeated, promoted })

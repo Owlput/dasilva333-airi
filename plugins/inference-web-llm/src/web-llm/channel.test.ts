@@ -1,6 +1,6 @@
-import type { GenerateEvent } from '@proj-airi/inference-sdk/engine-contract'
+import type { EngineStream } from '@proj-airi/inference-sdk/engine-contract'
 
-import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSingleOwnerWebLlmEngine, isMainWindow } from './channel'
@@ -35,12 +35,12 @@ vi.mock('./client', () => ({
         mockLoaded = { model: options?.model ?? '', custom: !!options?.modelUrl }
       return result
     },
-    async* generate() {
+    async* invoke() {
       mockState = 'running'
-      yield { type: 'delta', text: 'Hello' }
-      yield { type: 'delta', text: ' world' }
+      yield { value: 'Hello', done: false }
+      yield { value: ' world', done: false }
       mockState = 'ready'
-      yield { type: 'result', value: 'Hello world' }
+      yield { value: 'Hello world', done: true }
     },
     terminate: () => {
       mockState = 'terminated'
@@ -52,12 +52,12 @@ vi.mock('./client', () => ({
   }),
 }))
 
-/** Drain a stream of generation events into the deltas a chat consumer renders. */
-async function collect(stream: AsyncIterable<GenerateEvent<string>>) {
+/** Drain a stream of generated text into the deltas a chat consumer renders. */
+async function collect(stream: EngineStream<'text'>) {
   const deltas: string[] = []
-  for await (const event of stream) {
-    if (event.type === 'delta')
-      deltas.push(event.text)
+  for await (const item of stream) {
+    if (!item.done)
+      deltas.push(item.value)
   }
   return deltas
 }
@@ -127,7 +127,7 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
     expect(leader.state).toBe('ready')
     expect(leader.loaded).toEqual({ model: 'test-qwen', custom: false })
 
-    expect(await collect(leader.generate({ modelId: 'test-qwen', messages: [] }))).toEqual(['Hello', ' world'])
+    expect(await collect(leader.invoke({ modelId: 'test-qwen', messages: [] }))).toEqual(['Hello', ' world'])
     expect(mockState).toBe('ready')
 
     leader.terminate()
@@ -161,7 +161,7 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
     expect(client.loaded).toEqual({ model: 'qwen-proxy', custom: false })
 
     // 4. Client streams deltas the leader decoded
-    expect(await collect(client.generate({ modelId: 'qwen-proxy', messages: [] }))).toEqual(['Hello', ' world'])
+    expect(await collect(client.invoke({ modelId: 'qwen-proxy', messages: [] }))).toEqual(['Hello', ' world'])
 
     // 5. The leader's failure code survives the channel rather than being
     //    re-classified by message on the client side.
@@ -180,10 +180,7 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
     })
     const client = await createSingleOwnerWebLlmEngine()
 
-    expect(await drainGenerate(client.generate({ modelId: 'qwen-proxy', messages: [] }))).toEqual({
-      ok: true,
-      value: 'Hello world',
-    })
+    expect(await settle(client.invoke({ modelId: 'qwen-proxy', messages: [] }))).toEqual('Hello world')
 
     client.terminate()
     leader.terminate()

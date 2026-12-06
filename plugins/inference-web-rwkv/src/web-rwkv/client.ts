@@ -1,9 +1,10 @@
 /**
  * web-rwkv (WebGPU RWKV) engine.
  *
- * Implements `GenerateEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one templated RWKV prompt in, text out as a stream of deltas. The engine also
- * owns one thing no kind interface describes — `stateDelta`, the salience probe
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * one templated RWKV prompt in, text out as the contract's stream — decoded
+ * deltas as items, the closing item carrying the whole answer. The engine also
+ * owns one thing no engine interface describes — `stateDelta`, the salience probe
  * that rides the same worker — so it is an extra member rather than a second
  * kind.
  *
@@ -24,10 +25,9 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
-  GenerateEngine,
   GenerateEvent,
   GenerateManifest,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -74,14 +74,7 @@ export interface WebRwkvLoadedModel {
  * web-rwkv as the app sees it: the contract members plus the salience probe and
  * the engine-specific state a chat consumer needs.
  */
-export interface WebRwkvEngine extends GenerateEngine<WebRwkvGenerateRequest, string> {
-  /**
-   * The same answer as `generate`, as the one stream every engine answers.
-   *
-   * Deltas arrive as items; the last one carries the whole text and is marked
-   * `done`, so a consumer that only wants the answer never reassembles.
-   */
-  invoke: (request: WebRwkvGenerateRequest, options?: EngineInvokeOptions) => EngineStream<'text'>
+export interface WebRwkvEngine extends InferenceEngine<'text', WebRwkvGenerateRequest> {
   /** Load (or replace) the resident model from a catalog id or a custom URL. */
   activate: (options?: WebRwkvActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /**
@@ -386,7 +379,6 @@ export function createWebRwkvEngine(): WebRwkvEngine {
   return {
     manifest: WEB_RWKV_ENGINE_MANIFEST,
     activate,
-    generate,
     invoke: fromText(generate),
     stateDelta,
     terminate: () => host.terminate(),

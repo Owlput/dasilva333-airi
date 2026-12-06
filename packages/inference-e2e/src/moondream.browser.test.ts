@@ -16,7 +16,7 @@ import { createLocalMoondreamEngine, MOONDREAM_ENGINE_MANIFEST, MOONDREAM_MODEL_
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText } from './support/artifacts'
-import { collectGenerated, expectOk, stamp } from './support/engine'
+import { collectStream, expectOk, stamp } from './support/engine'
 import { subjectCanvas } from './support/fixtures'
 
 import './support/runtime'
@@ -27,10 +27,10 @@ let run: Awaited<ReturnType<typeof collect>>
 let device: unknown
 
 async function collect() {
-  return collectGenerated(engine.generate({
+  return collectStream(onProgress => engine.invoke({
     imageUrl: subjectCanvas(512, 512).toDataURL('image/png'),
     prompt: 'What single object is in this image?',
-  }))
+  }, { onProgress }))
 }
 
 describe('moondream2', () => {
@@ -41,8 +41,8 @@ describe('moondream2', () => {
     stamp(`moondream ready on ${String(device)}`, startedAt)
 
     run = await collect()
-    stamp(`answer: "${run.value ?? JSON.stringify(run.error)}"`, startedAt)
-    await preserveText('moondream', 'answer', String(run.value ?? run.error ?? ''))
+    stamp(`answer: "${run.value ?? '(no terminal item)'}"`, startedAt)
+    await preserveText('moondream', 'answer', String(run.value ?? ''))
   }, 3_600_000)
 
   it('declares itself a generator that reads an image and writes text', () => {
@@ -58,9 +58,8 @@ describe('moondream2', () => {
     expect(engine.loaded?.device).toBe(device)
   })
 
-  it('answers in one terminal event, without deltas', () => {
-    expect(run.error).toBeUndefined()
-    expect(run.deltas).toHaveLength(0)
+  it('answers in one terminal item, without deltas', () => {
+    expect(run.items).toHaveLength(0)
     expect(typeof run.value).toBe('string')
   })
 

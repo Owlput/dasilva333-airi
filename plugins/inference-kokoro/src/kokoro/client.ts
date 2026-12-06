@@ -1,26 +1,25 @@
 /**
  * Kokoro TTS engine.
  *
- * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * text plus a voice in, one WAV artifact out. The worker streams synthesized
- * segments — the engine accumulates them into the single artifact the contract
- * promises, so a caller never assembles audio itself.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * text plus a voice in, one decoded audio clip out. `invoke` streams the
+ * worker's synthesized segments and accumulates them into the single artifact
+ * the contract promises, so a caller never assembles audio itself.
  *
- * The engine owns the Kokoro contract and the WAV encoding. It owns none of the
- * mechanics: `createGpuWorkerHost` handles worker lifecycle, device-loss
- * resilience and the OOM breaker, `gpu-executor` provides the GPU slot, and
- * `runtime.ts` supplies the worker URL and the status sink.
+ * The engine owns the Kokoro contract and the decoded audio artifact. It owns
+ * none of the mechanics: `createGpuWorkerHost` handles worker lifecycle,
+ * device-loss resilience and the OOM breaker, `gpu-executor` provides the GPU
+ * slot, and `runtime.ts` supplies the worker URL and the status sink.
  */
 
 import type {
   AudioClip,
   ContractResult,
-  ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import type { KokoroVoiceKey, KokoroVoices } from './voices'
@@ -30,7 +29,7 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, kokoroGenerateEvent, kokoroLoadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { encodeWav, INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
@@ -66,15 +65,7 @@ export interface KokoroLoadedModel {
  * Kokoro as the app sees it: the contract members plus the engine-specific
  * state a TTS consumer needs (loaded voices, lifecycle phase, device losses).
  */
-export interface KokoroEngine extends ConvertEngine<KokoroConvertInput, ArrayBuffer> {
-  /**
-   * The same answer as `convert`, as the one stream every engine answers.
-   *
-   * The artifact is decoded audio, not a container: the worker streams samples
-   * and `convert` wraps them in a WAV, which is a playback format rather than
-   * what the engine produced.
-   */
-  invoke: (input: KokoroConvertInput, options?: EngineInvokeOptions) => EngineStream<'audio'>
+export interface KokoroEngine extends InferenceEngine<'audio', KokoroConvertInput> {
   /** Load (or replace) the resident model. `model` is a catalog id. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Voices of the loaded model, or the static catalog before any load. */
@@ -178,7 +169,7 @@ export function createKokoroEngine(): KokoroEngine {
   // Records the load this engine settled on, after fallback / WASM promotion.
   // Engine-owned; the host has no notion of Kokoro's manifest shape.
   let loaded: KokoroLoadedModel | null = null
-  // The last successful activation, replayed by convert()'s load-on-demand guard
+  // The last successful activation, replayed by invoke()'s load-on-demand guard
   // after a crash/wedge restart left the worker bare. Holds the catalog id, not
   // the resolved device, so a replay re-runs WASM promotion the same way.
   let lastActivation: { model: string } | null = null
@@ -299,7 +290,7 @@ export function createKokoroEngine(): KokoroEngine {
 
     // Load-on-demand recovery: a wedge/crash restart respawns a bare worker
     // ('idle'). Rather than eagerly reloading the model (kokoro stays warm via
-    // the startup preload, not here), re-acquire it on the next convert by
+    // the startup preload, not here), re-acquire it on the next invoke by
     // replaying the last activation. Done before runExclusive — activate takes
     // the same host mutex, so calling it inside this runExclusive would deadlock.
     if (host.phase === 'idle' && lastActivation) {
@@ -374,12 +365,12 @@ export function createKokoroEngine(): KokoroEngine {
         }
 
         // NOTICE: A completed stream with no audio segments is a dropped result,
-        // not a valid empty waveform — `samplingRate` would still be 0 and
-        // encodeWav would emit a malformed WAV header. The pre-streaming unary
-        // path always returned a sampled buffer; surface the failure instead.
-        // The worker and loaded model are intact, so restore 'ready' and fail at
-        // the request level (mirrors whisper's terminal-result guard) rather than
-        // routing through handleWorkerError and tearing the worker down.
+        // not a valid empty waveform — `sampleRate` would still be 0, so the clip
+        // a consumer gets would be malformed (a WAV header, a resampler and a
+        // player all divide by it). The pre-streaming unary path always returned a
+        // sampled buffer; surface the failure at the request level instead, with
+        // the worker and loaded model intact (mirrors whisper's terminal-result
+        // guard) rather than routing through handleWorkerError.
         if (chunks.length === 0) {
           host.setPhase('ready')
           throw emptyAudioError
@@ -405,22 +396,6 @@ export function createKokoroEngine(): KokoroEngine {
     }
   }
 
-  /**
-   * The WAV a caller plays, encoded from the clip the engine produced.
-   *
-   * Kept as the kind's method while the four kind interfaces are retired; it is
-   * one header and an int16 conversion over the same samples `invoke` yields.
-   */
-  async function convert(
-    input: KokoroConvertInput,
-    options?: EngineInvokeOptions,
-  ): Promise<ContractResult<ArrayBuffer>> {
-    const clip = await convertClip(input, options)
-    if (!clip.ok)
-      return clip
-    return { ok: true, value: encodeWav(clip.value) }
-  }
-
   function getVoices(): KokoroVoices {
     return voices ?? (KOKORO_VOICES as unknown as KokoroVoices)
   }
@@ -435,7 +410,6 @@ export function createKokoroEngine(): KokoroEngine {
   return {
     manifest: KOKORO_ENGINE_MANIFEST,
     activate,
-    convert,
     invoke: unary<'audio', KokoroConvertInput, AudioClip>(convertClip),
     unload,
     getVoices,

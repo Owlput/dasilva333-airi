@@ -1,11 +1,11 @@
 /**
  * Local Moondream2 VLM engine.
  *
- * Implements `GenerateEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * an image and a question in, an answer out. The answer arrives whole — this
- * worker returns one string, not a token stream — so the manifest declares
- * `shape: 'unary'`: the kind says the output is content that was not in the
- * input, the shape says it arrives in one piece.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — an image
+ * and a question in, an answer out, as the single stream every engine answers.
+ * The answer arrives whole — this worker returns one string, not a token stream
+ * — so the manifest declares `shape: 'unary'`: the kind says the output is
+ * content that was not in the input, the shape says it arrives in one piece.
  *
  * The engine owns the model (one repo, one quantization) and the worker call.
  * `createGpuWorkerHost` owns lifecycle, the GPU slot and device-loss resilience.
@@ -16,10 +16,9 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
-  GenerateEngine,
   GenerateEvent,
   GenerateManifest,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -59,9 +58,7 @@ export interface MoondreamLoadedModel {
 }
 
 /** Moondream2 as the app sees it: the contract members plus its lifecycle state. */
-export interface LocalMoondreamEngine extends GenerateEngine<MoondreamGenerateInput, string> {
-  /** The same answer as `generate`, as the one stream every engine answers. */
-  invoke: (input: MoondreamGenerateInput, options?: EngineInvokeOptions) => EngineStream<'text'>
+export interface LocalMoondreamEngine extends InferenceEngine<'text', MoondreamGenerateInput> {
   /** Load the model. `model` is the catalog id; any other id is refused. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -251,7 +248,6 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
   return {
     manifest: MOONDREAM_ENGINE_MANIFEST,
     activate,
-    generate,
     invoke: fromGenerate<'text', MoondreamGenerateInput, string>(generate),
     terminate: host.terminate,
     get loaded() { return loaded },

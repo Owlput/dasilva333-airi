@@ -19,7 +19,7 @@ import { createWebLlmEngine, WEB_LLM_ENGINE_MANIFEST } from '@proj-airi/inferenc
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText } from './support/artifacts'
-import { collectGenerated, expectOk, stamp } from './support/engine'
+import { collectStream, expectOk, stamp } from './support/engine'
 import { gpuFacts, gpuSkipReason } from './support/gpu'
 
 import './support/runtime'
@@ -37,13 +37,13 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
   let run: Awaited<ReturnType<typeof collect>>
 
   async function collect() {
-    return collectGenerated(engine.generate({
+    return collectStream(onProgress => engine.invoke({
       modelId: MODEL_ID,
       messages: [{ role: 'user', content: 'Reply with exactly one word: ready' }],
       maxTokens: 16,
       temperature: 0,
       topP: 1,
-    }))
+    }, { onProgress }))
   }
 
   beforeAll(async () => {
@@ -52,8 +52,8 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
     stamp(`web-llm ready: ${JSON.stringify(activation.details)}`, startedAt)
 
     run = await collect()
-    stamp(`generated: "${run.value ?? JSON.stringify(run.error)}"`, startedAt)
-    await preserveText('web-llm', 'reply', String(run.value ?? run.error ?? ''))
+    stamp(`generated: "${run.value ?? '(no terminal item)'}"`, startedAt)
+    await preserveText('web-llm', 'reply', String(run.value ?? ''))
   }, 2_400_000)
 
   it('declares itself a generator of text', () => {
@@ -63,14 +63,13 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
   })
 
   it('streams the answer as deltas, then reports the joined result', () => {
-    expect(run.error).toBeUndefined()
-    expect(run.deltas.length).toBeGreaterThan(0)
+    expect(run.items.length).toBeGreaterThan(0)
     expect(typeof run.value).toBe('string')
     expect(run.value!.length).toBeGreaterThan(0)
 
     // The terminal value is the concatenation of the deltas, not a second answer
     // generated separately.
-    expect(run.value).toBe(run.deltas.join(''))
+    expect(run.value).toBe(run.items.join(''))
   })
 
   it('answers the prompt it was given', () => {

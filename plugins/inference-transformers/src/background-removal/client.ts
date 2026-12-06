@@ -1,11 +1,11 @@
 /**
  * Background removal engine.
  *
- * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one image in, the same image out with its background alpha set to 0. The
- * alpha compositing happens here on the main thread — the worker returns the
- * raw mask, and turning a mask into an `ImageData` is a property of this engine,
- * not of the contract.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one image
+ * in, the same image out with its background alpha set to 0, as the single
+ * stream every engine answers. The alpha compositing happens here on the main
+ * thread — the worker returns the raw mask, and turning a mask into an
+ * `ImageData` is a property of this engine, not of the contract.
  *
  * Worker lifecycle, device-loss resilience and the GPU slot belong to the host
  * (`createGpuWorkerHost`, `gpu-executor`); the worker URL to the app's injected
@@ -14,12 +14,11 @@
 
 import type {
   ContractResult,
-  ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -34,9 +33,7 @@ import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/pr
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
-export interface BackgroundRemovalEngine extends ConvertEngine<ImageData, ImageData> {
-  /** The same answer as `convert`, as the one stream every engine answers. */
-  invoke: (input: ImageData, options?: EngineInvokeOptions) => EngineStream<'image'>
+export interface BackgroundRemovalEngine extends InferenceEngine<'image', ImageData> {
   /** Load the resident matting model. One model; naming another is refused. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'processing' | 'error' | 'terminated'
@@ -169,7 +166,7 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
     }
   }
 
-  async function convert(
+  async function removeBackground(
     imageData: ImageData,
     options?: EngineInvokeOptions,
   ): Promise<ContractResult<ImageData>> {
@@ -240,8 +237,7 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
   return {
     manifest: BACKGROUND_REMOVAL_ENGINE_MANIFEST,
     activate,
-    convert,
-    invoke: unary<'image', ImageData, ImageData>(convert),
+    invoke: unary<'image', ImageData, ImageData>(removeBackground),
     terminate: host.terminate,
     get state() { return host.phase === 'busy' ? 'processing' : host.phase },
     get deviceLossCount() { return host.deviceLossCount },

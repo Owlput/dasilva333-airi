@@ -1,4 +1,4 @@
-import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'
@@ -6,10 +6,11 @@ import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'
 /** Drain one probe the way a pacing loop does: the artifact, or `null` for a miss. */
 async function probe(
   engine: ReturnType<typeof createNeedleEngine>,
-  input: Parameters<ReturnType<typeof createNeedleEngine>['generate']>[0],
+  input: Parameters<ReturnType<typeof createNeedleEngine>['invoke']>[0],
 ) {
-  const result = await drainGenerate(engine.generate(input))
-  return result.ok ? result.value : Symbol.for('failed')
+  // An abstention crosses the erased boundary as the empty string, so the pacing
+  // loop's `|| null` is what makes a miss readable as one.
+  return (await settle(engine.invoke(input))) || null
 }
 
 describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
@@ -71,10 +72,12 @@ describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
 
     const controller = new AbortController()
     controller.abort()
-    const result = await drainGenerate(engine.generate({ probe: 'reaction', text: 'hello' }, { signal: controller.signal }))
 
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.error.code).toBe('CANCELLED')
+    // The abort is a rejection, not a miss: `CANCELLED` is what the pacing loop
+    // must see instead of an empty filler.
+    await expect(settle(engine.invoke({ probe: 'reaction', text: 'hello' }, { signal: controller.signal })))
+      .rejects
+      .toMatchObject({ code: 'CANCELLED' })
   })
 
   it('reports cache state without loading the asset', async () => {

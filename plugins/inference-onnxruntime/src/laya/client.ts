@@ -1,11 +1,11 @@
 /**
  * Laya System-1 decision engine.
  *
- * Implements `DecideEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * a state plus a set of questions in, one answer per question out — an answer
- * from the bounded vocabulary each question declares, never free-form text. The
- * kind is what separates it from a generator: Laya classifies, and a classifier
- * that produces arbitrary content is broken.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`: a state plus
+ * a set of questions in, one answer per question out — an answer from the
+ * bounded vocabulary each question declares, never free-form text. The kind is
+ * what separates it from a generator: Laya classifies, and a classifier that
+ * produces arbitrary content is broken.
  *
  * The engine owns the catalog (int8 / fp16) and the worker call.
  * `createGpuWorkerHost` owns lifecycle, the GPU slot, device-loss resilience and
@@ -14,12 +14,11 @@
 
 import type {
   ContractResult,
-  DecideEngine,
   DecideManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -104,20 +103,9 @@ export interface LayaLoadedModel {
 }
 
 /** Laya as the app sees it: the contract members plus its lifecycle state. */
-export interface LayaEngine extends DecideEngine<LayaDecideInput, LayaDecision> {
+export interface LayaEngine extends InferenceEngine<'label', LayaDecideInput, LayaDecision> {
   /** Load (or replace) the resident session. `model` is a catalog id. */
   activate: (options?: LayaActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** Answer every question, activating (or reloading) the session it needs first. */
-  decide: (input: LayaDecideInput, options?: LayaDecideOptions) => Promise<ContractResult<LayaDecision>>
-  /**
-   * The same answer as `decide`, as the one stream every engine answers.
-   *
-   * The decision is a structured record, not a string, so `ModalityValue.label`
-   * is the erased `unknown` floor: a caller holding this engine gets
-   * `LayaDecision` from the parameter here, and a caller that reached it by
-   * capability (`findEngines({ writes: 'label' })`) narrows it itself.
-   */
-  invoke: (input: LayaDecideInput, options?: EngineInvokeOptions) => EngineStream<'label', LayaDecision>
   /** Drop the worker-side session, keeping the client for a later activation. */
   unload: () => Promise<ContractResult<void>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -179,7 +167,7 @@ function precisionOf(model: string | undefined): LayaPrecision | undefined {
 
 export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
   let loaded: LayaLoadedModel | null = null
-  // The last successful activation, replayed by decide() when a crash/restart
+  // The last successful activation, replayed by `invoke` when a crash/restart
   // left the worker bare.
   let lastActivation: LayaActivationOptions | null = null
 
@@ -355,7 +343,6 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
   return {
     manifest: LAYA_ENGINE_MANIFEST,
     activate,
-    decide,
     invoke: unary<'label', LayaDecideInput, LayaDecision>(decide),
     unload,
     terminate: host.terminate,

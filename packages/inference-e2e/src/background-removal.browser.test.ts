@@ -13,6 +13,7 @@
  * a constant alpha is also "not the input".
  */
 
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { createBackgroundRemovalEngine } from '@proj-airi/inference-transformers/background-removal/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -33,7 +34,7 @@ beforeAll(async () => {
   stamp(`modnet ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   input = toImageData(subjectCanvas(256, 256))
-  output = expectOk(await engine.convert(input), 'remove the background')
+  output = await settle(engine.invoke(input))
   stamp('matte produced', startedAt)
   await preserveImageData('background-removal', 'subject', output)
 })
@@ -82,7 +83,7 @@ describe('modnet', () => {
     // The client copies the buffer before transferring it, so a second call sees
     // the same input; if it transferred the caller's array the next read would
     // return zeros.
-    const again = expectOk(await engine.convert(input), 'remove the background again')
+    const again = await settle(engine.invoke(input))
 
     expect(input.data[0]).toBe(output.data[0])
     expect(again.data.length).toBe(output.data.length)

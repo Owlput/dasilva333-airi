@@ -27,6 +27,7 @@
  */
 
 import { getKokoroEngine } from '@proj-airi/inference-kokoro'
+import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
 import { getWhisperEngine } from '@proj-airi/inference-transformers/whisper/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -71,10 +72,7 @@ else {
 
       kokoro = await getKokoroEngine()
       const kokoroActivation = expectOk(await kokoro.activate({ model: 'q8' }), 'activate kokoro')
-      const speechBuffer = expectOk(
-        await kokoro.convert({ text: SENTENCE, voice: 'af_heart' }),
-        'synthesise the sentence',
-      )
+      const speechBuffer = encodeWav(await settle(kokoro.invoke({ text: SENTENCE, voice: 'af_heart' })))
       const speech = decodeWav(speechBuffer)
       pcm = resample(speech.samples, speech.sampleRate, 16_000)
       stamp(`speech ready: ${speech.durationSeconds.toFixed(2)}s at ${speech.sampleRate}Hz -> ${pcm.length} samples at 16kHz`, startedAt)
@@ -82,10 +80,7 @@ else {
       // it heard.
       await preserveWav('whisper', 'spoken-sentence', speechBuffer)
 
-      transcript = expectOk(
-        await whisper.convert({ audioFloat32: pcm, language: 'en' }),
-        'transcribe the synthesised sentence',
-      )
+      transcript = await settle(whisper.invoke({ audioFloat32: pcm, language: 'en' }))
       stamp(`whisper on ${JSON.stringify(whisperActivation.details)}, kokoro on ${JSON.stringify(kokoroActivation.details)}, transcript: "${transcript}"`, startedAt)
       await preserveText('whisper', 'transcript', `expected: ${SENTENCE}\nheard:    ${transcript}`)
     })

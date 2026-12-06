@@ -1,11 +1,11 @@
 /**
- * What an engine must implement, one interface per kind.
+ * What every engine shares, apart from the call itself.
  *
- * The four interfaces below are the whole surface an engine exposes. They are
- * not four flavours of one method: each kind makes a different promise, so each
- * returns the shape its promise needs — a converter settles into one artifact,
- * a generator streams content that did not exist, a decider answers once from a
- * bounded set, a measurer reports readings with no terminal answer.
+ * A concrete engine answers `invoke` (`./stream`); this file is the rest of the
+ * contract: how a failure is carried instead of thrown, which options a call
+ * accepts, and the two lifecycle members that load and release weights. The kind
+ * an engine declares (`manifest.kind`) survives as data — the directory queries
+ * by it — but it no longer picks a second method for a consumer to learn.
  *
  * The host owns everything else (`GpuWorkerHost` for lifecycle and resilience,
  * `runtime.ts` for worker URLs and status). An engine implements this and
@@ -13,7 +13,6 @@
  */
 
 import type { ErrorPayload, ProgressPayload } from '../protocol'
-import type { ConvertManifest, DecideManifest, GenerateManifest, MeasureManifest } from './manifest'
 
 import { errorMessageFrom } from '@moeru/std'
 
@@ -27,6 +26,12 @@ import { classifyError, InferenceAbortError, InferenceTimeoutError, isRecoverabl
  * wasm", cancelled means "silence" — should not need a try/catch per engine.
  * The vocabulary is the wire's (`ErrorPayload`), so a worker error and a client
  * refusal speak the same codes.
+ *
+ * NOTICE: an `invoke` does not answer this shape — it returns the stream of
+ * `./stream`, whose failures are rejections carrying {@link InferenceContractError}.
+ * This type stays because activation, unloading and the engines' own internals
+ * still answer it, and because `toContractFailure` is how either side names a
+ * failure with a code.
  */
 export type ContractFailure = ErrorPayload
 
@@ -41,7 +46,8 @@ export type ContractResult<T>
  * Most boundaries in AIRI can: a provider `fetch` returns a `Response`, a preload
  * task resolves or rejects. Neither can return `ContractResult`, so they throw —
  * and this carries the code and recoverability through the throw so the caller
- * still sees what the engine reported.
+ * still sees what the engine reported. It is also what `settle` and the adapters
+ * reject with, which is why the code survives a stream boundary.
  */
 export class InferenceContractError extends Error {
   override readonly name = 'InferenceContractError'
@@ -115,9 +121,10 @@ export function toContractFailure(
 /** Shared options on every engine call. */
 export interface EngineInvokeOptions {
   /**
-   * Cancels the call. A cancelled call resolves `{ ok: false }` with `CANCELLED`
-   * (`convert`, `decide`) or ends the stream (`generate`, `measure`); it does not
-   * throw, and the engine must release the GPU slot before settling.
+   * Cancels the call. An aborted `invoke` ends its stream — or rejects, when the
+   * engine had not yielded yet — and it does not throw a failure the caller must
+   * classify: the stream's own rejection says `CANCELLED`. The engine releases its
+   * GPU slot before settling either way.
    */
   signal?: AbortSignal
   /** Download / compile / warmup / inference progress, normalized to 0-100. */
@@ -154,7 +161,7 @@ export interface EngineActivationReport {
   details?: Readonly<Record<string, unknown>>
 }
 
-/** The two members every engine has, regardless of kind. */
+/** The two members every engine has, regardless of what it does. */
 export interface EngineLifecycle {
   /** Release the worker and its GPU allocation. Idempotent. */
   terminate: () => void
@@ -168,7 +175,7 @@ export interface EngineLifecycle {
    * NOTICE: absent is legal for `perCall` engines (the invoke builds and
    * discards), for `alwaysOn` ones (started by their consumer), and for engines
    * whose first invoke *is* the activation and has nothing to select — FlowMDM
-   * builds its ONNX session inside `generate` and takes no model id.
+   * builds its ONNX session inside `invoke` and takes no model id.
    */
   activate?: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Release weights without destroying the client; absent when `residency` is `perCall`. */
@@ -176,113 +183,27 @@ export interface EngineLifecycle {
 }
 
 /**
- * Convert with fidelity: the same information in another representation.
+ * One event from a generator-shaped engine's own producer.
  *
- * The answer is one artifact even when the worker streams pieces to build it —
- * kokoro accumulates audio segments into a buffer, whisper joins transcript
- * segments. Partial artifacts are not part of the contract; progress is
- * reported through {@link EngineInvokeOptions.onProgress}.
- */
-export interface ConvertEngine<TIn = unknown, TOut = unknown> extends EngineLifecycle {
-  readonly manifest: ConvertManifest
-  convert: (input: TIn, options?: EngineInvokeOptions) => Promise<ContractResult<TOut>>
-}
-
-/**
- * One event from a generator.
+ * This is not a consumer's surface: `fromText` and `fromGenerate` (`./stream`)
+ * turn it into the one `EngineStream` every caller reads. It exists because
+ * generation is rarely pull-driven — a worker posts a token, a channel delivers a
+ * message, a pipeline stage logs its progress — so an engine's producer pushes,
+ * and this is the vocabulary it pushes with:
  *
- * `delta` carries incremental text where the engine produces it; engines that
- * produce animation or images report `progress` per step instead and send the
- * artifact once in `result`.
- *
- * `error` exists because a stream has no return value to carry a failure: an
- * engine that fails after its first delta must say so inside the stream, or the
- * caller cannot tell it from a stream that simply ended. It is terminal — no
- * `result` follows it — and {@link drainGenerate} turns it back into the
- * `ContractResult` shape non-streaming callers expect.
+ * - `progress` carries no text and is not an artifact, so the adapters forward it
+ *   to the caller's `onProgress` instead of yielding it;
+ * - `delta` is one incremental piece, which `fromText` yields as an item;
+ * - `result` closes the stream with the artifact, `done: true`;
+ * - `error` exists because a stream has no return value to carry a failure: the
+ *   adapters reject with it, so a caller sees the same `InferenceContractError` it
+ *   would see from any other engine.
  */
 export type GenerateEvent<TOut>
   = | { type: 'progress', progress: ProgressPayload }
     | { type: 'delta', text: string }
     | { type: 'error', error: ContractFailure }
     | { type: 'result', value: TOut }
-
-/**
- * Generate with creativity: content that was not in the input.
- *
- * Results arrive as a stream because that is what generation is — tokens, steps,
- * frames. A caller that only wants the artifact drains it with
- * {@link drainGenerate}.
- */
-export interface GenerateEngine<TIn = unknown, TOut = unknown> extends EngineLifecycle {
-  readonly manifest: GenerateManifest
-  generate: (input: TIn, options?: EngineInvokeOptions) => AsyncIterable<GenerateEvent<TOut>>
-}
-
-/**
- * Decide: one outcome from a bounded, documented set.
- *
- * The answer is a member of a set the engine documents (a probe's
- * `choice`/`score`/`noul`, an act decision), never free-form content — if the
- * answer can be arbitrary text, the engine is a generator.
- */
-export interface DecideEngine<TIn = unknown, TOut = unknown> extends EngineLifecycle {
-  readonly manifest: DecideManifest
-  decide: (input: TIn, options?: EngineInvokeOptions) => Promise<ContractResult<TOut>>
-}
-
-/** One reading of a measured signal. */
-export interface MeasureEvent<TOut> {
-  type: 'reading'
-  /** Host clock, milliseconds. */
-  at: number
-  value: TOut
-}
-
-/**
- * Measure: a reading of the input over time, with no terminal answer.
- *
- * Readings are latest-wins — a consumer that falls behind may drop older ones,
- * which is why the SDK never buffers this stream. Where a reading is a
- * decision* (speech / not speech) rather than a number, the engine is a
- * {@link DecideEngine} applied per frame.
- */
-export interface MeasureEngine<TIn = unknown, TOut = unknown> extends EngineLifecycle {
-  readonly manifest: MeasureManifest
-  measure: (input: TIn, options?: EngineInvokeOptions) => AsyncIterable<MeasureEvent<TOut>>
-}
-
-/**
- * Every engine, discriminated by `manifest.kind`.
- *
- * NOTICE: the payload types are erased to `any` here. Concrete engines are
- * parameterized (`ConvertEngine<string, ArrayBuffer>`), and a union of
- * parameterized interfaces is not assignable from its members under
- * `strictFunctionTypes` — the call payload sits in a contravariant position. A
- * registry only narrows by kind and then delegates to the concrete engine, so
- * nothing ever reads the payload through this union.
- */
-export type EngineRuntime
-  = | ConvertEngine<any, any>
-    | GenerateEngine<any, any>
-    | DecideEngine<any, any>
-    | MeasureEngine<any, any>
-
-export function isConvertEngine(engine: EngineRuntime): engine is ConvertEngine {
-  return engine.manifest.kind === 'convert'
-}
-
-export function isGenerateEngine(engine: EngineRuntime): engine is GenerateEngine {
-  return engine.manifest.kind === 'generate'
-}
-
-export function isDecideEngine(engine: EngineRuntime): engine is DecideEngine {
-  return engine.manifest.kind === 'decide'
-}
-
-export function isMeasureEngine(engine: EngineRuntime): engine is MeasureEngine {
-  return engine.manifest.kind === 'measure'
-}
 
 /**
  * Bridge a push-style producer into the event stream a generator promises.
@@ -347,26 +268,4 @@ export function streamFromProducer<TOut>(
   }
 
   return events()
-}
-
-/**
- * Drain a generator to its terminal artifact, discarding deltas and progress.
- *
- * The failure is synthesized rather than thrown because a stream that ends
- * without a `result` is a contract violation, not an exception to catch — and a
- * stream that reports one carries a real failure the caller must see.
- */
-export async function drainGenerate<TOut>(
-  events: AsyncIterable<GenerateEvent<TOut>>,
-): Promise<ContractResult<TOut>> {
-  for await (const event of events) {
-    if (event.type === 'result')
-      return { ok: true, value: event.value }
-    if (event.type === 'error')
-      return { ok: false, error: event.error }
-  }
-  return {
-    ok: false,
-    error: { code: 'INFERENCE_FAILED', message: 'generate stream ended without a result', recoverable: false },
-  }
 }

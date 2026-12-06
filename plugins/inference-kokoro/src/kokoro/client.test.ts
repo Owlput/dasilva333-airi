@@ -4,6 +4,8 @@ import { defineStreamInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MAX_RESTARTS, RESTART_DELAY_MS, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, kokoroGenerateEvent, kokoroLoadEvent } from '@proj-airi/inference-sdk/contract'
+import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
+import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
@@ -157,9 +159,9 @@ describe('kokoro engine - singleton recovery', () => {
     const { createKokoroEngine } = await import('./client')
     const engine = createKokoroEngine()
 
-    const result = await engine.convert({ text: 'hello', voice: 'af_heart' as any })
+    const converting = settle(engine.invoke({ text: 'hello', voice: 'af_heart' as any }))
 
-    expect(result).toMatchObject({ ok: false, error: { message: 'Model not loaded. Call activate() first.' } })
+    await expect(converting).rejects.toThrow('Model not loaded. Call activate() first.')
     expect(engine.state).toBe('idle')
   })
 
@@ -308,7 +310,7 @@ describe('kokoro engine - device loss resilience', () => {
 
     // Start a real streaming convert; the worker never emits a chunk, so the
     // stream is genuinely in flight when the crash arrives.
-    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any })
+    const converting = settle(engine.invoke({ text: 'hello', voice: 'af_heart' as any }))
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled())
 
     // Spy installed AFTER the in-flight invoke is posted, so the convert's
@@ -323,7 +325,7 @@ describe('kokoro engine - device loss resilience', () => {
     // handleWorkerError — the scenario that previously double-counted.
     worker.emitFatalError(new Error('WebGPU device lost during generate'))
 
-    await converting
+    await expect(converting).rejects.toBeDefined()
 
     expect(engine.deviceLossCount).toBe(1)
     expect(recordDeviceLoss).toHaveBeenCalledTimes(1)
@@ -374,14 +376,13 @@ describe('kokoro engine - device loss resilience', () => {
 
     // Real in-flight unary convert; the worker never answers, so the invoke is
     // genuinely in flight when the caller cancels.
-    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any }, { signal: controller.signal })
+    const converting = settle(engine.invoke({ text: 'hello', voice: 'af_heart' as any }, { signal: controller.signal }))
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled())
 
     controller.abort('user cancelled')
-    const result = await converting
 
     // Cancellation surfaces as a CANCELLED contract failure to the caller ...
-    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
+    await expect(converting).rejects.toThrow(InferenceAbortError)
     // ... but it is request-level: the worker must NOT be torn down and the model
     // must stay loaded and ready for the next convert().
     expect(worker.terminate).not.toHaveBeenCalled()
@@ -503,11 +504,10 @@ describe('kokoro engine - streaming convert', () => {
     expect(activated.ok).toBe(true)
     expect(engine.state).toBe('ready')
 
-    const result = await engine.convert({ text: 'hello', voice: 'af_heart' as any })
+    const wav = encodeWav(await settle(engine.invoke({ text: 'hello', voice: 'af_heart' as any })))
 
     // Three streamed PCM samples → 44-byte WAV header + 3 × 2-byte int16 samples.
-    expect(result.ok).toBe(true)
-    expect(result.ok && result.value.byteLength).toBe(44 + 3 * 2)
+    expect(wav.byteLength).toBe(44 + 3 * 2)
     expect(engine.state).toBe('ready')
   })
 })
@@ -548,15 +548,16 @@ describe('kokoro engine - convert inactivity timeout', () => {
     expect(engine.state).toBe('ready')
     const worker = MockWorker.instances.at(-1)!
 
-    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any })
+    const converting = settle(engine.invoke({ text: 'hello', voice: 'af_heart' as any }))
+    // Attach before advancing: the rejection lands while the timers flush.
+    const failed = expect(converting).rejects.toMatchObject({ code: 'TIMEOUT' })
 
     // No chunk arrives, so advancing past the first-output deadline trips the
     // timeout. advanceTimersByTimeAsync also flushes the microtasks that carry
     // the invoke to the (hanging) worker handler.
     await vi.advanceTimersByTimeAsync(TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK)
 
-    const result = await converting
-    expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    await failed
 
     // The wedged worker was torn down and a restart scheduled (handleWorkerError).
     expect(worker.terminate).toHaveBeenCalled()
@@ -603,9 +604,10 @@ describe('kokoro engine - convert inactivity timeout', () => {
     expect(MockWorker.instances.length).toBe(1)
 
     // Wedge the in-flight convert: the first-output deadline restarts the worker.
-    const converting = engine.convert({ text: 'hello', voice: 'af_heart' as any })
+    const converting = settle(engine.invoke({ text: 'hello', voice: 'af_heart' as any }))
+    const failed = expect(converting).rejects.toMatchObject({ code: 'TIMEOUT' })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK)
-    expect((await converting)).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    await failed
     expect(engine.state).toBe('error')
 
     // Advance past the restart backoff: the host respawns a fresh worker (#2)
@@ -615,11 +617,10 @@ describe('kokoro engine - convert inactivity timeout', () => {
     expect(engine.state).toBe('idle')
 
     // The next convert re-acquires the model on demand, then synthesizes.
-    const result = await engine.convert({ text: 'hello again', voice: 'af_heart' as any })
+    const wav = encodeWav(await settle(engine.invoke({ text: 'hello again', voice: 'af_heart' as any })))
     expect(engine.state).toBe('ready')
-    expect(result.ok).toBe(true)
     // 44-byte WAV header + one 2-byte int16 sample.
-    expect(result.ok && result.value.byteLength).toBe(44 + 2)
+    expect(wav.byteLength).toBe(44 + 2)
 
     engine.terminate()
   })
@@ -641,7 +642,8 @@ describe('kokoro engine - convert inactivity timeout', () => {
     await engine.activate({ model: 'q4' })
     expect(engine.state).toBe('ready')
 
-    const converting = engine.convert({ text: 'hello world', voice: 'af_heart' as any })
+    const converting = settle(engine.invoke({ text: 'hello world', voice: 'af_heart' as any }))
+    const failed = expect(converting).rejects.toMatchObject({ code: 'TIMEOUT' })
 
     // Flush microtasks carrying segment 1 (armed for KOKORO_GENERATE_IDLE_WASM = 30_000ms)
     await vi.advanceTimersByTimeAsync(100)
@@ -653,8 +655,7 @@ describe('kokoro engine - convert inactivity timeout', () => {
 
     // Advancing the remaining 15,000ms reaches the 30,000ms WASM idle budget and trips the timeout
     await vi.advanceTimersByTimeAsync(15_000)
-    const result = await converting
-    expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    await failed
     expect(engine.state).toBe('error')
 
     engine.terminate()

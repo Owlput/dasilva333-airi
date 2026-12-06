@@ -6,8 +6,8 @@
  *   `createVADStates`, the microphone → AudioWorklet → VAD graph.
  * - `vad.ts` — the segmentation policy: thresholds, pre/post-speech padding and
  *   the rolling buffer, over probabilities from `client.ts`.
- * - `client.ts` — the engine: a `MeasureEngine` (`activate` / `measure`) over the
- *   Silero worker — one frame in, one speech probability out.
+ * - `client.ts` — the engine: an `InferenceEngine` (`activate` / `invoke`) over
+ *   the Silero worker — one frame in, one speech probability out.
  * - `process.worklet.ts` — the AudioWorklet that turns 128-frame render quanta
  *   into the 512-sample chunks the policy expects. Consumers load it with
  *   `import url from '@proj-airi/vad/process.worklet?worker&url'`.

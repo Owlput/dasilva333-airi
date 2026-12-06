@@ -1,10 +1,9 @@
 /**
  * WebLLM (`@mlc-ai/web-llm`) WebGPU transformer engine.
  *
- * Implements `GenerateEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * chat messages in, text out as a stream of deltas, because that is what
- * generation is — a caller that wants only the string drains it with
- * `drainGenerate`.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * chat messages in, text out as the contract's stream — decoded deltas as items,
+ * the closing item carrying the whole answer a caller settles on with `settle`.
  *
  * The engine owns the model selection and the WebLLM wire calls. It owns none of
  * the mechanics: `createGpuWorkerHost` handles worker lifecycle, the shared GPU
@@ -27,10 +26,9 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
-  GenerateEngine,
   GenerateEvent,
   GenerateManifest,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web-llm'
 
@@ -108,14 +106,7 @@ export interface WebLlmLoadedModel {
  * WebLLM as the app sees it: the contract members plus the engine-specific state
  * a chat consumer needs (which model is resident, lifecycle phase, device losses).
  */
-export interface WebLlmEngine extends GenerateEngine<WebLlmGenerateRequest, string> {
-  /**
-   * The same answer as `generate`, as the one stream every engine answers.
-   *
-   * Deltas arrive as items; the last one carries the whole text and is marked
-   * `done`, so a consumer that only wants the answer never reassembles.
-   */
-  invoke: (request: WebLlmGenerateRequest, options?: EngineInvokeOptions) => EngineStream<'text'>
+export interface WebLlmEngine extends InferenceEngine<'text', WebLlmGenerateRequest> {
   /** Load (or replace) the resident model. `model` is a catalog id or a custom id. */
   activate: (options?: WebLlmActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The model this engine settled on, or null before the first successful activation. */
@@ -354,7 +345,6 @@ export function createWebLlmEngine(): WebLlmEngine {
   return {
     manifest: WEB_LLM_ENGINE_MANIFEST,
     activate,
-    generate,
     invoke: fromText(generate),
     terminate: () => host.terminate(),
     get loaded() { return loaded },

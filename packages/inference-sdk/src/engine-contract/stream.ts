@@ -42,23 +42,15 @@ export interface Progress<M extends Modality, V = ModalityValue[M]> {
 export type EngineStream<M extends Modality, V = ModalityValue[M]> = AsyncIterableIterator<Progress<M, V>>
 
 /**
- * What an engine is, now that a result is one stream.
+ * What an engine is: a manifest and one way to run it.
  *
  * `kind` and `shape` stay on the manifest as data — the directory queries by them,
  * and `findEngines` narrows the value type from `writes` — but they no longer pick
  * a method: every kind answers `invoke`.
  *
  * Declared as a function property rather than a method: an interface of properties
- * composes with the per-kind interfaces a concrete engine still extends, and the
- * input type is erased at the one boundary where engines of different inputs are
- * held together (`findEngines`).
- *
- * NOTICE: a concrete engine declares `invoke` inline instead of extending this
- * interface. It already extends its kind's interface (`ConvertEngine` and
- * friends), and TypeScript refuses to merge the two `manifest` members — a
- * `ConvertManifest` is not an identical `InferenceEngineManifest`. The member is
- * deleted from those interfaces when the kind split is retired, and the engines
- * can extend this one then.
+ * is what a concrete engine extends, and a redeclared `manifest` narrows without
+ * the two declarations having to be identical.
  */
 export interface InferenceEngine<M extends Modality = Modality, In = unknown, V = ModalityValue[M]> extends EngineLifecycle {
   readonly manifest: InferenceEngineManifest
@@ -71,6 +63,18 @@ export interface InferenceEngine<M extends Modality = Modality, In = unknown, V 
    */
   invoke: (input: In, options?: EngineInvokeOptions) => EngineStream<M, V>
 }
+
+/**
+ * An engine with its payload and its value erased.
+ *
+ * What the directory loads and holds: a registration is written once, before any
+ * engine is chosen, so it cannot name a concrete input. `any` rather than
+ * `unknown` because the payload sits in a contravariant position — an
+ * `InferenceEngine<'audio', KokoroConvertInput>` is assignable to
+ * `InferenceEngine<Modality, unknown>` only if the parameter accepts everything,
+ * and the registry never reads a payload through this type.
+ */
+export type EngineRuntime = InferenceEngine<Modality, any, any>
 
 /**
  * Drain a stream to its final value.

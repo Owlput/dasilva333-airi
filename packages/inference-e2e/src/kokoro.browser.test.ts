@@ -15,6 +15,7 @@
 import type { KokoroEngine } from '@proj-airi/inference-kokoro'
 
 import { getKokoroEngine, KOKORO_ENGINE_MANIFEST } from '@proj-airi/inference-kokoro'
+import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
@@ -36,18 +37,17 @@ beforeAll(async () => {
   const activation = expectOk(await engine.activate({ model: 'q8' }), 'activate kokoro q8')
   stamp(`kokoro ready: ${JSON.stringify(activation.details)}`, startedAt)
 
-  const buffer = expectOk(
-    await engine.convert({ text: 'Hello from the end-to-end test suite.', voice: 'af_heart' }),
-    'synthesise a sentence',
-  )
+  // The contract answers decoded audio, and the WAV is the SDK's container around
+  // it — the same call a player makes, and what the assertions below decode.
+  const buffer = encodeWav(await settle(engine.invoke({
+    text: 'Hello from the end-to-end test suite.',
+    voice: 'af_heart',
+  })))
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
   await preserveWav('kokoro', 'hello-sentence', buffer)
 
-  const short = expectOk(
-    await engine.convert({ text: 'Hi.', voice: 'af_heart' }),
-    'synthesise a short word',
-  )
+  const short = encodeWav(await settle(engine.invoke({ text: 'Hi.', voice: 'af_heart' })))
   shortAudio = decodeWav(short)
 })
 

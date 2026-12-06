@@ -1,4 +1,4 @@
-import type { ConvertEngine, DecideEngine, GenerateEngine } from './lifecycle'
+import type { AudioClip } from './artifacts'
 import type { ConvertManifest, DecideManifest, GenerateManifest } from './manifest'
 import type { InferenceEngine } from './stream'
 
@@ -16,7 +16,7 @@ import {
   resetEngineRegistry,
   resolveEngine,
 } from './registry'
-import { settle } from './stream'
+import { settle, unary } from './stream'
 
 function convertManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest {
   return {
@@ -58,10 +58,10 @@ function generateManifest(overrides: Partial<GenerateManifest> = {}): GenerateMa
   }
 }
 
-function convertEngine(manifest: ConvertManifest): ConvertEngine<string, Uint8Array> {
+function convertEngine(manifest: ConvertManifest): InferenceEngine<'audio', string, Uint8Array> {
   return {
     manifest,
-    convert: async () => ({ ok: true, value: new Uint8Array() }),
+    invoke: unary<'audio', string, Uint8Array>(async () => ({ ok: true, value: new Uint8Array() })),
     terminate: () => {},
   }
 }
@@ -86,18 +86,12 @@ function decideManifest(overrides: Partial<DecideManifest> = {}): DecideManifest
   }
 }
 
-function decideEngine(manifest: DecideManifest): DecideEngine<string, unknown> {
+function generateEngine(manifest: GenerateManifest): InferenceEngine<'text', string> {
   return {
     manifest,
-    decide: async () => ({ ok: true, value: undefined }),
-    terminate: () => {},
-  }
-}
-
-function generateEngine(manifest: GenerateManifest): GenerateEngine<string, string> {
-  return {
-    manifest,
-    async* generate() {},
+    // Never drained by these tests: the registry resolves engines, it does not run
+    // them, and `findEngines` narrows what a caller may then invoke.
+    async* invoke() {},
     terminate: () => {},
   }
 }
@@ -166,12 +160,14 @@ describe('engine registry', () => {
     // query's literal `writes` decides the value type, so nothing here names an
     // engine and the artifact is `AudioClip` rather than `unknown`.
     const manifest = convertManifest()
-    const clip = { samples: new Float32Array([0, 0.5]), sampleRate: 24000, channels: 1 }
-    const streamable = Object.assign(convertEngine(manifest), {
+    const clip: AudioClip = { samples: new Float32Array([0, 0.5]), sampleRate: 24000, channels: 1 }
+    const streamable: InferenceEngine<'audio', string, AudioClip> = {
+      manifest,
       async* invoke() {
         yield { value: clip, done: true }
       },
-    })
+      terminate: () => {},
+    }
     registerEngine({ manifest, load: () => streamable })
 
     const found = await findEngines({ writes: 'audio' })
@@ -188,11 +184,13 @@ describe('engine registry', () => {
     // capability does the narrowing, and `unknown` is what forces it to be explicit.
     const manifest = decideManifest()
     const decision = { choice: 'ignore' as const, confidence: 0.9 }
-    const streamable = Object.assign(decideEngine(manifest), {
+    const streamable: InferenceEngine<'label', unknown, { choice: string, confidence: number }> = {
+      manifest,
       async* invoke() {
         yield { value: decision, done: true }
       },
-    })
+      terminate: () => {},
+    }
     registerEngine({ manifest, load: () => streamable })
 
     const [decider] = await findEngines({ writes: 'label' })
@@ -270,7 +268,7 @@ describe('engine registry', () => {
     registerEngine({
       manifest: registered,
       // A copy-paste slip at the binding site; silent under a loose lookup.
-      load: () => generateEngine(wrong) as unknown as ConvertEngine<string, Uint8Array>,
+      load: () => generateEngine(wrong),
     })
 
     await expect(resolveEngine('stub-tts')).rejects.toThrow(/resolved to a "stub-llm" engine/)

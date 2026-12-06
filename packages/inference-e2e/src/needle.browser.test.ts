@@ -18,7 +18,7 @@
 import { getNeedleEngine, NEEDLE_ENGINE_MANIFEST } from '@proj-airi/inference-needle/needle/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { collectGenerated, stamp } from './support/engine'
+import { collectStream, stamp } from './support/engine'
 
 import './support/runtime'
 
@@ -28,8 +28,8 @@ const engine = getNeedleEngine()
 const MATH_PROMPT = 'Can you calculate the sum of these numbers for me?'
 const IDLE_PROMPT = 'good morning'
 
-async function probe(input: Parameters<typeof engine.generate>[0]) {
-  return collectGenerated(engine.generate(input))
+async function probe(input: Parameters<typeof engine.invoke>[0]) {
+  return collectStream(onProgress => engine.invoke(input, { onProgress }))
 }
 
 let activation: Awaited<ReturnType<typeof engine.activate>>
@@ -55,12 +55,11 @@ describe('needle', () => {
   it('answers a reaction probe with one of the documented openers', async () => {
     const run = await probe({ probe: 'reaction', text: MATH_PROMPT, budgetMs: 5000 })
 
-    expect(run.error).toBeUndefined()
     expect(typeof run.value).toBe('string')
     // Deterministic by construction (`hashString(prompt) % 4`), so the shape is
     // the assertion: a short leading phrase, not a stream of deltas.
     expect((run.value as string).length).toBeGreaterThan(5)
-    expect(run.deltas).toHaveLength(0)
+    expect(run.items).toHaveLength(0)
   })
 
   it('gives the same answer to the same prompt, twice', async () => {
@@ -77,7 +76,6 @@ describe('needle', () => {
     // rule engine has no notion of "this turn does not need one". Recording that
     // here means a future change to the real probe has to update the suite rather
     // than silently keeping an assertion that no longer describes the engine.
-    expect(run.error).toBeUndefined()
     expect(typeof run.value).toBe('string')
   })
 
@@ -88,21 +86,20 @@ describe('needle', () => {
       budgetMs: 5000,
     })
 
-    expect(run.error).toBeUndefined()
     expect(typeof run.value).toBe('string')
   })
 
   it('refuses a pivot window that is too short to be reasoning', async () => {
     const run = await probe({ probe: 'pivot', text: 'too short', budgetMs: 5000 })
 
-    expect(run.error).toBeUndefined()
-    expect(run.value).toBeNull()
+    // An abstention is empty text on this engine's stream, not `null`: the
+    // contract's text modality has no null, and a caller reads `|| null`.
+    expect(run.value).toBe('')
   })
 
   it('treats empty text as no answer rather than an error', async () => {
     const run = await probe({ probe: 'reaction', text: '   ', budgetMs: 5000 })
 
-    expect(run.error).toBeUndefined()
-    expect(run.value).toBeNull()
+    expect(run.value).toBe('')
   })
 })

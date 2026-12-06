@@ -1,10 +1,10 @@
 /**
  * Silero VAD engine.
  *
- * Implements `MeasureEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one audio frame in, one reading out — the probability that it contains speech.
- * There is no terminal answer to wait for and none to be right about; the caller
- * runs it frame after frame and watches the number.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * one audio frame in, one reading out — the probability that it contains speech —
+ * through `invoke`. There is no terminal answer to wait for and none to be right
+ * about; the caller runs it frame after frame and watches the number.
  *
  * The interface is a stream because measurement is one, but this caller is
  * frame-driven (the AudioWorklet hands over one 512-sample buffer per callback),
@@ -12,11 +12,11 @@
  * `shape: 'continuous'` describes the engine's behaviour across the session, not
  * a resident connection inside it.
  *
- * Failures throw rather than answering a `ContractResult`: a `MeasureEngine` has
- * no terminal value to carry a failure and no error event in its stream, and the
- * segmentation policy above this engine already treats a failed frame as
- * "not speech". A `convert`/`decide` call answers a result; this one has nowhere
- * to put one.
+ * Failures throw rather than answering a `ContractResult`: a reading has no
+ * terminal value to carry a failure and no error event in its stream, so a failed
+ * frame rejects rather than answering a result. The segmentation policy above
+ * this engine already treats such a frame as "not speech". A call that answers one
+ * value reports it on its stream, so this one has nowhere else to put it.
  */
 
 import type {
@@ -24,9 +24,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
-  MeasureEngine,
-  MeasureEvent,
+  InferenceEngine,
   MeasureManifest,
   SignalSample,
 } from '@proj-airi/inference-sdk/engine-contract'
@@ -82,16 +80,7 @@ export const VAD_ENGINE_MANIFEST: MeasureManifest = {
 }
 
 /** VAD as the app sees it: the contract members plus its lifecycle state. */
-export interface VadEngine extends MeasureEngine<VadMeasureInput, number> {
-  /**
-   * The same readings as `measure`, as the one stream every engine answers.
-   *
-   * Declared here rather than by extending `InferenceEngine`: a concrete engine
-   * already extends its kind's interface, and the two `manifest` declarations
-   * (`MeasureManifest` vs `InferenceEngineManifest`) are not *identical*, which
-   * TypeScript refuses to merge.
-   */
-  invoke: (input: VadMeasureInput, options?: EngineInvokeOptions) => EngineStream<'signal', SignalSample>
+export interface VadEngine extends InferenceEngine<'signal', VadMeasureInput, SignalSample> {
   /** Load the model. `model` is the catalog id; any other id is refused. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -332,15 +321,6 @@ export function createVADEngine(): VadEngine {
     })
   }
 
-  async function* measure(
-    input: VadMeasureInput,
-    options?: EngineInvokeOptions,
-  ): AsyncIterable<MeasureEvent<number>> {
-    // One frame, one reading: the caller's cadence is the audio callback's, not
-    // this stream's.
-    yield { type: 'reading', at: Date.now(), value: await detect(input, options?.signal) }
-  }
-
   function terminate(): void {
     operationMutex.cancel()
     destroyWorker()
@@ -357,17 +337,17 @@ export function createVADEngine(): VadEngine {
     manifest: VAD_ENGINE_MANIFEST,
     activate,
     /**
-     * The same readings as `measure`, as the one stream every engine answers.
+     * One frame in, one reading out, as the one stream every engine answers.
      *
      * `at` is -1 because a continuous stream has no end to normalize against, and
      * `value` is already the probability the measure reports. Nothing marks an
      * item `done`: this stream never completes.
      */
     async* invoke(input: VadMeasureInput, options?: EngineInvokeOptions) {
-      for await (const reading of measure(input, options))
-        yield { value: { at: -1 as const, value: reading.value }, done: false }
+      // One frame, one reading: the caller's cadence is the audio callback's, not
+      // this stream's.
+      yield { value: { at: -1 as const, value: await detect(input, options?.signal) }, done: false }
     },
-    measure,
     terminate,
     get loaded() { return loaded },
     get state() { return phase },

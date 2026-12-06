@@ -26,6 +26,7 @@ import type { LayaDecision, LayaEngine } from '@proj-airi/inference-onnxruntime/
 
 import { getLayaEngine, LAYA_ENGINE_MANIFEST, LAYA_INT8_MODEL } from '@proj-airi/inference-onnxruntime/laya/client'
 import { LAYA_CACHE_NAME } from '@proj-airi/inference-onnxruntime/laya/engine'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'
@@ -66,7 +67,7 @@ describe('laya int8', () => {
     const activation = expectOk(await laya.activate!({ model: LAYA_INT8_MODEL }), 'activate laya int8')
     stamp(`laya ready: ${JSON.stringify(activation.details)}`, startedAt)
 
-    decision = expectOk(await laya.decide({
+    decision = await settle(laya.invoke({
       state: { screen: 'chat', lastUserMessage: 'what time is it' },
       questions: {
         intent: {
@@ -75,7 +76,7 @@ describe('laya int8', () => {
           criteria: CRITERIA,
         },
       },
-    }), 'classify the user turn')
+    }))
     stamp(`decision: ${JSON.stringify(decision.answers.intent)}`, startedAt)
     await preserveJson('laya', 'decision', {
       state: { screen: 'chat', lastUserMessage: 'what time is it' },

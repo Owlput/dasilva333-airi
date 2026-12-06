@@ -1,8 +1,9 @@
 /**
  * Laya (System-1) cache utilities.
  *
- * The engine itself lives in `./client` (`getLayaEngine()`, a `DecideEngine`:
- * `activate` + `decide`). What stays here is what belongs to the app rather than
+ * The engine itself lives in `./client` (`getLayaEngine()`, an
+ * `InferenceEngine<'label'>`: `activate` + `invoke`). What stays here is what
+ * belongs to the app rather than
  * to the engine: the CacheStorage download, the cache probes and the file names
  * a settings page shows. The historical session shims (`loadLayaSession`,
  * `runLayaSystemOne`, `resetLayaSession`, `terminateLayaWorker`, the no-op ORT

@@ -18,7 +18,7 @@ import { createWebRwkvEngine, WEB_RWKV_ENGINE_MANIFEST } from '@proj-airi/infere
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText } from './support/artifacts'
-import { collectGenerated, expectOk, stamp } from './support/engine'
+import { collectStream, expectOk, stamp } from './support/engine'
 import { gpuFacts, gpuSkipReason } from './support/gpu'
 
 import './support/runtime'
@@ -34,7 +34,7 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
   let run: Awaited<ReturnType<typeof collect>>
 
   async function collect() {
-    return collectGenerated(engine.generate({
+    return collectStream(onProgress => engine.invoke({
       prompt: 'User: Say hello in one short sentence.\n\nAssistant:',
       maxTokens: 24,
       temperature: 0.8,
@@ -42,7 +42,7 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
       presencePenalty: 0.3,
       countPenalty: 0.3,
       penaltyDecay: 0.996,
-    }))
+    }, { onProgress }))
   }
 
   beforeAll(async () => {
@@ -54,8 +54,8 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
     stamp(`web-rwkv ready: ${JSON.stringify(activation.details)}`, startedAt)
 
     run = await collect()
-    stamp(`generated: "${run.value ?? JSON.stringify(run.error)}"`, startedAt)
-    await preserveText('web-rwkv', 'reply', String(run.value ?? run.error ?? ''))
+    stamp(`generated: "${run.value ?? '(no terminal item)'}"`, startedAt)
+    await preserveText('web-rwkv', 'reply', String(run.value ?? ''))
   }, 2_400_000)
 
   it('declares itself a generator that needs WebGPU and OPFS', () => {
@@ -70,11 +70,10 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
   })
 
   it('streams tokens and reports the joined answer', () => {
-    expect(run.error).toBeUndefined()
-    expect(run.deltas.length).toBeGreaterThan(0)
+    expect(run.items.length).toBeGreaterThan(0)
     expect(typeof run.value).toBe('string')
     expect(run.value!.length).toBeGreaterThan(0)
-    expect(run.value).toBe(run.deltas.join(''))
+    expect(run.value).toBe(run.items.join(''))
   })
 
   it('stops at the next role marker instead of continuing the dialogue', () => {
@@ -91,7 +90,6 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
     expect(second.model).toBe(MODEL_ID)
 
     const again = await collect()
-    expect(again.error).toBeUndefined()
     expect(again.value!.length).toBeGreaterThan(0)
   })
 })

@@ -19,7 +19,7 @@ import { getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'
-import { collectGenerated, stamp } from './support/engine'
+import { collectStream, stamp } from './support/engine'
 
 const flowmdm = getFlowMdmEngine()
 
@@ -32,17 +32,17 @@ const NUM_STEPS = 50
 let run: Awaited<ReturnType<typeof collect>> | undefined
 
 async function collect() {
-  return collectGenerated(flowmdm.generate({
+  return collectStream(onProgress => flowmdm.invoke({
     prompt: 'a person waves hello and then walks forward.',
     seqLen: SEQ_LEN,
     numSteps: NUM_STEPS,
-  }))
+  }, { onProgress }))
 }
 
 beforeAll(async () => {
   const startedAt = Date.now()
   run = await collect()
-  stamp(`motion generated: ${run.value ? `${(run.value.features as Float32Array).length} features` : JSON.stringify(run.error)}`, startedAt)
+  stamp(`motion generated: ${run.value ? `${run.value.features.length} features` : 'no terminal item'}`, startedAt)
   if (run.value) {
     await preserveJson('flowmdm', 'motion-features', {
       prompt: 'a person waves hello and then walks forward.',
@@ -50,7 +50,7 @@ beforeAll(async () => {
       featureWidth: FEATURE_WIDTH,
       // Row-major `seqLen x 263`, as the worker returned it: a reader can diff a
       // regression in the model without a tensor library.
-      features: Array.from(run.value.features as Float32Array),
+      features: Array.from(run.value.features),
     })
   }
 }, 1_800_000)
@@ -62,7 +62,6 @@ describe('flowmdm', () => {
   })
 
   it('streams one progress event per denoising step', () => {
-    expect(run?.error).toBeUndefined()
     // 50 DDIM steps plus the worker's startup log lines.
     expect(run?.progressEvents).toBeGreaterThanOrEqual(52)
     expect(run?.progressMessages.filter(message => /^DDIM step \d+\/50$/.test(message)).length).toBe(50)

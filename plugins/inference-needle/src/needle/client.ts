@@ -1,11 +1,11 @@
 /**
  * Needle 2 engine.
  *
- * Implements `GenerateEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * a prompt or a reasoning snippet in, one short piece of text out — a filler the
- * assistant can say while the real answer is still coming, or a pivot spotted in
- * its own reasoning. The kind is `generate` and not `decide` because the artifact
- * is free-form language: the worker answers `text`, there is no vocabulary to
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`: a prompt or a
+ * reasoning snippet in, one short piece of text out — a filler the assistant can
+ * say while the real answer is still coming, or a pivot spotted in its own
+ * reasoning. The kind is `generate` and not `decide` because the artifact is
+ * free-form language: the worker answers `text`, there is no vocabulary to
  * pick from, and nothing checks the answer against a documented set. Its
  * rule-based fallback (candidate lines chosen by prompt hash) does emit from a
  * fixed list, but that is the degraded path, not the engine's promise.
@@ -20,7 +20,7 @@
  * - **This engine is not on `GpuWorkerHost`.** It runs a 14 MB WASM asset in its
  *   own worker with a hand-rolled `postMessage` protocol, so there is no GPU slot
  *   to arbitrate and no device loss to survive. The contract does not require the
- *   host: it asks for `activate` and the kind's call.
+ *   host: it asks for `activate` and `invoke`.
  */
 
 import type {
@@ -28,10 +28,9 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
-  GenerateEngine,
   GenerateEvent,
   GenerateManifest,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
@@ -102,15 +101,7 @@ export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
 }
 
 /** Needle as the app sees it: the contract members plus the asset questions a UI asks. */
-export interface NeedleEngine extends GenerateEngine<NeedleGenerateInput, string | null> {
-  /**
-   * The same answer as `generate`, as the one stream every engine answers.
-   *
-   * Declared here rather than by extending `InferenceEngine`: a concrete engine
-   * already extends its kind's interface, and the two `manifest` declarations are
-   * not *identical*, which TypeScript refuses to merge.
-   */
-  invoke: (input: NeedleGenerateInput, options?: EngineInvokeOptions) => EngineStream<'text'>
+export interface NeedleEngine extends InferenceEngine<'text', NeedleGenerateInput> {
   /**
    * Prepare the asset (`activate`).
    *
@@ -407,9 +398,8 @@ export function createNeedleEngine(): NeedleEngine {
     manifest: NEEDLE_ENGINE_MANIFEST,
     activate,
     // An abstention has no text, and the modality value is a string: the erased
-    // boundary reads it as empty, and `generate` stays the way to see the null.
+    // boundary reads it as empty, which is why callers do `|| null`.
     invoke: fromGenerate<'text', NeedleGenerateInput, string | null, string>(generate, value => value ?? ''),
-    generate,
     isCached: () => isNeedleModelCached(),
     terminate,
     get isPreparing() { return isPreparingInternal },

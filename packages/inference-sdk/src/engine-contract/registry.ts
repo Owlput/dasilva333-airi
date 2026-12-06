@@ -2,7 +2,7 @@
  * The engine directory: engines register themselves, the application resolves
  * them by capability.
  *
- * The SDK owns *what an engine is* (`./manifest`, `./lifecycle`). It must not
+ * The SDK owns *what an engine is* (`./manifest`, `./stream`). It must not
  * own *which engines exist*: those live in `plugins/inference-*`, and this
  * package cannot import them without inverting the dependency. So the host
  * application registers each engine once, at the same binding site that already
@@ -15,9 +15,8 @@
  * whoever owns the engine.
  */
 
-import type { EngineRuntime } from './lifecycle'
 import type { InferenceEngineManifest } from './manifest'
-import type { InferenceEngine } from './stream'
+import type { EngineRuntime, InferenceEngine } from './stream'
 import type { EngineKind, Modality } from './taxonomy'
 
 import { isCompatibleEngineManifest } from './manifest'
@@ -165,9 +164,10 @@ export function hasEngine(id: string): boolean {
 /**
  * Resolve an engine by id.
  *
- * Narrow the result with the kind guards (`isGenerateEngine` and friends) rather
- * than casting: the manifest is what decides which method it answers. A missing id
- * and a loader that returns a different engine are both programming errors at the
+ * Answers the erased `EngineRuntime`, because the id alone does not say what the
+ * engine reads or writes: a caller that needs the value type either asks
+ * `findEngines({ writes })` or holds the engine's own interface. A missing id and
+ * a loader that returns a different engine are both programming errors at the
  * binding site, so they throw instead of resolving to `undefined`.
  */
 export async function resolveEngine(id: string): Promise<EngineRuntime> {

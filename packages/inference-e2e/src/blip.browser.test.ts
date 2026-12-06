@@ -19,6 +19,7 @@
  * is why this engine needs WebGPU rather than falling back to WASM.
  */
 
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { createLocalVisionEngine, LOCAL_VISION_ENGINE_MANIFEST } from '@proj-airi/inference-transformers/blip/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -76,7 +77,7 @@ else {
           throw new Error('canvas.toBlob returned null')
         const imageUrl = URL.createObjectURL(png)
 
-        tags = expectOk(await engine.convert({ imageUrl }), 'caption the image')
+        tags = await settle(engine.invoke({ imageUrl }))
         URL.revokeObjectURL(imageUrl)
         stamp(`tags: ${tags.slice(0, 120)}`, startedAt)
         await preserveText('blip', 'tags', tags)

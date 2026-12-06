@@ -16,6 +16,7 @@ import {
   POCKET_TTS_DEFAULT_MODEL,
   POCKET_TTS_ENGINE_MANIFEST,
 } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
+import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
@@ -38,11 +39,13 @@ beforeAll(async () => {
   activationDetails = activation.details
   stamp(`pocket tts ready: ${JSON.stringify(activation.details)}`, startedAt)
 
-  const buffer = expectOk(await engine.convert({
+  // The contract answers decoded audio, `encodeWav` the container a player wants;
+  // the assertions below decode exactly that.
+  const buffer = encodeWav(await settle(engine.invoke({
     text: 'The quick brown fox jumps over the lazy dog.',
     voiceId: 'e2e-reference',
     promptAudioWaveform: speechLikeSignal(REFERENCE_RATE, 1),
-  }), 'synthesise a sentence with a reference voice')
+  })))
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
   await preserveWav('pocket-tts', 'fox-sentence', buffer)
@@ -76,11 +79,11 @@ describe('pocket tts', () => {
   })
 
   it('finishes in a resident state that a second call can reuse', async () => {
-    const second = expectOk(await engine.convert({
+    const second = encodeWav(await settle(engine.invoke({
       text: 'A second sentence.',
       voiceId: 'e2e-reference',
       promptAudioWaveform: speechLikeSignal(REFERENCE_RATE, 1),
-    }), 'synthesise a second sentence')
+    })))
 
     expect(decodeWav(second).durationSeconds).toBeGreaterThan(0.2)
   })

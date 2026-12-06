@@ -1,33 +1,32 @@
 /**
  * MOSS TTS (Nano) engine.
  *
- * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * text plus a voice in, one WAV artifact out. The worker streams PCM pieces and
- * may emit freshly encoded reference codes; the engine accumulates the former
- * into one buffer, persists the latter as a cache for the next call, and
- * answers the contract with the single artifact.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * text plus a voice in, one decoded audio clip out. `invoke` streams the
+ * worker's PCM pieces and may receive freshly encoded reference codes; it
+ * accumulates the former into one buffer, persists the latter as a cache for
+ * the next call, and answers the contract with the single artifact.
  *
  * Unlike the other engines so far this one does not ride `GpuWorkerHost`: MOSS
  * runs on WASM under its own mutex, so there is no GPU slot to arbitrate and no
  * device loss to promote. The contract does not require the host — only that the
- * engine answers `activate` and its kind's call.
+ * engine answers `activate` and `invoke`.
  */
 
 import type {
   AudioClip,
   ContractResult,
-  ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '@proj-airi/inference-sdk/contract'
-import { encodeWav, INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
@@ -53,15 +52,7 @@ export interface MossConvertInput {
   promptAudioCodes?: number[][]
 }
 
-export interface MossEngine extends ConvertEngine<MossConvertInput, ArrayBuffer> {
-  /**
-   * The same answer as `convert`, as the one stream every engine answers.
-   *
-   * The artifact is decoded audio, not a container: the worker streams samples
-   * and `convert` wraps them in a WAV, which is a playback format rather than
-   * what the engine produced.
-   */
-  invoke: (input: MossConvertInput, options?: EngineInvokeOptions) => EngineStream<'audio'>
+export interface MossEngine extends InferenceEngine<'audio', MossConvertInput> {
   /** Load the resident weights (OPFS cache first, Hugging Face otherwise). */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
@@ -291,22 +282,6 @@ export function createMossEngine(): MossEngine {
     }
   }
 
-  /**
-   * The WAV a caller plays, encoded from the clip the engine produced.
-   *
-   * Kept as the kind's method while the four kind interfaces are retired; it is
-   * one header and an int16 conversion over the same samples `invoke` yields.
-   */
-  async function convert(
-    input: MossConvertInput,
-    options?: EngineInvokeOptions,
-  ): Promise<ContractResult<ArrayBuffer>> {
-    const clip = await convertClip(input, options)
-    if (!clip.ok)
-      return clip
-    return { ok: true, value: encodeWav(clip.value) }
-  }
-
   function terminate(): void {
     host.terminate()
   }
@@ -314,7 +289,6 @@ export function createMossEngine(): MossEngine {
   return {
     manifest: MOSS_ENGINE_MANIFEST,
     activate,
-    convert,
     invoke: unary<'audio', MossConvertInput, AudioClip>(convertClip),
     terminate,
     get state() { return state },

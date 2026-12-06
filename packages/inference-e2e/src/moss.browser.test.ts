@@ -13,6 +13,7 @@
  */
 
 import { createMossEngine, MOSS_ENGINE_MANIFEST, MOSS_MODEL_ID } from '@proj-airi/inference-onnxruntime/moss/client'
+import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
@@ -35,14 +36,16 @@ beforeAll(async () => {
   activationDetails = activation.details
   stamp(`moss ready: ${JSON.stringify(activation.details)}`, startedAt)
 
-  const buffer = expectOk(await engine.convert({
+  // The contract answers decoded audio; `encodeWav` is the container a player
+  // consumes, and the assertions below decode exactly that.
+  const buffer = encodeWav(await settle(engine.invoke({
     text: 'The quick brown fox jumps over the lazy dog.',
     voiceId: 'Junhao',
     cpuThreads: CPU_THREADS,
     attentionBackend: 'sdpa',
     samplingMode: 'fixed',
     voiceCloneMaxTokens: 75,
-  }), 'synthesise a sentence')
+  })))
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
   await preserveWav('moss', 'fox-sentence', buffer)
@@ -75,17 +78,15 @@ describe('moss tts', () => {
   })
 
   it('refuses a voice the model does not have, instead of synthesising garbage', async () => {
-    const result = await engine.convert({
+    const refused = settle(engine.invoke({
       text: 'This voice does not exist.',
       voiceId: 'no-such-voice',
       cpuThreads: CPU_THREADS,
       attentionBackend: 'sdpa',
       samplingMode: 'fixed',
       voiceCloneMaxTokens: 75,
-    })
+    }))
 
-    expect(result.ok).toBe(false)
-    if (!result.ok)
-      expect(result.error.message).toMatch(/voice|preset/i)
+    await expect(refused).rejects.toThrow(/voice|preset/i)
   })
 })

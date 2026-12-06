@@ -4,6 +4,7 @@ import { defineStreamInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, RESTART_DELAY_MS, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { whisperLoadEvent, whisperTranscribeEvent } from '@proj-airi/inference-sdk/contract'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
@@ -128,9 +129,9 @@ describe('whisper engine - lifecycle', () => {
     const { createWhisperEngine } = await import('./client')
     const engine = createWhisperEngine(WORKER_URL)
 
-    const result = await engine.convert({ audioFloat32: new Float32Array(), language: 'en' })
-
-    expect(result).toMatchObject({ ok: false, error: { message: 'Model not loaded. Call activate() first.' } })
+    await expect(settle(engine.invoke({ audioFloat32: new Float32Array(), language: 'en' })))
+      .rejects
+      .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
     expect(engine.state).toBe('idle')
   })
 
@@ -288,8 +289,8 @@ describe('whisper engine - transcribe stream completion', () => {
         results.push(...event.output.text)
     })
 
-    const result = await engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
-    expect(result).toEqual({ ok: true, value: 'hello world' })
+    const result = await settle(engine.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
+    expect(result).toBe('hello world')
     // The UI stream still fires the terminal event the contract does not carry.
     expect(results).toEqual(['hello world'])
     expect(engine.state).toBe('ready')
@@ -336,9 +337,9 @@ describe('whisper engine - transcribe stream completion', () => {
         errors.push(event.payload)
     })
 
-    const result = await engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
-    expect(result).toMatchObject({ ok: false, error: { code: 'INFERENCE_FAILED' } })
-    expect(result.ok === false && result.error.message).toContain('whisper transcribe stream ended without a result')
+    await expect(settle(engine.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })))
+      .rejects
+      .toMatchObject({ code: 'INFERENCE_FAILED', message: expect.stringContaining('whisper transcribe stream ended without a result') })
     expect(engine.state).toBe('error')
     expect(errors).toHaveLength(1)
     expect(errors[0].code).toBe('INFERENCE_FAILED')
@@ -392,7 +393,7 @@ describe('whisper engine - transcribe worker crash', () => {
         errors.push(event.payload)
     })
 
-    const converting = engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
+    const converting = settle(engine.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
 
     // Wait until the progress chunk has drained and the stream is genuinely
     // parked awaiting the (never-arriving) result before the crash lands.
@@ -408,8 +409,8 @@ describe('whisper engine - transcribe worker crash', () => {
 
     // Must settle promptly via microtasks — no fake-timer advance, no long wait.
     // A hang here means the slot was never released.
-    const result = await converting
-    expect(result.ok).toBe(false)
+    const failure = await converting.catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(Error)
     expect(engine.state).toBe('error')
     expect(errors).toHaveLength(1)
   })
@@ -455,15 +456,19 @@ describe('whisper engine - transcribe inactivity timeout', () => {
         errors.push(event.payload)
     })
 
-    const converting = engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
+    // The expectation is attached before the clock moves: the deadline rejects the
+    // invoke inside `advanceTimersByTimeAsync`, and a rejection observed only
+    // afterwards is reported as an unhandled one.
+    const timedOut = expect(settle(engine.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })))
+      .rejects
+      .toMatchObject({ code: 'TIMEOUT' })
 
     // No progress arrives, so advancing past the first-output deadline trips the
     // timeout. advanceTimersByTimeAsync also flushes the microtasks that carry
     // the invoke to the (hanging) worker handler.
     await vi.advanceTimersByTimeAsync(TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK)
 
-    const result = await converting
-    expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    await timedOut
 
     // The wedged worker was torn down and a restart scheduled (handleWorkerError).
     expect(worker.terminate).toHaveBeenCalled()
@@ -502,9 +507,11 @@ describe('whisper engine - transcribe inactivity timeout', () => {
     expect(engine.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
 
-    const converting = engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
+    const timedOut = expect(settle(engine.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })))
+      .rejects
+      .toMatchObject({ code: 'TIMEOUT' })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK)
-    expect(await converting).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } })
+    await timedOut
     expect(engine.state).toBe('error')
 
     // Advance past the restart backoff: the host respawns a fresh worker (#2)
@@ -514,8 +521,8 @@ describe('whisper engine - transcribe inactivity timeout', () => {
     expect(engine.state).toBe('idle')
 
     // The next transcribe re-acquires the model on demand, then transcribes.
-    const result = await engine.convert({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })
-    expect(result).toEqual({ ok: true, value: 'recovered' })
+    const result = await settle(engine.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
+    expect(result).toBe('recovered')
     expect(engine.state).toBe('ready')
 
     engine.terminate()

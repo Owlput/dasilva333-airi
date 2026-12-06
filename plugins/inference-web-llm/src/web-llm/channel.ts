@@ -6,7 +6,7 @@
  *
  * The elected Leader (typically mainWindow) hosts the physical
  * createWebLlmEngine() and is the only window that allocates VRAM. Secondary
- * windows proxy `activate` and `generate` over the
+ * windows proxy `activate` and `invoke` over the
  * 'airi:inference:web-llm' BroadcastChannel and answer in the same contract
  * shapes — a follower's call is indistinguishable from a leader's, down to the
  * failure code, because the leader's `ContractFailure` is what crosses the wire.
@@ -71,7 +71,7 @@ export function isMainWindow(): boolean {
 /**
  * Creates a single-owner WebLLM engine:
  * - If running in mainWindow (or if no leader is detected), acts as Leader hosting the real Web Worker.
- * - If running in a secondary window, acts as a Client proxying activate/generate over BroadcastChannel.
+ * - If running in a secondary window, acts as a Client proxying activate/invoke over BroadcastChannel.
  */
 export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: boolean }): Promise<WebLlmEngine> {
   if (typeof BroadcastChannel === 'undefined') {
@@ -192,15 +192,17 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
         let text: string | null = null
         let failure: ContractFailure | null = null
         try {
-          for await (const item of localEngine.generate(msg.request, { signal: abortController.signal })) {
-            if (item.type === 'delta')
-              channel.postMessage({ type: 'generate-delta', requestId: msg.requestId, text: item.text })
-            else if (item.type === 'progress')
-              channel.postMessage({ type: 'generate-progress', requestId: msg.requestId, payload: item.progress })
-            else if (item.type === 'error')
-              failure = item.error
-            else
+          for await (const item of localEngine.invoke(msg.request, {
+            signal: abortController.signal,
+            // Progress is not an item, so it crosses as its own wire message.
+            onProgress: (progress) => {
+              channel.postMessage({ type: 'generate-progress', requestId: msg.requestId, payload: progress })
+            },
+          })) {
+            if (item.done)
               text = item.value
+            else
+              channel.postMessage({ type: 'generate-delta', requestId: msg.requestId, text: item.value })
           }
         }
         catch (error) {
@@ -236,9 +238,8 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
         broadcastState()
         return result
       },
-      // Delegate lazily: the leader's own callers iterate the same engine stream
+      // Delegate lazily: the leader's own callers iterate the same `invoke` stream
       // the channel forwards to followers.
-      generate: (request, invocation) => localEngine.generate(request, invocation),
       invoke: (request, invocation) => localEngine.invoke(request, invocation),
       terminate: () => {
         localEngine.terminate()
@@ -391,7 +392,6 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
     // without spawning a worker of its own.
     manifest: WEB_LLM_ENGINE_MANIFEST,
     activate,
-    generate,
     // The proxy's own stream, built from the deltas the leader broadcasts: a
     // follower answers the same shape as the leader it is standing in for.
     invoke: fromText(generate),

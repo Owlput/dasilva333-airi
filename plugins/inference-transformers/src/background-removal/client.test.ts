@@ -4,6 +4,7 @@ import { defineInvokeHandler, defineStreamInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, RESTART_DELAY_MS } from '@proj-airi/inference-sdk/constants'
 import { backgroundRemovalLoadEvent, backgroundRemovalProcessEvent } from '@proj-airi/inference-sdk/contract'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
@@ -138,8 +139,9 @@ describe('background removal engine - lifecycle', () => {
     // mask application) handling needs coverage.
     const fakeImage = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData
 
-    const result = await engine.convert(fakeImage)
-    expect(result).toMatchObject({ ok: false, error: { message: 'Model not loaded. Call activate() first.' } })
+    await expect(settle(engine.invoke(fakeImage)))
+      .rejects
+      .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
     expect(engine.state).toBe('idle')
   })
 
@@ -256,7 +258,7 @@ describe('background removal engine - worker error during processing', () => {
     // mode. Removal condition: move to a *.browser.test.ts if real ImageData
     // (alpha mask application) handling needs coverage.
     const fakeImage = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData
-    const processing = engine.convert(fakeImage)
+    const processing = settle(engine.invoke(fakeImage))
 
     // Wait until the invoke has reached the (gated) worker handler so the
     // engine has committed to state === 'processing'.
@@ -270,15 +272,16 @@ describe('background removal engine - worker error during processing', () => {
     expect(engine.state).toBe('error')
 
     rejectProcess(new Error('worker died'))
-    expect((await processing).ok).toBe(false)
+    await expect(processing).rejects.toBeInstanceOf(Error)
 
     // The catch must not resurrect 'ready' over the host's 'error'.
     expect(engine.state).toBe('error')
 
     // A later call must fail the ready-state guard instead of dispatching to the
     // dead worker.
-    const after = await engine.convert(fakeImage)
-    expect(after).toMatchObject({ ok: false, error: { message: 'Model not loaded. Call activate() first.' } })
+    await expect(settle(engine.invoke(fakeImage)))
+      .rejects
+      .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
 
     // Cancel the pending restart timer the crash armed so it cannot spawn an
     // orphan worker after the test.

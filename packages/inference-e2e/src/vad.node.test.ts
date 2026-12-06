@@ -13,7 +13,7 @@
  * literally, including `config: { model_type: 'custom' }`: that is what makes the
  * library skip the repository's `config.json` and treat the graph as custom.
  * What this cannot prove is anything at the worker boundary (the client, the
- * transfer, the `MeasureEngine` stream) — those stay in the browser suite.
+ * transfer, the `invoke` stream) — those stay in the browser suite.
  */
 
 import type { PreTrainedModel } from '@huggingface/transformers'

@@ -1,13 +1,15 @@
 /**
  * Small helpers shared by every engine suite.
  *
- * The engine interfaces return `ContractResult` rather than throwing, so a
- * failing assertion has to print the engine's own code and message — otherwise a
- * 30-second model load fails as `expected false to be true`. These helpers make
- * the failure say what happened.
+ * An engine answers one stream of `{ value, done }`, and a load or a call that
+ * fails rejects with an `InferenceContractError` carrying the engine's own code
+ * and message — otherwise a 30-second model load fails as `expected false to be
+ * true`. These helpers make the failure say what happened, and collect a stream
+ * into the buckets a suite asserts on.
  */
 
-import type { ContractResult, GenerateEvent } from '@proj-airi/inference-sdk/engine-contract'
+import type { ContractResult, EngineStream, Modality } from '@proj-airi/inference-sdk/engine-contract'
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 /** Unwrap a contract result, failing with the engine's own code and message. */
 export function expectOk<T>(result: ContractResult<T>, what: string): T {
@@ -28,43 +30,46 @@ export function stamp(label: string, startedAt: number): void {
   console.info(`[inference-e2e] ${label} (+${elapsed(startedAt)})`)
 }
 
-export interface GeneratorRun<T> {
-  /** Every incremental text piece the stream produced. */
-  deltas: string[]
-  /** The terminal artifact, or `undefined` when the stream failed first. */
+export interface StreamRun<T> {
+  /** Every item the stream yielded before its final one — deltas, in order. */
+  items: T[]
+  /** The item marked `done`, or `undefined` when the stream ended without one. */
   value: T | undefined
-  /** The failure the stream reported, if any. */
-  error: GenerateEvent<T> extends { type: 'error', error: infer E } ? E : never
-  /** How many progress events arrived. */
+  /** How many progress reports the call saw. */
   progressEvents: number
-  /** The message of each progress event, in order; engines log through these. */
+  /** The message of each progress report, in order; engines log their stages through these. */
   progressMessages: string[]
 }
 
 /**
- * Drain a generator into buckets.
+ * Drain an engine stream into the buckets a suite asserts on.
  *
- * A generator that ends without a `result` is a contract violation, not an empty
- * answer, and this keeps those apart: `value === undefined && error === undefined`
- * is exactly that violation, which a caller can assert on.
+ * The callback opens the stream because progress is an option of the `invoke` that
+ * created it, never an item of the stream itself: that option is the only channel,
+ * so it has to be handed in at the call.
+ *
+ * A stream that ends without a `done` item answers `value: undefined`, which is a
+ * contract violation a caller can assert on. A call that fails rejects and fails
+ * the test with the engine's own code and message.
  */
-export async function collectGenerated<T>(events: AsyncIterable<GenerateEvent<T>>): Promise<GeneratorRun<T>> {
-  const run: GeneratorRun<T> = { deltas: [], value: undefined, error: undefined as never, progressEvents: 0, progressMessages: [] }
-  for await (const event of events) {
-    if (event.type === 'delta') {
-      run.deltas.push(event.text)
-    }
-    else if (event.type === 'progress') {
-      run.progressEvents += 1
-      if (event.progress.message)
-        run.progressMessages.push(event.progress.message)
-    }
-    else if (event.type === 'error') {
-      run.error = event.error as never
-    }
-    else if (event.type === 'result') {
-      run.value = event.value
-    }
+export async function collectStream<M extends Modality, V>(
+  open: (onProgress: (progress: ProgressPayload) => void) => EngineStream<M, V>,
+): Promise<StreamRun<V>> {
+  const items: V[] = []
+  const progressMessages: string[] = []
+  let value: V | undefined
+  let progressEvents = 0
+
+  for await (const item of open((progress) => {
+    progressEvents += 1
+    if (progress.message)
+      progressMessages.push(progress.message)
+  })) {
+    if (item.done)
+      value = item.value
+    else
+      items.push(item.value)
   }
-  return run
+
+  return { items, value, progressEvents, progressMessages }
 }

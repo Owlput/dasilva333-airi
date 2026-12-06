@@ -12,6 +12,7 @@
  * it cannot be satisfied by a stub that returns a constant.
  */
 
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { getVADEngine, VAD_MODEL_ID } from '@proj-airi/vad/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -26,14 +27,14 @@ const FRAME_SIZE = 512
 
 const engine = getVADEngine()
 
-/** One frame in, one reading out: `measure` settles after a single value. */
+/**
+ * One frame in, one reading out.
+ *
+ * The stream never marks an item `done` — a measurement has no terminal answer —
+ * so `settle` answers its last reading, which is exactly what the app's VAD does.
+ */
 async function probability(frame: Float32Array): Promise<number> {
-  let reading: number | undefined
-  for await (const event of engine.measure({ buffer: frame, sampleRate: SAMPLE_RATE }))
-    reading = event.value
-  if (reading === undefined)
-    throw new Error('VAD measure ended without a reading')
-  return reading
+  return (await settle(engine.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }))).value
 }
 
 let silentMax = 0

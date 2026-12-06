@@ -1,11 +1,12 @@
 /**
  * Whisper ASR engine.
  *
- * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one audio clip in, one transcript out. The worker streams per-token progress
- * while transcribing; the engine turns that into the single artifact the
- * contract promises and re-emits the same progress as `WhisperEvent`s for
- * streaming UI, which is a UI concern the contract deliberately does not carry.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one audio
+ * clip in, one transcript out, as the single stream every engine answers. The
+ * worker streams per-token progress while transcribing; the engine turns that
+ * into the one artifact the invoke promises and re-emits the same progress as
+ * `WhisperEvent`s for streaming UI, which is a UI concern the contract
+ * deliberately does not carry.
  *
  * The engine owns the Whisper contract, the transcribe stream shape and the
  * event emission. Worker lifecycle, device-loss resilience and the GPU slot
@@ -15,12 +16,11 @@
 
 import type {
   ContractResult,
-  ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
@@ -59,7 +59,7 @@ export type WhisperState
     | 'error'
     | 'terminated'
 
-/** What a Whisper conversion reads: the clip (by reference or as PCM) and its language. */
+/** What a Whisper transcription reads: the clip (by reference or as PCM) and its language. */
 export interface WhisperTranscribeInput {
   /** Audio URL / data URL, when the worker should fetch it itself. */
   audio?: string
@@ -98,9 +98,7 @@ export type WhisperEvent
     | { type: 'inference-result', output: { text: string[] } }
     | { type: 'error', payload: { code: string, message: string } }
 
-export interface WhisperEngine extends ConvertEngine<WhisperTranscribeInput, string> {
-  /** The same answer as `convert`, as the one stream every engine answers. */
-  invoke: (input: WhisperTranscribeInput, options?: EngineInvokeOptions) => EngineStream<'text'>
+export interface WhisperEngine extends InferenceEngine<'text', WhisperTranscribeInput> {
   /** Load (or replace, or force-reload) the resident model. `model` is a Hugging Face repo. */
   activate: (options?: WhisperActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Subscribe to unified protocol events for streaming UI updates. Returns an unsubscribe function. */
@@ -271,7 +269,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
     }
   }
 
-  async function convert(
+  async function transcribe(
     input: WhisperTranscribeInput,
     options?: EngineInvokeOptions,
   ): Promise<ContractResult<string>> {
@@ -405,8 +403,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
   return {
     manifest: WHISPER_ENGINE_MANIFEST,
     activate,
-    convert,
-    invoke: unary<'text', WhisperTranscribeInput, string>(convert),
+    invoke: unary<'text', WhisperTranscribeInput, string>(transcribe),
     terminate: host.terminate,
     onMessage,
     get loaded() { return loaded },

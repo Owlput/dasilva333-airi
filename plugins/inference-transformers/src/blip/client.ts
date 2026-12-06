@@ -1,10 +1,10 @@
 /**
  * Local vision (BLIP / WD14 tagger) engine.
  *
- * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one image in, one caption out. The image is named by reference (URL, canvas
- * data URL or base64) and the worker reads it; nothing about the pixels crosses
- * the contract.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one image
+ * in, one caption out, as the single stream every engine answers. The image is
+ * named by reference (URL, canvas data URL or base64) and the worker reads it;
+ * nothing about the pixels crosses the contract.
  *
  * The engine owns the BLIP contract and the tagging thresholds. Worker
  * lifecycle, device-loss resilience and the GPU slot belong to the host
@@ -13,12 +13,11 @@
 
 import type {
   ContractResult,
-  ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -52,9 +51,7 @@ export interface BlipLoadedModel {
   device: string
 }
 
-export interface LocalVisionEngine extends ConvertEngine<BlipConvertInput, string> {
-  /** The same answer as `convert`, as the one stream every engine answers. */
-  invoke: (input: BlipConvertInput, options?: EngineInvokeOptions) => EngineStream<'text'>
+export interface LocalVisionEngine extends InferenceEngine<'text', BlipConvertInput> {
   /** Load (or replace) the resident tagger. `model` is a Hugging Face repo. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The load this engine settled on, or null before the first successful one. */
@@ -190,7 +187,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
     }
   }
 
-  async function convert(
+  async function captionImage(
     input: BlipConvertInput,
     options?: EngineInvokeOptions,
   ): Promise<ContractResult<string>> {
@@ -255,8 +252,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
   return {
     manifest: LOCAL_VISION_ENGINE_MANIFEST,
     activate,
-    convert,
-    invoke: unary<'text', BlipConvertInput, string>(convert),
+    invoke: unary<'text', BlipConvertInput, string>(captionImage),
     terminate: host.terminate,
     get loaded() { return loaded },
     get state() { return host.phase === 'busy' ? 'processing' : host.phase },

@@ -1,32 +1,32 @@
 /**
  * Kyutai Pocket TTS engine.
  *
- * Implements `ConvertEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * text plus a voice in, one WAV artifact out. The worker streams PCM and may
- * emit a freshly encoded voice embedding; the engine accumulates the first into
- * one buffer, persists the second, and answers the contract with the artifact.
+ * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
+ * text plus a voice in, one decoded audio clip out. `invoke` streams the
+ * worker's PCM and may receive a freshly encoded voice embedding; it accumulates
+ * the first into one buffer, persists the second, and answers the contract with
+ * the artifact.
  *
  * Like MOSS, this one does not ride `GpuWorkerHost` — Pocket TTS runs on WASM
  * under its own mutex — and the contract does not require it: an engine answers
- * `activate` and its kind's call, whatever it uses to stay alive.
+ * `activate` and `invoke`, whatever it uses to stay alive.
  */
 
 import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
 import type {
   AudioClip,
   ContractResult,
-  ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
-  EngineStream,
+  InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent } from '@proj-airi/inference-sdk/contract'
-import { encodeWav, INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
@@ -53,15 +53,7 @@ export interface PocketTtsConvertInput {
   predefinedVoiceName?: string
 }
 
-export interface PocketTtsEngine extends ConvertEngine<PocketTtsConvertInput, ArrayBuffer> {
-  /**
-   * The same answer as `convert`, as the one stream every engine answers.
-   *
-   * The artifact is decoded audio, not a container: the worker streams samples
-   * and `convert` wraps them in a WAV, which is a playback format rather than
-   * what the engine produced.
-   */
-  invoke: (input: PocketTtsConvertInput, options?: EngineInvokeOptions) => EngineStream<'audio'>
+export interface PocketTtsEngine extends InferenceEngine<'audio', PocketTtsConvertInput> {
   /** Load the weights for `model` (a language bundle); defaults to English. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
@@ -325,22 +317,6 @@ export function createPocketTtsEngine(): PocketTtsEngine {
     }
   }
 
-  /**
-   * The WAV a caller plays, encoded from the clip the engine produced.
-   *
-   * Kept as the kind's method while the four kind interfaces are retired; it is
-   * one header and an int16 conversion over the same samples `invoke` yields.
-   */
-  async function convert(
-    input: PocketTtsConvertInput,
-    options?: EngineInvokeOptions,
-  ): Promise<ContractResult<ArrayBuffer>> {
-    const clip = await convertClip(input, options)
-    if (!clip.ok)
-      return clip
-    return { ok: true, value: encodeWav(clip.value) }
-  }
-
   function terminate(): void {
     host.terminate()
     state = 'terminated'
@@ -349,7 +325,6 @@ export function createPocketTtsEngine(): PocketTtsEngine {
   return {
     manifest: POCKET_TTS_ENGINE_MANIFEST,
     activate,
-    convert,
     invoke: unary<'audio', PocketTtsConvertInput, AudioClip>(convertClip),
     terminate,
     get state() { return state },
