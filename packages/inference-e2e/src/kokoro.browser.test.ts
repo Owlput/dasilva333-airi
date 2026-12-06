@@ -17,6 +17,7 @@ import type { KokoroEngine } from '@proj-airi/inference-kokoro'
 import { getKokoroEngine, KOKORO_ENGINE_MANIFEST } from '@proj-airi/inference-kokoro'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { preserveWav } from './support/artifacts'
 import { expectOk, stamp } from './support/engine'
 import { decodeWav, peak } from './support/fixtures'
 
@@ -41,6 +42,7 @@ beforeAll(async () => {
   )
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
+  await preserveWav('kokoro', 'hello-sentence', buffer)
 
   const short = expectOk(
     await engine.convert({ text: 'Hi.', voice: 'af_heart' }),

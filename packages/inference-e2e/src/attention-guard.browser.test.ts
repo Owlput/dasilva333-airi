@@ -18,6 +18,7 @@
 import { createAttentionGuardEngine } from '@proj-airi/inference-transformers/attention-guard/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { preserveJson } from './support/artifacts'
 import { expectOk, stamp } from './support/engine'
 import { subjectCanvas, textCanvas, toPngBytes } from './support/fixtures'
 
@@ -84,6 +85,7 @@ beforeAll(async () => {
   }), 'decide on a changed frame with an error')
 
   stamp(`cascade: ${baseline.decision} -> ${repeated.decision} -> ${promoted.decision}`, startedAt)
+  await preserveJson('attention-guard', 'cascade', { baseline, repeated, promoted })
 }, 1_800_000)
 
 describe('the attention guard cascade', () => {

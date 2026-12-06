@@ -25,7 +25,7 @@ let runLock: Promise<unknown> = Promise.resolve()
 // Bundled wasm artifacts, one thread policy, one place — see `@proj-airi/onnx-runner`.
 ort.configureOrt()
 
-async function downloadFile(fileName: string, onProgress?: (loaded: number, total: number) => void): Promise<void> {
+async function downloadFile(fileName: string, onProgress?: (loaded: number, total: number) => void): Promise<Uint8Array> {
   const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${fileName}`
   const cache = await caches.open(LAYA_CACHE_NAME)
   const res = await fetch(fileUrl, { redirect: 'follow' })
@@ -43,10 +43,26 @@ async function downloadFile(fileName: string, onProgress?: (loaded: number, tota
     received += value.length
     onProgress?.(received, total)
   }
-  const blob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' })
-  await cache.put(fileUrl, new Response(blob, {
-    headers: { 'content-length': String(received), 'content-type': 'application/octet-stream' },
-  }))
+  const bytes = new Uint8Array(received)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  // NOTICE: a single Cache Storage entry this large (414 MB) is refused by
+  // Chromium under a restricted profile with "Unexpected internal error", even
+  // with `--unlimited-storage` and a quota several times the file. A *caching*
+  // failure must not become an engine outage, so the caller builds the session
+  // from these bytes; only the next run pays for the download again.
+  try {
+    await cache.put(fileUrl, new Response(bytes, {
+      headers: { 'content-length': String(received), 'content-type': 'application/octet-stream' },
+    }))
+  }
+  catch (error) {
+    console.warn(`[laya] could not cache ${fileName} (${(error as Error).message}); keeping it in memory only`)
+  }
+  return bytes
 }
 
 async function ensureSession(
@@ -68,20 +84,20 @@ async function ensureSession(
   const targetFile = precision === 'fp16' ? LAYA_FP16_MODEL_FILE : LAYA_INT8_MODEL_FILE
   const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${targetFile}`
   const cache = await caches.open(LAYA_CACHE_NAME)
-  let match = await cache.match(fileUrl)
-  if (!match) {
-    await downloadFile(targetFile, (loaded, total) => emit?.({
+  const cached = await cache.match(fileUrl)
+  let bytes: Uint8Array
+  if (cached) {
+    bytes = new Uint8Array(await cached.arrayBuffer())
+  }
+  else {
+    bytes = await downloadFile(targetFile, (loaded, total) => emit?.({
       kind: 'progress',
       payload: { phase: 'download', percent: total > 0 ? Math.round((loaded / total) * 100) : -1, message: targetFile, file: targetFile, loaded, total },
     }))
-    match = await cache.match(fileUrl)
-    if (!match)
-      throw new Error('Failed to retrieve Laya model from cache after download.')
   }
-  const buffer = await match.arrayBuffer()
-  if (buffer.byteLength < 50_000_000) {
+  if (bytes.byteLength < 50_000_000) {
     await cache.delete(fileUrl)
-    throw new Error(`Cached Laya model truncated (${buffer.byteLength} bytes). Evicted; retry load.`)
+    throw new Error(`Laya model is truncated (${bytes.byteLength} bytes). Evicted; retry load.`)
   }
 
   emit?.({ kind: 'progress', payload: { phase: 'compile', percent: -1, message: `Compiling ${targetFile} (${targetEp})...` } })
@@ -90,10 +106,10 @@ async function ensureSession(
   // (GetIndexFromName: InsertedPrecisionFreeCast not found); 'basic' skips it.
   const optLevel: 'basic' | 'all' = precision === 'fp16' ? 'basic' : 'all'
   try {
-    activeSession = await ort.InferenceSession.create(new Uint8Array(buffer), { executionProviders, graphOptimizationLevel: optLevel })
+    activeSession = await ort.InferenceSession.create(bytes, { executionProviders, graphOptimizationLevel: optLevel })
   }
   catch {
-    activeSession = await ort.InferenceSession.create(new Uint8Array(buffer), { executionProviders, graphOptimizationLevel: 'disabled' })
+    activeSession = await ort.InferenceSession.create(bytes, { executionProviders, graphOptimizationLevel: 'disabled' })
   }
   activePrecision = precision
   activeEp = targetEp

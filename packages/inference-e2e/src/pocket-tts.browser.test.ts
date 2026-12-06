@@ -18,6 +18,7 @@ import {
 } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { preserveWav } from './support/artifacts'
 import { expectOk, stamp } from './support/engine'
 import { decodeWav, peak, speechLikeSignal } from './support/fixtures'
 
@@ -44,6 +45,7 @@ beforeAll(async () => {
   }), 'synthesise a sentence with a reference voice')
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
+  await preserveWav('pocket-tts', 'fox-sentence', buffer)
 }, 1_800_000)
 
 describe('pocket tts', () => {

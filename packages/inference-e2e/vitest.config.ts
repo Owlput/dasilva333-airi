@@ -36,7 +36,7 @@ import { env } from 'node:process'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
-import { installModelCache } from './src/support/commands'
+import { installModelCache, saveArtifact } from './src/support/commands'
 
 const repo = resolve(import.meta.dirname, '..', '..')
 
@@ -137,7 +137,7 @@ export default defineConfig({
       // single-tenant by design, so files run one after another; a shared browser
       // is still worth it because Cache Storage and the disk cache survive.
       instances: [{ browser: 'chromium' }],
-      commands: { installModelCache },
+      commands: { installModelCache, saveArtifact },
     },
   },
 })

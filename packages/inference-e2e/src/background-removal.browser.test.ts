@@ -16,6 +16,7 @@
 import { createBackgroundRemovalEngine } from '@proj-airi/inference-transformers/background-removal/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { preserveImageData } from './support/artifacts'
 import { expectOk, stamp } from './support/engine'
 import { subjectCanvas, toImageData } from './support/fixtures'
 
@@ -34,6 +35,7 @@ beforeAll(async () => {
   input = toImageData(subjectCanvas(256, 256))
   output = expectOk(await engine.convert(input), 'remove the background')
   stamp('matte produced', startedAt)
+  await preserveImageData('background-removal', 'subject', output)
 })
 
 describe('modnet', () => {

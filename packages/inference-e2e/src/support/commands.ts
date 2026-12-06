@@ -30,12 +30,18 @@
 
 import type { BrowserCommandContext } from 'vitest/node'
 
+import { Buffer } from 'node:buffer'
 import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 
 import { defineBrowserCommand } from '@vitest/browser-playwright'
 
 import { describeTransport, downloadToFile } from './download'
 import { cachePathFor, isModelUrl } from './model-cache'
+
+/** Where preserved engine output lands: `packages/inference-e2e/artifacts/`, gitignored. */
+const ARTIFACTS_DIR = resolve(import.meta.dirname, '..', '..', 'artifacts')
 
 export interface CacheReport {
   /** Files answered from disk without touching the network. */
@@ -127,6 +133,57 @@ export const installModelCache = defineBrowserCommand(async (context: BrowserCom
 })
 
 /**
+ * One artifact the browser hands to Node to be written.
+ *
+ * The body crosses the command boundary base64-encoded because the transport is
+ * JSON: a `Uint8Array` does not survive it, and `Array.from(bytes)` for a 2 MB WAV
+ * would be a 20 MB array on the wire.
+ */
+export interface ArtifactWriteRequest {
+  suite: string
+  name: string
+  extension: string
+  base64: string
+}
+
+export interface ArtifactReceipt {
+  path: string
+  bytes: number
+}
+
+/**
+ * Keep a path segment inside `artifacts/`.
+ *
+ * The suite and name come from test code rather than from a network peer, but a
+ * name with a slash would silently create a directory, and this is the one place a
+ * test can write anywhere on disk.
+ */
+function safeSegment(value: string): string {
+  const cleaned = value.replace(/[^\w.-]+/g, '-').replace(/^[.-]+/, '')
+  return cleaned || 'artifact'
+}
+
+/**
+ * Write one generated artifact under `artifacts/<suite>/<name>.<extension>`.
+ *
+ * Idempotent in the useful sense: a run overwrites the previous artifact of the
+ * same name, so `artifacts/` always describes the latest run rather than growing a
+ * history of near-identical WAVs.
+ */
+export const saveArtifact = defineBrowserCommand(async (
+  _context: BrowserCommandContext,
+  write: ArtifactWriteRequest,
+): Promise<ArtifactReceipt> => {
+  const directory = join(ARTIFACTS_DIR, safeSegment(write.suite))
+  await mkdir(directory, { recursive: true })
+
+  const bytes = Buffer.from(write.base64, 'base64')
+  const file = join(directory, `${safeSegment(write.name)}.${safeSegment(write.extension)}`)
+  await writeFile(file, bytes)
+  return { path: file, bytes: bytes.byteLength }
+})
+
+/**
  * The command the browser side of the suite can call.
  *
  * Declared here rather than in a `.d.ts` so the augmentation travels with the
@@ -136,5 +193,6 @@ export const installModelCache = defineBrowserCommand(async (context: BrowserCom
 declare module 'vitest/browser' {
   interface BrowserCommands {
     installModelCache: () => Promise<CacheReport>
+    saveArtifact: (write: ArtifactWriteRequest) => Promise<ArtifactReceipt>
   }
 }

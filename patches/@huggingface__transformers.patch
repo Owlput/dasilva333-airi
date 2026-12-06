@@ -10,19 +10,19 @@ index bbcc8933d81f85f0eb7ce54b9e4bcba9c38992c7..86320c185018610dac411f0240de3a12
 -            const ctx = createCanvasFunction(img.width, img.height).getContext('2d');
 -
 -            // Draw image to context
-+            let canvas = createCanvasFunction(img.width, img.height);
++            const { width, height } = img;
++            const canvas = createCanvasFunction(width, height);
 +            const ctx = canvas.getContext('2d');
              ctx.drawImage(img, 0, 0);
 -
 -            return new this(ctx.getImageData(0, 0, img.width, img.height).data, img.width, img.height, 4);
-+            const data = ctx.getImageData(0, 0, img.width, img.height).data;
++            const data = ctx.getImageData(0, 0, width, height).data;
 +            if (typeof img.close === 'function') {
 +                img.close();
 +            }
 +            canvas.width = 0;
 +            canvas.height = 0;
-+            canvas = null;
-+            return new this(data, img.width, img.height, 4);
++            return new this(data, width, height, 4);
  
          } else {
              // Use sharp.js to read (and possible resize) the image.
@@ -153,19 +153,19 @@ index 8158381bf49fa32a4fa8a3919807a0307c649ad0..c7f717c010f4aa4ee8e5cd35ba56004c
 -            const ctx = createCanvasFunction(img.width, img.height).getContext('2d');
 -
 -            // Draw image to context
-+            let canvas = createCanvasFunction(img.width, img.height);
++            const { width, height } = img;
++            const canvas = createCanvasFunction(width, height);
 +            const ctx = canvas.getContext('2d');
              ctx.drawImage(img, 0, 0);
 -
 -            return new this(ctx.getImageData(0, 0, img.width, img.height).data, img.width, img.height, 4);
-+            const data = ctx.getImageData(0, 0, img.width, img.height).data;
++            const data = ctx.getImageData(0, 0, width, height).data;
 +            if (typeof img.close === 'function') {
 +                img.close();
 +            }
 +            canvas.width = 0;
 +            canvas.height = 0;
-+            canvas = null;
-+            return new this(data, img.width, img.height, 4);
++            return new this(data, width, height, 4);
  
          } else {
              // Use sharp.js to read (and possible resize) the image.
@@ -296,19 +296,19 @@ index 54db7938f2eef6d2b32d697fb5b151c3cf29df01..3f7dd3d45d0011def6411b7d9ebc9b6b
 -            const ctx = createCanvasFunction(img.width, img.height).getContext('2d');
 -
 -            // Draw image to context
-+            let canvas = createCanvasFunction(img.width, img.height);
++            const { width, height } = img;
++            const canvas = createCanvasFunction(width, height);
 +            const ctx = canvas.getContext('2d');
              ctx.drawImage(img, 0, 0);
 -
 -            return new this(ctx.getImageData(0, 0, img.width, img.height).data, img.width, img.height, 4);
-+            const data = ctx.getImageData(0, 0, img.width, img.height).data;
++            const data = ctx.getImageData(0, 0, width, height).data;
 +            if (typeof img.close === 'function') {
 +                img.close();
 +            }
 +            canvas.width = 0;
 +            canvas.height = 0;
-+            canvas = null;
-+            return new this(data, img.width, img.height, 4);
++            return new this(data, width, height, 4);
  
          } else {
              // Use sharp.js to read (and possible resize) the image.

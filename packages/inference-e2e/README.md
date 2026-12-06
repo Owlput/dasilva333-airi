@@ -49,6 +49,28 @@ Set `AIRI_E2E_PROXY` (or `HTTPS_PROXY`) when the one-time downloads need a proxy
 or when the machine's DNS answers for `huggingface.co` are wrong — Chromium
 resolves over DoH and succeeds while Node's `getaddrinfo` does not.
 
+## The artifacts
+
+`artifacts/` (gitignored) holds what the models actually produced on the last run,
+one directory per suite. An assertion can say "2.5 s of audio, peak 0.4" and still
+pass against something that sounds like a modem, so the suites hand their output to
+`src/support/artifacts.ts`, which encodes it in the page and has the `saveArtifact`
+command write it in Node:
+
+```
+artifacts/kokoro/hello-sentence.wav               # the model's own bytes
+artifacts/kokoro/hello-sentence-waveform.png      # the same samples, drawn
+artifacts/background-removal/subject-alpha.png    # the matte, as grayscale
+artifacts/background-removal/subject-rgba.png     # the pixels the caller receives
+artifacts/whisper/transcript.txt                  # expected vs. heard
+artifacts/blip/tags.txt  artifacts/moondream/answer.txt  artifacts/laya/decision.json
+```
+
+Audio and images are preserved twice on purpose: the WAV is the artifact, the
+waveform is the part a reader can judge without a player; the RGBA is what a caller
+gets, the alpha is what the model wrote. Each run overwrites its own artifact, so
+the directory always describes the latest run rather than accumulating near-copies.
+
 ## Why the suites look the way they do
 
 - **Storage is cleared per file** (`src/support/browser-setup.ts`). Cache Storage
@@ -56,11 +78,21 @@ resolves over DoH and succeeds while Node's `getaddrinfo` does not.
   profile only gets a couple of gigabytes; without the reset, a later engine fails
   with "Quota exceeded" caused entirely by the runner.
 - **Skips carry a reason, defects are pinned.** A suite that cannot run says why
-  in its name. A known defect is written as `it.fails`, so it starts failing the
-  moment it is fixed. Today that is `blip` and `moondream`
-  (`RawImage.fromURL` returns a 0×0 image; pinned in
-  `src/capabilities.browser.test.ts`) and `laya` (a 414 MB Cache Storage entry does
-  not fit an ephemeral profile).
+  in its name. The two suites that still skip need a WebGPU adapter (`web-llm`,
+  `web-rwkv`) and say so; `blip` does not skip — without an adapter it runs a
+  smaller suite that asserts the tagger *refuses* to load with a message naming
+  WebGPU, which is the behaviour a GPU-less user actually meets. A known defect is
+  written as `it.fails`, so it starts failing the moment it is fixed — the one left
+  is Whisper's merged decoder on the WASM execution provider.
+- **Caching is an optimisation, not a precondition.** A throwaway Playwright
+  profile refuses any single Cache Storage entry above ~200 MB: 414 MB answers
+  "Unexpected internal error" at a 2.9 GB quota, as a blob or a stream, and even a
+  persistent profile only accepts it as a *streamed* put. The vitest provider has
+  no persistent-context path — it launches with `launch()`, which rejects
+  `--user-data-dir` — so `laya` (414 MB in one entry) builds its session from the
+  bytes it just downloaded when the cache refuses them. That costs one localhost
+  read per run instead of making the suite unrunnable, and it is the same
+  fallback a browser with a restricted storage backend gets.
 - **Assertions are about what the model produced**, not about a call returning.
   FlowMDM's suite reads the worker's own "session initialized" log line, because
   its fallback path returns correctly-shaped noise; the Whisper suite synthesises

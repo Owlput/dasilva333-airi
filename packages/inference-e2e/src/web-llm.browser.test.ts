@@ -18,6 +18,7 @@
 import { createWebLlmEngine, WEB_LLM_ENGINE_MANIFEST } from '@proj-airi/inference-web-llm/web-llm/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { preserveText } from './support/artifacts'
 import { collectGenerated, expectOk, stamp } from './support/engine'
 import { gpuFacts, gpuSkipReason } from './support/gpu'
 
@@ -52,6 +53,7 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
 
     run = await collect()
     stamp(`generated: "${run.value ?? JSON.stringify(run.error)}"`, startedAt)
+    await preserveText('web-llm', 'reply', String(run.value ?? run.error ?? ''))
   }, 2_400_000)
 
   it('declares itself a generator of text', () => {

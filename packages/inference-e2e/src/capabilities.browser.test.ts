@@ -96,18 +96,19 @@ describe('the test browser', () => {
     expect(fromCanvas.data.length).toBe(512 * 512 * 4)
   })
 
-  it.fails('decodes a PNG *URL* into a RawImage the same size', async () => {
+  it('decodes a PNG *URL* into a RawImage the same size', async () => {
     // The two engines that read an image from a URL (`blip`, `moondream`) call
-    // `RawImage.fromURL`. In this build it returns a RawImage of 0x0: the pixels
-    // are decoded (1,048,576 bytes) but the dimensions are lost, so the engine
-    // builds a zero-sized `ImageData` and throws
-    // `IndexSizeError: The source width is zero`. `fromCanvas` on the same canvas
-    // is correct, so it is the URL path, not the image or the decoder.
-    //
-    // `it.fails` pins it: when the library is fixed this test fails with
-    // "expected to fail, but passed", which is the signal to un-skip
-    // `blip.browser.test.ts` and `moondream.browser.test.ts`.
+    // `RawImage.fromURL`, and this used to return a RawImage of 0x0: the pixels
+    // were decoded (1,048,576 bytes) but the dimensions were lost, so the engine
+    // built a zero-sized `ImageData` and threw
+    // `IndexSizeError: The source width is zero`. The cause was ours, not the
+    // library's: `patches/@huggingface__transformers.patch` closed the
+    // `ImageBitmap` before reading its width and height back, and a closed bitmap
+    // reports 0. The patch now captures the dimensions before detaching, so this
+    // is a plain assertion again instead of an `it.fails` pin.
     const image = await RawImage.fromURL(subjectCanvas(512, 512).toDataURL('image/png'))
     expect(image.width).toBe(512)
+    expect(image.height).toBe(512)
+    expect(image.data.length).toBe(512 * 512 * 4)
   })
 })

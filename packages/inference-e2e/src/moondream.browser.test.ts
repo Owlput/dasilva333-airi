@@ -1,21 +1,21 @@
 /**
  * Moondream2, end to end.
  *
- * NOT RUN TODAY, for the reason recorded in `blip.browser.test.ts`: the engine
- * hands its image to `RawImage.fromURL`, which returns a `RawImage` of 0x0 in this
- * build of `@huggingface/transformers` (the pixels arrive, the dimensions do not).
- * The defect is pinned in `src/capabilities.browser.test.ts`; when it is fixed,
- * remove the `skip` and this suite runs the 1.57 GB load it is written for.
- *
- * What it is written to prove, once it runs: a 1.6B vision-language model answers
- * a question about a picture, on whichever device the engine settled on —the
- * dtype mix means "loaded" is not the same as "what was asked for", so the device
- * comes from the activation report rather than from an assumption.
+ * This suite did not run for a while because `RawImage.fromURL` returned a 0x0
+ * image: `patches/@huggingface__transformers.patch` closed the `ImageBitmap`
+ * before reading its width and height back, so the pixels arrived and the size did
+ * not. The decode is fixed (asserted in `capabilities.browser.test.ts`), so this
+ * now runs the 1.57 GB load it was written for. What it proves: a 1.6B
+ * vision-language model answers a question about a picture, on whichever device
+ * the engine settled on — the dtype mix means "loaded" is not the same as "what
+ * was asked for", so the device comes from the activation report rather than from
+ * an assumption.
  */
 
 import { createLocalMoondreamEngine, MOONDREAM_ENGINE_MANIFEST, MOONDREAM_MODEL_ID } from '@proj-airi/inference-transformers/moondream/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { preserveText } from './support/artifacts'
 import { collectGenerated, expectOk, stamp } from './support/engine'
 import { subjectCanvas } from './support/fixtures'
 
@@ -33,7 +33,7 @@ async function collect() {
   }))
 }
 
-describe.skip('moondream2 (blocked by RawImage.fromURL returning 0x0)', () => {
+describe('moondream2', () => {
   beforeAll(async () => {
     const startedAt = Date.now()
     const activation = expectOk(await engine.activate({ model: MOONDREAM_MODEL_ID }), 'activate moondream2')
@@ -42,6 +42,7 @@ describe.skip('moondream2 (blocked by RawImage.fromURL returning 0x0)', () => {
 
     run = await collect()
     stamp(`answer: "${run.value ?? JSON.stringify(run.error)}"`, startedAt)
+    await preserveText('moondream', 'answer', String(run.value ?? run.error ?? ''))
   }, 3_600_000)
 
   it('declares itself a generator that reads an image and writes text', () => {
