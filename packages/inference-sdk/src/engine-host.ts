@@ -10,9 +10,10 @@
  *
  * Two halves, because a worker cannot be spawned from inside itself:
  *
- * - **Main thread** — {@link createEngineContractClient}. Spawns through the
- *   app's injected worker source (`createEngineWorker(kind)`), wraps it in a
- *   `WorkerClient`, and returns typed operations. The `Worker` never escapes.
+ * - **Main thread** — {@link createEngineContractClient}. Binds the engine's own
+ *   spawn (`new Worker(new URL('./worker.ts', import.meta.url), …)`, written by
+ *   the engine) to a `WorkerClient` and returns typed operations. The engine
+ *   knows its entry point; the app and the SDK do not.
  * - **Worker** — {@link serveInferenceEngine}. Wraps `serveWorker` with the
  *   connection the worker can actually open, so a plugin's worker file is a
  *   handler table and nothing else.
@@ -26,32 +27,35 @@ import type { RestartPolicy, WorkerClient } from '@proj-airi/worker-sdk/client'
 import type { RuntimeOps, WorkerContract } from '@proj-airi/worker-sdk/contract'
 import type { ClientTransport, ServeConnection } from '@proj-airi/worker-sdk/transport/types'
 
-import type { InferenceEngineKind } from './runtime'
-
 import { createWorkerClient } from '@proj-airi/worker-sdk/client'
 import { serveWorker } from '@proj-airi/worker-sdk/serve'
 import { createEventaClientTransport } from '@proj-airi/worker-sdk/transport/eventa-main'
 import { createEventaServeConnection } from '@proj-airi/worker-sdk/transport/eventa-worker'
 
-import { createEngineWorker } from './runtime'
-
 /** What {@link createEngineContractClient} needs to bind a worker to a contract. */
-export interface EngineContractClientOptions<C extends WorkerContract> {
-  /** The worker spawn slot; the app maps it to a URL in `libs/inference/runtime.ts`. */
-  kind: InferenceEngineKind
+export type EngineContractClientOptions<C extends WorkerContract> = {
   contract: C
-  /**
-   * Replace the transport. Tests pass the in-memory one; production never does,
-   * because the point of the seam is that the engine does not choose a transport.
-   */
-  transport?: ClientTransport
   /**
    * Reconnect on death. Defaults to `worker-sdk`'s `0` — no restart — because a
    * `GpuWorkerHost` caller already supervises the worker. Raise it only for an
    * engine that owns its own lifecycle and has no host.
    */
   restart?: RestartPolicy
-}
+} & (
+  | {
+    /** The engine's own spawn, e.g. `() => new Worker(new URL('./worker.ts', import.meta.url))`. */
+    createWorker: () => Worker
+    transport?: undefined
+  }
+  | {
+    /**
+     * Replace the transport. Tests pass the in-memory one; production never does,
+     * because the point of the seam is that the engine does not choose a transport.
+     */
+    transport: ClientTransport
+    createWorker?: undefined
+  }
+)
 
 /**
  * Bind a worker to a contract, on the main thread.
@@ -63,12 +67,10 @@ export interface EngineContractClientOptions<C extends WorkerContract> {
 export function createEngineContractClient<C extends WorkerContract>(
   options: EngineContractClientOptions<C>,
 ): WorkerClient<C> {
-  const { kind, contract, transport, restart } = options
+  const { createWorker, contract, transport, restart } = options
   return createWorkerClient({
     contract,
-    transport: transport ?? createEventaClientTransport({
-      createWorker: () => createEngineWorker(kind),
-    }),
+    transport: transport ?? createEventaClientTransport({ createWorker }),
     restart,
   })
 }

@@ -24,9 +24,11 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
   MeasureEngine,
   MeasureEvent,
   MeasureManifest,
+  SignalSample,
 } from '@proj-airi/inference-sdk/engine-contract'
 import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/engines/vad'
 import type { AllocationToken } from '@proj-airi/inference-sdk/gpu-resource-coordinator'
@@ -36,7 +38,7 @@ import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { createRequestId, InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
 /** The one model this worker runs; the catalog is closed at it. */
@@ -73,7 +75,7 @@ export const VAD_ENGINE_MANIFEST: MeasureManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-transformers/vad/worker.ts' },
+  entry: { worker: '@proj-airi/vad/worker.ts' },
   catalog: {
     models: [{ id: VAD_MODEL_ID, label: 'Silero VAD (v4, ~2 MB)', meta: { sampleRate: 16000 } }],
   },
@@ -81,6 +83,15 @@ export const VAD_ENGINE_MANIFEST: MeasureManifest = {
 
 /** VAD as the app sees it: the contract members plus its lifecycle state. */
 export interface VadEngine extends MeasureEngine<VadMeasureInput, number> {
+  /**
+   * The same readings as `measure`, as the one stream every engine answers.
+   *
+   * Declared here rather than by extending `InferenceEngine`: a concrete engine
+   * already extends its kind's interface, and the two `manifest` declarations
+   * (`MeasureManifest` vs `InferenceEngineManifest`) are not *identical*, which
+   * TypeScript refuses to merge.
+   */
+  invoke: (input: VadMeasureInput, options?: EngineInvokeOptions) => EngineStream<'signal', SignalSample>
   /** Load the model. `model` is the catalog id; any other id is refused. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -106,7 +117,7 @@ export function createVADEngine(): VadEngine {
   const host = createGpuWorkerHost({
     modelId: VAD_MODEL_ID,
     createWorker: () => {
-      const worker = createEngineWorker('vad')
+      const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
       worker.addEventListener('error', () => {
         phase = 'error'
         operationMutex.cancel()
@@ -345,6 +356,17 @@ export function createVADEngine(): VadEngine {
   return {
     manifest: VAD_ENGINE_MANIFEST,
     activate,
+    /**
+     * The same readings as `measure`, as the one stream every engine answers.
+     *
+     * `at` is -1 because a continuous stream has no end to normalize against, and
+     * `value` is already the probability the measure reports. Nothing marks an
+     * item `done`: this stream never completes.
+     */
+    async* invoke(input: VadMeasureInput, options?: EngineInvokeOptions) {
+      for await (const reading of measure(input, options))
+        yield { value: { at: -1 as const, value: reading.value }, done: false }
+    },
     measure,
     terminate,
     get loaded() { return loaded },

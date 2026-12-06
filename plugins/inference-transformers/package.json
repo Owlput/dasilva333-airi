@@ -17,7 +17,6 @@
   },
   "exports": {
     "./whisper/worker.ts": "./src/whisper/worker.ts",
-    "./vad/worker.ts": "./src/vad/worker.ts",
     "./blip/worker.ts": "./src/blip/worker.ts",
     "./moondream/worker.ts": "./src/moondream/worker.ts",
     "./attention-guard/worker.ts": "./src/attention-guard/worker.ts",

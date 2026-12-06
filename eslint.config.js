@@ -92,6 +92,7 @@ export default defineConfig({
   files: ['**/*.{ts,tsx,vue,js,mjs,cjs}'],
   ignores: [
     'packages/onnx-runner/**',
+    'packages/onnx-runner-node/**',
     '**/node_modules/**',
     '**/assets/js/**',
     '**/.cache/**',
@@ -145,6 +146,8 @@ export default defineConfig({
           'onnxruntime-node/*',
           'onnxruntime-common',
           'onnxruntime-common/*',
+          '@proj-airi/onnx-runner-node',
+          '@proj-airi/onnx-runner-node/*',
         ],
         message: 'Load an engine instead: register it in `libs/inference/engines.ts` and resolve it by capability. Framework packages belong to `plugins/inference-*`, behind the worker boundary.',
       }],

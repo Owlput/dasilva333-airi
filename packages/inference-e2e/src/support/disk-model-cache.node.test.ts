@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net'
 
-import type { DiskModelCache } from './node-model-cache'
+import type { DiskModelCache } from './disk-model-cache'
 
 import { Buffer } from 'node:buffer'
 import { existsSync } from 'node:fs'
@@ -17,7 +17,7 @@ import {
   describeDownloadTransport,
   downloadModelFile,
   modelCachePath,
-} from './node-model-cache'
+} from './disk-model-cache'
 
 const MODEL_URL = new URL(
   'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx?download=true',

@@ -1,11 +1,13 @@
-import type { ConvertEngine, GenerateEngine } from './lifecycle'
-import type { ConvertManifest, GenerateManifest } from './manifest'
+import type { ConvertEngine, DecideEngine, GenerateEngine } from './lifecycle'
+import type { ConvertManifest, DecideManifest, GenerateManifest } from './manifest'
+import type { InferenceEngine } from './stream'
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import { INFERENCE_ENGINE_CONTRACT_VERSION } from './manifest'
 import {
   findEngineManifests,
+  findEngines,
   getEngineManifest,
   hasEngine,
   listEngineManifests,
@@ -14,6 +16,7 @@ import {
   resetEngineRegistry,
   resolveEngine,
 } from './registry'
+import { settle } from './stream'
 
 function convertManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest {
   return {
@@ -30,6 +33,7 @@ function convertManifest(overrides: Partial<ConvertManifest> = {}): ConvertManif
     statefulness: 'stateless',
     requirements: { wasm: true, worker: true },
     entry: { worker: '@proj-airi/inference-kokoro/kokoro/worker.ts' },
+    catalog: { models: [{ id: 'stub-model' }] },
     ...overrides,
   }
 }
@@ -49,6 +53,7 @@ function generateManifest(overrides: Partial<GenerateManifest> = {}): GenerateMa
     statefulness: 'stateless',
     requirements: { webgpu: true, opfs: true, worker: true },
     entry: { worker: '@proj-airi/inference-web-rwkv/web-rwkv/worker.ts' },
+    catalog: { models: [{ id: 'stub-model' }] },
     ...overrides,
   }
 }
@@ -57,6 +62,34 @@ function convertEngine(manifest: ConvertManifest): ConvertEngine<string, Uint8Ar
   return {
     manifest,
     convert: async () => ({ ok: true, value: new Uint8Array() }),
+    terminate: () => {},
+  }
+}
+
+function decideManifest(overrides: Partial<DecideManifest> = {}): DecideManifest {
+  return {
+    id: 'stub-laya',
+    kind: 'decide',
+    name: 'Stub Laya',
+    engineVersion: '0.0.0',
+    contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+    reads: ['text'],
+    writes: 'label',
+    shape: 'unary',
+    residency: 'resident',
+    determinism: 'deterministic',
+    statefulness: 'stateless',
+    requirements: { wasm: true, worker: true },
+    entry: { worker: '@proj-airi/inference-onnxruntime/laya/worker.ts' },
+    catalog: { models: [{ id: 'stub-model' }] },
+    ...overrides,
+  }
+}
+
+function decideEngine(manifest: DecideManifest): DecideEngine<string, unknown> {
+  return {
+    manifest,
+    decide: async () => ({ ok: true, value: undefined }),
     terminate: () => {},
   }
 }
@@ -126,6 +159,50 @@ describe('engine registry', () => {
     expect(findEngineManifests({ residency: 'resident' })).toHaveLength(2)
     expect(findEngineManifests({ residency: 'perCall' })).toEqual([])
     expect(findEngineManifests({ determinism: 'deterministic' }).map(m => m.id)).toEqual(['stub-tts'])
+  })
+
+  it('answers resolvable engines, with the iterator narrowed by the query', async () => {
+    // The manifest says audio; the loader answers an engine that streams a clip. The
+    // query's literal `writes` decides the value type, so nothing here names an
+    // engine and the artifact is `AudioClip` rather than `unknown`.
+    const manifest = convertManifest()
+    const clip = { samples: new Float32Array([0, 0.5]), sampleRate: 24000, channels: 1 }
+    const streamable = Object.assign(convertEngine(manifest), {
+      async* invoke() {
+        yield { value: clip, done: true }
+      },
+    })
+    registerEngine({ manifest, load: () => streamable })
+
+    const found = await findEngines({ writes: 'audio' })
+
+    expectTypeOf(found).toEqualTypeOf<InferenceEngine<'audio'>[]>()
+    expect(found.map(engine => engine.manifest.id)).toEqual(['stub-tts'])
+    await expect(settle(found[0].invoke('hello'))).resolves.toEqual(clip)
+  })
+
+  it('answers the erased floor for a label, which the caller narrows itself', async () => {
+    // A decision is a structured record, not a string, so the modality's value is
+    // `unknown`: the query cannot know which set the engine answers from. An engine
+    // narrows it for a caller that holds the engine's own type; one that arrived by
+    // capability does the narrowing, and `unknown` is what forces it to be explicit.
+    const manifest = decideManifest()
+    const decision = { choice: 'ignore' as const, confidence: 0.9 }
+    const streamable = Object.assign(decideEngine(manifest), {
+      async* invoke() {
+        yield { value: decision, done: true }
+      },
+    })
+    registerEngine({ manifest, load: () => streamable })
+
+    const [decider] = await findEngines({ writes: 'label' })
+    const outcome = await settle(decider.invoke({ state: 'frame', questions: {} }))
+
+    expectTypeOf(outcome).toEqualTypeOf<unknown>()
+    // The narrowing the consumer writes — and the reason the artifact type exists:
+    // the stream said "some outcome", so the fields are only readable once narrowed.
+    expect((outcome as { choice: string }).choice).toBe('ignore')
+    expect(outcome).toEqual(decision)
   })
 
   it('treats reads as coverage, so a multimodal engine answers a single-modality request', () => {

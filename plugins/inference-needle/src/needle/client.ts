@@ -28,19 +28,43 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
   GenerateEngine,
   GenerateEvent,
   GenerateManifest,
 } from '@proj-airi/inference-sdk/engine-contract'
 
-import { isNeedleModelCached } from '@proj-airi/inference-sdk/cache-utils'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
+import { fromGenerate, INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker } from '@proj-airi/inference-sdk/runtime'
 
 /** Which probe to run. */
 export type NeedleProbe = 'reaction' | 'pivot'
+
+/**
+ * The one asset this engine loads, and the id its catalog publishes.
+ *
+ * It is also the key the host's `needle` model store answers for, so it is
+ * written once here and never re-spelled at a call site.
+ */
+export const NEEDLE_MODEL_ID = 'needle-2'
+
+/**
+ * Whether this host's store already holds the Needle checkpoint.
+ *
+ * The store is the host's (`laya`, `needle`, `transformers` are all registered
+ * downstream); this engine only names itself. No store registered — a Node test
+ * lane, a host that never bound one — reads as "not cached".
+ */
+export async function isNeedleModelCached(): Promise<boolean> {
+  try {
+    return await getModelStore('needle')?.has(NEEDLE_MODEL_ID) ?? false
+  }
+  catch {
+    return false
+  }
+}
 
 /**
  * What a probe reads.
@@ -70,11 +94,23 @@ export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
   entry: { worker: '@proj-airi/inference-needle/needle/worker.ts' },
-  // No catalog: the worker ships exactly one bundled asset and offers no choice.
+  // One bundled asset, so one model: publishing itself is the same statement a
+  // multi-model engine makes, and a manifest without a catalog is not legal.
+  catalog: {
+    models: [{ id: NEEDLE_MODEL_ID, label: 'Needle 2 (bundled asset)' }],
+  },
 }
 
 /** Needle as the app sees it: the contract members plus the asset questions a UI asks. */
 export interface NeedleEngine extends GenerateEngine<NeedleGenerateInput, string | null> {
+  /**
+   * The same answer as `generate`, as the one stream every engine answers.
+   *
+   * Declared here rather than by extending `InferenceEngine`: a concrete engine
+   * already extends its kind's interface, and the two `manifest` declarations are
+   * not *identical*, which TypeScript refuses to merge.
+   */
+  invoke: (input: NeedleGenerateInput, options?: EngineInvokeOptions) => EngineStream<'text'>
   /**
    * Prepare the asset (`activate`).
    *
@@ -117,7 +153,7 @@ export function createNeedleEngine(): NeedleEngine {
   const host = createGpuWorkerHost({
     modelId: 'needle',
     createWorker: () => {
-      const worker = createEngineWorker('needle')
+      const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
       // A terminated engine that is asked to work again is a fresh one: the host
       // discarded the worker, so the phase is idle again.
       terminated = false
@@ -370,6 +406,9 @@ export function createNeedleEngine(): NeedleEngine {
   return {
     manifest: NEEDLE_ENGINE_MANIFEST,
     activate,
+    // An abstention has no text, and the modality value is a string: the erased
+    // boundary reads it as empty, and `generate` stays the way to see the null.
+    invoke: fromGenerate<'text', NeedleGenerateInput, string | null, string>(generate, value => value ?? ''),
     generate,
     isCached: () => isNeedleModelCached(),
     terminate,

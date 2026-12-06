@@ -9,12 +9,14 @@ This package is deliberately **not** in the root `vitest.config.ts` project list
 It launches a browser and downloads gigabytes of weights, so it runs on purpose.
 
 ```bash
-# CPU mode — no GPU adapter, so every engine takes its real WASM path.
+# CPU mode — the adapter is hidden, so every engine that has a CPU path takes its
+# real WASM path and the two that do not skip with a reason.
 # This is the mode CI can run and the mode a machine without a usable GPU gets.
 pnpm -F @proj-airi/inference-e2e test
 
-# GPU mode — full Chromium with a real adapter, for the engines with no CPU path
-# (web-llm, web-rwkv) and for the suites that need one (blip, whisper's round trip).
+# GPU mode — the same Chromium with a real adapter, for the engines with no CPU
+# path (web-llm, web-rwkv) and for the suites that need one (blip, whisper's
+# round trip).
 AIRI_E2E_GPU=1 pnpm -F @proj-airi/inference-e2e test
 
 # Node mode — the model half through onnxruntime-node: no browser, no Chromium.
@@ -64,16 +66,34 @@ spawns no browser: `onnxruntime-node` runs the same weights, and the suites mirr
 their browser counterparts' fixtures and assertions, so the same property is
 measured on both backends.
 
-It covers **six of the fourteen engines plus the embedding worker**: `vad`,
+It covers **eight of the fourteen engines plus the embedding worker**: `vad`,
 `embeddings`, `kokoro`, `whisper` (the Kokoro → Whisper round trip),
-`background-removal`, `moondream` and `attention-guard` (its CLIP stage). A warm
-run is 7 files / 29 tests in about 87 s on CPU and 62 s on the GPU.
+`background-removal`, `moondream`, `attention-guard` (its CLIP stage), and — since
+the runtime seam landed — `flowmdm` and `laya`. A warm run is 10 files / 47 tests
+in about 26 s on the CPU provider (the tenth file tests the harness's own disk
+cache).
 
 The rule for inclusion is whether the engine's **model stage is reachable from
 Node**: either it is a `@huggingface/transformers`/`kokoro-js` graph, or the engine
-already factors its model code into a browser-free module
-(`attention-guard/engine/vision.ts`, which the worker calls too). Nothing is
-re-implemented in a test file.
+factors its model code into a browser-free module (`attention-guard/engine/vision.ts`
+and `laya/model.ts`, which their workers call too). Nothing is re-implemented in a
+test file.
+
+The four ONNX-native engines are what that second half used to stop at, because
+`@proj-airi/onnx-runner` pins `onnxruntime-web` and a browser install must never
+carry a native addon. The Node half is therefore a **package of its own**,
+`@proj-airi/onnx-runner-node`: it mirrors `InferenceSession`, `Tensor` and
+`configureOrt()` over `onnxruntime-node`, translates the browser's word for
+acceleration (`webgpu`, `wasm`) into whatever the host configured, and asks the
+host for a URL's bytes so a warm disk cache answers instead of the network. It is
+separate rather than a subpath because `onnxruntime-node` ships platform binaries
+and its pin has to be reviewable on its own — a subpath would still be installed
+alongside the browser package. `vitest.node.config.ts` is the binding that says
+"run this lane on that package" — a build-time choice, like the alias each app
+carries so a plugin can serve its own worker — and the engines still import `@proj-airi/onnx-runner`
+without learning which package answered. `moss` and `pocket-tts` remain
+browser-only because their blocker is not the runtime: their models live behind
+OPFS and a vendored loader, not behind `InferenceSession`.
 
 That half exists for the cases where a browser is the wrong tool: CI without a
 Chromium download, a machine where a GPU run is minutes of waiting, and a
@@ -82,13 +102,13 @@ regression worth seeing in seconds rather than after a two-minute launch.
 What it cannot cover is everything above the model. The engine clients spawn web
 workers and depend on `navigator.gpu`, Cache Storage and OPFS, and a Node run would
 have caught neither the `RawImage` patch defect nor the integrated-GPU selection
-defect. Eight engines stay browser-only, for one of three reasons:
+defect. Six engines stay browser-only, for one of three reasons:
 
-- **Session constructed in ORT-web worker code** — `laya`, `moss`, `pocket-tts`,
-  `flowmdm`. Their loops and tokenizers are worth testing, but a Node port would
-  either duplicate that code or require a session seam in the engine *and* a
-  Node entrypoint for `@proj-airi/onnx-runner` (today it pins `onnxruntime-web`
-  only, by design). That is a production refactor, not a test addition.
+- **Model store is not the runtime** — `moss` and `pocket-tts` keep their weights
+  in OPFS behind a vendored loader and a streamed bundle. A Node port would mean a
+  filesystem store seam in the engine, which is a production refactor rather than
+  a test addition. (`laya` and `flowmdm` used to be in this group; the runtime
+  seam plus a browser-free model stage moved both out.)
 - **No CPU-capable weights** — `blip`'s tagger repositories ship no quantised
   export, which is why its browser suite is GPU-only.
 - **No browser-free runtime** — `web-llm` and `web-rwkv` are WebGPU runtimes, and
@@ -132,10 +152,12 @@ sequence on DirectML (the same bytes transcribe correctly on CPU), so pinning th
 provider keeps it measuring the graph the browser ships.
 
 The weights come from the same `model-cache/` tree the browser router fills. In
-Node there is no request to intercept, so the SDK's `node-model-cache` entry
+Node there is no request to intercept, so `./src/support/disk-model-cache.ts`
 installs the directory as transformers' own cache (`env.customCache`), keyed by
 the same full `https://huggingface.co/.../resolve/main/...` URL: one tree for both
 modes, and a miss is still downloaded once, streamed to a `.part` file and kept.
+It lives with the harness rather than in the SDK: the SDK says what a model store
+*is*, a host does the transferring.
 
 ## The artifacts
 

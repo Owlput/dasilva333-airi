@@ -19,6 +19,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -27,11 +28,11 @@ import { errorMessageFrom } from '@moeru/std'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, layaDecideEvent, layaLoadEvent, layaUnloadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
 export type LayaPrecision = 'int8' | 'fp16'
@@ -108,6 +109,15 @@ export interface LayaEngine extends DecideEngine<LayaDecideInput, LayaDecision> 
   activate: (options?: LayaActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Answer every question, activating (or reloading) the session it needs first. */
   decide: (input: LayaDecideInput, options?: LayaDecideOptions) => Promise<ContractResult<LayaDecision>>
+  /**
+   * The same answer as `decide`, as the one stream every engine answers.
+   *
+   * The decision is a structured record, not a string, so `ModalityValue.label`
+   * is the erased `unknown` floor: a caller holding this engine gets
+   * `LayaDecision` from the parameter here, and a caller that reached it by
+   * capability (`findEngines({ writes: 'label' })`) narrows it itself.
+   */
+  invoke: (input: LayaDecideInput, options?: EngineInvokeOptions) => EngineStream<'label', LayaDecision>
   /** Drop the worker-side session, keeping the client for a later activation. */
   unload: () => Promise<ContractResult<void>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -177,7 +187,7 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
     modelId: () => loaded ? `laya-${loaded.precision}` : MODEL_NAMES.LAYA,
     createWorker: () => workerUrl != null
       ? new Worker(workerUrl, { type: 'module' })
-      : createEngineWorker('laya'),
+      : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createLayaRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.LAYA)
@@ -346,6 +356,7 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
     manifest: LAYA_ENGINE_MANIFEST,
     activate,
     decide,
+    invoke: unary<'label', LayaDecideInput, LayaDecision>(decide),
     unload,
     terminate: host.terminate,
     get loaded() { return loaded },

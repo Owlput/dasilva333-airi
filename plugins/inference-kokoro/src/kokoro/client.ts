@@ -13,12 +13,14 @@
  */
 
 import type {
+  AudioClip,
   ContractResult,
   ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import type { KokoroVoiceKey, KokoroVoices } from './voices'
@@ -28,11 +30,11 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, kokoroGenerateEvent, kokoroLoadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { encodeWav, INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
@@ -65,6 +67,14 @@ export interface KokoroLoadedModel {
  * state a TTS consumer needs (loaded voices, lifecycle phase, device losses).
  */
 export interface KokoroEngine extends ConvertEngine<KokoroConvertInput, ArrayBuffer> {
+  /**
+   * The same answer as `convert`, as the one stream every engine answers.
+   *
+   * The artifact is decoded audio, not a container: the worker streams samples
+   * and `convert` wraps them in a WAV, which is a playback format rather than
+   * what the engine produced.
+   */
+  invoke: (input: KokoroConvertInput, options?: EngineInvokeOptions) => EngineStream<'audio'>
   /** Load (or replace) the resident model. `model` is a catalog id. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Voices of the loaded model, or the static catalog before any load. */
@@ -120,49 +130,7 @@ const GENERATE_FIRST_CHUNK_TIMEOUT = TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK
 const GENERATE_IDLE_TIMEOUT = TIMEOUTS.KOKORO_GENERATE_IDLE
 const GENERATE_IDLE_TIMEOUT_WASM = TIMEOUTS.KOKORO_GENERATE_IDLE_WASM
 
-/**
- * Encode raw PCM Float32Array samples into a WAV ArrayBuffer.
- * This runs on the main thread — intentionally lightweight (just header + int16 conversion).
- */
-function encodeWav(samples: Float32Array, sampleRate: number, numChannels = 1): ArrayBuffer {
-  const bitsPerSample = 16
-  const bytesPerSample = bitsPerSample / 8
-  const dataLength = samples.length * bytesPerSample
-  const headerLength = 44
-  const buffer = new ArrayBuffer(headerLength + dataLength)
-  const view = new DataView(buffer)
-
-  writeString(view, 0, 'RIFF')
-  view.setUint32(4, 36 + dataLength, true)
-  writeString(view, 8, 'WAVE')
-
-  writeString(view, 12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, numChannels, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true)
-  view.setUint16(32, numChannels * bytesPerSample, true)
-  view.setUint16(34, bitsPerSample, true)
-
-  writeString(view, 36, 'data')
-  view.setUint32(40, dataLength, true)
-
-  const output = new Int16Array(buffer, headerLength)
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]))
-    output[i] = s < 0 ? s * 0x8000 : s * 0x7FFF
-  }
-
-  return buffer
-}
-
-function writeString(view: DataView, offset: number, str: string): void {
-  for (let i = 0; i < str.length; i++) {
-    view.setUint8(offset + i, str.charCodeAt(i))
-  }
-}
-
+/** Concatenate the streamed segments into the one buffer the artifact holds. */
 function concatFloat32(parts: Float32Array[]): Float32Array {
   if (parts.length === 1)
     return parts[0]
@@ -218,7 +186,7 @@ export function createKokoroEngine(): KokoroEngine {
   const host = createGpuWorkerHost<KokoroRpc>({
     // Telemetry id follows the active quantization once loaded, like the status id.
     modelId: () => currentModelStatusId ?? MODEL_NAMES.KOKORO,
-    createWorker: () => createEngineWorker('kokoro'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createKokoroRpc,
     onTerminate: () => {
       if (currentModelStatusId)
@@ -323,10 +291,10 @@ export function createKokoroEngine(): KokoroEngine {
     }
   }
 
-  async function convert(
+  async function convertClip(
     input: KokoroConvertInput,
     options?: EngineInvokeOptions,
-  ): Promise<ContractResult<ArrayBuffer>> {
+  ): Promise<ContractResult<AudioClip>> {
     const { text, voice } = input
 
     // Load-on-demand recovery: a wedge/crash restart respawns a bare worker
@@ -349,7 +317,7 @@ export function createKokoroEngine(): KokoroEngine {
     try {
       throwIfAborted(options?.signal)
 
-      const buffer = await defaultPerfTracer.withMeasure('inference', 'kokoro-generate', () => host.runExclusive(async () => {
+      const clip = await defaultPerfTracer.withMeasure('inference', 'kokoro-generate', () => host.runExclusive(async () => {
         throwIfAborted(options?.signal)
         if (!host.rpc || host.phase !== 'ready')
           throw notReadyError
@@ -419,10 +387,10 @@ export function createKokoroEngine(): KokoroEngine {
 
         host.setPhase('ready')
         host.recordSuccess()
-        return encodeWav(concatFloat32(chunks), samplingRate)
+        return { samples: concatFloat32(chunks), sampleRate: samplingRate, channels: 1 }
       }), { text: text.slice(0, 50), voice })
 
-      return { ok: true, value: buffer }
+      return { ok: true, value: clip }
     }
     catch (error) {
       // notReadyError, an empty-audio result, and caller cancellation
@@ -435,6 +403,22 @@ export function createKokoroEngine(): KokoroEngine {
         host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
       return { ok: false, error: toContractFailure(error, 'inference') }
     }
+  }
+
+  /**
+   * The WAV a caller plays, encoded from the clip the engine produced.
+   *
+   * Kept as the kind's method while the four kind interfaces are retired; it is
+   * one header and an int16 conversion over the same samples `invoke` yields.
+   */
+  async function convert(
+    input: KokoroConvertInput,
+    options?: EngineInvokeOptions,
+  ): Promise<ContractResult<ArrayBuffer>> {
+    const clip = await convertClip(input, options)
+    if (!clip.ok)
+      return clip
+    return { ok: true, value: encodeWav(clip.value) }
   }
 
   function getVoices(): KokoroVoices {
@@ -452,6 +436,7 @@ export function createKokoroEngine(): KokoroEngine {
     manifest: KOKORO_ENGINE_MANIFEST,
     activate,
     convert,
+    invoke: unary<'audio', KokoroConvertInput, AudioClip>(convertClip),
     unload,
     getVoices,
     terminate: host.terminate,

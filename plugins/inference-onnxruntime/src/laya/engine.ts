@@ -8,13 +8,25 @@
  * `runLayaSystemOne`, `resetLayaSession`, `terminateLayaWorker`, the no-op ORT
  * configurator) are gone — every caller uses the engine now, and none of them
  * needs a second path to the same worker.
+ *
+ * The bytes go through the host's `laya` model store rather than through
+ * `caches` directly: which storage holds them is the host's business, and the
+ * same functions then answer honestly on a host with no Cache Storage at all.
  */
 
-import { LAYA_CACHE_NAME } from '@proj-airi/inference-sdk/cache-utils'
+import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
 
 export const LAYA_HF_REPO = 'tozp/laya-onnx'
 export const LAYA_INT8_MODEL_FILE = 'model_int8.onnx'
 export const LAYA_FP16_MODEL_FILE = 'model_fp16.onnx'
+
+/**
+ * The Cache Storage scope the worker fills and this page reports.
+ *
+ * The worker (`./model`) opens it by this name, which is why the constant lives
+ * here rather than in a host: one writer, one reader, one string.
+ */
+export const LAYA_CACHE_NAME = 'laya-cache'
 
 export const LAYA_BUNDLE_FILES = [
   LAYA_INT8_MODEL_FILE,
@@ -23,6 +35,9 @@ export const LAYA_BUNDLE_FILES = [
   'rl_agent_config.json',
 ] as const
 
+/** Bytes below this mean a truncated download, not a small model. */
+const LAYA_MODEL_MIN_BYTES = 50_000_000
+
 export interface LayaDownloadProgress {
   file: string
   loaded: number
@@ -30,39 +45,69 @@ export interface LayaDownloadProgress {
   percentage: number
 }
 
+function store() {
+  return getModelStore('laya')
+}
+
+function modelUrl(fileName: string): string {
+  return `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${fileName}`
+}
+
+/** Size of a cached response, from `content-length` or by measuring its body. */
+async function responseSize(response: Response | undefined): Promise<number> {
+  if (!response)
+    return 0
+  const contentLength = Number(response.headers.get('content-length')) || 0
+  if (contentLength > 0)
+    return contentLength
+  return (await response.clone().blob()).size
+}
+
 export async function isLayaDownloaded(precision: 'int8' | 'fp16' = 'int8'): Promise<boolean> {
-  if (typeof caches === 'undefined')
+  const target = store()
+  if (!target?.match)
     return false
 
   try {
-    const has = await caches.has(LAYA_CACHE_NAME)
-    if (!has)
-      return false
-    const cache = await caches.open(LAYA_CACHE_NAME)
-    const targetFile = precision === 'fp16' ? LAYA_FP16_MODEL_FILE : LAYA_INT8_MODEL_FILE
-    const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${targetFile}`
-    const match = await cache.match(fileUrl)
-    if (!match)
-      return false
-
-    const contentLength = Number(match.headers.get('content-length')) || 0
-    if (contentLength > 0)
-      return contentLength > 50_000_000
-
-    const blob = await match.clone().blob()
-    return blob.size > 50_000_000
+    const file = precision === 'fp16' ? LAYA_FP16_MODEL_FILE : LAYA_INT8_MODEL_FILE
+    return await responseSize(await target.match(modelUrl(file))) > LAYA_MODEL_MIN_BYTES
   }
   catch {
     return false
   }
 }
 
+/** Whether this host's Laya cache holds any entry at all. */
+export async function isLayaModelCached(): Promise<boolean> {
+  try {
+    return await store()?.has('laya') ?? false
+  }
+  catch {
+    return false
+  }
+}
+
+/** Bytes the Laya cache holds, for the settings row's size. */
+export async function getLayaCacheSize(): Promise<number> {
+  try {
+    return await store()?.measure() ?? 0
+  }
+  catch {
+    return 0
+  }
+}
+
+export async function clearLayaCache(): Promise<void> {
+  await store()?.clear()
+}
+
 export async function downloadLayaModel(options?: {
   precision?: 'int8' | 'fp16'
   onProgress?: (progress: LayaDownloadProgress) => void
 }): Promise<void> {
-  if (typeof caches === 'undefined') {
-    throw new TypeError('Cache Storage API is not supported in this environment.')
+  const target = store()
+  if (!target?.put) {
+    throw new TypeError('This host has no Laya model store registered.')
   }
 
   const precision = options?.precision ?? 'int8'
@@ -74,23 +119,16 @@ export async function downloadLayaModel(options?: {
     'rl_agent_config.json',
   ]
 
-  const cache = await caches.open(LAYA_CACHE_NAME)
-
   for (const fileName of filesToDownload) {
-    const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${fileName}`
-    const cacheMatch = await cache.match(fileUrl)
+    const fileUrl = modelUrl(fileName)
+    const cached = await target.match?.(fileUrl)
 
-    if (cacheMatch) {
+    if (cached) {
       if (fileName.endsWith('.onnx')) {
-        const cl = Number(cacheMatch.headers.get('content-length')) || 0
-        let size = cl
-        if (size <= 0) {
-          const b = await cacheMatch.clone().blob()
-          size = b.size
-        }
-        if (size < 50_000_000) {
+        const size = await responseSize(cached)
+        if (size < LAYA_MODEL_MIN_BYTES) {
           console.warn(`[LayaEngine] Existing cache entry for ${fileName} is truncated (${size} bytes). Evicting...`)
-          await cache.delete(fileUrl)
+          await target.clear(fileUrl)
         }
         else {
           options?.onProgress?.({ file: fileName, loaded: size, total: size, percentage: 100 })
@@ -113,7 +151,7 @@ export async function downloadLayaModel(options?: {
     const chunks: Uint8Array[] = []
     let receivedBytes = 0
 
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read()
       if (done)
         break
@@ -131,18 +169,15 @@ export async function downloadLayaModel(options?: {
     }
 
     const fullBlob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' })
-    const cachedResponse = new Response(fullBlob, {
+    await target.put(fileUrl, new Response(fullBlob, {
       headers: {
         'content-length': String(receivedBytes),
         'content-type': 'application/octet-stream',
       },
-    })
-    await cache.put(fileUrl, cachedResponse)
+    }))
   }
 }
 
 export async function deleteLayaModel(): Promise<void> {
-  if (typeof caches !== 'undefined') {
-    await caches.delete(LAYA_CACHE_NAME)
-  }
+  await clearLayaCache()
 }

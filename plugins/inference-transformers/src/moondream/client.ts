@@ -16,6 +16,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
   GenerateEngine,
   GenerateEvent,
   GenerateManifest,
@@ -26,11 +27,11 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, moondreamLoadEvent, moondreamProcessEvent, moondreamUnloadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { fromGenerate, INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
 /** The one repo this worker runs; the catalog is closed at it. */
@@ -59,6 +60,8 @@ export interface MoondreamLoadedModel {
 
 /** Moondream2 as the app sees it: the contract members plus its lifecycle state. */
 export interface LocalMoondreamEngine extends GenerateEngine<MoondreamGenerateInput, string> {
+  /** The same answer as `generate`, as the one stream every engine answers. */
+  invoke: (input: MoondreamGenerateInput, options?: EngineInvokeOptions) => EngineStream<'text'>
   /** Load the model. `model` is the catalog id; any other id is refused. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -117,7 +120,7 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
 
   const host = createGpuWorkerHost<MoondreamRpc>({
     modelId: MODEL_NAMES.MOONDREAM,
-    createWorker: () => createEngineWorker('moondream'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createMoondreamRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.MOONDREAM)
@@ -249,6 +252,7 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
     manifest: MOONDREAM_ENGINE_MANIFEST,
     activate,
     generate,
+    invoke: fromGenerate<'text', MoondreamGenerateInput, string>(generate),
     terminate: host.terminate,
     get loaded() { return loaded },
     get state() { return host.phase === 'busy' ? 'running' : host.phase },

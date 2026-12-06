@@ -32,3 +32,20 @@ export { MAX_WASM_THREADS, resolveThreadCount } from './threads'
  * use; the `SessionOptions` type rides along with the class.
  */
 export { env, InferenceSession, Tensor } from 'onnxruntime-web'
+
+/**
+ * Fetch a model file's bytes.
+ *
+ * For an engine that builds its own session from bytes rather than handing the
+ * runtime a URL — Laya streams a 414 MB checkpoint and keeps it in Cache Storage.
+ * A browser host answers this with one request. The Node entry replaces it with
+ * the host's fetcher, so the same call reads a warm disk cache instead of the
+ * network, and the engine does not learn which of the two it got.
+ */
+export async function fetchModel(url: string): Promise<Uint8Array> {
+  const response = await fetch(url, { redirect: 'follow' })
+  if (!response.ok)
+    throw new Error(`[onnx-runner] HTTP ${response.status} from ${url}`)
+
+  return new Uint8Array(await response.arrayBuffer())
+}

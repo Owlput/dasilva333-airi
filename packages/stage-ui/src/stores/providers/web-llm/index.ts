@@ -3,7 +3,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import { DEFAULT_WEB_LLM_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { drainGenerate, getWebLlmEngine, unwrapContractResult } from '../../../libs/inference'
+import { getWebLlmEngine, settle, unwrapContractResult } from '../../../libs/inference'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
 export interface WebLlmProviderConfig {
@@ -100,14 +100,11 @@ export function createWebLlmChatProvider(config: WebLlmProviderConfig = {}): Cha
             async start(controller) {
               try {
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { role: 'assistant' }, null)))
-                for await (const event of engine.generate(request, { signal: init?.signal ?? undefined })) {
-                  if (event.type === 'delta' && event.text)
-                    controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { content: event.text }, null)))
-                  else if (event.type === 'error')
-                    // A stream has no return value to carry the failure, so the
-                    // terminal error event is re-raised into the SSE stream — as
-                    // `AbortError` when cancelled, `TimeoutError` when wedged.
-                    unwrapContractResult({ ok: false, error: event.error })
+                for await (const item of engine.invoke(request, { signal: init?.signal ?? undefined })) {
+                  // Every item but the last is a delta; the closing item repeats the
+                  // whole answer, which this SSE client has already sent piecewise.
+                  if (!item.done && item.value)
+                    controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { content: item.value }, null)))
                 }
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, {}, 'stop')))
                 controller.enqueue(encoder.encode(SSE_DONE))
@@ -125,7 +122,7 @@ export function createWebLlmChatProvider(config: WebLlmProviderConfig = {}): Cha
           })
         }
 
-        const text = unwrapContractResult(await drainGenerate(engine.generate(request, { signal: init?.signal ?? undefined })))
+        const text = await settle(engine.invoke(request, { signal: init?.signal ?? undefined }))
         // Token usage isn't tracked on the JS side (the worker owns the engine), so
         // usage counts are reported as 0 — same convention as the web-rwkv provider.
         return new Response(openAIChatCompletion(id, created, modelId, text, 0, 0), {

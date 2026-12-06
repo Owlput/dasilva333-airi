@@ -11,7 +11,7 @@
  * framework label, so the mixed dependency is deliberate.
  *
  * Division of labour:
- * - `worker.ts` runs CLIP, the ONNX session and the 50-step loop off the main
+ * - `worker.ts` runs CLIP, the ONNX session and the DDIM loop off the main
  *   thread, served through `@proj-airi/worker-sdk` against `./contract`.
  * - `client.ts` owns the GPU slot, the typed call and cancellation.
  * - `vrmaExporter.ts` stays on the main thread — pure CPU work over ~63 KB.
@@ -24,7 +24,7 @@
  * even when the re-export is unused.
  */
 export type { FlowMdmEngine, GeneratedMotion } from './client'
-export { createFlowMdmEngine, FLOWMDM_ENGINE_MANIFEST, FLOWMDM_MODEL_ID, getFlowMdmEngine } from './client'
+export { createFlowMdmEngine, DEFAULT_FLOWMDM_STEPS, FLOWMDM_ENGINE_MANIFEST, FLOWMDM_MODEL_ID, getFlowMdmEngine } from './client'
 export type {
   FlowMdmEvent,
   FlowMdmGenerateRequest,

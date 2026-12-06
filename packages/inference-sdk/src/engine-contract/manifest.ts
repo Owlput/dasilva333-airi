@@ -10,9 +10,9 @@
 import type { Determinism, EngineKind, Modality, Residency, Shape, Statefulness } from './taxonomy'
 
 /**
- * Stable engine identity. The closed set of worker spawn slots is
- * `InferenceEngineKind` in `../runtime`; this is the open identity an engine
- * declares.
+ * Stable engine identity. Open by design: the SDK enumerates no engines and maps
+ * no worker scripts — each engine spawns its own entry — so `id` is the only
+ * name that crosses the seam.
  */
 export type InferenceEngineId = string
 
@@ -50,9 +50,18 @@ export interface EngineSelectionDescriptor {
   group?: string
 }
 
-/** Everything the engine can enumerate before it is loaded. */
+/**
+ * Everything the engine can enumerate before it is loaded.
+ *
+ * `models` is required, and the manifest requires this object with it: every
+ * engine publishes at least one model, including the ones that ship exactly one
+ * and offer no choice. Such an engine names itself — `{ id: <manifest id>,
+ * label: <name> }` — instead of leaving the catalog out, so "what can this device
+ * run" is answerable from manifests alone. An absent catalog used to mean "ask
+ * again after `load`", and nothing ever did.
+ */
 export interface EngineCatalog {
-  models?: ReadonlyArray<EngineModelDescriptor>
+  models: ReadonlyArray<EngineModelDescriptor>
   selections?: ReadonlyArray<EngineSelectionDescriptor>
 }
 
@@ -84,9 +93,9 @@ export interface InferenceEngineEntry {
 /**
  * What an engine presents to the host to announce its presence.
  *
- * Every field is required except `catalog`: an engine that cannot enumerate
- * anything before loading says so by omitting it, and the host then asks after
- * `load` instead of before.
+ * Every field is required, `catalog` included. An engine that cannot enumerate
+ * anything before loading still publishes the one model it loads; a manifest
+ * with no catalog is not a state this contract can express.
  */
 export interface InferenceEngineManifest<K extends EngineKind = EngineKind> {
   readonly id: InferenceEngineId
@@ -107,7 +116,8 @@ export interface InferenceEngineManifest<K extends EngineKind = EngineKind> {
   readonly statefulness: Statefulness
   readonly requirements: InferenceEngineRequirements
   readonly entry: InferenceEngineEntry
-  readonly catalog?: EngineCatalog
+  /** At least one model; required, so an engine cannot decline to say what it loads. */
+  readonly catalog: EngineCatalog
 }
 
 /** A manifest whose engine converts with fidelity. */

@@ -11,6 +11,9 @@
  * are injected once through {@link configureInferenceRuntime} (`./runtime`).
  */
 
+export * from './cache-contract'
+export * from './cache-registry'
+export * from './cache-stores'
 export * from './cache-utils'
 export * from './constants'
 export * from './contract'

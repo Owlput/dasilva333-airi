@@ -22,7 +22,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { ATTENTION_GUARD_WORKLOAD_ID } from '../../../composables/vision/use-vision-workloads'
-import { getAttentionGuardEngine, unwrapContractResult } from '../../../libs/inference'
+import { getAttentionGuardEngine, settle, unwrapContractResult } from '../../../libs/inference'
 import { shouldDegradeBackgroundWork } from '../../../utils/memory-sentinel'
 import { useChatOrchestratorStore } from '../../chat'
 import { useEntityLedgerStore } from '../../entity-ledger'
@@ -353,7 +353,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
         // (downscale-only, never upscale). Error-pattern/keyword matching
         // survives coarse glyphs; the WASM heap does not survive full-res OCR.
         const degraded = shouldDegradeBackgroundWork()
-        const result: AttentionGuardProcessResult = unwrapContractResult(await engine.decide(
+        const result: AttentionGuardProcessResult = await settle(engine.invoke(
           {
             dataUrl: payload.dataUrl,
             width: payload.width,

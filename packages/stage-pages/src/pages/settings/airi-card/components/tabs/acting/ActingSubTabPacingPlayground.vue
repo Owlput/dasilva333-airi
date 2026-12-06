@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Message } from '@xsai/shared-chat'
 
-import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { getNeedleEngine } from '@proj-airi/stage-ui/libs/inference'
 import { BoundedCategoryClassifier } from '@proj-airi/stage-ui/libs/pacing/category-classifier'
 import { getThinkingAudio } from '@proj-airi/stage-ui/libs/pacing/pacing-cache'
@@ -465,12 +465,13 @@ async function evaluateCurrentStride(isFinal = false) {
     let extractionSource: 'Needle 2 (Tier 2)' | 'Curated Pacing Filler' = 'Needle 2 (Tier 2)'
 
     try {
-      const probed = await drainGenerate(getNeedleEngine().generate({
+      const probed = await settle(getNeedleEngine().invoke({
         probe: 'pivot',
         text: strideSnippet,
         budgetMs: 1500,
       }))
-      pivotSpanText = probed.ok ? probed.value : null
+      // Needle's `null` abstention is folded to empty text at the erased boundary.
+      pivotSpanText = probed || null
     }
     catch {
       pivotSpanText = null

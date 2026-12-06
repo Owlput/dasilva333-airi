@@ -189,6 +189,16 @@ export default defineConfig({
         '@proj-airi/stage-ui-three/*',
         '@proj-airi/electron-screen-capture',
 
+        // Each inference plugin spawns its own worker with
+        // `new Worker(new URL('./worker.ts', import.meta.url))`; pre-bundled, that
+        // rewrite points into `.vite/deps/` where no worker exists.
+        '@proj-airi/inference-kokoro',
+        '@proj-airi/inference-needle',
+        '@proj-airi/inference-onnxruntime',
+        '@proj-airi/inference-transformers',
+        '@proj-airi/inference-web-llm',
+        '@proj-airi/inference-web-rwkv',
+
         // wasm-bindgen package: esbuild's dep pre-bundle mangles the wasm glue
         // (Firefox: NS_ERROR_CORRUPTED_CONTENT on the optimized module), which
         // kills the web-rwkv worker before it registers its load handler. Serve
@@ -234,8 +244,12 @@ export default defineConfig({
         { find: '@proj-airi/stage-pages', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')) },
         { find: '@proj-airi/stage-shared', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')) },
         { find: '@proj-airi/inference-sdk', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')) },
+        { find: '@proj-airi/inference-kokoro', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')) },
+        { find: '@proj-airi/inference-needle', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')) },
         { find: '@proj-airi/inference-onnxruntime', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')) },
         { find: '@proj-airi/inference-transformers', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-transformers', 'src')) },
+        { find: '@proj-airi/inference-web-llm', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-llm', 'src')) },
+        { find: '@proj-airi/inference-web-rwkv', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-rwkv', 'src')) },
         { find: '@proj-airi/vad', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'vad', 'src')) },
         { find: '@proj-airi/electron-vueuse', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'electron-vueuse', 'src')) },
         { find: '@proj-airi/stage-layouts', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src')) },

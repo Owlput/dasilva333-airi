@@ -14,6 +14,8 @@
  */
 
 import './runtime'
+// After `./runtime`: the stores read the native bridge it injects.
+import './stores'
 // After `./runtime`, never before: registration is data, but resolving an
 // engine it registers will spawn a worker whose URL `./runtime` configures.
 import './engines'

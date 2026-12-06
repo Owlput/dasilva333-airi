@@ -1,0 +1,32 @@
+{
+  "name": "@proj-airi/onnx-runner-node",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The one entrypoint for onnxruntime-node in AIRI: the Node half of the inference runtime seam — one pinned native runtime, the browser engines' provider vocabulary translated onto the host's execution providers, and a host-owned model fetcher",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/onnx-runner-node"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.21.0"
+  },
+  "devDependencies": {
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

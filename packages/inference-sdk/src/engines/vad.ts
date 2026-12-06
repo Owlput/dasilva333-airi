@@ -2,10 +2,9 @@
  * Voice Activity Detection (VAD) engine shapes.
  *
  * Moved out of the app's VAD worker so the engine client
- * (`packages/vad/src/client.ts`) and the worker (`plugins/inference-transformers/src/vad/worker.ts`
- * application) share one declaration without either importing the other. The
- * worker script itself stays app-side — the SDK cannot own worker entry points
- * (see `../runtime`).
+ * (`packages/vad/src/client.ts`) and the worker (`packages/vad/src/worker.ts`)
+ * share one declaration without either importing the other. The worker entry
+ * belongs to the engine package, not to the SDK (see `../runtime`).
  */
 
 export interface VADInput {

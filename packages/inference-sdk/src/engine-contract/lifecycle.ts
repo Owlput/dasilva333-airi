@@ -155,7 +155,7 @@ export interface EngineActivationReport {
 }
 
 /** The two members every engine has, regardless of kind. */
-interface EngineLifecycle {
+export interface EngineLifecycle {
   /** Release the worker and its GPU allocation. Idempotent. */
   terminate: () => void
   /**

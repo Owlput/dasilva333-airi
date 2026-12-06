@@ -19,6 +19,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -26,14 +27,16 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { backgroundRemovalLoadEvent, backgroundRemovalProcessEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
 export interface BackgroundRemovalEngine extends ConvertEngine<ImageData, ImageData> {
+  /** The same answer as `convert`, as the one stream every engine answers. */
+  invoke: (input: ImageData, options?: EngineInvokeOptions) => EngineStream<'image'>
   /** Load the resident matting model. One model; naming another is refused. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'processing' | 'error' | 'terminated'
@@ -91,7 +94,7 @@ type BgRemovalRpc = ReturnType<typeof createBgRemovalRpc>
 export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
   const host = createGpuWorkerHost<BgRemovalRpc>({
     modelId: MODEL_NAMES.BG_REMOVAL,
-    createWorker: () => createEngineWorker('background-removal'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createBgRemovalRpc,
     onTerminate: () => removeInferenceStatus(MODEL_NAMES.BG_REMOVAL),
   })
@@ -238,6 +241,7 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
     manifest: BACKGROUND_REMOVAL_ENGINE_MANIFEST,
     activate,
     convert,
+    invoke: unary<'image', ImageData, ImageData>(convert),
     terminate: host.terminate,
     get state() { return host.phase === 'busy' ? 'processing' : host.phase },
     get deviceLossCount() { return host.deviceLossCount },

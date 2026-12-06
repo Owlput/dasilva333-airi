@@ -8,16 +8,17 @@
  *
  * Three choices here are what make the run work at all:
  *
- * - **Two browser builds, chosen by `AIRI_E2E_GPU`.** Playwright's default
- *   headless build is the `chromium_headless_shell`, which has no GPU process at
- *   all: `navigator.gpu` exists but `requestAdapter()` resolves `null`. That is
- *   the default here, because it is the path most users get and it is what CI
- *   can do — every engine then takes its WASM fallback and nothing silently
- *   depends on a GPU that is not there. `AIRI_E2E_GPU=1` switches to
- *   `channel: 'chromium'`, the full binary in new-headless mode, which does
- *   expose the real adapter (an Intel Xe adapter with `shader-f16` on the
- *   machine this was written on) and is required by the WebGPU-only engines.
- *   Measured, not assumed — see `docs/project-testing-parity.md`.
+ * - **One browser binary, two launch modes, chosen by `AIRI_E2E_GPU`.** Both
+ *   modes use `channel: 'chromium'` — the full binary in new-headless mode — for
+ *   a reason that is not about the GPU: it is the only build whose origin quota
+ *   fits a 1.5 GB model. The default mode passes `--disable-gpu`, which hides the
+ *   adapter while leaving `navigator.gpu` in place, so `requestAdapter()`
+ *   resolves `null`: exactly how a machine without a usable GPU looks to the
+ *   engines, which then take their real WASM fallback. `AIRI_E2E_GPU=1` passes
+ *   `--force_high_performance_gpu` instead, exposing the real adapter (an Intel
+ *   Xe adapter with `shader-f16` on the machine this was written on) that the
+ *   WebGPU-only engines require. Measured, not assumed — see
+ *   `docs/project-testing-parity.md`.
  * - **Model files are served from disk by `src/support/commands.ts`**, which
  *   routes `huggingface.co` (and its CDN) through a `model-cache/` directory and
  *   records anything it has to download once. No engine needs its own cache

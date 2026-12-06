@@ -210,6 +210,16 @@ export default defineConfig({
     exclude: [
       // Internal Packages
       '@proj-airi/stage-ui/*',
+
+      // Each inference plugin spawns its own worker with
+      // `new Worker(new URL('./worker.ts', import.meta.url))`; pre-bundled, that
+      // rewrite points into `.vite/deps/` where no worker exists.
+      '@proj-airi/inference-kokoro',
+      '@proj-airi/inference-needle',
+      '@proj-airi/inference-onnxruntime',
+      '@proj-airi/inference-transformers',
+      '@proj-airi/inference-web-llm',
+      '@proj-airi/inference-web-rwkv',
       'uncrypto',
 
       // Static Assets: Models, Images, etc.
@@ -241,8 +251,12 @@ export default defineConfig({
       '@proj-airi/stage-pages': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')),
       '@proj-airi/stage-shared': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')),
       '@proj-airi/inference-sdk': resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')),
+      '@proj-airi/inference-kokoro': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')),
+      '@proj-airi/inference-needle': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')),
       '@proj-airi/inference-onnxruntime': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')),
       '@proj-airi/inference-transformers': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-transformers', 'src')),
+      '@proj-airi/inference-web-llm': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-llm', 'src')),
+      '@proj-airi/inference-web-rwkv': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-rwkv', 'src')),
       '@proj-airi/vad': resolve(join(import.meta.dirname, '..', '..', 'packages', 'vad', 'src')),
       '@proj-airi/model-driver-magic-live2d': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-magic-live2d', 'src')),
       '@proj-airi/motion-driver-magic': resolve(join(import.meta.dirname, '..', '..', 'packages', 'motion-driver-magic', 'src')),

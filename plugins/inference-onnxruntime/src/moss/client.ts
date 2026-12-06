@@ -14,21 +14,23 @@
  */
 
 import type {
+  AudioClip,
   ContractResult,
   ConvertEngine,
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '@proj-airi/inference-sdk/contract'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { encodeWav, INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 
 /** The one model this engine ships, and the status id it reports under. */
 export const MOSS_MODEL_ID = 'moss-tts-nano-100m'
@@ -52,6 +54,14 @@ export interface MossConvertInput {
 }
 
 export interface MossEngine extends ConvertEngine<MossConvertInput, ArrayBuffer> {
+  /**
+   * The same answer as `convert`, as the one stream every engine answers.
+   *
+   * The artifact is decoded audio, not a container: the worker streams samples
+   * and `convert` wraps them in a WAV, which is a playback format rather than
+   * what the engine produced.
+   */
+  invoke: (input: MossConvertInput, options?: EngineInvokeOptions) => EngineStream<'audio'>
   /** Load the resident weights (OPFS cache first, Hugging Face otherwise). */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
@@ -83,45 +93,6 @@ export const MOSS_ENGINE_MANIFEST: ConvertManifest = {
   catalog: {
     models: [{ id: MOSS_MODEL_ID, label: 'MOSS TTS Nano (100M)' }],
   },
-}
-
-function encodeWav(samples: Float32Array, sampleRate: number, numChannels = 1): ArrayBuffer {
-  const bitsPerSample = 16
-  const bytesPerSample = bitsPerSample / 8
-  const dataLength = samples.length * bytesPerSample
-  const headerLength = 44
-  const buffer = new ArrayBuffer(headerLength + dataLength)
-  const view = new DataView(buffer)
-
-  writeString(view, 0, 'RIFF')
-  view.setUint32(4, 36 + dataLength, true)
-  writeString(view, 8, 'WAVE')
-
-  writeString(view, 12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, numChannels, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true)
-  view.setUint16(32, numChannels * bytesPerSample, true)
-  view.setUint16(34, bitsPerSample, true)
-
-  writeString(view, 36, 'data')
-  view.setUint32(40, dataLength, true)
-
-  const output = new Int16Array(buffer, headerLength)
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]))
-    output[i] = s < 0 ? s * 0x8000 : s * 0x7FFF
-  }
-
-  return buffer
-}
-
-function writeString(view: DataView, offset: number, str: string): void {
-  for (let i = 0; i < str.length; i++) {
-    view.setUint8(offset + i, str.charCodeAt(i))
-  }
 }
 
 function concatFloat32(parts: Float32Array[]): Float32Array {
@@ -163,7 +134,7 @@ export function createMossEngine(): MossEngine {
   const host = createGpuWorkerHost({
     modelId: MOSS_STATUS_ID,
     createWorker: () => {
-      const worker = createEngineWorker('moss')
+      const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
       // The host owns teardown; this listener exists only so the engine's own state
       // and the status sink still report a crash.
       worker.addEventListener('error', () => {
@@ -236,12 +207,12 @@ export function createMossEngine(): MossEngine {
     }
   }
 
-  async function convert(
+  async function convertClip(
     input: MossConvertInput,
     options?: EngineInvokeOptions,
-  ): Promise<ContractResult<ArrayBuffer>> {
+  ): Promise<ContractResult<AudioClip>> {
     try {
-      const wav = await host.runExclusive(async () => {
+      const clip = await host.runExclusive(async () => {
         if (state !== 'ready')
           throw new Error('MOSS: model is not loaded. Call activate() first.')
         state = 'running'
@@ -299,10 +270,9 @@ export function createMossEngine(): MossEngine {
             throw new Error('MOSS: generated audio stream was empty.')
 
           const samples = concatFloat32(chunks)
-          const wav = encodeWav(samples, samplingRate)
 
           state = 'ready'
-          return wav
+          return { samples, sampleRate: samplingRate, channels: 1 }
         }
         catch (error) {
           // A caller cancellation is request-level: the worker and the loaded
@@ -314,11 +284,27 @@ export function createMossEngine(): MossEngine {
         }
       })
 
-      return { ok: true, value: wav }
+      return { ok: true, value: clip }
     }
     catch (error) {
       return { ok: false, error: toContractFailure(error, 'inference') }
     }
+  }
+
+  /**
+   * The WAV a caller plays, encoded from the clip the engine produced.
+   *
+   * Kept as the kind's method while the four kind interfaces are retired; it is
+   * one header and an int16 conversion over the same samples `invoke` yields.
+   */
+  async function convert(
+    input: MossConvertInput,
+    options?: EngineInvokeOptions,
+  ): Promise<ContractResult<ArrayBuffer>> {
+    const clip = await convertClip(input, options)
+    if (!clip.ok)
+      return clip
+    return { ok: true, value: encodeWav(clip.value) }
   }
 
   function terminate(): void {
@@ -329,6 +315,7 @@ export function createMossEngine(): MossEngine {
     manifest: MOSS_ENGINE_MANIFEST,
     activate,
     convert,
+    invoke: unary<'audio', MossConvertInput, AudioClip>(convertClip),
     terminate,
     get state() { return state },
     get codecConfig() { return codecConfig },

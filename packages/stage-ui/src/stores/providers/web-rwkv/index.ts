@@ -5,7 +5,7 @@ import type { ChatMessage } from './format'
 
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { drainGenerate, getWebRwkvEngine, resolveWebRwkvQuantization, unwrapContractResult } from '../../../libs/inference'
+import { getWebRwkvEngine, resolveWebRwkvQuantization, settle, unwrapContractResult } from '../../../libs/inference'
 import { buildRwkvPrompt, createThinkPrefixStripper, openAIChatChunk, openAIChatCompletion, SSE_DONE } from './format'
 
 export { buildRwkvPrompt, createThinkPrefixStripper } from './format'
@@ -113,17 +113,13 @@ export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): C
             async start(controller) {
               try {
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelUrl, { role: 'assistant' }, null)))
-                for await (const event of engine.generate(request, { signal: init?.signal ?? undefined })) {
-                  if (event.type === 'delta') {
-                    const content = stripThinkPrefix(event.text)
+                for await (const item of engine.invoke(request, { signal: init?.signal ?? undefined })) {
+                  // Every item but the last is a delta; the closing item repeats the
+                  // whole answer, which this SSE client has already sent piecewise.
+                  if (!item.done) {
+                    const content = stripThinkPrefix(item.value)
                     if (content)
                       controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelUrl, { content }, null)))
-                  }
-                  else if (event.type === 'error') {
-                    // A stream has no return value to carry the failure, so the
-                    // terminal error event is re-raised into the SSE stream — as
-                    // `AbortError` when cancelled, `TimeoutError` when wedged.
-                    unwrapContractResult({ ok: false, error: event.error })
                   }
                 }
                 controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelUrl, {}, 'stop')))
@@ -142,7 +138,7 @@ export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): C
           })
         }
 
-        const text = unwrapContractResult(await drainGenerate(engine.generate(request, { signal: init?.signal ?? undefined })))
+        const text = await settle(engine.invoke(request, { signal: init?.signal ?? undefined }))
         // Drop the fake-think prefill's leftover `>` (see buildRwkvPrompt). Token
         // usage isn't tracked on the JS side (the worker owns tokenization), so
         // usage counts are reported as 0.

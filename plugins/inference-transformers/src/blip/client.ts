@@ -18,6 +18,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -25,11 +26,11 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS, MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { blipLoadEvent, blipProcessEvent, blipUnloadEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
 /**
@@ -52,6 +53,8 @@ export interface BlipLoadedModel {
 }
 
 export interface LocalVisionEngine extends ConvertEngine<BlipConvertInput, string> {
+  /** The same answer as `convert`, as the one stream every engine answers. */
+  invoke: (input: BlipConvertInput, options?: EngineInvokeOptions) => EngineStream<'text'>
   /** Load (or replace) the resident tagger. `model` is a Hugging Face repo. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The load this engine settled on, or null before the first successful one. */
@@ -111,7 +114,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
 
   const host = createGpuWorkerHost<BlipRpc>({
     modelId: MODEL_NAMES.BLIP,
-    createWorker: () => createEngineWorker('blip'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createBlipRpc,
     onTerminate: () => removeInferenceStatus(MODEL_NAMES.BLIP),
   })
@@ -253,6 +256,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
     manifest: LOCAL_VISION_ENGINE_MANIFEST,
     activate,
     convert,
+    invoke: unary<'text', BlipConvertInput, string>(convert),
     terminate: host.terminate,
     get loaded() { return loaded },
     get state() { return host.phase === 'busy' ? 'processing' : host.phase },

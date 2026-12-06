@@ -27,6 +27,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
   GenerateEngine,
   GenerateEvent,
   GenerateManifest,
@@ -35,18 +36,49 @@ import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
+import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import { MODEL_NAMES, TIMEOUTS, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webLlmGenerateEvent, webLlmLoadEvent } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { fromText, INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
 import { createSingleOwnerWebLlmEngine } from './channel'
+
+/**
+ * The WebLLM cache, as this engine sees it.
+ *
+ * WebLLM keeps weights and libraries in scoped Cache Storage (and an IndexedDB
+ * URL index); the host's `web-llm` store is the only thing that knows that. An
+ * unregistered store — a lane that never bound one — reads as empty rather than
+ * throwing, which is what the settings page wants.
+ */
+export async function getWebLlmCacheSize(): Promise<number> {
+  try {
+    return await getModelStore('web-llm')?.measure() ?? 0
+  }
+  catch {
+    return 0
+  }
+}
+
+export async function isWebLlmModelCached(modelId?: string): Promise<boolean> {
+  try {
+    return await getModelStore('web-llm')?.has(modelId ?? 'web-llm') ?? false
+  }
+  catch {
+    return false
+  }
+}
+
+export async function clearWebLlmCache(): Promise<void> {
+  await getModelStore('web-llm')?.clear()
+}
 
 /**
  * What activation may select.
@@ -77,6 +109,13 @@ export interface WebLlmLoadedModel {
  * a chat consumer needs (which model is resident, lifecycle phase, device losses).
  */
 export interface WebLlmEngine extends GenerateEngine<WebLlmGenerateRequest, string> {
+  /**
+   * The same answer as `generate`, as the one stream every engine answers.
+   *
+   * Deltas arrive as items; the last one carries the whole text and is marked
+   * `done`, so a consumer that only wants the answer never reassembles.
+   */
+  invoke: (request: WebLlmGenerateRequest, options?: EngineInvokeOptions) => EngineStream<'text'>
   /** Load (or replace) the resident model. `model` is a catalog id or a custom id. */
   activate: (options?: WebLlmActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** The model this engine settled on, or null before the first successful activation. */
@@ -141,7 +180,7 @@ export function createWebLlmEngine(): WebLlmEngine {
 
   const host = createGpuWorkerHost<WebLlmRpc>({
     modelId: MODEL_NAMES.WEB_LLM,
-    createWorker: () => createEngineWorker('web-llm'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createWebLlmRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.WEB_LLM)
@@ -316,6 +355,7 @@ export function createWebLlmEngine(): WebLlmEngine {
     manifest: WEB_LLM_ENGINE_MANIFEST,
     activate,
     generate,
+    invoke: fromText(generate),
     terminate: () => host.terminate(),
     get loaded() { return loaded },
     get state() { return host.phase === 'busy' ? 'running' : host.phase },

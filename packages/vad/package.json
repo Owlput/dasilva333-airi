@@ -24,7 +24,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@proj-airi/inference-sdk": "workspace:^"
+    "@huggingface/transformers": "^3.8.1",
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/onnx-runner": "workspace:^"
   },
   "devDependencies": {
     "@types/audioworklet": "catalog:",

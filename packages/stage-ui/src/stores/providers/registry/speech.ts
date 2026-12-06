@@ -37,7 +37,7 @@ import {
   isStarterVoiceId,
   STARTER_VOICE_CATALOG,
 } from '../../../constants/voices/starter-voice-catalog'
-import { getKokoroEngine, unwrapContractResult } from '../../../libs/inference'
+import { encodeWav, getKokoroEngine, settle, unwrapContractResult } from '../../../libs/inference'
 import { models as elevenLabsModels } from '../elevenlabs/list-models'
 import { createNativeElevenLabsProvider } from '../elevenlabs/native'
 import { logWarn, toProviderRootBaseUrl, toV1SpeechBaseUrl, validateProviderBaseUrl } from '../helpers'
@@ -330,8 +330,9 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                   if (modelId)
                     unwrapContractResult(await engine.activate({ model: modelId }))
 
-                  // Generate audio in the worker thread
-                  const buffer = unwrapContractResult(await engine.convert({ text, voice }))
+                  // Generate audio in the worker thread; the artifact is the decoded
+                  // clip, and the WAV this provider answers with is its container.
+                  const buffer = encodeWav(await settle(engine.invoke({ text, voice })))
 
                   return new Response(buffer, {
                     status: 200,
@@ -543,7 +544,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                     promptAudioCodes,
                   }
 
-                  const wavBuffer = unwrapContractResult<ArrayBuffer>(await adapter.convert({ text, voiceId, ...options }))
+                  const wavBuffer = encodeWav(await settle(adapter.invoke({ text, voiceId, ...options })))
 
                   return new Response(wavBuffer, {
                     status: 200,
@@ -725,8 +726,8 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                     }
                   }
 
-                  console.info('[PocketTTS Provider] Calling adapter.convert()...')
-                  const wavBuffer = unwrapContractResult<ArrayBuffer>(await adapter.convert({
+                  console.info('[PocketTTS Provider] Calling adapter.invoke()...')
+                  const wavBuffer = encodeWav(await settle(adapter.invoke({
                     text,
                     voiceId: voiceId || 'default',
                     language: body.language || 'english_2026-04',
@@ -735,7 +736,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
                     promptAudioChannels,
                     promptVoiceEmbedding,
                     predefinedVoiceName,
-                  }))
+                  })))
 
                   console.info('[PocketTTS Provider] Returning HTTP 200 Response with WAV buffer size:', wavBuffer.byteLength)
                   return new Response(wavBuffer, {

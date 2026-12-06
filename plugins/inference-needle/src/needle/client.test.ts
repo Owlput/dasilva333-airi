@@ -1,5 +1,4 @@
 import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
-import { configureInferenceRuntime } from '@proj-airi/inference-sdk/runtime'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'
@@ -14,12 +13,15 @@ async function probe(
 }
 
 describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
-  it('declares itself a generator with no catalog', () => {
+  it('declares itself a generator that publishes exactly one model', () => {
     // The artifact is free-form language, not a member of a bounded set, so the
-    // kind is `generate`; the worker bundles one asset and offers no choice, so
-    // there is nothing to enumerate before activation.
+    // kind is `generate`. The worker bundles one asset, so it names that asset:
+    // every manifest publishes a catalog, and `needle-2` is the id the host's
+    // model store answers for.
     expect(NEEDLE_ENGINE_MANIFEST.kind).toBe('generate')
-    expect(NEEDLE_ENGINE_MANIFEST.catalog).toBeUndefined()
+    expect(NEEDLE_ENGINE_MANIFEST.catalog.models).toEqual([
+      { id: 'needle-2', label: 'Needle 2 (bundled asset)' },
+    ])
   })
 
   it('activates, reporting whether the WASM path or the fallback answered', async () => {
@@ -93,14 +95,11 @@ describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
     // A worker whose script fails to load reports only `error`; it never answers.
     // Without a listener the handle stayed set, so every later prepare waited out
     // its full 60 s timeout and the engine never respawned.
-    const dead = new DeadWorker()
     vi.stubGlobal('Worker', DeadWorker)
-    configureInferenceRuntime({ createWorker: () => dead as unknown as Worker })
 
     try {
       const engine = createNeedleEngine()
       const activation = engine.activate()
-      dead.fail('the worker script could not be loaded')
 
       const outcome = await Promise.race([
         activation,
@@ -113,15 +112,14 @@ describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
     }
     finally {
       vi.unstubAllGlobals()
-      configureInferenceRuntime({ createWorker: undefined })
     }
   })
 })
 
 /**
  * The smallest thing a client can be handed that behaves like a worker that never
- * loads: `addEventListener`, `postMessage`, `terminate`, and an `error` it can be
- * made to emit.
+ * loads: `addEventListener`, `postMessage`, `terminate`, and an `error` it emits
+ * as soon as anyone subscribes to one — the moment a real script that 404s fails.
  */
 class DeadWorker {
   private listeners = new Map<string, Set<(event: unknown) => void>>()
@@ -130,6 +128,10 @@ class DeadWorker {
     if (!this.listeners.has(type))
       this.listeners.set(type, new Set())
     this.listeners.get(type)!.add(listener)
+    // Deferred, so the client has finished wiring its handlers before the event
+    // arrives — the same ordering a real `error` has.
+    if (type === 'error')
+      queueMicrotask(() => listener({ message: 'the worker script could not be loaded' }))
   }
 
   removeEventListener(type: string, listener: (event: unknown) => void): void {
@@ -139,9 +141,4 @@ class DeadWorker {
   postMessage(): void {}
 
   terminate(): void {}
-
-  fail(message: string): void {
-    for (const listener of this.listeners.get('error') ?? [])
-      listener({ message })
-  }
 }

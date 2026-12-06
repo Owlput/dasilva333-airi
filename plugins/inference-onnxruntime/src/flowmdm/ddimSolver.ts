@@ -52,7 +52,6 @@ export async function getDenoisingSession(onLog?: (msg: string) => void): Promis
 export interface DdimProgress {
   type: 'progress'
   step: number
-  total: number
   timestep: number
 }
 
@@ -69,14 +68,18 @@ export type DdimEvent = DdimProgress | DdimResult
  *
  * Yielding instead of calling back is what lets this work cooperate: the caller
  * receives every step boundary, can forward it as progress, and can stop the run
- * by closing the iterator — which is observed at the next `yield`, not after all
- * fifty steps. The last value is a `result`, so there is no out-of-band return
+ * by closing the iterator — which is observed at the next `yield`, not after the
+ * last step. The last value is a `result`, so there is no out-of-band return
  * for the caller to plumb through.
+ *
+ * `numSteps` is a parameter rather than a constant here: it is the caller's
+ * hyperparameter, and the caller has to know it to describe progress.
  */
 export async function* runDdimLoop(
   session: ort.InferenceSession | null,
   clipEmbedding: Float32Array,
-  seqLen: number = 60,
+  seqLen: number,
+  numSteps: number,
 ): AsyncGenerator<DdimEvent> {
   const inputDim = 263
 
@@ -86,9 +89,8 @@ export async function* runDdimLoop(
     x[i] = Math.sqrt(-2.0 * Math.log(1.0 - Math.random())) * Math.cos(2.0 * Math.PI * Math.random())
   }
 
-  const numSteps = 50
-
-  // Build 50 timesteps linearly spaced from 999 down to 0
+  // Timesteps linearly spaced from 999 down to 0, interpolated over the count the
+  // caller asked for.
   const timesteps: number[] = []
   for (let i = 0; i < numSteps; i++) {
     timesteps.push(Math.round(999 - i * (999 / (numSteps - 1))))
@@ -137,7 +139,7 @@ export async function* runDdimLoop(
       await new Promise(resolve => setTimeout(resolve, 5))
     }
 
-    yield { type: 'progress', step: step + 1, total: numSteps, timestep: tVal }
+    yield { type: 'progress', step: step + 1, timestep: tVal }
 
     // A turn of the event loop between steps. Everything outside this loop — the
     // stream consumer, a cancellation, the GPU slot's preemption check — runs

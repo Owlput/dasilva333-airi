@@ -211,6 +211,18 @@ export default defineConfig({
       // Internal Packages
       '@proj-airi/stage-ui/*',
 
+      // Every inference plugin spawns its own worker with
+      // `new Worker(new URL('./worker.ts', import.meta.url))`. Pre-bundled, that
+      // rewrite points into `.vite/deps/`, where there is no worker: the engine
+      // hangs on its first request with no error. Served from source, the URL is
+      // the emitted chunk.
+      '@proj-airi/inference-kokoro',
+      '@proj-airi/inference-needle',
+      '@proj-airi/inference-onnxruntime',
+      '@proj-airi/inference-transformers',
+      '@proj-airi/inference-web-llm',
+      '@proj-airi/inference-web-rwkv',
+
       // wasm-bindgen package: esbuild's dep pre-bundle mangles the wasm glue
       // (Firefox: NS_ERROR_CORRUPTED_CONTENT on the optimized module), which
       // kills the web-rwkv worker before it registers its load handler. Serve
@@ -247,8 +259,12 @@ export default defineConfig({
       '@proj-airi/stage-pages': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')),
       '@proj-airi/stage-shared': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')),
       '@proj-airi/inference-sdk': resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')),
+      '@proj-airi/inference-kokoro': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')),
+      '@proj-airi/inference-needle': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')),
       '@proj-airi/inference-onnxruntime': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')),
       '@proj-airi/inference-transformers': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-transformers', 'src')),
+      '@proj-airi/inference-web-llm': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-llm', 'src')),
+      '@proj-airi/inference-web-rwkv': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-rwkv', 'src')),
       '@proj-airi/vad': resolve(join(import.meta.dirname, '..', '..', 'packages', 'vad', 'src')),
       '@proj-airi/stage-layouts': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src')),
       '@proj-airi/electron-vueuse': resolve(join(import.meta.dirname, '..', '..', 'packages', 'electron-vueuse', 'src')),

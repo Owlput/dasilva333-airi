@@ -24,6 +24,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
   GenerateEngine,
   GenerateEvent,
   GenerateManifest,
@@ -33,11 +34,11 @@ import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS, WEB_RWKV_MODELS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webRwkvGenerateEvent, webRwkvLoadEvent, webRwkvStateDeltaEvent } from '@proj-airi/inference-sdk/contract'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { fromText, INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
@@ -74,6 +75,13 @@ export interface WebRwkvLoadedModel {
  * the engine-specific state a chat consumer needs.
  */
 export interface WebRwkvEngine extends GenerateEngine<WebRwkvGenerateRequest, string> {
+  /**
+   * The same answer as `generate`, as the one stream every engine answers.
+   *
+   * Deltas arrive as items; the last one carries the whole text and is marked
+   * `done`, so a consumer that only wants the answer never reassembles.
+   */
+  invoke: (request: WebRwkvGenerateRequest, options?: EngineInvokeOptions) => EngineStream<'text'>
   /** Load (or replace) the resident model from a catalog id or a custom URL. */
   activate: (options?: WebRwkvActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /**
@@ -188,7 +196,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
 
   const host = createGpuWorkerHost<WebRwkvRpc>({
     modelId: MODEL_NAMES.WEB_RWKV,
-    createWorker: () => createEngineWorker('web-rwkv'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createWebRwkvRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.WEB_RWKV)
@@ -379,6 +387,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
     manifest: WEB_RWKV_ENGINE_MANIFEST,
     activate,
     generate,
+    invoke: fromText(generate),
     stateDelta,
     terminate: () => host.terminate(),
     get loaded() { return loaded },

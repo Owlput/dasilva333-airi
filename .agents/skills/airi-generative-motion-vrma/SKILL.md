@@ -37,7 +37,7 @@ This is the cutting-edge path: a distilled `ZeyuLing/hftrainer-flowmdm-humanml3d
 
 ### Live Runtime Stack (`packages/stage-ui/src/utils/flowmdm/`)
 - `clipEncoder.ts` — CLIP text encoder (`Xenova/clip-vit-base-patch32` via Transformers.js) → 512-dim conditioning embedding.
-- `ddimSolver.ts` — `getDenoisingSession()` loads `flow_mdm.onnx` (on-demand download, persisted in CacheStorage); `runDdimLoop()` (:47) runs the 50-step DDIM loop with linearly spaced timesteps 999→0 (:64-72), CFG pre-fused into the graph.
+- `ddimSolver.ts` — `getDenoisingSession()` loads `flow_mdm.onnx` (on-demand download, persisted in CacheStorage); `runDdimLoop(session, embedding, seqLen, numSteps)` runs the DDIM loop over linearly spaced timesteps 999→0, CFG pre-fused into the graph. `numSteps` is a request field (`FlowMdmGenerateRequest.numSteps`), not a constant: the app's tuned default is `DEFAULT_FLOWMDM_STEPS` (50), and the caller needs the number to describe progress because no progress event carries a total.
 - `vrmaExporter.ts` — `exportFlowMDMToVRMA()` converts the 263-dim HumanML3D feature tensor into a VRMA binary container.
 - `constants.ts` — baked HumanML3D normalization statistics (`hmlMean` / `hmlStd` arrays) needed to denormalize the model output.
 - `math.ts` — shared quaternion / 6D-rotation helpers.

@@ -20,23 +20,36 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { errorMessageFrom } from '@moeru/std'
-import { evictOtherWhisperModels } from '@proj-airi/inference-sdk/cache-utils'
+import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import { MODEL_NAMES, TIMEOUTS, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, whisperLoadEvent, whisperTranscribeEvent } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { classifyError, InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
+
+/**
+ * Drop every cached Whisper shard except the one just loaded.
+ *
+ * The store is the host's — which entries exist is its business — but *which of
+ * them to keep* is this engine's policy, so it is stated here as a predicate
+ * rather than as a cache name the SDK would have to know.
+ */
+async function evictOtherWhisperShards(keepModelId: string): Promise<void> {
+  await getModelStore('transformers')
+    ?.clear(url => url.includes('whisper') && !url.includes(keepModelId))
+}
 
 export type WhisperState
   = | 'idle'
@@ -86,6 +99,8 @@ export type WhisperEvent
     | { type: 'error', payload: { code: string, message: string } }
 
 export interface WhisperEngine extends ConvertEngine<WhisperTranscribeInput, string> {
+  /** The same answer as `convert`, as the one stream every engine answers. */
+  invoke: (input: WhisperTranscribeInput, options?: EngineInvokeOptions) => EngineStream<'text'>
   /** Load (or replace, or force-reload) the resident model. `model` is a Hugging Face repo. */
   activate: (options?: WhisperActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Subscribe to unified protocol events for streaming UI updates. Returns an unsubscribe function. */
@@ -151,7 +166,7 @@ type WhisperRpc = ReturnType<typeof createWhisperRpc>
  *
  * @param workerUrl - Override the worker entry (used by tests). Omit in
  *   production so the worker comes from the host's configured factory
- *   (`createEngineWorker('whisper')` in `../runtime`), which is where the
+ *   (`new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })` in `../runtime`), which is where the
  *   bundled worker entry point lives.
  */
 export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
@@ -168,7 +183,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
     modelId: MODEL_NAMES.WHISPER,
     createWorker: () => workerUrl != null
       ? new Worker(workerUrl, { type: 'module' })
-      : createEngineWorker('whisper'),
+      : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createWhisperRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.WHISPER)
@@ -240,9 +255,9 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
           emit({ type: 'model-ready' })
           host.recordSuccess()
 
-          // Enforce single active Whisper model shard in browser cache storage.
+          // Enforce a single active Whisper model shard in the host's cache.
           if (loadedModel)
-            void evictOtherWhisperModels(loadedModel)
+            void evictOtherWhisperShards(loadedModel)
         })
       })
 
@@ -391,6 +406,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
     manifest: WHISPER_ENGINE_MANIFEST,
     activate,
     convert,
+    invoke: unary<'text', WhisperTranscribeInput, string>(convert),
     terminate: host.terminate,
     onMessage,
     get loaded() { return loaded },

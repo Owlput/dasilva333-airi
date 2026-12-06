@@ -2,7 +2,7 @@ import type { TranscriptionProvider } from '@xsai-ext/providers/utils'
 
 import { DEFAULT_WHISPER_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWhisperEngine, unwrapContractResult } from '../../../libs/inference'
+import { getWhisperEngine, settle, unwrapContractResult } from '../../../libs/inference'
 
 /** Sample rate Whisper's processor expects (16 kHz mono PCM). */
 const WHISPER_SAMPLE_RATE = 16000
@@ -94,7 +94,7 @@ export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProv
         if (engine.state !== 'ready' || engine.loaded?.model !== repo)
           unwrapContractResult(await engine.activate({ model: repo, signal: init?.signal ?? undefined }))
 
-        const text = unwrapContractResult(await engine.convert({ audioFloat32, language }, { signal: init?.signal ?? undefined }))
+        const text = await settle(engine.invoke({ audioFloat32, language }, { signal: init?.signal ?? undefined }))
 
         // OpenAI transcription response shape: { text }.
         return new Response(JSON.stringify({ text }), {

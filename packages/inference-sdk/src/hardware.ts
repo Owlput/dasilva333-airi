@@ -12,15 +12,23 @@
  * by this exact shape. So the answer lives here and the workers ask.
  *
  * The probe delegates to `@proj-airi/stage-shared/webgpu`, which performs the
- * `requestAdapter()` round trip and caches the result per realm. A caller that
- * needs the adapter's name, fp16 support or a VRAM estimate should ask that
- * module directly; this is the narrow slice an engine needs to pick a device.
+ * `requestAdapter()` round trip and caches the result per realm. Its VRAM
+ * estimate stays there; what an engine or a host actually chooses from — whether
+ * an adapter answered, and whether it computes fp16 — is repeated here so there
+ * is one report to read rather than two APIs to reconcile.
  */
 
 import type { InferenceDevice } from './contract'
 import type { EngineCapabilities } from './engine-contract/registry'
 
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
+
+/** Who answered `requestAdapter()`, when one did. Driver strings, not a taxonomy. */
+export interface DeviceAdapter {
+  vendor: string
+  architecture: string
+  device: string
+}
 
 /**
  * What the probe could establish about this device.
@@ -36,12 +44,22 @@ export interface DeviceCapabilities extends EngineCapabilities {
   wasm: boolean
   /** The origin private file system is reachable, so weights can be cached there. */
   opfs: boolean
+  /**
+   * The adapter computes fp16 shaders.
+   *
+   * This is a weights decision, not a performance one: it selects WebLLM's
+   * `q4f16` model ids and Kokoro's `fp16-webgpu` entry, and an adapter that
+   * reports it without providing it fails inside a model load rather than here.
+   */
+  shaderF16: boolean
+  /** Adapter identity, or `null` when no adapter answered. */
+  adapter: DeviceAdapter | null
 }
 
 /**
  * Probe the device.
  *
- * All three axes are answered together because they are cheap once asked: WebGPU
+ * All axes are answered together because they are cheap once asked: WebGPU
  * costs one adapter round trip (cached by `stage-shared` afterwards), and the
  * other two are feature checks with no allocation behind them.
  */
@@ -52,6 +70,14 @@ export async function probeDeviceCapabilities(): Promise<DeviceCapabilities> {
     webgpu: gpu.supported,
     wasm: typeof WebAssembly === 'object',
     opfs: hasOriginPrivateFileSystem(),
+    shaderF16: gpu.fp16Supported,
+    adapter: gpu.adapterInfo
+      ? {
+          vendor: gpu.adapterInfo.vendor,
+          architecture: gpu.adapterInfo.architecture,
+          device: gpu.adapterInfo.device,
+        }
+      : null,
   }
 }
 

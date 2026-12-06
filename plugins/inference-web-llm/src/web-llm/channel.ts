@@ -23,7 +23,7 @@ import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 import type { WebLlmActivationOptions, WebLlmEngine, WebLlmLoadedModel } from './client'
 
-import { InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { fromText, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { createRequestId, InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 
 import { createWebLlmEngine, WEB_LLM_ENGINE_MANIFEST } from './client'
@@ -239,6 +239,7 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
       // Delegate lazily: the leader's own callers iterate the same engine stream
       // the channel forwards to followers.
       generate: (request, invocation) => localEngine.generate(request, invocation),
+      invoke: (request, invocation) => localEngine.invoke(request, invocation),
       terminate: () => {
         localEngine.terminate()
         broadcastState()
@@ -391,6 +392,9 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
     manifest: WEB_LLM_ENGINE_MANIFEST,
     activate,
     generate,
+    // The proxy's own stream, built from the deltas the leader broadcasts: a
+    // follower answers the same shape as the leader it is standing in for.
+    invoke: fromText(generate),
     terminate: () => {
       channel.close()
     },

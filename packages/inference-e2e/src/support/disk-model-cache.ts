@@ -22,6 +22,12 @@
  *
  * The cache is a cache: `match` answers "not here" rather than throwing, and a
  * partial download is never left where `match` would find it.
+ *
+ * This lives beside the harness rather than in `@proj-airi/inference-sdk`. The
+ * SDK says what a model store *is* (`cache-contract`) and what it can answer
+ * (`cache-utils`); it does not transfer bytes. Fetching is I/O a host performs,
+ * and the only host that performs it on Node is this lane — which also keeps
+ * `undici` out of every browser bundle that imports the SDK.
  */
 
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'

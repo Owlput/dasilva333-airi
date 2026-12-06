@@ -6,8 +6,11 @@ describe('probeDeviceCapabilities', () => {
   it('answers every axis instead of leaving them unknown', async () => {
     const capabilities = await probeDeviceCapabilities()
 
-    expect(Object.keys(capabilities).sort()).toEqual(['opfs', 'wasm', 'webgpu'])
+    expect(Object.keys(capabilities).sort()).toEqual(['adapter', 'opfs', 'shaderF16', 'wasm', 'webgpu'])
     expect(typeof capabilities.webgpu).toBe('boolean')
+    // The weights axes are answered even when there is nothing to report.
+    expect(typeof capabilities.shaderF16).toBe('boolean')
+    expect(capabilities.adapter).toBeNull()
   })
 
   it('reports WebGPU as absent under Node, where no adapter can answer', async () => {
@@ -18,6 +21,9 @@ describe('probeDeviceCapabilities', () => {
     expect(capabilities.webgpu).toBe(false)
     expect(capabilities.wasm).toBe(true)
     expect(capabilities.opfs).toBe(false)
+    // No adapter, so no fp16 to claim: a host that reported `true` here would
+    // have engines ask for weights this runtime cannot run.
+    expect(capabilities.shaderF16).toBe(false)
   })
 })
 

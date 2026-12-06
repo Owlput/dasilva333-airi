@@ -2,7 +2,8 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { VRMAMotionSpec } from '../../utils/vrmaSchema'
 
-import { exportFlowMDMToVRMA, getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { DEFAULT_FLOWMDM_STEPS, exportFlowMDMToVRMA, getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -57,6 +58,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
     options?: {
       format?: 'vrma' | 'vmd' | 'motion_json'
       outputLength?: number
+      /** DDIM steps; fewer is faster and coarser. Defaults to the pipeline's tuned count. */
+      numSteps?: number
       onLog?: (msg: string) => void
     },
   ): Promise<MotionGenerationResult> {
@@ -72,6 +75,9 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
       }
 
       const seqLen = options?.outputLength || 60
+      // The step count is this caller's choice, not a worker constant, so the
+      // denominator of the progress bar below is known before the run starts.
+      const numSteps = options?.numSteps ?? DEFAULT_FLOWMDM_STEPS
 
       downloadProgress.value = {
         percentage: 10,
@@ -80,37 +86,28 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
         isDownloading: true,
       }
 
-      // CLIP encoding, the ONNX session and the 50-step loop all run in the
+      // CLIP encoding, the ONNX session and the denoising loop all run in the
       // worker. This store only paints what the worker reports — which is also
-      // why a generation can no longer wedge the UI thread mid-diffusion.
-      let features: Float32Array | null = null
-      let failure: string | null = null
-      for await (const event of getFlowMdmEngine().generate({ prompt, seqLen })) {
-        if (event.type === 'result') {
-          features = event.value.features
-        }
-        else if (event.type === 'error') {
-          failure = event.error.message
-        }
-        else if (event.type === 'progress') {
+      // why a generation can no longer wedge the UI thread mid-diffusion. The
+      // stage log arrives through `onProgress`: a `progress` event carries no
+      // artifact, so it is not one of the stream's items.
+      const features = (await settle(getFlowMdmEngine().invoke({ prompt, seqLen, numSteps }, {
+        onProgress: (progress) => {
           // The engine normalizes the worker's log lines and DDIM steps into one
           // progress stream: a log line is a message with no percentage.
-          const message = event.progress.message ?? ''
+          const message = progress.message ?? ''
           log(message)
           if (downloadProgress.value.isDownloading) {
             downloadProgress.value = {
               ...downloadProgress.value,
-              ...(event.progress.percent >= 0
-                ? { percentage: 50 + Math.round(event.progress.percent * 0.4), file: 'dasilva333/flowmdm-onnx' }
+              ...(progress.percent >= 0
+                ? { percentage: 50 + Math.round(progress.percent * 0.4), file: 'dasilva333/flowmdm-onnx' }
                 : {}),
               status: message,
             }
           }
-        }
-      }
-
-      if (!features)
-        throw new Error(failure ?? 'FlowMDM produced no motion features')
+        },
+      }))).features
 
       downloadProgress.value = {
         percentage: 90,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getBackgroundRemovalEngine } from '@proj-airi/stage-ui/libs/inference'
+import { getBackgroundRemovalEngine, settle } from '@proj-airi/stage-ui/libs/inference'
 import { Button, Checkbox, InputFile } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
@@ -94,11 +94,11 @@ async function processImage(item: ImageItem, index: number): Promise<void> {
     ctx.drawImage(bitmap, 0, 0)
     bitmap.close()
 
-    const result = await engine.convert(ctx.getImageData(0, 0, canvas.width, canvas.height))
-    if (!result.ok)
-      throw new Error(result.error.message)
+    // The stream's one item is the composited image; a failure rejects, which the
+    // catch below turns into this item's error status.
+    const result = await settle(engine.invoke(ctx.getImageData(0, 0, canvas.width, canvas.height)))
 
-    ctx.putImageData(result.value, 0, 0)
+    ctx.putImageData(result, 0, 0)
     item.processedUrl = canvas.toDataURL('image/png')
     item.status = 'done'
   }

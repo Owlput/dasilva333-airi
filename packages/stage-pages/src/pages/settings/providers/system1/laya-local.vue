@@ -11,6 +11,7 @@ import {
   getLayaEngine,
   isLayaDownloaded,
   LAYA_HF_REPO,
+  settle,
   unwrapContractResult,
 } from '@proj-airi/stage-ui/libs/inference'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
@@ -220,10 +221,13 @@ async function handleRunDiagnostic() {
     }
 
     const engine = await getLayaEngine()
-    const res = unwrapContractResult(await engine.decide({ state: parsedState, questions: parsedQuestions }, {
+    // The checkpoint is an activation choice; the decision names nothing. The engine
+    // treats the same precision as already resident, so this is a no-op when it is.
+    unwrapContractResult(await engine.activate({
       model: model.value,
       useWebGpu: enableWebGpu.value,
     }))
+    const res = await settle(engine.invoke({ state: parsedState, questions: parsedQuestions }))
     diagnosticResult.value = res
     diagnosticLatency.value = res.latency_ms
     await checkCache()

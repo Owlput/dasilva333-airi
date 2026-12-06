@@ -19,6 +19,8 @@ import { INFERENCE_ENGINE_CONTRACT_VERSION, isCompatibleEngineManifest } from '.
 
 const requirements = { worker: true }
 const entry = { worker: '@proj-airi/inference-kokoro/kokoro/worker.ts' }
+// Required by the manifest: every engine publishes at least one model.
+const catalog = { models: [{ id: 'stub-model', label: 'Stub model' }] }
 
 function convertEngine(): ConvertEngine<string, Uint8Array> {
   const manifest: ConvertManifest = {
@@ -35,6 +37,7 @@ function convertEngine(): ConvertEngine<string, Uint8Array> {
     statefulness: 'stateless',
     requirements,
     entry,
+    catalog,
   }
   return {
     manifest,
@@ -63,6 +66,7 @@ function generateEngine(): GenerateEngine<string, string> {
     statefulness: 'session',
     requirements,
     entry,
+    catalog,
   }
   return {
     manifest,
@@ -89,6 +93,7 @@ function decideEngine(): DecideEngine<string, 'keep' | 'drop'> {
     statefulness: 'stateless',
     requirements,
     entry,
+    catalog,
   }
   return {
     manifest,
@@ -112,6 +117,7 @@ function measureEngine(): MeasureEngine<Float32Array, number> {
     statefulness: 'session',
     requirements,
     entry,
+    catalog,
   }
   return {
     manifest,

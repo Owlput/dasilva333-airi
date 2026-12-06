@@ -1,7 +1,7 @@
 /**
  * FlowMDM motion worker.
  *
- * Owns the CLIP encoder, the ONNX denoising session and the 50-step loop, so the
+ * Owns the CLIP encoder, the ONNX denoising session and the DDIM loop, so the
  * main thread never drives GPU work for text-to-motion. It is an ordinary
  * `worker-sdk` runtime served through the SDK's southbound seam: `./contract` is
  * the only thing it shares with the client, and `serveInferenceEngine` supplies
@@ -27,6 +27,12 @@ async function* generate(
   request: FlowMdmGenerateRequest,
   context: OpContext,
 ): AsyncGenerator<FlowMdmEvent> {
+  // The schedule is interpolated between its endpoints, so a count below two has
+  // no timesteps to interpolate. Refuse it here rather than silently clamping the
+  // caller's parameter — it is the caller's number, and it must mean what it says.
+  if (!Number.isInteger(request.numSteps) || request.numSteps < 2)
+    throw new Error(`flowmdm: numSteps must be an integer of at least 2, got ${request.numSteps}`)
+
   // Log lines from the loaders are collected and flushed as events after each
   // await. A callback cannot yield, and inventing a channel for three stages
   // would be more machinery than the stages are worth.
@@ -58,7 +64,7 @@ async function* generate(
   if (context.signal.aborted)
     return
 
-  for await (const event of runDdimLoop(session, embedding, request.seqLen)) {
+  for await (const event of runDdimLoop(session, embedding, request.seqLen, request.numSteps)) {
     if (context.signal.aborted)
       return
     yield event

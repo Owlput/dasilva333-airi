@@ -35,7 +35,7 @@ function serve(connection: ServeConnection): void {
 
 function connect() {
   const transport = createInMemoryTransport(serve)
-  const client = createEngineContractClient({ contract: seamContract, kind: 'needle', transport })
+  const client = createEngineContractClient({ contract: seamContract, transport })
   return { client, transport }
 }
 

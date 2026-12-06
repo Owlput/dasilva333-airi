@@ -52,11 +52,9 @@ class MockWorker {
 vi.stubGlobal('Worker', MockWorker)
 
 // Mock dependencies that require browser APIs or Vue
-// The engines report through the SDK's injected runtime. Stand in a worker
-// factory so `createEngineWorker` spawns the mocked Worker below, and no-op
-// status sinks (the real sink forwards to the app's store).
+// The engine spawns `new Worker(...)` directly now, so the stubbed global above
+// is the worker it gets; the status sinks forward to the app's store in production.
 vi.mock('@proj-airi/inference-sdk/runtime', () => ({
-  createEngineWorker: vi.fn(() => new Worker('mock://engine-worker', { type: 'module' })),
   updateInferenceStatus: vi.fn(),
   removeInferenceStatus: vi.fn(),
 }))

@@ -334,6 +334,13 @@ The worker-sdk suites are:
 
 ### 9.1 The adaptation, and how the cross-package URL was answered
 
+> **Superseded 2026-12-06.** The `?worker&url` map this section argues for is gone: every engine
+> now spawns its own entry with `new Worker(new URL('./worker.ts', import.meta.url))`, which two
+> engines (`embeddings`, `flowmdm`) did from the start. The obligation moved to the build — each
+> `inference-*` plugin must be aliased to source and excluded from `optimizeDeps` in every app (it
+> is, in all three apps and both e2e configs). The rest of this section records why the map was
+> chosen at the time, including the failure mode that still applies to any `?worker&url` left.
+
 `packages/stage-ui/src/libs/inference/runtime.ts` used to import the 13 `?worker&url` paths that no
 longer existed after the move. That is **invisible to `tsc`** — `vite/client` declares a wildcard
 module for `*?worker&url`, so a missing target still typechecks — and fails only when Vite resolves

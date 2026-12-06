@@ -26,6 +26,7 @@ import type {
   EngineActivationOptions,
   EngineActivationReport,
   EngineInvokeOptions,
+  EngineStream,
 } from '@proj-airi/inference-sdk/engine-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
@@ -33,11 +34,11 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { attentionGuardLoadEvent, attentionGuardProcessEvent, attentionGuardUnloadEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
+import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { createEngineWorker, removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
+import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
 /**
@@ -76,10 +77,11 @@ export interface AttentionGuardLoadedModel {
 /**
  * What the guard declares before any of its code runs.
  *
- * No catalog: the cascade is fixed and there is nothing to select. `determinism`
- * is `sampled` because a promoted tick is captioned by a VLM — the decision is
- * not, but the artifact carries the caption, and a result cache must not hand the
- * previous tick's sentence to this one.
+ * One cascade, so one model: the catalog names the cascade itself rather than
+ * offering a choice, and `activate` accepts that id as a synonym for the default.
+ * `determinism` is `sampled` because a promoted tick is captioned by a VLM — the
+ * decision is not, but the artifact carries the caption, and a result cache must
+ * not hand the previous tick's sentence to this one.
  */
 export const ATTENTION_GUARD_ENGINE_MANIFEST: DecideManifest = {
   id: 'attention-guard',
@@ -95,6 +97,9 @@ export const ATTENTION_GUARD_ENGINE_MANIFEST: DecideManifest = {
   statefulness: 'session',
   requirements: { webgpu: true, wasm: true, worker: true },
   entry: { worker: '@proj-airi/inference-transformers/attention-guard/worker.ts' },
+  catalog: {
+    models: [{ id: MODEL_NAMES.ATTENTION_GUARD, label: 'Attention ecology cascade' }],
+  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_LOAD
@@ -106,6 +111,14 @@ export interface AttentionGuardEngine extends DecideEngine<AttentionGuardDecideI
   activate: (options?: AttentionGuardActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Decide one captured frame. */
   decide: (input: AttentionGuardDecideInput, options?: EngineInvokeOptions) => Promise<ContractResult<AttentionGuardProcessResult>>
+  /**
+   * The same answer as `decide`, as the one stream every engine answers.
+   *
+   * The outcome is a structured object, not a string, so a caller that reached
+   * this engine by capability (`findEngines({ writes: 'label' })`) holds the
+   * erased `unknown` floor and narrows it itself.
+   */
+  invoke: (input: AttentionGuardDecideInput, options?: EngineInvokeOptions) => EngineStream<'label', AttentionGuardProcessResult>
   /** Drop the worker-side sessions, keeping the client for a later activation. */
   unload: () => Promise<ContractResult<void>>
   /** The load this engine settled on, or null before the first successful activation. */
@@ -135,7 +148,7 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
 
   const host = createGpuWorkerHost<AttentionGuardRpc>({
     modelId: MODEL_NAMES.ATTENTION_GUARD,
-    createWorker: () => createEngineWorker('attention-guard'),
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
     createRpc: createAttentionGuardRpc,
     onTerminate: () => {
       removeInferenceStatus(MODEL_NAMES.ATTENTION_GUARD)
@@ -145,8 +158,10 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
 
   /** The activation itself, throwing; `activate` reports the failure instead. */
   async function activateOrThrow(options?: AttentionGuardActivationOptions): Promise<EngineActivationReport> {
-    // One cascade, no catalog: a model id here is caller error, not a custom model.
-    if (options?.model)
+    // The catalog publishes the one cascade under its own id. That id is the
+    // default by another name; any *other* id would be asking for a model the
+    // guard does not have.
+    if (options?.model && options.model !== MODEL_NAMES.ATTENTION_GUARD)
       throw new Error(`the attention guard cascade is fixed; '${options.model}' is not a selectable model`)
 
     const enableVlm = options?.enableVlm ?? false
@@ -312,6 +327,7 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
     manifest: ATTENTION_GUARD_ENGINE_MANIFEST,
     activate,
     decide,
+    invoke: unary<'label', AttentionGuardDecideInput, AttentionGuardProcessResult>(decide),
     unload,
     terminate: () => host.terminate(),
     get loaded() { return loaded },

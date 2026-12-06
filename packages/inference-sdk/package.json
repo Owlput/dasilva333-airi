@@ -17,7 +17,10 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./cache-contract": "./src/cache-contract.ts",
     "./cache-key": "./src/cache-key.ts",
+    "./cache-registry": "./src/cache-registry.ts",
+    "./cache-stores": "./src/cache-stores.ts",
     "./cache-utils": "./src/cache-utils.ts",
     "./constants": "./src/constants.ts",
     "./contract": "./src/contract.ts",
@@ -30,7 +33,6 @@
     "./gpu-resource-coordinator": "./src/gpu-resource-coordinator.ts",
     "./gpu-worker-host": "./src/gpu-worker-host.ts",
     "./hardware": "./src/hardware.ts",
-    "./node-model-cache": "./src/node-model-cache.ts",
     "./protocol": "./src/protocol.ts",
     "./runtime": "./src/runtime.ts",
     "./status": "./src/status.ts"
@@ -44,8 +46,7 @@
     "@moeru/std": "catalog:",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
-    "async-mutex": "catalog:",
-    "undici": "catalog:"
+    "async-mutex": "catalog:"
   },
   "devDependencies": {
     "kokoro-js": "^1.2.1",

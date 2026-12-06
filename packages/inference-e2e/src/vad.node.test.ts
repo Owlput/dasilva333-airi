@@ -9,7 +9,7 @@
  * `onnxruntime-node`, so a regression in the model file or in the state handling
  * is caught in seconds instead of after a Chromium launch.
  *
- * The load options are mirrored from `plugins/inference-transformers/src/vad/worker.ts`
+ * The load options are mirrored from `packages/vad/src/worker.ts`
  * literally, including `config: { model_type: 'custom' }`: that is what makes the
  * library skip the repository's `config.json` and treat the graph as custom.
  * What this cannot prove is anything at the worker boundary (the client, the

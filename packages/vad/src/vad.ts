@@ -1,7 +1,7 @@
 import type { BaseVAD, BaseVADConfig, VADEventCallback, VADEvents } from './audio-vad'
 import type { VadEngine } from './client'
 
-import { unwrapContractResult } from '@proj-airi/inference-sdk/engine-contract'
+import { settle, unwrapContractResult } from '@proj-airi/inference-sdk/engine-contract'
 
 import { createVADEngine } from './client'
 
@@ -182,14 +182,10 @@ export class VAD implements BaseVAD {
    */
   private async detectSpeech(buffer: Float32Array): Promise<boolean> {
     try {
-      // One frame in, one reading out: the engine answers a stream because
-      // measurement is one, so drain it — this stream ends after its reading.
-      let speechProb: number | null = null
-      for await (const reading of this.engine.measure({ buffer, sampleRate: this.config.sampleRate }))
-        speechProb = reading.value
-
-      if (speechProb === null)
-        throw new Error('VAD: measure ended without a reading')
+      // One frame in, one reading out. A measure stream never marks `done`, so the
+      // last reading is the answer and `settle` answers exactly that; a frame that
+      // produced none throws instead of reporting a fake silence.
+      const speechProb = (await settle(this.engine.invoke({ buffer, sampleRate: this.config.sampleRate }))).value
 
       this.emit('debug', { message: 'VAD score', data: { probability: speechProb } })
 

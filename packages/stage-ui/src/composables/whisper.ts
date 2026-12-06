@@ -2,10 +2,10 @@ import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 import type { WhisperEvent } from '../libs/inference'
 
-import { merge } from '@moeru/std'
+import { errorMessageFrom, merge } from '@moeru/std'
 import { onUnmounted, ref } from 'vue'
 
-import { createWhisperEngine, unwrapContractResult } from '../libs/inference'
+import { createWhisperEngine, settle, unwrapContractResult } from '../libs/inference'
 
 export interface UseWhisperOptions {
   onLoading: (message: string) => void
@@ -98,18 +98,16 @@ export function useWhisper(url: string, options?: Partial<UseWhisperOptions>) {
     transcribe: (input: { audio?: string, audioFloat32?: Float32Array, language: string }) => {
       transcribing.value = true
       opts.onStart?.()
-      // A contract failure is not a rejection, so the UI has to be told here
-      // rather than through `.catch`; the success path still ends via the
-      // `inference-result` event above.
-      void engine.convert({
+      // The success path ends via the `inference-result` event above, so the stream
+      // is read only so a failure reaches the UI. A rejected stream is the
+      // contract's one failure path, so there is no `ok` to branch on here.
+      void settle(engine.invoke({
         audio: input.audio,
         audioFloat32: input.audioFloat32,
         language: input.language,
-      }).then((result) => {
-        if (!result.ok) {
-          transcribing.value = false
-          opts.onError?.(result.error.message)
-        }
+      })).catch((error) => {
+        transcribing.value = false
+        opts.onError?.(errorMessageFrom(error) ?? 'Whisper transcription failed')
       })
     },
     status,

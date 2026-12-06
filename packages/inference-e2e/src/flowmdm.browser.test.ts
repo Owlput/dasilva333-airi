@@ -2,7 +2,7 @@
  * FlowMDM text-to-motion, end to end.
  *
  * The only engine built on `@proj-airi/worker-sdk` rather than `GpuWorkerHost`,
- * and the only one whose artifact is animation: 50 denoising steps that turn a
+ * and the only one whose artifact is animation: denoising steps that turn a
  * prompt into HumanML3D features, which `vrmaExporter` turns into a VRMA clip on
  * the main thread.
  *
@@ -26,6 +26,8 @@ const flowmdm = getFlowMdmEngine()
 /** HumanML3D features are 263-wide, which is the only structural guarantee. */
 const FEATURE_WIDTH = 263
 const SEQ_LEN = 60
+/** The tuned schedule; the request carries it because it is a caller's choice. */
+const NUM_STEPS = 50
 
 let run: Awaited<ReturnType<typeof collect>> | undefined
 
@@ -33,6 +35,7 @@ async function collect() {
   return collectGenerated(flowmdm.generate({
     prompt: 'a person waves hello and then walks forward.',
     seqLen: SEQ_LEN,
+    numSteps: NUM_STEPS,
   }))
 }
 

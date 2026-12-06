@@ -36,9 +36,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { env } from 'node:process'
 
-import { describeDownloadTransport, downloadModelFile } from '@proj-airi/inference-sdk/node-model-cache'
 import { defineBrowserCommand } from '@vitest/browser-playwright'
 
+import { describeDownloadTransport, downloadModelFile } from './disk-model-cache'
 import { cachePathFor, isModelUrl } from './model-cache'
 
 /** Where preserved engine output lands: `packages/inference-e2e/artifacts/`, gitignored. */

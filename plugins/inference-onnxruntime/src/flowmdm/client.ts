@@ -11,7 +11,7 @@
  * - **The GPU slot.** Text-to-motion is user-initiated but never in a
  *   conversation's latency path, so it runs at `GPU_PRIORITY.FLOWMDM_GENERATE`
  *   and hands the slot over at every step boundary — a queued TTS or vision unit
- *   is not stuck behind fifty diffusion steps.
+ *   is not stuck behind the whole diffusion schedule.
  * - **Cancellation.** The caller's signal reaches the worker through the
  *   transport, which aborts the handler's context; the loop stops at its next
  *   step instead of running to completion invisibly.
@@ -20,13 +20,13 @@
  * is no model id to choose — this worker runs exactly one pipeline.
  */
 
-import type { GenerateEngine, GenerateEvent, GenerateManifest } from '@proj-airi/inference-sdk/engine-contract'
+import type { EngineInvokeOptions, EngineStream, GenerateEngine, GenerateEvent, GenerateManifest, MotionClip } from '@proj-airi/inference-sdk/engine-contract'
 import type { WorkerClient } from '@proj-airi/worker-sdk/client'
 
 import type { FlowMdmGenerateRequest } from './contract'
 
 import { getGpuExecutor } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer } from '@proj-airi/inference-sdk/engine-contract'
+import { fromGenerate, INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createWorkerClient } from '@proj-airi/worker-sdk/client'
 import { createEventaClientTransport } from '@proj-airi/worker-sdk/transport/eventa-main'
@@ -35,6 +35,15 @@ import { flowMdmContract } from './contract'
 
 /** Model id used for the GPU slot and, later, the VRAM ledger. */
 export const FLOWMDM_MODEL_ID = 'flowmdm'
+
+/**
+ * The step count the app asks for unless it chooses another.
+ *
+ * The fifty-step schedule the pipeline was tuned at. It lives here, beside the
+ * engine, so the number is a caller's default rather than a worker constant the
+ * caller cannot see — `numSteps` is a request field.
+ */
+export const DEFAULT_FLOWMDM_STEPS = 50
 
 /** The artifact: HumanML3D features for `seqLen` frames, plus the frame count. */
 export interface GeneratedMotion {
@@ -45,9 +54,9 @@ export interface GeneratedMotion {
 /**
  * What FlowMDM declares before any of its code runs.
  *
- * `shape` is `progressive`: the 50-step DDIM loop refines one answer and earlier
- * steps are superseded, which is exactly what the shape axis means — the caller
- * wants to watch it converge (and to stop it), not to consume each step.
+ * `shape` is `progressive`: the DDIM loop refines one answer and earlier steps are
+ * superseded, which is exactly what the shape axis means — the caller wants to
+ * watch it converge (and to stop it), not to consume each step.
  */
 export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   id: 'flowmdm',
@@ -63,9 +72,23 @@ export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   statefulness: 'stateless',
   requirements: { webgpu: true, worker: true },
   entry: { worker: '@proj-airi/inference-onnxruntime/flowmdm/worker.ts' },
+  // One ONNX graph, so one model: the denoiser is fixed and the CLIP encoder is
+  // its text preprocessing. Publishing itself keeps the manifest complete even
+  // though there is nothing to choose between.
+  catalog: {
+    models: [{ id: FLOWMDM_MODEL_ID, label: 'FlowMDM (ONNX denoiser)' }],
+  },
 }
 
 export interface FlowMdmEngine extends GenerateEngine<FlowMdmGenerateRequest, GeneratedMotion> {
+  /**
+   * The same answer as `generate`, as the one stream every engine answers.
+   *
+   * The DDIM loop reports each step, which carries no artifact; the clip is the one
+   * item and it is marked `done`. `MotionClip` is this engine's `GeneratedMotion`
+   * under the contract's name, so the mapping is an identity.
+   */
+  invoke: (request: FlowMdmGenerateRequest, options?: EngineInvokeOptions) => EngineStream<'motion'>
   /** Terminate the worker; the next `generate` spawns a fresh one. */
   terminate: () => void
 }
@@ -113,8 +136,10 @@ export function createFlowMdmEngine(): FlowMdmEngine {
                 type: 'progress',
                 progress: {
                   phase: 'inference',
-                  percent: Math.round((event.step / event.total) * 100),
-                  message: `DDIM step ${event.step}/${event.total}`,
+                  // The caller supplied `numSteps`, so it is the denominator of its
+                  // own progress report — the worker never has to tell it the total.
+                  percent: Math.round((event.step / request.numSteps) * 100),
+                  message: `DDIM step ${event.step}/${request.numSteps}`,
                 },
               })
             }
@@ -145,6 +170,7 @@ export function createFlowMdmEngine(): FlowMdmEngine {
   return {
     manifest: FLOWMDM_ENGINE_MANIFEST,
     generate,
+    invoke: fromGenerate<'motion', FlowMdmGenerateRequest, GeneratedMotion, MotionClip>(generate),
     terminate,
   }
 }

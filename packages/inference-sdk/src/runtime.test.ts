@@ -13,77 +13,44 @@ async function loadRuntime(): Promise<typeof import('./runtime')> {
   return await import('./runtime')
 }
 
-function fakeWorker(): Worker {
-  return { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker
-}
-
 beforeEach(() => {
   vi.resetModules()
 })
 
-describe('createEngineWorker', () => {
-  it('throws, naming the engine kind, when the host never injected a factory', async () => {
-    const { createEngineWorker } = await loadRuntime()
-
-    // Failing loudly beats spawning nothing: an adapter that reaches this point
-    // was imported without the app's runtime module, and the alternative is a
-    // hang on the first invoke with no clue which engine never got a worker.
-    expect(() => createEngineWorker('whisper')).toThrow(/No worker source configured for "whisper"/)
-  })
-
-  it('passes the kind to the host factory and returns the worker it built', async () => {
-    const { configureInferenceRuntime, createEngineWorker } = await loadRuntime()
-    const worker = fakeWorker()
-    const createWorker = vi.fn(() => worker)
-
-    configureInferenceRuntime({ createWorker })
-
-    expect(createEngineWorker('kokoro')).toBe(worker)
-    expect(createWorker).toHaveBeenCalledWith('kokoro')
-  })
-
-  it('propagates a factory failure instead of swallowing it', async () => {
-    const { configureInferenceRuntime, createEngineWorker } = await loadRuntime()
-    configureInferenceRuntime({
-      createWorker: () => {
-        throw new Error('worker script blocked by CSP')
-      },
-    })
-
-    expect(() => createEngineWorker('laya')).toThrow('worker script blocked by CSP')
-  })
-})
-
 describe('configureInferenceRuntime', () => {
   it('patches the configuration instead of replacing it', async () => {
-    const { configureInferenceRuntime, createEngineWorker, getNativeModelCache } = await loadRuntime()
-    const worker = fakeWorker()
-    configureInferenceRuntime({ createWorker: () => worker })
+    const { configureInferenceRuntime, getNativeModelCache, updateInferenceStatus } = await loadRuntime()
+    const updateStatus = vi.fn()
+    configureInferenceRuntime({ updateStatus })
 
     // A host that adds its native cache later must not have to re-declare the
-    // worker factory it already handed over.
+    // status sink it already handed over.
     const cache = {
       list: vi.fn(async () => ({ models: [], totalSizeBytes: 0 })),
       delete: vi.fn(async () => undefined),
     }
     configureInferenceRuntime({ nativeModelCache: cache })
 
-    expect(createEngineWorker('needle')).toBe(worker)
+    updateInferenceStatus('needle-2', { state: 'ready' })
+    expect(updateStatus).toHaveBeenCalledWith('needle-2', { state: 'ready' })
     expect(getNativeModelCache()).toBe(cache)
   })
 
   it('replaces one key without disturbing the others', async () => {
-    const { configureInferenceRuntime, createEngineWorker, updateInferenceStatus } = await loadRuntime()
-    const first = fakeWorker()
-    const second = fakeWorker()
-    const updateStatus = vi.fn()
+    const { configureInferenceRuntime, removeInferenceStatus, updateInferenceStatus } = await loadRuntime()
+    const first = vi.fn()
+    const second = vi.fn()
+    const removeStatus = vi.fn()
 
-    configureInferenceRuntime({ createWorker: () => first, updateStatus })
-    configureInferenceRuntime({ createWorker: () => second })
+    configureInferenceRuntime({ removeStatus, updateStatus: first })
+    configureInferenceRuntime({ updateStatus: second })
 
-    expect(createEngineWorker('moss')).toBe(second)
     updateInferenceStatus('moss', { state: 'ready' })
-    expect(updateStatus).toHaveBeenCalledWith('moss', { state: 'ready' })
+    removeInferenceStatus('moss')
+
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith('moss', { state: 'ready' })
+    expect(removeStatus).toHaveBeenCalledWith('moss')
   })
 })
 
@@ -111,8 +78,8 @@ describe('status sinks', () => {
   it('is a no-op, not a throw, when the host has no sinks', async () => {
     const { removeInferenceStatus, updateInferenceStatus } = await loadRuntime()
 
-    // A browser-only host configures a worker factory and nothing else; the
-    // adapters call these unconditionally and must not have to guard.
+    // A host that configured nothing still runs the engines: the adapters call
+    // these unconditionally and must not have to guard.
     expect(() => updateInferenceStatus('whisper', { state: 'ready' })).not.toThrow()
     expect(() => removeInferenceStatus('whisper')).not.toThrow()
   })

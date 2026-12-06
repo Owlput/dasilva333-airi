@@ -17,7 +17,8 @@
 
 import type { EngineRuntime } from './lifecycle'
 import type { InferenceEngineManifest } from './manifest'
-import type { EngineKind } from './taxonomy'
+import type { InferenceEngine } from './stream'
+import type { EngineKind, Modality } from './taxonomy'
 
 import { isCompatibleEngineManifest } from './manifest'
 
@@ -131,6 +132,29 @@ export function findEngineManifests(query: EngineQuery = {}): InferenceEngineMan
 /** One engine's declaration, or `undefined` when nothing registered that id. */
 export function getEngineManifest(id: string): InferenceEngineManifest | undefined {
   return registrations.get(id)?.manifest
+}
+
+/**
+ * Resolve every engine matching a capability question, as an iterator you can read.
+ *
+ * `writes` is the type parameter, so the caller's own literal decides the value
+ * type: `findEngines({ writes: 'audio' })` answers `InferenceEngine<'audio'>[]`,
+ * whose `invoke` yields `AudioClip`. Nothing in the signature names an engine.
+ *
+ * Resolving constructs the client and never a worker: an engine spawns on its
+ * first call. Neither the instance nor the result is cached.
+ */
+export async function findEngines<W extends Modality>(
+  query: EngineQuery & { writes: W },
+): Promise<InferenceEngine<W>[]> {
+  const resolved = await Promise.all(
+    findEngineManifests(query).map(manifest => resolveEngine(manifest.id)),
+  )
+
+  // The query matched every engine on `writes`, so each of these answers that
+  // modality. The registry stores engines erased; this cast is the one place the
+  // matched guarantee is re-attached to the type.
+  return resolved as unknown as InferenceEngine<W>[]
 }
 
 /** Whether an id is registered, without loading it. */

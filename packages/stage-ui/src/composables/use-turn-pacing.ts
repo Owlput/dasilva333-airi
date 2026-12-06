@@ -6,7 +6,7 @@ import type { AiriThinkingFiller } from '../types/card.schema'
 import type { ChatStreamEventContext } from '../types/chat'
 import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types/pacing'
 
-import { drainGenerate } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
@@ -21,13 +21,19 @@ import { useSpeechStore } from '../stores/modules/speech'
 /**
  * Ask Needle for a filler or a pivot, as a value.
  *
- * The engine answers a stream (with a 1-3 s budget, a miss is a `result` of
- * `null`, never an error); pacing wants the artifact, so it drains. Nothing here
- * rejects — a turn must not fail because a decorative probe found nothing.
+ * The engine answers a stream (with a 1-3 s budget, a miss is empty text, never an
+ * error); pacing wants the artifact, so it settles. Nothing here rejects — a turn
+ * must not fail because a decorative probe found nothing.
  */
 async function probeNeedle(input: NeedleGenerateInput): Promise<string | null> {
-  const result = await drainGenerate(getNeedleEngine().generate(input))
-  return result.ok ? result.value : null
+  try {
+    // Needle's `null` abstention is folded to empty text at the erased boundary, so
+    // the miss this function reports is that empty answer.
+    return (await settle(getNeedleEngine().invoke(input))) || null
+  }
+  catch {
+    return null
+  }
 }
 
 export interface UseTurnPacingOptions {

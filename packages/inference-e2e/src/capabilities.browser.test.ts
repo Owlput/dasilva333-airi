@@ -17,6 +17,7 @@
  */
 
 import { RawImage } from '@huggingface/transformers'
+import { probeDeviceCapabilities } from '@proj-airi/inference-sdk/hardware'
 import { describe, expect, it } from 'vitest'
 
 import { subjectCanvas } from './support/fixtures'
@@ -43,6 +44,25 @@ describe('the test browser', () => {
       + `adapter=${gpu.available ? `${gpu.vendor}/${gpu.architecture}` : 'none'} f16=${gpu.shaderF16} `
       + `mode=${gpu.available ? 'gpu' : 'cpu'}`,
     )
+  })
+
+  it('reports the adapter through the SDK probe that engines read, not a second copy', async () => {
+    // Every decision above the probe — WebLLM's q4f16 ids, Kokoro's
+    // `fp16-webgpu` default — reads this report rather than re-asking
+    // `navigator.gpu`, so a disagreement with the raw probe would silently change
+    // which weights an engine requests.
+    const capabilities = await probeDeviceCapabilities()
+
+    expect(capabilities.webgpu).toBe(gpu.available)
+    expect(capabilities.shaderF16).toBe(gpu.shaderF16)
+    expect(capabilities.wasm).toBe(true)
+    expect(capabilities.opfs).toBe(true)
+    expect(capabilities.adapter === null).toBe(!gpu.available)
+
+    if (gpu.available && gpu.vendor !== 'unknown') {
+      expect(capabilities.adapter?.vendor).toBe(gpu.vendor)
+      expect(capabilities.adapter?.architecture).toBe(gpu.architecture)
+    }
   })
 
   it('can store a model-sized blob in Cache Storage', async () => {

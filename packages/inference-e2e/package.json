@@ -26,7 +26,9 @@
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/inference-transformers": "workspace:^",
     "@proj-airi/onnx-runner": "workspace:^",
-    "kokoro-js": "^1.2.1"
+    "@proj-airi/onnx-runner-node": "workspace:^",
+    "kokoro-js": "^1.2.1",
+    "undici": "catalog:"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:vitest",

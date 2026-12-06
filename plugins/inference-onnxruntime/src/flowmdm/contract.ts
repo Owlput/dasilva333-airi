@@ -18,6 +18,15 @@ export interface FlowMdmGenerateRequest {
   prompt: string
   /** HumanML3D frame count. */
   seqLen: number
+  /**
+   * DDIM steps to denoise with.
+   *
+   * A solver hyperparameter the caller chooses, not a property of the ONNX graph:
+   * fewer steps trade fidelity for latency. It is an *input* so the caller knows
+   * the denominator of every progress report before the run starts, instead of
+   * learning it from the worker partway through.
+   */
+  numSteps: number
 }
 
 /** Human-readable narration of a stage the worker is entering. */
@@ -29,8 +38,8 @@ export interface FlowMdmLogEvent {
 /** One completed DDIM step. */
 export interface FlowMdmProgressEvent {
   type: 'progress'
+  /** 1-based index of the step that just finished; the total is `request.numSteps`. */
   step: number
-  total: number
   timestep: number
 }
 
@@ -44,7 +53,7 @@ export type FlowMdmEvent = FlowMdmLogEvent | FlowMdmProgressEvent | FlowMdmResul
 
 /**
  * `generate` streams rather than answers once because the pipeline has three
- * observable stages and a 50-step loop: the caller wants progress while it runs,
+ * observable stages and a DDIM loop: the caller wants progress while it runs,
  * and wants to be able to stop it between steps.
  */
 export const flowMdmContract = defineWorkerContract({

@@ -1,9 +1,8 @@
 /**
  * Where the model bytes live between runs, and which hosts serve them.
  *
- * The path mapping itself is the SDK's (`@proj-airi/inference-sdk/node-model-cache`),
- * because the browser router here and the Node cache that transformers installs
- * have to agree on it: a file this router writes is a file the Node suites read.
+ * The path mapping itself is `./disk-model-cache`'s, because the browser router
+ * here and the Node cache that transformers installs have to agree on it: a file this router writes is a file the Node suites read.
  * What stays local is the part that belongs to a dev server — which hosts are
  * model assets, and the content type to answer with.
  *
@@ -12,7 +11,7 @@
 
 import { resolve } from 'node:path'
 
-import { modelCachePath } from '@proj-airi/inference-sdk/node-model-cache'
+import { modelCachePath } from './disk-model-cache'
 
 export const MODEL_CACHE_DIR = resolve(import.meta.dirname, '..', '..', 'model-cache')
 

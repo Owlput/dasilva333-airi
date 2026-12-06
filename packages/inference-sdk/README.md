@@ -23,10 +23,13 @@ main-thread client and its model/voice catalog live together in the
 | :--- | :--- |
 | `.` | Everything below, re-exported |
 | `./contract` | The Eventa wire contract: per-engine load / generate / transcribe / process / decide / unload events, `LoadStreamItem`, `consumeLoadStream`, `signalWithTimeout`, `createIdleTimeout` |
-| `./runtime` | The injection surface: `configureInferenceRuntime({ createWorker, updateStatus, removeStatus, nativeModelCache })`, `createEngineWorker(kind)`, `getNativeModelCache()` |
+| `./runtime` | The injection surface: `configureInferenceRuntime({ updateStatus, removeStatus, nativeModelCache })`, `updateInferenceStatus`, `removeInferenceStatus`, `getNativeModelCache()` |
 | `./status` | `InferenceModelStatus` / `InferenceModelState`, the shape the host's reactive store holds |
-| `./engine-contract` | What an engine is: `EngineKind` (`convert` / `generate` / `decide` / `measure`), `InferenceEngineManifest`, and the four runtime interfaces (`ConvertEngine`, `GenerateEngine`, `DecideEngine`, `MeasureEngine`) every `plugins/inference-*` package implements |
-| `./cache-utils` | Model cache inspection and eviction across Cache Storage, OPFS and the injected native cache |
+| `./engine-contract` | What an engine is: `EngineKind` (`convert` / `generate` / `decide` / `measure`), `InferenceEngineManifest`, the four runtime interfaces (`ConvertEngine`, `GenerateEngine`, `DecideEngine`, `MeasureEngine`) every `plugins/inference-*` package implements, and the one result shape all of them answer as well — `InferenceEngine<M>.invoke` → `EngineStream<M>` of `Progress<M>` = `{ value, done }`, with `settle` to drain it and the `unary` / `fromText` / `fromGenerate` adapters that map a kind's method onto it. `findEngines({ writes })` narrows that stream's value type from the query |
+| `./cache-contract` | `ModelStore` — what the SDK needs from wherever a host keeps model bytes (`owns`, `measure`, `has`, `clear`, optional `match`/`put`). No imports, no storage API, no engine name |
+| `./cache-registry` | The directory a host or engine registers its stores in: `registerModelStore`, `getModelStore`, `listModelStores`, `unregisterModelStore` |
+| `./cache-stores` | The implementations, parameterised: `createCacheStorageStore`, `createOpfsStore`, `createWebRwkvStore`, `createWebLlmStore`, `createNativeStore`. Every name and directory is an option, so the module still knows no engine |
+| `./cache-utils` | The cache questions, answered over the registered stores: `isModelCached`, `getModelCacheSize`, `clearModelCache`, `clearSingleModelCache`, `formatBytes` |
 | `./cache-key` | The SHA-256 model-URL cache key helper |
 | `./engines/vad` | Silero VAD input/output shapes (`VADInput`, `VADOutput`) |
 | `./engines/web-llm` | WebLLM payload types (kept separate so the contract does not have to be one file per engine) |
@@ -39,21 +42,22 @@ main-thread client and its model/voice catalog live together in the
 
 ## What this package does not own
 
-Three things stay with the host application, because the SDK structurally cannot
+Two things stay with the host application, because the SDK structurally cannot
 own them, and are injected through `./runtime` instead:
 
-1. **Worker scripts.** A `?worker&url` import has to live in the bundler's own
-   project, so the app imports one entry per engine and hands over a
-   `createWorker(kind)` factory. An adapter that is used before
-   `configureInferenceRuntime` throws with that instruction.
-2. **UI status state.** The app owns the reactive store; the SDK pushes
+1. **UI status state.** The app owns the reactive store; the SDK pushes
    `InferenceModelStatus` patches into the injected `updateStatus` / `removeStatus`
    sinks (both no-ops when unconfigured).
-3. **The platform-native model cache.** Listing/deleting models held by a native
+2. **The platform-native model cache.** Listing/deleting models held by a native
    plugin goes through the injected `NativeModelCache`; unconfigured reads as
    empty.
 
-In AIRI that binding is `packages/stage-ui/src/libs/inference/runtime.ts`; the
+A third stayed here until 2026-12-06 and is now deliberately gone: **worker
+scripts.** Each engine spawns its own entry (`new Worker(new URL('./worker.ts',
+import.meta.url), { type: 'module' })`), so neither the app nor this package maps
+an engine kind to a URL, and the SDK enumerates no engines at all.
+
+In AIRI the binding is `packages/stage-ui/src/libs/inference/runtime.ts`; the
 worker scripts themselves live in `plugins/inference-*/src/<engine>/worker.ts`,
 beside their clients.
 
