@@ -47,7 +47,8 @@ transport, a runtime, or a library.
 3. Residency that is real: a retired engine has released its memory, and the host's record says so.
 4. One failure vocabulary, one settled outcome per request, and bounded recovery.
 5. One resident copy of an engine per application, however many windows want it.
-6. Honest status: what is loaded, on what device, and what is holding budget.
+6. Honest status: what is loaded, on which device path and which accelerator, and what is holding
+   budget.
 7. Degradation that is chosen, announced and stable, rather than discovered per request.
 
 **Non-goals**
@@ -61,6 +62,8 @@ transport, a runtime, or a library.
 - No hard memory guarantee. The budget is an estimate (§7).
 - No autotuning, batching policy, or throughput optimisation.
 - No load balancing across devices, and no support for more than one accelerator.
+- No selection of a particular accelerator. The platform decides which one this application receives;
+  the contract covers only what is reported about it (§13).
 - No cancellation of acquisition. A download that has started runs to completion or fails.
 - No priority between engines beyond the classes in §6. Two engines of equal class are equal.
 
@@ -81,6 +84,7 @@ nothing.
 | Ledger         | AIRI             | AIRI's record of what is resident and what holds budget.                     |
 | Leader         | AIRI             | The window that hosts an engine on behalf of the whole application.         |
 | Capability     | Platform         | A fact about the machine: acceleration support, memory class, fallbacks.     |
+| Accelerator    | Platform         | The device granted this application's GPU work; a class, never a device (§13). |
 | Status         | AIRI             | What the user is shown about an engine, and what other components read.      |
 
 | Responsibility                   | Owner           |
@@ -284,7 +288,8 @@ An engine with no way to be retired is skipped rather than counted as relief.
 
 If the platform cannot report a usable estimate, the budget is unenforced, and the status surface MUST
 distinguish "no pressure" from "not measuring", because the two are indistinguishable to a user watching
-memory climb.
+memory climb. Every budget also states its provenance, and an inferred estimate is not a capacity
+(§13.5).
 
 ### 7.4 Budget establishment
 
@@ -441,7 +446,8 @@ An engine does not invent states, and the host does not infer them from messages
 ### 11.2 Device reporting
 
 Status names the device path the engine actually ran on, after any fallback. Reporting the requested
-path is how a user ends up believing they are on acceleration while they are not.
+path is how a user ends up believing they are on acceleration while they are not. The accelerator behind
+that path is reported on the same terms — as granted, not as requested (§13).
 
 ### 11.3 Distribution
 
@@ -473,9 +479,119 @@ would make the engine available.
 ### 12.3 Silent quality loss
 
 Where an engine has a slower or lower-fidelity path, choosing it is announced. Two things must be true:
-the user knows which path is in force, and the switch happens once per session rather than per request.
+the user knows which path is in force — the execution path, and the accelerator behind it (§13.6) — and
+the switch happens once per session rather than per request.
 
-## 13. Open questions
+## 13. The accelerator
+
+The device path says which kind of execution an engine settled on — acceleration, WASM, or a remote
+provider. It does not say which physical device is doing the work, how fast it is, or whether the
+application was granted the device the user expected. This section states what must be reported about
+that device, and what must not be claimed.
+
+Two platform facts bound the requirements.
+
+- **The platform chooses, not the application.** The accelerator interface offers a class preference
+  (power saving versus performance) and a capability level. Both are hints: the WebGPU specification
+  makes their effect optional, and lets an implementation ignore them entirely. There is no way to name,
+  list, or pick a specific adapter. Measured on the machine this was written on: a discrete adapter was
+  present, the process was granted the integrated one, and every combination of the available options
+  returned the integrated adapter; only a process-level preference changed which one was granted.
+- **The report is best-effort.** The platform may withhold any field. Measured on the same machine:
+  vendor and architecture were populated, device and description were empty, and every capability limit
+  this contract reads was identical on the integrated and the discrete adapter.
+
+### 13.1 The report
+
+- Every engine that runs on an accelerator MUST report the accelerator it actually used: vendor and
+  architecture as the platform names them, whether the adapter is the software fallback, and the
+  capability limits that matter here — buffer size, workgroup storage, texture dimension, and subgroup
+  size where exposed.
+- A withheld field is reported as unknown. It MUST NOT be filled in from a lookup table, a benchmark, or
+  a previous session.
+- The report describes the device, not the engine. The same accelerator may serve one engine well and
+  another poorly, and neither becomes a claim about the other.
+- Every engine in one application sees the same accelerator unless the platform granted different ones.
+  A disagreement between engine reports is surfaced as an unknown fault (§9.1), not averaged and not
+  silently reconciled. A second accelerator in another process is a disagreement to report, never a
+  second device to schedule onto (§2).
+
+### 13.2 Class
+
+An accelerator is classified as one of four kinds.
+
+| Class | Meaning |
+| :--- | :--- |
+| integrated | Shares the host's memory; on hybrid machines, generally what the platform grants by default. |
+| discrete | Has dedicated memory. It is not automatically the better device for a given engine. |
+| software | A fallback adapter: correct output, slower than any hardware path. |
+| unknown | The platform withheld enough that no class is warranted. |
+
+- A class MUST cite the evidence that produced it, and a class drawn from weak evidence is reported as
+  low-confidence rather than as fact.
+- A class MUST NOT be derived from capability limits. Limits are capability tiers, not capacities: the
+  measured machine reported identical values for every limit this contract reads, on both adapters.
+- `unknown` is a legal answer and MUST NOT be upgraded by guessing, including from a benchmark alone.
+  A decision that depends on class MUST treat unknown as unproven, not as fast.
+
+### 13.3 Measurement
+
+Capability is measured, not assumed; measurement is separate from loading.
+
+- Measuring MUST NOT delay a load and MUST NOT run inside a request's patience budget (§9.5).
+- Its cost — a device, a compilation, and wall time — is announced before it begins and is bounded by
+  what the user asked for.
+- A measurement reports the workload it timed, the numeric type it used, and a distribution — samples
+  and median. A single number on a shared-memory adapter is noise, not a measurement.
+- A measurement is per session and per accelerator. It is refreshed when the platform reports a
+  different accelerator or the user asks, and it is not repeated per request.
+
+### 13.4 Observed throughput
+
+Measurement predicts; running engines observe.
+
+- The host records the unit rate each engine achieved on the accelerator, attributed to that accelerator.
+- Measured and observed are distinct values with distinct provenance. A surface that shows either MUST
+  say which one it is showing.
+- One engine's observation MUST NOT be presented as the accelerator's capability, and MUST NOT be
+  compared across engines that do different work.
+
+### 13.5 The budget's source
+
+The budget (§7) is a number with a provenance, and the provenance is part of the budget.
+
+- Every budget states where it came from: reported by the platform, inferred by the host, set by the
+  user, or unknown.
+- An inferred number is a lower bound on what can be held, not a capacity. The status surface MUST NOT
+  present it as the device's memory.
+- A user override (§7.4) replaces the estimate and keeps its own provenance, so a later re-detection can
+  tell the two apart.
+- A limit the platform reports identically on two adapters carries no information about relative
+  capacity and MUST NOT be used to compare devices.
+
+### 13.6 Requested, granted, and honoured
+
+- A caller may express a class preference and a capability level. Both are hints, and both are reported
+  as requested — never as granted.
+- The report MUST distinguish what was requested from what was granted, and MUST state whether the
+  preference was verified. "The platform accepted the argument" is not verification.
+- Where the platform is known not to act on the hint, the honest report is that it was not honoured, and
+  the status surface says the application is running on the class the platform chose.
+- The application MUST NOT claim to have chosen a specific accelerator. Where any choice exists at all,
+  it is a process- or operating-system-level preference, outside this contract (§2, non-goals).
+- A user who asks for performance and is given the integrated adapter is told so once, at load, in the
+  same vocabulary as any other chosen degradation (§12.3).
+
+### 13.7 Disclosure
+
+- When the accelerator is integrated or software and a faster path exists for the engine, the status
+  surface says which one is in force, once per session.
+- Vendor and architecture names are platform-reported and may be empty, broad, or absent. The surface
+  MUST remain truthful when they are, and MUST NOT invent a product name.
+- What is shown is the class, not a marketing name: a user needs to know whether they are on the fast
+  device, not which SKU it is.
+
+## 14. Open questions
 
 1. Whether the gate should admit two small engines concurrently on devices with headroom. Safety and
    throughput disagree, and the answer may differ by device class.
@@ -489,6 +605,12 @@ the user knows which path is in force, and the switch happens once per session r
    and who owns it.
 6. Whether a request's patience budget should adapt to observed unit rate after the first unit, instead
    of switching once from a first-unit budget to an inter-unit budget.
+7. Whether an observed unit rate may outrank identity when classifying an accelerator for budget and
+   preemption decisions, or whether only a measurement may.
+8. Whether the accelerator class should be user-overridable the way the memory estimate is, and what an
+   override means on a platform that will not honour it.
+9. Whether a disagreement between engine reports should restart the affected runtime or only be
+   surfaced, given that the platform can grant different accelerators to different processes.
 
 ## Appendix A: Event order for one spoken turn
 
