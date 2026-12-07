@@ -3,7 +3,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { VRMAMotionSpec } from '../../utils/vrmaSchema'
 
 import { DEFAULT_FLOWMDM_STEPS, exportFlowMDMToVRMA, getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'

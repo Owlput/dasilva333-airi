@@ -6,7 +6,7 @@ import type { AiriThinkingFiller } from '../types/card.schema'
 import type { ChatStreamEventContext } from '../types/chat'
 import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types/pacing'
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 

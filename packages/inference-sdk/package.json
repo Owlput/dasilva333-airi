@@ -23,6 +23,7 @@
     "./cache-stores": "./src/cache-stores.ts",
     "./cache-utils": "./src/cache-utils.ts",
     "./constants": "./src/constants.ts",
+    "./consume": "./src/consume.ts",
     "./contract": "./src/contract.ts",
     "./coordinator": "./src/coordinator.ts",
     "./engine-contract": "./src/engine-contract/index.ts",

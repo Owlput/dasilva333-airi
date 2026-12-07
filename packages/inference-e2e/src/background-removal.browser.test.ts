@@ -13,7 +13,7 @@
  * a constant alpha is also "not the input".
  */
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { createBackgroundRemovalEngine } from '@proj-airi/inference-transformers/background-removal/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 

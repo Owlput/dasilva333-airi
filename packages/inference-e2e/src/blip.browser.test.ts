@@ -19,7 +19,7 @@
  * is why this engine needs WebGPU rather than falling back to WASM.
  */
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { createLocalVisionEngine, LOCAL_VISION_ENGINE_MANIFEST } from '@proj-airi/inference-transformers/blip/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 

@@ -15,7 +15,8 @@
 import type { KokoroEngine } from '@proj-airi/inference-kokoro'
 
 import { getKokoroEngine, KOKORO_ENGINE_MANIFEST } from '@proj-airi/inference-kokoro'
-import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
+import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'

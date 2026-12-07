@@ -76,47 +76,6 @@ export interface InferenceEngine<M extends Modality = Modality, In = unknown, V 
  */
 export type EngineRuntime = InferenceEngine<Modality, any, any>
 
-/**
- * Drain a stream to its final value.
- *
- * Reads until an item is marked `done` and answers its value. A stream that ends
- * without one is a contract violation rather than a silent `undefined` — the
- * engine produced no answer at all, which the caller must see.
- *
- * NOTICE: `done: true` is *yielded*, not returned. `for await` discards a
- * generator's return value, so a terminal delivered by `return` would be invisible
- * to every consumer.
- *
- * NOTICE: `manifest.shape` is deliberately not consulted. A `continuous` stream
- * never marks `done`, so this answers its last reading; a caller that must not
- * treat a measurement as an answer checks the manifest itself.
- *
- * NOTICE: progress is not an item. A long-running stream reports it through the
- * `onProgress` of the invoke that created it, so a caller that wants to paint a
- * percentage passes that option to `invoke` and settles the stream it returns.
- */
-export async function settle<M extends Modality, V = ModalityValue[M]>(
-  stream: EngineStream<M, V>,
-): Promise<V> {
-  let last: V | undefined
-
-  for await (const progress of stream) {
-    last = progress.value
-    if (progress.done)
-      break
-  }
-
-  if (last === undefined) {
-    throw new InferenceContractError({
-      code: 'INFERENCE_FAILED',
-      message: 'inference stream ended without a value',
-      recoverable: false,
-    })
-  }
-
-  return last
-}
-
 /** The shape an adapter has: one call in, one stream out. */
 export type Invoker<M extends Modality, In, V> = (input: In, options?: EngineInvokeOptions) => EngineStream<M, V>
 

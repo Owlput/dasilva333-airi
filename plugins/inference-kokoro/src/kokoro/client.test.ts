@@ -3,8 +3,9 @@ import type { KokoroGenerateChunk, LoadStreamItem } from '@proj-airi/inference-s
 import { defineStreamInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MAX_RESTARTS, RESTART_DELAY_MS, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { consumeLoadStream, kokoroGenerateEvent, kokoroLoadEvent } from '@proj-airi/inference-sdk/contract'
-import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
+import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

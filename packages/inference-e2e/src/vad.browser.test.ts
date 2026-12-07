@@ -12,7 +12,7 @@
  * it cannot be satisfied by a stub that returns a constant.
  */
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { latest } from '@proj-airi/inference-sdk/consume'
 import { getVADEngine, VAD_MODEL_ID } from '@proj-airi/vad/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -31,10 +31,10 @@ const engine = getVADEngine()
  * One frame in, one reading out.
  *
  * The stream never marks an item `done` — a measurement has no terminal answer —
- * so `settle` answers its last reading, which is exactly what the app's VAD does.
+ * so `latest` answers its last reading, which is exactly what the app's VAD does.
  */
 async function probability(frame: Float32Array): Promise<number> {
-  return (await settle(engine.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }))).value
+  return (await latest(engine.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }))).value
 }
 
 let silentMax = 0

@@ -3,8 +3,8 @@ import type { BackgroundRemovalResult, LoadStreamItem } from '@proj-airi/inferen
 import { defineInvokeHandler, defineStreamInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, RESTART_DELAY_MS } from '@proj-airi/inference-sdk/constants'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { backgroundRemovalLoadEvent, backgroundRemovalProcessEvent } from '@proj-airi/inference-sdk/contract'
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers

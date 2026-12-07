@@ -4,6 +4,7 @@ import type { InferenceEngine } from './stream'
 
 import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
+import { settle } from '../consume'
 import { INFERENCE_ENGINE_CONTRACT_VERSION } from './manifest'
 import {
   findEngineManifests,
@@ -16,7 +17,7 @@ import {
   resetEngineRegistry,
   resolveEngine,
 } from './registry'
-import { settle, unary } from './stream'
+import { unary } from './stream'
 
 function convertManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest {
   return {

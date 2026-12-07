@@ -1,6 +1,6 @@
 import type { EngineStream } from '@proj-airi/inference-sdk/engine-contract'
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSingleOwnerWebLlmEngine, isMainWindow } from './channel'

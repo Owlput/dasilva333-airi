@@ -27,7 +27,8 @@
  */
 
 import { getKokoroEngine } from '@proj-airi/inference-kokoro'
-import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
+import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
 import { getWhisperEngine } from '@proj-airi/inference-transformers/whisper/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 

@@ -46,8 +46,8 @@ export type ContractResult<T>
  * Most boundaries in AIRI can: a provider `fetch` returns a `Response`, a preload
  * task resolves or rejects. Neither can return `ContractResult`, so they throw —
  * and this carries the code and recoverability through the throw so the caller
- * still sees what the engine reported. It is also what `settle` and the adapters
- * reject with, which is why the code survives a stream boundary.
+ * still sees what the engine reported. It is also what `settle` (`./consume`) and
+ * the adapters reject with, which is why the code survives a stream boundary.
  */
 export class InferenceContractError extends Error {
   override readonly name = 'InferenceContractError'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Message } from '@xsai/shared-chat'
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { getNeedleEngine } from '@proj-airi/stage-ui/libs/inference'
 import { BoundedCategoryClassifier } from '@proj-airi/stage-ui/libs/pacing/category-classifier'
 import { getThinkingAudio } from '@proj-airi/stage-ui/libs/pacing/pacing-cache'

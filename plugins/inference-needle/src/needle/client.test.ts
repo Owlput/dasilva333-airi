@@ -1,4 +1,4 @@
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'

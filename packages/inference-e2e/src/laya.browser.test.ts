@@ -26,7 +26,7 @@ import type { LayaDecision, LayaEngine } from '@proj-airi/inference-onnxruntime/
 
 import { getLayaEngine, LAYA_ENGINE_MANIFEST, LAYA_INT8_MODEL } from '@proj-airi/inference-onnxruntime/laya/client'
 import { LAYA_CACHE_NAME } from '@proj-airi/inference-onnxruntime/laya/engine'
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'

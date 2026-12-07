@@ -15,7 +15,7 @@
  * possible if the perceptual hash really did reject the frame before any model.
  */
 
-import { settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
 import { createAttentionGuardEngine } from '@proj-airi/inference-transformers/attention-guard/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 

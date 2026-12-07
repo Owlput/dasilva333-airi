@@ -13,7 +13,8 @@
  */
 
 import { createMossEngine, MOSS_ENGINE_MANIFEST, MOSS_MODEL_ID } from '@proj-airi/inference-onnxruntime/moss/client'
-import { encodeWav, settle } from '@proj-airi/inference-sdk/engine-contract'
+import { settle } from '@proj-airi/inference-sdk/consume'
+import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
