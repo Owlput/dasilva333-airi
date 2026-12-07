@@ -91,6 +91,7 @@ describe('engine stream', () => {
     expectTypeOf<Artifact<'vector'>>().toEqualTypeOf<Float32Array>()
     expectTypeOf<Artifact<'motion'>>().toEqualTypeOf<MotionClip>()
     expectTypeOf<Artifact<'label'>>().toEqualTypeOf<unknown>()
+    expectTypeOf<Artifact<'chat'>>().toEqualTypeOf<unknown>()
     expectTypeOf<Artifact<'signal'>>().toEqualTypeOf<SignalSample>()
   })
 })

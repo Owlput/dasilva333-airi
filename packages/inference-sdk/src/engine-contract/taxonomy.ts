@@ -50,6 +50,14 @@ export type EngineKind = 'convert' | 'generate' | 'decide' | 'measure'
  *
  * A multimodal engine names several modalities in `reads`; it still writes one.
  * `vector` is an embedding, `label` a discrete outcome, `signal` a measurement.
+ *
+ * `chat` is the one compound artifact: a turn — its text, the tool calls it asked
+ * for, why it ended, and what it cost — rather than a bare `string`. It is a
+ * modality because the answer shape is part of what a caller asks for, and
+ * `text` stays the bare-string artifact. It is legal on both sides: an engine
+ * that consumes a message sequence declares `reads: ['chat']`, one that answers
+ * with a turn declares `writes: 'chat'`. The concrete types live in `../chat`;
+ * this taxonomy only names the axis.
  */
 export type Modality
   = | 'text'
@@ -60,6 +68,7 @@ export type Modality
     | 'motion'
     | 'label'
     | 'signal'
+    | 'chat'
 
 /**
  * How results arrive.

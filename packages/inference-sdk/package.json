@@ -22,6 +22,7 @@
     "./cache-registry": "./src/cache-registry.ts",
     "./cache-stores": "./src/cache-stores.ts",
     "./cache-utils": "./src/cache-utils.ts",
+    "./chat": "./src/chat.ts",
     "./constants": "./src/constants.ts",
     "./consume": "./src/consume.ts",
     "./contract": "./src/contract.ts",

@@ -68,6 +68,12 @@ export interface ModalityValue {
    * engine narrows it through its own stream parameter.
    */
   label: unknown
+  /**
+   * A chat turn. The concrete shape is `ChatOutput` in `../chat`; the erased
+   * floor is `unknown` for the same reason `label` is — the engine names its own
+   * value, and the directory never reads one.
+   */
+  chat: unknown
   signal: SignalSample
 }
 
