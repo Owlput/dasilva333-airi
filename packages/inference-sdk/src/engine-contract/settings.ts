@@ -1,21 +1,14 @@
 /**
- * What an engine's own configuration is: the fields a host draws, and the rules
- * those fields cannot express.
+ * What an engine may be configured with, and how a host checks it.
  *
- * Provider-specific knobs — a reasoning effort, Ollama's `num_ctx`, a service's
- * beta header — are configuration of one instance, not request data: `ChatRequest`
- * stays the portable subset, and the engine merges these values into every request
- * it builds. The engine *package* exports the declaration, not the registry: a host
- * has to draw the form and validate it before an instance exists, and a registration
- * only exists after the instance is configured.
+ * Provider-specific knobs are configuration of one instance, not request data:
+ * `ChatRequest` stays the portable subset and the engine merges the values into
+ * every body it builds. The engine package exports the declaration because a host
+ * must draw the form before an instance exists.
  *
- * A field list is what a form needs. The checks it cannot express — a pair that has
- * to agree, a value only legal when another is set — are the engine's own
- * `validate`, so the form and the engine never disagree about which fields exist or
- * which values are legal.
- *
- * No schema library: a typed value and a reason are all a form shows, and
- * `readConfigValues` is where the typing happens once.
+ * The field list is what a form needs; the rules it cannot express are the
+ * engine's `validate`; `readConfigValues` is where a stored value gets its declared
+ * type, once.
  */
 
 /** One value an engine accepts from its host, and how to draw it. */
@@ -57,12 +50,8 @@ export interface EngineConfigIssue {
 export interface EngineSettingsDeclaration {
   fields: ReadonlyArray<EngineConfigField>
   /**
-   * The rules the fields cannot express.
-   *
-   * Runs after the declarative checks pass, on save and before the host registers
-   * the instance. May be async: a rule worth a round trip (a model id the service
-   * must recognise) is legal, and a host that cannot wait for one may still use the
-   * synchronous part.
+   * The rules the fields cannot express, run after the declarative checks pass and
+   * before the host registers the instance. May be async.
    */
   validate?: (values: Readonly<Record<string, unknown>>) => EngineConfigIssue[] | Promise<EngineConfigIssue[]>
 }
@@ -70,15 +59,9 @@ export interface EngineSettingsDeclaration {
 /**
  * Read stored values as their fields say they are typed, answering what is wrong.
  *
- * A form produces strings for text and number inputs, so coercion is kind-directed
- * here and nowhere else. Unknown keys are dropped: the declaration is the surface,
- * and a stored value no field declares is not one the engine can have been given.
- * Defaults fill absent fields before validation, so a host never special-cases
- * "unset" — and a bad default is reported like a bad supplied value, at the same
- * moment.
- *
- * This is the part every host would otherwise rewrite. The engine's `validate` is
- * the part only it can write; a host runs both and shows the issues together.
+ * Form strings are coerced by kind, defaults fill absent fields first, and keys no
+ * field declares are dropped. A host runs the declarative checks here and the
+ * engine's `validate` after them, showing one list of issues.
  */
 export function readConfigValues(
   declaration: EngineSettingsDeclaration,
@@ -173,10 +156,8 @@ function check(field: EngineConfigField, value: unknown): EngineConfigIssue[] {
   return issues
 }
 
-// NOTICE: a pattern comes from the engine's own declaration, and a invalid one is
-// that engine's bug — but this runs while a host is drawing a form, so it must not
-// throw there. No pattern is the permissive reading; the engine's suite is where a
-// malformed declaration should fail.
+// NOTICE: a malformed pattern is the engine's bug, but this runs while a host is
+// drawing a form and must not throw there. The engine's suite is where it fails.
 function matches(pattern: string, text: string): boolean {
   try {
     return new RegExp(pattern).test(text)

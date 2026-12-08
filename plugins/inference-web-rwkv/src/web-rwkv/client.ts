@@ -1,22 +1,8 @@
 /**
- * web-rwkv (WebGPU RWKV) engine.
+ * web-rwkv (WebGPU RWKV) text engine: one templated prompt in, decoded deltas out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one templated RWKV prompt in, text out as the contract's stream — decoded
- * deltas as items, the closing item carrying the whole answer. The engine also
- * owns one thing no engine interface describes — `stateDelta`, the salience probe
- * that rides the same worker — so it is an extra member rather than a second
- * kind.
- *
- * The engine owns the model resolution (a `.safetensors`/`.prefab` URL, a vocab
- * URL and a quantization mode). It owns none of the mechanics: worker lifecycle,
- * the shared GPU slot and device-loss resilience are delegated to
- * {@link createGpuWorkerHost} — so RWKV generation is scheduled against TTS/ASR
- * on the one GPU (it outranks STT, yields to TTS; see {@link GPU_PRIORITY}).
- *
- * web-rwkv is WebGPU-only (no WASM/CPU backend), so — unlike kokoro/whisper —
- * this engine never promotes to `wasm` on device loss; the host simply restarts
- * the worker and retries on WebGPU.
+ * WebGPU-only — no WASM backend — so a device loss restarts the worker and retries on WebGPU.
+ * `stateDelta` is the salience probe on the same worker; the rest is the host's.
  */
 
 import type { WebRwkvGenerateRequest, WebRwkvStateDeltaRequest, WebRwkvStateDeltaResult } from '@proj-airi/inference-sdk/contract'
@@ -45,11 +31,7 @@ import { Mutex } from 'async-mutex'
 export type WebRwkvQuantization = 'none' | 'nf4' | 'int8'
 
 /**
- * What activation may select.
- *
- * `model` is a catalog id from the manifest — for this engine the id *is* the
- * `.safetensors` URL in web-rwkv layout — or any custom URL. `vocab` and
- * `quantization` are the two choices RWKV makes about how to read those weights.
+ * What activation may select: the weights (`model`), the vocab, and the precision.
  */
 export interface WebRwkvActivationOptions extends EngineActivationOptions {
   /** Tokenizer vocab URL. Omit for the worker's bundled RWKV World vocab. */
@@ -70,21 +52,11 @@ export interface WebRwkvLoadedModel {
   quantization: WebRwkvQuantization
 }
 
-/**
- * web-rwkv as the app sees it: the contract members plus the salience probe and
- * the engine-specific state a chat consumer needs.
- */
+/** web-rwkv as the app sees it: the contract members plus the salience probe and the load state. */
 export interface WebRwkvEngine extends InferenceEngine<'text', WebRwkvGenerateRequest> {
   /** Load (or replace) the resident model from a catalog id or a custom URL. */
   activate: (options?: WebRwkvActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /**
-   * Phase 6 salience probe: ingest a turn's display text into the worker-side
-   * probe chain and answer per-layer cosine deltas.
-   *
-   * Not a kind call — it reports readings, but they are a single unary answer
-   * computed after a generation, so it is an engine extra (a `measure` engine
-   * streams readings instead) rather than the interface of this engine.
-   */
+  /** The salience probe: text in, per-layer cosine deltas out — an engine extra, not a kind call. */
   stateDelta: (request: WebRwkvStateDeltaRequest, options?: EngineInvokeOptions) => Promise<ContractResult<WebRwkvStateDeltaResult>>
   /** The load this engine settled on, or null before the first successful activation. */
   readonly loaded: WebRwkvLoadedModel | null
@@ -94,13 +66,7 @@ export interface WebRwkvEngine extends InferenceEngine<'text', WebRwkvGenerateRe
   readonly deviceLossCount: number
 }
 
-/**
- * What web-rwkv declares before any of its code runs.
- *
- * `shape` is `streaming` (deltas as the RNN decodes) and `residency` is
- * `resident`. The catalog is curated but open: a custom safetensors URL is a
- * legal model id, so a UI lists these and may accept another URL beside them.
- */
+/** What web-rwkv declares: `streaming`, `resident`, and an open catalog (a custom URL is an id). */
 export const WEB_RWKV_ENGINE_MANIFEST: GenerateManifest = {
   id: 'web-rwkv',
   kind: 'generate',
@@ -120,10 +86,7 @@ const LOAD_TIMEOUT = TIMEOUTS.WEB_RWKV_LOAD
 const GENERATE_FIRST_CHUNK_TIMEOUT = TIMEOUTS.WEB_RWKV_GENERATE_FIRST_CHUNK
 const GENERATE_IDLE_TIMEOUT = TIMEOUTS.WEB_RWKV_GENERATE_IDLE
 
-/**
- * Bind the Eventa invoke clients to a freshly created worker. Both load and
- * generate are server-streaming invokes; the salience probe is unary.
- */
+/** Bind the Eventa load, generate and salience-probe clients to a freshly created worker. */
 function createWebRwkvRpc(worker: Worker) {
   const { context } = createContext(worker)
   return {
@@ -136,13 +99,7 @@ function createWebRwkvRpc(worker: Worker) {
 
 type WebRwkvRpc = ReturnType<typeof createWebRwkvRpc>
 
-/**
- * Resolve the effective model URL and quantization mode for Web-RWKV.
- *
- * If a known catalog model has a pre-quantized .prefab URL for the requested mode (e.g. 1.5B NF4/Int8),
- * it resolves directly to the .prefab URL and preserves the quantization mode.
- * For safetensors models without prefabs, on-the-fly shader quantization is only supported for custom non-G1 models.
- */
+/** The URL to fetch: the catalog's `.prefab` when it has one, otherwise safetensors. */
 export function resolveWebRwkvModelUrl(model: string, requested?: WebRwkvQuantization): string {
   if (requested && requested !== 'none') {
     const known = WEB_RWKV_MODELS.find(m => m.id === model)
@@ -378,11 +335,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
 let globalEngine: WebRwkvEngine | null = null
 const singletonMutex = new Mutex()
 
-/**
- * Get the global web-rwkv engine. Creates the worker on first use and re-creates
- * the engine if it has entered a terminal state, mirroring {@link getKokoroEngine}
- * / {@link getWhisperEngine}.
- */
+/** The global web-rwkv engine, created on first use and re-created after a terminal state. */
 export async function getWebRwkvEngine(): Promise<WebRwkvEngine> {
   return singletonMutex.runExclusive(async () => {
     if (

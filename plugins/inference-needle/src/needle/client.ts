@@ -1,26 +1,8 @@
 /**
- * Needle 2 engine.
+ * Needle 2 engine: a prompt or reasoning snippet in, one short piece of text out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`: a prompt or a
- * reasoning snippet in, one short piece of text out — a filler the assistant can
- * say while the real answer is still coming, or a pivot spotted in its own
- * reasoning. The kind is `generate` and not `decide` because the artifact is
- * free-form language: the worker answers `text`, there is no vocabulary to
- * pick from, and nothing checks the answer against a documented set. Its
- * rule-based fallback (candidate lines chosen by prompt hash) does emit from a
- * fixed list, but that is the degraded path, not the engine's promise.
- *
- * Two properties the contract has to carry:
- *
- * - **The artifact may be `null`.** Every probe is best-effort inside a deadline
- *   (TTFT for the filler, an interval tick for the pivot): a miss, an error or an
- *   un-prepared worker answers "nothing worth saying". That is a valid answer for
- *   a pacing probe, so it is a `result` of `null` rather than a failure — a caller
- *   that treated it as an error would turn a budget miss into a broken turn.
- * - **This engine is not on `GpuWorkerHost`.** It runs a 14 MB WASM asset in its
- *   own worker with a hand-rolled `postMessage` protocol, so there is no GPU slot
- *   to arbitrate and no device loss to survive. The contract does not require the
- *   host: it asks for `activate` and `invoke`.
+ * A probe is best-effort inside a deadline, so `null` is an answer, not a failure. It runs a
+ * 14 MB WASM asset in its own worker rather than `GpuWorkerHost`.
  */
 
 import type {
@@ -42,20 +24,11 @@ import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/pr
 export type NeedleProbe = 'reaction' | 'pivot'
 
 /**
- * The one asset this engine loads, and the id its catalog publishes.
- *
- * It is also the key the host's `needle` model store answers for, so it is
- * written once here and never re-spelled at a call site.
+ * The one asset this engine loads, and the key the host's `needle` model store answers for.
  */
 export const NEEDLE_MODEL_ID = 'needle-2'
 
-/**
- * Whether this host's store already holds the Needle checkpoint.
- *
- * The store is the host's (`laya`, `needle`, `transformers` are all registered
- * downstream); this engine only names itself. No store registered — a Node test
- * lane, a host that never bound one — reads as "not cached".
- */
+/** Whether this host's store already holds the checkpoint; the store is the host's. */
 export async function isNeedleModelCached(): Promise<boolean> {
   try {
     return await getModelStore('needle')?.has(NEEDLE_MODEL_ID) ?? false
@@ -65,12 +38,7 @@ export async function isNeedleModelCached(): Promise<boolean> {
   }
 }
 
-/**
- * What a probe reads.
- *
- * `text` is the user prompt for `reaction` and the trailing reasoning window for
- * `pivot`; `budgetMs` is how long the assistant is willing to wait for it.
- */
+/** What a probe reads: the prompt (or reasoning window) and how long the assistant will wait. */
 export interface NeedleGenerateInput {
   probe: NeedleProbe
   text: string
@@ -96,14 +64,7 @@ export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
 
 /** Needle as the app sees it: the contract members plus the asset questions a UI asks. */
 export interface NeedleEngine extends InferenceEngine<'text', NeedleGenerateInput> {
-  /**
-   * Prepare the asset (`activate`).
-   *
-   * A fallback prepare still answers `{ ok: true }` — with `details.wasm: false`,
-   * meaning the worker is running its rule-based path. Pacing must not stall
-   * because a 14 MB asset could not download, which is why a degraded prepare is
-   * success with a detail rather than a failure.
-   */
+  /** Prepare the asset; a fallback prepare answers `{ ok: true }` with `details.wasm: false`. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Whether the asset is in CacheStorage, without loading it. */
   isCached: () => Promise<boolean>
@@ -172,14 +133,7 @@ export function createNeedleEngine(): NeedleEngine {
     return host.ensure().worker
   }
 
-  /**
-   * Prepare the asset, resolving whether the worker reached its WASM path.
-   *
-   * Never rejects for a download or compile failure: the worker's own fallback
-   * is a working rule engine, and pacing prefers a filler from the rules to no
-   * filler at all. It does reject for a caller abort, which is a decision, not a
-   * failure to recover from.
-   */
+  /** Prepare the asset, resolving whether the worker reached its WASM path; a failure falls back. */
   async function prepare(onProgress?: (ratio: number) => void, signal?: AbortSignal): Promise<boolean> {
     throwIfAborted(signal)
 
@@ -288,13 +242,7 @@ export function createNeedleEngine(): NeedleEngine {
     }
   }
 
-  /**
-   * One `postMessage` probe with a deadline.
-   *
-   * Answers `null` for every way a probe can miss — no worker, not prepared,
-   * timeout, worker error, caller abort — because the caller is a pacing loop
-   * that must not be held or broken by a probe it did not need.
-   */
+  /** One `postMessage` probe with a deadline; every way a probe can miss answers `null`. */
   function runTextProbe(
     message: (requestId: string) => Record<string, unknown>,
     budgetMs: number,

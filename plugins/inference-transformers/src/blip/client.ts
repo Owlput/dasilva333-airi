@@ -1,14 +1,8 @@
 /**
- * Local vision (BLIP / WD14 tagger) engine.
+ * Local vision (BLIP / WD14 tagger) engine: one image in, one caption out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one image
- * in, one caption out, as the single stream every engine answers. The image is
- * named by reference (URL, canvas data URL or base64) and the worker reads it;
- * nothing about the pixels crosses the contract.
- *
- * The engine owns the BLIP contract and the tagging thresholds. Worker
- * lifecycle, device-loss resilience and the GPU slot belong to the host
- * (`createGpuWorkerHost`, `gpu-executor`) as for every other engine.
+ * The image is named by reference (URL, canvas data URL or base64) and the worker reads
+ * it, so no pixel crosses the contract; worker lifecycle and the GPU slot are the host's.
  */
 
 import type {
@@ -33,8 +27,7 @@ import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inferen
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
 /**
- * What a local-vision conversion reads: the image and, for the WD taggers, the
- * two confidence floors that decide which tags survive.
+ * What a local-vision conversion reads: the image, and for the WD taggers the two tag floors.
  */
 export interface BlipConvertInput {
   /** Image URL, canvas data URL, or base64 payload. */
@@ -61,14 +54,7 @@ export interface LocalVisionEngine extends InferenceEngine<'text', BlipConvertIn
   readonly deviceLossCount: number
 }
 
-/**
- * What BLIP declares before any of its code runs.
- *
- * The `catalog` is the curated list the provider offers, not a closed set: the
- * worker takes any Hugging Face WD-tagger repo, so an id outside it is a custom
- * model, not an error — unlike Kokoro, whose voices and quantizations are fixed
- * and can therefore be refused.
- */
+/** What BLIP declares: `unary`, and an open catalog — an id outside it is a custom WD-tagger repo. */
 export const LOCAL_VISION_ENGINE_MANIFEST: ConvertManifest = {
   id: 'blip',
   kind: 'convert',

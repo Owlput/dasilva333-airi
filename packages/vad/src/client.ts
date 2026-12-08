@@ -1,22 +1,8 @@
 /**
- * Silero VAD engine.
+ * Silero VAD engine: one audio frame in, one reading out — the probability it contains speech.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * one audio frame in, one reading out — the probability that it contains speech —
- * through `invoke`. There is no terminal answer to wait for and none to be right
- * about; the caller runs it frame after frame and watches the number.
- *
- * The interface is a stream because measurement is one, but this caller is
- * frame-driven (the AudioWorklet hands over one 512-sample buffer per callback),
- * so a single invocation measures the frame it was given and yields one reading.
- * `shape: 'continuous'` describes the engine's behaviour across the session, not
- * a resident connection inside it.
- *
- * Failures throw rather than answering a `ContractResult`: a reading has no
- * terminal value to carry a failure and no error event in its stream, so a failed
- * frame rejects rather than answering a result. The segmentation policy above
- * this engine already treats such a frame as "not speech". A call that answers one
- * value reports it on its stream, so this one has nowhere else to put it.
+ * The caller is frame-driven — one 512-sample buffer per AudioWorklet callback — so an invoke
+ * measures that frame and yields one reading; a failed frame rejects, meaning "not speech".
  */
 
 import type {
@@ -55,10 +41,7 @@ export interface VadLoadedModel {
 }
 
 /**
- * What VAD declares before any of its code runs.
- *
- * `alwaysOn`: the model is 2 MB and the microphone graph starts it once at
- * session start, so it is never released while the app runs.
+ * What VAD declares: `alwaysOn` — 2 MB, started once at session start and never released.
  */
 export const VAD_ENGINE_MANIFEST: MeasureManifest = {
   id: 'vad',
@@ -124,10 +107,7 @@ export function createVADEngine(): VadEngine {
     return host.ensure().worker
   }
 
-  /**
-   * Wait for a specific message type from the worker, filtered by requestId.
-   * Uses the unified protocol message types.
-   */
+  /** Wait for a message of `targetType` for this request, or reject on timeout/abort. */
   function waitForMessage<T = any>(
     w: Worker,
     requestId: string,
@@ -332,13 +312,7 @@ export function createVADEngine(): VadEngine {
   return {
     manifest: VAD_ENGINE_MANIFEST,
     activate,
-    /**
-     * One frame in, one reading out, as the one stream every engine answers.
-     *
-     * `at` is -1 because a continuous stream has no end to normalize against, and
-     * `value` is already the probability the measure reports. Nothing marks an
-     * item `done`: this stream never completes.
-     */
+    /** One frame in, one reading out; `at` is -1 and nothing marks an item `done`. */
     async* invoke(input: VadMeasureInput, options?: EngineInvokeOptions) {
       // One frame, one reading: the caller's cadence is the audio callback's, not
       // this stream's.

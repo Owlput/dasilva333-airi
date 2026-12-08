@@ -1,15 +1,8 @@
 /**
- * Kokoro TTS engine.
+ * Kokoro TTS engine: text plus a voice in, one decoded `AudioClip` out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * text plus a voice in, one decoded audio clip out. `invoke` streams the
- * worker's synthesized segments and accumulates them into the single artifact
- * the contract promises, so a caller never assembles audio itself.
- *
- * The engine owns the Kokoro contract and the decoded audio artifact. It owns
- * none of the mechanics: `createGpuWorkerHost` handles worker lifecycle,
- * device-loss resilience and the OOM breaker, `gpu-executor` provides the GPU
- * slot, and `runtime.ts` supplies the worker URL and the status sink.
+ * `invoke` accumulates the worker's streamed segments into the one artifact; worker lifecycle,
+ * GPU slot and status sink are the host's (`createGpuWorkerHost`, `gpu-executor`, `runtime.ts`).
  */
 
 import type {
@@ -42,10 +35,7 @@ import { getDefaultKokoroModel, KOKORO_MODELS } from './models'
 import { KOKORO_VOICES } from './voices'
 
 /**
- * What a Kokoro conversion reads: the sentence and the voice that renders it.
- *
- * The voice is an `EngineSelectionDescriptor.id` from the engine's catalog —
- * a trait vector bundled with the engine, not a loaded model parameter.
+ * What a Kokoro conversion reads: the sentence, and the voice id the catalog lists.
  */
 export interface KokoroConvertInput {
   text: string
@@ -62,10 +52,7 @@ export interface KokoroLoadedModel {
   device: string
 }
 
-/**
- * Kokoro as the app sees it: the contract members plus the engine-specific
- * state a TTS consumer needs (loaded voices, lifecycle phase, device losses).
- */
+/** Kokoro as the app sees it: the contract members plus the loaded voices, phase and device losses. */
 export interface KokoroEngine extends InferenceEngine<'audio', KokoroConvertInput> {
   /** Load (or replace) the resident model. `model` is a catalog id. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
@@ -83,15 +70,7 @@ export interface KokoroEngine extends InferenceEngine<'audio', KokoroConvertInpu
   unload: () => Promise<ContractResult<void>>
 }
 
-/**
- * What Kokoro declares before any of its code runs.
- *
- * `shape` is `unary` even though the worker streams segments: the contract's
- * answer is one artifact, and the stream is how the engine builds it. Its catalog
- * is static — the voices ship with kokoro-js and the quantizations are fixed — so
- * the engine can answer `catalog()` without downloading a weight; the manifest
- * does not carry it.
- */
+/** What Kokoro declares: `unary`, a static catalog, and no models in the manifest. */
 export const KOKORO_ENGINE_MANIFEST: ConvertManifest = {
   id: 'kokoro',
   kind: 'convert',
@@ -128,10 +107,7 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
   return out
 }
 
-/**
- * Pick the catalog entry to load: the one asked for, or the engine's default for
- * this device. Returns undefined only for an unknown id, which the caller refuses.
- */
+/** The catalog entry asked for, or the engine's default for this device. */
 function resolveModel(modelId: string | undefined) {
   if (modelId)
     return KOKORO_MODELS.find(model => model.id === modelId)
@@ -139,11 +115,7 @@ function resolveModel(modelId: string | undefined) {
   return KOKORO_MODELS.find(model => model.id === preferred) ?? KOKORO_MODELS[0]
 }
 
-/**
- * Bind the Eventa invoke clients to a freshly created worker. Returns the
- * load and generate (both server-streaming) callables; the rpc type is
- * inferred so call sites stay aligned with the library's option shapes.
- */
+/** Bind the Eventa load and generate clients to a freshly created worker. */
 function createKokoroRpc(worker: Worker) {
   const { context } = createContext(worker)
   return {
@@ -398,11 +370,7 @@ export function createKokoroEngine(): KokoroEngine {
     return { ok: true, value: undefined }
   }
 
-  /**
-   * The static catalog, pulled rather than frozen into the manifest: models and
-   * voices ship with the package, so this answers without a load and without a
-   * caller that never lists them paying for the scan.
-   */
+  /** Models and voices, answered from the package without a load. */
   function catalog(): Promise<ContractResult<EngineCatalog>> {
     return Promise.resolve({
       ok: true,
@@ -439,10 +407,7 @@ let globalEngine: KokoroEngine | null = null
 const singletonMutex = new Mutex()
 
 /**
- * Get the global Kokoro engine.
- * Creates and starts the worker on first call.
- * Automatically re-creates the engine if it has entered a terminal state
- * ('terminated' or 'error' after max restarts exhausted).
+ * The global Kokoro engine, created on first call and re-created after a terminal state.
  */
 export async function getKokoroEngine(): Promise<KokoroEngine> {
   return singletonMutex.runExclusive(async () => {

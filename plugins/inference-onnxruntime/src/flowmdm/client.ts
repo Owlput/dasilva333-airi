@@ -1,23 +1,8 @@
 /**
- * Main-thread engine for the FlowMDM worker.
+ * Main-thread engine for the FlowMDM worker: one prompt in, one motion artifact out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`: one prompt
- * in, one motion artifact out, with the pipeline's stages reported as progress
- * while it runs. The worker is spawned here with
- * `new Worker(new URL('./worker.ts', import.meta.url))`, so the app never learns
- * an engine's script location.
- *
- * Two things this layer owns that the worker must not:
- * - **The GPU slot.** Text-to-motion is user-initiated but never in a
- *   conversation's latency path, so it runs at `GPU_PRIORITY.FLOWMDM_GENERATE`
- *   and hands the slot over at every step boundary — a queued TTS or vision unit
- *   is not stuck behind the whole diffusion schedule.
- * - **Cancellation.** The caller's signal reaches the worker through the
- *   transport, which aborts the handler's context; the loop stops at its next
- *   step instead of running to completion invisibly.
- *
- * There is no `activate`: the first invoke builds the ONNX session, and there
- * is no model id to choose — this worker runs exactly one pipeline.
+ * It runs at `GPU_PRIORITY.FLOWMDM_GENERATE`, hands the slot over at every step boundary, and
+ * has no `activate` — the first invoke builds the ONNX session and there is no model to choose.
  */
 
 import type { GenerateEvent, GenerateManifest, InferenceEngine, MotionClip } from '@proj-airi/inference-sdk/engine-contract'
@@ -36,13 +21,7 @@ import { flowMdmContract } from './contract'
 /** Model id used for the GPU slot and, later, the VRAM ledger. */
 export const FLOWMDM_MODEL_ID = 'flowmdm'
 
-/**
- * The step count the app asks for unless it chooses another.
- *
- * The fifty-step schedule the pipeline was tuned at. It lives here, beside the
- * engine, so the number is a caller's default rather than a worker constant the
- * caller cannot see — `numSteps` is a request field.
- */
+/** The fifty-step default; `numSteps` is a request field, so this is a caller's default. */
 export const DEFAULT_FLOWMDM_STEPS = 50
 
 /** The artifact: HumanML3D features for `seqLen` frames, plus the frame count. */
@@ -51,13 +30,7 @@ export interface GeneratedMotion {
   seqLen: number
 }
 
-/**
- * What FlowMDM declares before any of its code runs.
- *
- * `shape` is `progressive`: the DDIM loop refines one answer and earlier steps are
- * superseded, which is exactly what the shape axis means — the caller wants to
- * watch it converge (and to stop it), not to consume each step.
- */
+/** What FlowMDM declares: `progressive` — the DDIM loop refines one answer, superseding earlier steps. */
 export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   id: 'flowmdm',
   kind: 'generate',
@@ -73,13 +46,7 @@ export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   requirements: { webgpu: true, worker: true },
 }
 
-/**
- * The engine's one call: a request in, the motion stream out.
- *
- * The DDIM loop reports each step, which carries no artifact; the clip is the one
- * item and it is marked `done`. `MotionClip` is this engine's `GeneratedMotion`
- * under the contract's name, so the mapping is an identity.
- */
+/** The engine's one call: a request in, the motion stream out — `MotionClip` is `GeneratedMotion`. */
 export interface FlowMdmEngine extends InferenceEngine<'motion', FlowMdmGenerateRequest> {
   /** Terminate the worker; the next `invoke` spawns a fresh one. */
   terminate: () => void
@@ -100,14 +67,7 @@ function getClient(): WorkerClient<typeof flowMdmContract> {
 let globalEngine: FlowMdmEngine | null = null
 
 export function createFlowMdmEngine(): FlowMdmEngine {
-  /**
-   * Stream the worker's stages as contract events.
-   *
-   * The executor slot wraps the whole generation, so the worker's events are
-   * queued and drained by `streamFromProducer`: yielding while the slot is held
-   * would let the consumer resume work that this engine still occupies the GPU
-   * for.
-   */
+  /** Stream the worker's stages as contract events, queued and drained by `streamFromProducer`. */
   function generate(
     request: FlowMdmGenerateRequest,
     options?: { signal?: AbortSignal },

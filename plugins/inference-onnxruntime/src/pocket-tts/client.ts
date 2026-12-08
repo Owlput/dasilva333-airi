@@ -1,15 +1,8 @@
 /**
- * Kyutai Pocket TTS engine.
+ * Kyutai Pocket TTS engine: text plus a voice in, one decoded `AudioClip` out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * text plus a voice in, one decoded audio clip out. `invoke` streams the
- * worker's PCM and may receive a freshly encoded voice embedding; it accumulates
- * the first into one buffer, persists the second, and answers the contract with
- * the artifact.
- *
- * Like MOSS, this one does not ride `GpuWorkerHost` — Pocket TTS runs on WASM
- * under its own mutex — and the contract does not require it: an engine answers
- * `activate` and `invoke`, whatever it uses to stay alive.
+ * `invoke` accumulates the worker's PCM into one buffer and persists a freshly encoded
+ * voice embedding for the next call. It runs on WASM under its own mutex, not `GpuWorkerHost`.
  */
 
 import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
@@ -36,11 +29,7 @@ const POCKET_STATUS_ID = 'pocket-tts-local'
 /** The bundle a caller gets when it does not name one. */
 export const POCKET_TTS_DEFAULT_MODEL = 'english_2026-04'
 
-/**
- * What a Pocket TTS conversion reads: the sentence, the voice, and the codec
- * conditioning. A cloned voice arrives either as a conditioned waveform (fresh)
- * or as a cached embedding (a repeat voice), never both.
- */
+/** What a Pocket TTS conversion reads: the sentence, the voice, and a waveform or a cached embedding. */
 export interface PocketTtsConvertInput {
   text: string
   voiceId: string
@@ -61,17 +50,7 @@ export interface PocketTtsEngine extends InferenceEngine<'audio', PocketTtsConve
   readonly codecConfig: { sample_rate: number, channels: number } | null
 }
 
-/**
- * What Pocket TTS declares before any of its code runs.
- *
- * `catalog.models` are the language bundles this build ships. The list is not
- * closed: the worker takes any bundle folder the caller names (it normalizes
- * aliases like `english` to `english_2026-04`), so an unlisted one is a custom
- * bundle rather than a mistake.
- *
- * `determinism` is `sampled`: the codec decoder samples, so the same sentence
- * and voice may legitimately differ and must never be keyed into a result cache.
- */
+/** What Pocket TTS declares: `unary`, `sampled` (no result cache), and an open list of bundles. */
 export const POCKET_TTS_ENGINE_MANIFEST: ConvertManifest = {
   id: 'pocket-tts',
   kind: 'convert',

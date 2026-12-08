@@ -1,17 +1,8 @@
 /**
- * Whisper ASR engine.
+ * Whisper ASR engine: one audio clip in, one transcript out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one audio
- * clip in, one transcript out, as the single stream every engine answers. The
- * worker streams per-token progress while transcribing; the engine turns that
- * into the one artifact the invoke promises and re-emits the same progress as
- * `WhisperEvent`s for streaming UI, which is a UI concern the contract
- * deliberately does not carry.
- *
- * The engine owns the Whisper contract, the transcribe stream shape and the
- * event emission. Worker lifecycle, device-loss resilience and the GPU slot
- * belong to the host (`createGpuWorkerHost`, `gpu-executor`), and the worker URL
- * to the app's injected runtime.
+ * The worker streams per-token progress; the engine turns it into the one artifact the invoke
+ * promises and re-emits that progress as `WhisperEvent`s for streaming UI. The host owns the rest.
  */
 
 import type {
@@ -39,13 +30,7 @@ import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inferen
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-/**
- * Drop every cached Whisper shard except the one just loaded.
- *
- * The store is the host's — which entries exist is its business — but *which of
- * them to keep* is this engine's policy, so it is stated here as a predicate
- * rather than as a cache name the SDK would have to know.
- */
+/** Drop every cached Whisper shard except the one just loaded — which to keep is this engine's. */
 async function evictOtherWhisperShards(keepModelId: string): Promise<void> {
   await getModelStore('transformers')
     ?.clear(url => url.includes('whisper') && !url.includes(keepModelId))
@@ -78,20 +63,13 @@ export interface WhisperLoadedModel {
 }
 
 /**
- * Activation for Whisper, which can reload the same model on request.
- *
- * `force` reloads even when the requested model is already resident — the
- * settings page's "re-download" and the v2 onboarding's "verify the cache"
- * both need it, and neither can express it by naming a different model.
+ * Activation that can reload on request: `force` re-downloads a model already resident.
  */
 export interface WhisperActivationOptions extends EngineActivationOptions {
   force?: boolean
 }
 
-/**
- * Unified message events for Whisper, based on protocol.ts types.
- * These replace the old status-based MessageEvents.
- */
+/** Streaming UI events emitted beside the answer; the contract does not carry them. */
 export type WhisperEvent
   = | { type: 'progress', payload: ProgressPayload & Record<string, unknown> }
     | { type: 'model-ready' }
@@ -112,10 +90,8 @@ export interface WhisperEngine extends InferenceEngine<'text', WhisperTranscribe
 }
 
 /**
- * What Whisper declares before any of its code runs.
- *
- * `catalog.models` is the offered list, not a closed set: the worker takes any
- * Hugging Face Whisper repo, so the app can point it at a custom conversion.
+ * What Whisper declares: `unary`, and a catalog that is a list rather than a closed set —
+ * the worker takes any Hugging Face Whisper repo.
  */
 export const WHISPER_ENGINE_MANIFEST: ConvertManifest = {
   id: 'whisper',
@@ -136,11 +112,7 @@ const LOAD_TIMEOUT = TIMEOUTS.WHISPER_LOAD
 const TRANSCRIBE_FIRST_CHUNK_TIMEOUT = TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK
 const TRANSCRIBE_IDLE_TIMEOUT = TIMEOUTS.WHISPER_TRANSCRIBE_IDLE
 
-/**
- * Bind the Eventa invoke clients to a freshly created worker. Returns the
- * load and transcribe (both server-streaming) callables; the rpc type is
- * inferred so call sites stay aligned with the library's option shapes.
- */
+/** Bind the Eventa load and transcribe clients to a freshly created worker. */
 function createWhisperRpc(worker: Worker) {
   const { context } = createContext(worker)
   return {
@@ -152,12 +124,7 @@ function createWhisperRpc(worker: Worker) {
 type WhisperRpc = ReturnType<typeof createWhisperRpc>
 
 /**
- * Create a Whisper engine.
- *
- * @param workerUrl - Override the worker entry (used by tests). Omit in
- *   production so the worker comes from the host's configured factory
- *   (`new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })` in `../runtime`), which is where the
- *   bundled worker entry point lives.
+ * Create a Whisper engine; `workerUrl` overrides the worker entry (used by tests).
  */
 export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
   const messageHandlers = new Set<(event: WhisperEvent) => void>()
@@ -408,11 +375,7 @@ let globalEngine: WhisperEngine | null = null
 const singletonMutex = new Mutex()
 
 /**
- * Get the global Whisper engine, bound to the bundled worker.
- *
- * Creates and starts the worker on first call. Automatically re-creates the
- * engine if it has entered a terminal state ('terminated' or 'error' after max
- * restarts exhausted), mirroring {@link getKokoroEngine}.
+ * The global Whisper engine, created on first call and re-created after a terminal state.
  */
 export async function getWhisperEngine(): Promise<WhisperEngine> {
   return singletonMutex.runExclusive(async () => {

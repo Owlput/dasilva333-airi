@@ -1,16 +1,8 @@
 /**
- * MOSS TTS (Nano) engine.
+ * MOSS TTS (Nano) engine: text plus a voice in, one decoded `AudioClip` out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * text plus a voice in, one decoded audio clip out. `invoke` streams the
- * worker's PCM pieces and may receive freshly encoded reference codes; it
- * accumulates the former into one buffer, persists the latter as a cache for
- * the next call, and answers the contract with the single artifact.
- *
- * Unlike the other engines so far this one does not ride `GpuWorkerHost`: MOSS
- * runs on WASM under its own mutex, so there is no GPU slot to arbitrate and no
- * device loss to promote. The contract does not require the host — only that the
- * engine answers `activate` and `invoke`.
+ * `invoke` accumulates the worker's PCM into one buffer and persists freshly encoded
+ * reference codes for the next call. It runs on WASM under its own mutex, not `GpuWorkerHost`.
  */
 
 import type {
@@ -35,11 +27,7 @@ import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inferen
 export const MOSS_MODEL_ID = 'moss-tts-nano-100m'
 const MOSS_STATUS_ID = 'moss-tts-nano'
 
-/**
- * What a MOSS conversion reads: the sentence, the voice, and the codec/decoder
- * settings the provider exposes. Voice cloning arrives either as a conditioned
- * waveform (fresh) or as cached codes (a repeat voice), never both.
- */
+/** What a MOSS conversion reads: the sentence, the voice, the decoder settings, and a waveform or codes. */
 export interface MossConvertInput {
   text: string
   voiceId: string
@@ -60,13 +48,7 @@ export interface MossEngine extends InferenceEngine<'audio', MossConvertInput> {
   readonly codecConfig: { sample_rate: number, channels: number } | null
 }
 
-/**
- * What MOSS declares before any of its code runs.
- *
- * `determinism` is `sampled`: the provider selects a `samplingMode`, so the same
- * sentence and voice may legitimately produce different audio and must never be
- * keyed into a result cache.
- */
+/** What MOSS declares: `unary`, and `sampled` — a chosen `samplingMode` means no result cache. */
 export const MOSS_ENGINE_MANIFEST: ConvertManifest = {
   id: 'moss',
   kind: 'convert',

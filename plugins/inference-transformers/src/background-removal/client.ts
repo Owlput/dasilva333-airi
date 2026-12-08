@@ -1,15 +1,8 @@
 /**
- * Background removal engine.
+ * Background removal engine: one image in, the same image with its background alpha at 0.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one image
- * in, the same image out with its background alpha set to 0, as the single
- * stream every engine answers. The alpha compositing happens here on the main
- * thread — the worker returns the raw mask, and turning a mask into an
- * `ImageData` is a property of this engine, not of the contract.
- *
- * Worker lifecycle, device-loss resilience and the GPU slot belong to the host
- * (`createGpuWorkerHost`, `gpu-executor`); the worker URL to the app's injected
- * runtime.
+ * The worker returns the raw mask and the alpha compositing happens here; worker lifecycle,
+ * the GPU slot and the status sink belong to the host.
  */
 
 import type {
@@ -44,13 +37,7 @@ export interface BackgroundRemovalEngine extends InferenceEngine<'image', ImageD
 /** The one matting model this engine ships; the manifest publishes it as its catalog. */
 export const BACKGROUND_REMOVAL_MODEL_ID = 'Xenova/modnet'
 
-/**
- * What background removal declares before any of its code runs.
- *
- * The catalog has exactly one entry and that entry is the whole set: the worker
- * is built around MODNet, so naming anything else is a mistake worth refusing
- * rather than a custom model to pass through.
- */
+/** What background removal declares: `unary`, and a catalog of one entry — the worker is MODNet. */
 export const BACKGROUND_REMOVAL_ENGINE_MANIFEST: ConvertManifest = {
   id: 'background-removal',
   kind: 'convert',
@@ -69,11 +56,7 @@ export const BACKGROUND_REMOVAL_ENGINE_MANIFEST: ConvertManifest = {
 const LOAD_TIMEOUT = TIMEOUTS.BG_REMOVAL_LOAD
 const PROCESS_TIMEOUT = TIMEOUTS.BG_REMOVAL_PROCESS
 
-/**
- * Bind the Eventa invoke clients to a freshly created worker. Returns the
- * load (server-streaming) and process (unary) callables; the rpc type is
- * inferred so call sites stay aligned with the library's option shapes.
- */
+/** Bind the Eventa load and process clients to a freshly created worker. */
 function createBgRemovalRpc(worker: Worker) {
   const { context } = createContext(worker)
   return {

@@ -32,12 +32,8 @@ export interface Progress<M extends Modality, V = ModalityValue[M]> {
    */
   readonly done: boolean
   /**
-   * The session this item answers, when the call named one.
-   *
-   * Echoed from `EngineInvokeOptions.session` so a caller that runs several
-   * sessions over one engine — the case a duplex engine exists for — can tell
-   * their items apart without holding the streams separately. Absent means the
-   * call had no session, which is every stateless engine.
+   * The session this item answers, when the call named one; echoed from
+   * `EngineInvokeOptions.session` so items of several sessions stay tellable apart.
    */
   readonly session?: string
 }

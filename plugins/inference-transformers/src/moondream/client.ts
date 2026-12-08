@@ -1,14 +1,8 @@
 /**
- * Local Moondream2 VLM engine.
+ * Local Moondream2 VLM engine: an image and a question in, an answer out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — an image
- * and a question in, an answer out, as the single stream every engine answers.
- * The answer arrives whole — this worker returns one string, not a token stream
- * — so the manifest declares `shape: 'unary'`: the kind says the output is
- * content that was not in the input, the shape says it arrives in one piece.
- *
- * The engine owns the model (one repo, one quantization) and the worker call.
- * `createGpuWorkerHost` owns lifecycle, the GPU slot and device-loss resilience.
+ * The worker returns one string, not a token stream, so the manifest declares `unary`;
+ * worker lifecycle, the GPU slot and the status sink belong to the host.
  */
 
 import type {
@@ -36,13 +30,7 @@ import { defaultPerfTracer } from '@proj-airi/stage-shared'
 /** The one repo this worker runs; the catalog is closed at it. */
 export const MOONDREAM_MODEL_ID = 'Xenova/moondream2'
 
-/**
- * What a Moondream generation reads: the image, and what to ask about it.
- *
- * The prompt is optional — without one the worker answers with a caption — so a
- * caller that only wants the picture described does not have to invent a
- * question.
- */
+/** What a Moondream generation reads: the image, and what to ask about it; absent means a caption. */
 export interface MoondreamGenerateInput {
   /** Data URL or remote URL of the image to look at. */
   imageUrl: string
@@ -69,14 +57,7 @@ export interface LocalMoondreamEngine extends InferenceEngine<'text', MoondreamG
   readonly deviceLossCount: number
 }
 
-/**
- * What Moondream2 declares before any of its code runs.
- *
- * The catalog holds exactly one entry because the worker loads exactly one repo
- * (`Xenova/moondream2` with a mixed dtype), so a UI lists one model and
- * `activate` refuses any other id — the closed-set rule kokoro and background
- * removal follow, at the single-entry end.
- */
+/** What Moondream2 declares: `unary`, and a closed catalog of one repo — any other id is refused. */
 export const MOONDREAM_ENGINE_MANIFEST: GenerateManifest = {
   id: 'moondream',
   kind: 'generate',

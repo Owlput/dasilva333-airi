@@ -1,15 +1,8 @@
 /**
- * Laya System-1 decision engine.
+ * Laya System-1 decision engine: a state plus questions in, one bounded-vocabulary answer
+ * per question out — never free-form text, which is what makes it a decider.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`: a state plus
- * a set of questions in, one answer per question out — an answer from the
- * bounded vocabulary each question declares, never free-form text. The kind is
- * what separates it from a generator: Laya classifies, and a classifier that
- * produces arbitrary content is broken.
- *
- * The engine owns the catalog (int8 / fp16) and the worker call.
- * `createGpuWorkerHost` owns lifecycle, the GPU slot, device-loss resilience and
- * the OOM breaker.
+ * Worker lifecycle, the GPU slot, device-loss resilience and the OOM breaker are the host's.
  */
 
 import type {
@@ -41,13 +34,7 @@ export const LAYA_INT8_MODEL = 'tozp/laya-onnx'
 /** The fp16 checkpoint, twice the download for the same answers. */
 export const LAYA_FP16_MODEL = 'tozp/laya-onnx-fp16'
 
-/**
- * What activation may select.
- *
- * `model` is a catalog id — the repo the worker fetches — and `useWebGpu`
- * chooses the backend. `force` drops a resident session before reloading, which
- * is what a wedged WASM session needs.
- */
+/** What activation may select: the catalog `model`, the backend (`useWebGpu`), and `force`. */
 export interface LayaActivationOptions extends EngineActivationOptions {
   /** Run on WebGPU instead of the default WASM. */
   useWebGpu?: boolean
@@ -79,13 +66,7 @@ export interface LayaDecision {
   latency_ms: number
 }
 
-/**
- * Decision options.
- *
- * `model`/`useWebGpu` only matter when nothing is resident (or another model
- * is): a decision always runs on the activated session, so selecting a model
- * mid-conversation would silently reload the worker.
- */
+/** Decision options: `model`/`useWebGpu` apply only when nothing is resident, not per call. */
 export interface LayaDecideOptions extends EngineInvokeOptions {
   /** Catalog id to activate first when the resident one differs. */
   model?: string
@@ -116,13 +97,7 @@ export interface LayaEngine extends InferenceEngine<'label', LayaDecideInput, La
   readonly deviceLossCount: number
 }
 
-/**
- * What Laya declares before any of its code runs.
- *
- * The catalog is closed at the two checkpoints the worker knows how to read: it
- * maps a catalog id to a precision and ignores anything else, so another id
- * would be a silent lie rather than a custom model.
- */
+/** What Laya declares: a closed catalog — any other id would be a silent lie. */
 export const LAYA_ENGINE_MANIFEST: DecideManifest = {
   id: 'laya',
   kind: 'decide',

@@ -1,21 +1,14 @@
 /**
  * The chat artifact: a turn, not a string.
  *
- * Every other modality answers one representation — a clip, a mat, a transcript.
- * A chat turn answers several things at once: the text the model produced, the
- * tool calls it asked the caller to run, why it stopped, and what it cost. That
- * is why chat is its own modality (`writes: 'chat'`) instead of `text` with a
- * wider value: the answer shape is part of what a caller asks for.
+ * A turn answers the text, the tool calls the model asked the caller to run, why
+ * it stopped and what it cost, so chat is a modality (`writes: 'chat'`) rather
+ * than `text` with a wider value.
  *
- * The vocabulary here is data only. The engine parses its provider's wire (SSE,
- * content blocks, function-call parts) and yields these items; the caller reads
- * them and owns the loop. The SDK never parses a tool call, never renders one
- * into text, and has no side channel for one: a call is an item, and the final
- * message carries every call of the turn.
- *
- * One `invoke` is one provider call. Executing tools, appending their results
- * and invoking again is the caller's loop — the same "let the consumer of the
- * stream handle it" rule the rest of the contract follows.
+ * One `invoke` is one generation and carries its history in `ChatRequest.messages`,
+ * so a chat engine keeps nothing between calls. The end is the item marked `done`,
+ * however many provider calls the engine made underneath. Data only: the engine
+ * parses its provider's wire, and the SDK never parses or renders a tool call.
  */
 
 import type { EngineStream, InferenceEngine } from './engine-contract/stream'
@@ -43,13 +36,9 @@ export interface ChatTool {
 /**
  * One piece of a message, tagged by the modality it carries.
  *
- * Text and images are the two things an online chat model is asked to read today.
- * The image is a URL, a data URL or a base64 payload — the same value the local
- * vision engines take (`BlipConvertInput.imageUrl`), so nothing is decoded or
- * re-encoded at the seam: the app already holds what it sends.
- *
- * A modality is added here when an engine can read it, not before: a part the
- * engines cannot carry is a shape with no producer.
+ * The image is a URL, a data URL or base64 — the value the local vision engines
+ * take (`BlipConvertInput.imageUrl`), so nothing is decoded at the seam. A
+ * modality gets a part when an engine can read it.
  */
 export type ChatContentPart
   = | { type: 'text', text: string }
@@ -58,9 +47,9 @@ export type ChatContentPart
 /**
  * One turn's message.
  *
- * The same shape goes in and comes out: an assistant message that called tools
- * is appended to the next request's `messages`, and the tool results answer it
- * by `toolCallId`. A turn is therefore replayable from the transcript alone.
+ * The same shape goes in and comes out: an assistant message that called tools is
+ * appended to the next request's `messages`, and the tool results answer it by
+ * `toolCallId`. The transcript is therefore the whole of a chat engine's memory.
  */
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
@@ -81,21 +70,14 @@ export interface ChatUsage {
   totalTokens: number
 }
 
-/**
- * Why the turn ended.
- *
- * `length` is a legitimate end, but not a complete answer — a caller that loops
- * on tools must not treat it as one. `tool-calls` is the model asking for the
- * caller's loop to run and invoke again.
- */
+/** Why the turn ended; `tool-calls` is the model asking the caller to run a tool and invoke again. */
 export type ChatFinishReason = 'stop' | 'length' | 'tool-calls' | 'content-filter' | 'error' | 'unknown'
 
 /**
  * The turn, assembled: the item marked `done`.
  *
- * The functional residue of the inference — the answer, the calls that must be
- * run, why it stopped and what it cost. Nothing cosmetic is here: no reasoning,
- * no formatting. A caller can act on this object alone.
+ * What a caller can act on: the answer, the calls that must be run, why it
+ * stopped, what it cost. Nothing cosmetic — reasoning and formatting are not here.
  */
 export interface ChatAssistantMessage {
   role: 'assistant'
@@ -108,25 +90,23 @@ export interface ChatAssistantMessage {
 /**
  * One item of a chat stream.
  *
- * Deltas are items while the turn is being produced; the final `message` is the
- * authoritative answer and repeats the text and every tool call, so a caller that
- * only wants the turn never reassembles it — the same shape `fromText` gives a
- * text engine.
- *
- * Reasoning is formatting, not an effect — the same category as markdown. An
- * engine tags each reasoning delta as `<think>…</think>` and streams it as ordinary
- * text, so a consumer that already renders markup renders it (the app's response
- * categoriser reads exactly those tags) and a consumer that ignores it is still
- * correct. It is deliberately absent from the closing message: nothing in the
- * contract depends on it. A tool call is the opposite kind of thing — the caller has
- * to run it — which is why it is an item *and* a field on the message.
+ * Deltas are items while the turn is produced; the final `message` repeats the
+ * text and every tool call, so a caller that only wants the turn never reassembles
+ * it. Reasoning arrives as `<think>…</think>`-tagged `text` — cosmetic like
+ * markdown, absent from the closing message — while a tool call is functional, so
+ * it is an item *and* a field on the message.
  */
 export type ChatOutput
   = | { type: 'text', text: string }
     | { type: 'tool-call', call: ChatToolCall }
     | { type: 'message', message: ChatAssistantMessage }
 
-/** One provider call. */
+/**
+ * One generation's input: the model, and the conversation it reads.
+ *
+ * `model` is the static id the engine was registered for, not a setting — a
+ * caller that passes another id is asserting something the engine does not honour.
+ */
 export interface ChatRequest {
   model: string
   messages: ChatMessage[]

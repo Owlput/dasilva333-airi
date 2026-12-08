@@ -1,21 +1,7 @@
 /**
- * Attention Ecology Guard engine.
- *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract` — one
- * captured frame in, one outcome out of `BASELINE` | `IGNORE` | `NOTE` |
- * `PROMOTE` — "is this frame worth looking at, and how hard" — as the single
- * stream every engine answers. The result carries the evidence for the decision
- * (the hash delta, the CLIP novelty, the OCR and interest-tag hits, and on a
- * promotion the caption summary), because the caller acts on both: the decision
- * routes the tick, the evidence becomes what the assistant says about it.
- *
- * The stages that produce that evidence are not one engine each: a cheap hash
- * comparison, a CLIP novelty read, a localized OCR pass and — only when the tick
- * is promoted — a Moondream2 caption. They are the internals of this decider,
- * which is why the kind is `decide` and not four engines.
- *
- * `statefulness` is `session`: the decision compares this frame with the previous
- * one and with a rolling context centroid, so a call does not stand alone.
+ * Attention Ecology Guard engine: one captured frame in, one `BASELINE` | `IGNORE` | `NOTE` |
+ * `PROMOTE` out, with the evidence the decision was made on — hash, CLIP, OCR and caption are
+ * internals of this decider, and `statefulness: 'session'` compares each frame with the previous.
  */
 
 import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
@@ -40,13 +26,7 @@ import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/pr
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
-/**
- * What activation may select.
- *
- * The cascade itself is fixed (hash → CLIP → OCR → optional caption), so there is
- * no catalog and no model id: `enableVlm` is the one choice, and it decides
- * whether the promotion stage can caption.
- */
+/** What activation may select: `enableVlm` primes the caption stage; the cascade itself is fixed. */
 export interface AttentionGuardActivationOptions extends EngineActivationOptions {
   /** Prime Moondream2 so a promoted tick can be captioned. */
   enableVlm?: boolean
@@ -73,15 +53,7 @@ export interface AttentionGuardLoadedModel {
   device: string
 }
 
-/**
- * What the guard declares before any of its code runs.
- *
- * One cascade, so one model: the catalog names the cascade itself rather than
- * offering a choice, and `activate` accepts that id as a synonym for the default.
- * `determinism` is `sampled` because a promoted tick is captioned by a VLM — the
- * decision is not, but the artifact carries the caption, and a result cache must
- * not hand the previous tick's sentence to this one.
- */
+/** What the guard declares: one cascade, one model id, and `sampled` — a promoted tick is captioned. */
 export const ATTENTION_GUARD_ENGINE_MANIFEST: DecideManifest = {
   id: 'attention-guard',
   kind: 'decide',

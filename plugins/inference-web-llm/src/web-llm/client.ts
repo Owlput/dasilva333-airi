@@ -1,24 +1,8 @@
 /**
- * WebLLM (`@mlc-ai/web-llm`) WebGPU transformer engine.
+ * WebLLM (`@mlc-ai/web-llm`) text engine: chat messages in, decoded deltas out.
  *
- * Implements `InferenceEngine` from `@proj-airi/inference-sdk/engine-contract`:
- * chat messages in, text out as the contract's stream — decoded deltas as items,
- * the closing item carrying the whole answer a caller settles on with `settle`.
- *
- * The engine owns the model selection and the WebLLM wire calls. It owns none of
- * the mechanics: `createGpuWorkerHost` handles worker lifecycle, the shared GPU
- * slot and device-loss resilience (so WebLLM generation is scheduled against
- * TTS/ASR/web-rwkv on the one GPU — it outranks STT, yields to TTS), and
- * `runtime.ts` supplies the worker URL and the status sink.
- *
- * WebLLM is WebGPU-only (no WASM/CPU chat backend), so — unlike kokoro/whisper —
- * this engine never promotes to `wasm` on device loss; the host simply restarts
- * the worker and retries on WebGPU.
- *
- * VRAM bookkeeping uses the model's real `vram_required_MB` from the MLC
- * prebuilt catalog (passed in per activation) rather than a flat estimate, so the
- * GPU resource coordinator's memory-pressure accounting reflects the actual
- * resident model.
+ * WebGPU-only — no WASM chat backend — so a device loss restarts the worker and retries on
+ * WebGPU. Worker lifecycle, GPU slot and status sink are the host's (`createGpuWorkerHost`).
  */
 
 import type {
@@ -48,14 +32,7 @@ import { Mutex } from 'async-mutex'
 
 import { createSingleOwnerWebLlmEngine } from './channel'
 
-/**
- * The WebLLM cache, as this engine sees it.
- *
- * WebLLM keeps weights and libraries in scoped Cache Storage (and an IndexedDB
- * URL index); the host's `web-llm` store is the only thing that knows that. An
- * unregistered store — a lane that never bound one — reads as empty rather than
- * throwing, which is what the settings page wants.
- */
+/** The WebLLM cache size from the host's `web-llm` store; an unregistered store reads as empty. */
 export async function getWebLlmCacheSize(): Promise<number> {
   try {
     return await getModelStore('web-llm')?.measure() ?? 0
@@ -79,11 +56,7 @@ export async function clearWebLlmCache(): Promise<void> {
 }
 
 /**
- * What activation may select.
- *
- * `model` is a curated MLC `model_id` from the manifest catalog, or any id the
- * worker can resolve when `modelUrl` points at custom weights. A custom repo
- * additionally needs `modelLib` — the two-asset requirement of MLC's runtime.
+ * What activation may select: a curated `model_id`, or a custom `modelUrl` with its `modelLib`.
  */
 export interface WebLlmActivationOptions extends EngineActivationOptions {
   /** Custom HF weights URL. Omit for curated `model` ids. */
@@ -102,10 +75,7 @@ export interface WebLlmLoadedModel {
   custom: boolean
 }
 
-/**
- * WebLLM as the app sees it: the contract members plus the engine-specific state
- * a chat consumer needs (which model is resident, lifecycle phase, device losses).
- */
+/** WebLLM as the app sees it: the contract members plus the resident model, phase and device losses. */
 export interface WebLlmEngine extends InferenceEngine<'text', WebLlmGenerateRequest> {
   /** Load (or replace) the resident model. `model` is a catalog id or a custom id. */
   activate: (options?: WebLlmActivationOptions) => Promise<ContractResult<EngineActivationReport>>
@@ -118,11 +88,7 @@ export interface WebLlmEngine extends InferenceEngine<'text', WebLlmGenerateRequ
 }
 
 /**
- * What WebLLM declares before any of its code runs.
- *
- * `shape` is `streaming`: deltas arrive as the model decodes and none is
- * superseded by the next. The catalog is curated but not closed — a custom repo
- * is legal, so a UI lists these and may accept another id beside them.
+ * What WebLLM declares: `streaming` (each delta stands), a curated but open catalog.
  */
 export const WEB_LLM_ENGINE_MANIFEST: GenerateManifest = {
   id: 'web-llm',
@@ -171,12 +137,7 @@ export function createWebLlmEngine(): WebLlmEngine {
     },
   })
 
-  /**
-   * The activation itself, throwing.
-   *
-   * `activate` reports a `ContractResult`; `generate`'s rehydrate path needs the
-   * failure to surface inside its stream, so both share this throwing core.
-   */
+  /** The activation itself, throwing so `generate`'s rehydrate path can surface the failure. */
   async function activateOrThrow(options?: WebLlmActivationOptions): Promise<EngineActivationReport> {
     const modelId = options?.model
     if (!modelId)
@@ -348,11 +309,7 @@ export function createWebLlmEngine(): WebLlmEngine {
 let globalEngine: WebLlmEngine | null = null
 const singletonMutex = new Mutex()
 
-/**
- * Get the global WebLLM engine. Creates the worker on first use and re-creates the
- * engine if it has entered a terminal state, mirroring {@link getKokoroEngine} /
- * {@link getWebRwkvEngine}.
- */
+/** The global WebLLM engine, created on first use and re-created after a terminal state. */
 export async function getWebLlmEngine(): Promise<WebLlmEngine> {
   return singletonMutex.runExclusive(async () => {
     if (
