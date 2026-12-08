@@ -1,4 +1,4 @@
-import type { ChatAssistantMessage, ChatEngine, ChatOutput, ChatRequest } from './chat'
+import type { ChatAssistantMessage, ChatEngine, ChatMessage, ChatOutput, ChatRequest } from './chat'
 import type { EngineStream, InferenceEngine, Progress } from './engine-contract/stream'
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
@@ -70,5 +70,34 @@ describe('chat artifact', () => {
 
   it('is an engine whose artifact is the turn', () => {
     expectTypeOf<ChatEngine>().toEqualTypeOf<InferenceEngine<'chat', ChatRequest, ChatOutput>>()
+  })
+
+  it('carries reasoning as tagged text, not as a second channel', async () => {
+    // Reasoning is formatting like markdown: the engine wraps each delta and the
+    // consumer's markup handling does the rest. Asserting the union has no such
+    // member is the decision; the tagged text is ordinary `text` items.
+    expectTypeOf<Extract<ChatOutput, { type: 'reasoning' }>>().toEqualTypeOf<never>()
+
+    const tagged = items(
+      { value: { type: 'text', text: '<think>thinking</think>' }, done: false },
+      { value: { type: 'text', text: 'h' }, done: false },
+      { value: { type: 'message', message: answer }, done: true },
+    )
+
+    await expect(settleChat(tagged)).resolves.toEqual(answer)
+  })
+
+  it('takes a message as text or as tagged modality parts', () => {
+    const message: ChatMessage = {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'what is in this picture?' },
+        { type: 'image', imageUrl: 'data:image/png;base64,AAAA' },
+      ],
+    }
+
+    // The image stays the value the local vision engines take, so nothing is decoded
+    // or re-encoded at the seam.
+    expect(message.content).toHaveLength(2)
   })
 })

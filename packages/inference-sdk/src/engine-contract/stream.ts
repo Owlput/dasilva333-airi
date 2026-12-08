@@ -31,6 +31,15 @@ export interface Progress<M extends Modality, V = ModalityValue[M]> {
    * measurement decides for itself what an unmarked stream means.
    */
   readonly done: boolean
+  /**
+   * The session this item answers, when the call named one.
+   *
+   * Echoed from `EngineInvokeOptions.session` so a caller that runs several
+   * sessions over one engine — the case a duplex engine exists for — can tell
+   * their items apart without holding the streams separately. Absent means the
+   * call had no session, which is every stateless engine.
+   */
+  readonly session?: string
 }
 
 /**

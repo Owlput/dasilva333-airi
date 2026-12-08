@@ -11,6 +11,13 @@
  * the engine when it needs them (`catalog` in `./stream`) instead of finding them
  * frozen into the registration. An engine that can answer without running —
  * every local one — answers immediately; a remote one answers when asked.
+ *
+ * The unit is a model, not a provider and not a release: one kind of input in and
+ * one kind of output out. Two versions of the same model — `gpt-5.1`, `gpt-5.2` —
+ * are one implementation with different configuration, so they are two
+ * registrations of it, and a provider is configuration too: it changes where a
+ * call goes, not what the engine does. `id` therefore names the configured model,
+ * which is what a caller persists and resolves.
  */
 
 import type { Determinism, EngineKind, Modality, Residency, Shape, Statefulness } from './taxonomy'

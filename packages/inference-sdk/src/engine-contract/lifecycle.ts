@@ -141,6 +141,23 @@ export interface EngineInvokeOptions {
   signal?: AbortSignal
   /** Download / compile / warmup / inference progress, normalized to 0-100. */
   onProgress?: (progress: ProgressPayload) => void
+  /**
+   * The conversation this call belongs to, when the engine can keep one.
+   *
+   * Opaque to the SDK: the caller chooses the key, and the engine keys whatever
+   * continuity it has by it — a provider's server-side conversation, a recognition
+   * stream's buffer. Two calls with the same key are one session to the engine;
+   * absent is one call with no continuity, which is what a stateless engine sees.
+   * An engine that answers for a session echoes the key on its items
+   * (`Progress.session`), so a caller running several over one engine can tell
+   * them apart.
+   *
+   * It is a call option and not a field of the payload because the payload is the
+   * caller's artifact, carried verbatim: to add a field the contract would have to
+   * copy it, and a copy loses whatever a class keeps in internal slots (`ImageData`
+   * is the one in this repo).
+   */
+  session?: string
 }
 
 /**
@@ -188,6 +205,13 @@ export interface EngineLifecycle {
    * discards), for `alwaysOn` ones (started by their consumer), and for engines
    * whose first invoke *is* the activation and has nothing to select — FlowMDM
    * builds its ONNX session inside `invoke` and takes no model id.
+   *
+   * A remote engine is one of those `perCall` cases, and that is deliberate: there
+   * is no handshake answering "can this be used right now". Its first call is the
+   * answer, and what it reports is the failure's behaviour — `stop` for a rejected
+   * credential, `retry` for a service that is busy — with the specific cause in
+   * `code`. A caller that wants to know before sending work sends one cheap call,
+   * not a second protocol for readiness.
    */
   activate?: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
   /** Release weights without destroying the client; absent when `residency` is `perCall`. */

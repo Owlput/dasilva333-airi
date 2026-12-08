@@ -52,4 +52,5 @@ export type {
   ProgressPhase,
 } from './protocol'
 export * from './runtime'
+export * from './session'
 export * from './status'

@@ -41,6 +41,21 @@ export interface ChatTool {
 }
 
 /**
+ * One piece of a message, tagged by the modality it carries.
+ *
+ * Text and images are the two things an online chat model is asked to read today.
+ * The image is a URL, a data URL or a base64 payload — the same value the local
+ * vision engines take (`BlipConvertInput.imageUrl`), so nothing is decoded or
+ * re-encoded at the seam: the app already holds what it sends.
+ *
+ * A modality is added here when an engine can read it, not before: a part the
+ * engines cannot carry is a shape with no producer.
+ */
+export type ChatContentPart
+  = | { type: 'text', text: string }
+    | { type: 'image', imageUrl: string }
+
+/**
  * One turn's message.
  *
  * The same shape goes in and comes out: an assistant message that called tools
@@ -49,7 +64,8 @@ export interface ChatTool {
  */
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
-  content: string
+  /** A string, or the same message told in parts when it carries more than text. */
+  content: string | ReadonlyArray<ChatContentPart>
   /** Present on an assistant message that called tools. */
   toolCalls?: ReadonlyArray<ChatToolCall>
   /** Present on a `tool` message: the call it answers. */
@@ -74,7 +90,13 @@ export interface ChatUsage {
  */
 export type ChatFinishReason = 'stop' | 'length' | 'tool-calls' | 'content-filter' | 'error' | 'unknown'
 
-/** The turn, assembled: the item marked `done`. */
+/**
+ * The turn, assembled: the item marked `done`.
+ *
+ * The functional residue of the inference — the answer, the calls that must be
+ * run, why it stopped and what it cost. Nothing cosmetic is here: no reasoning,
+ * no formatting. A caller can act on this object alone.
+ */
 export interface ChatAssistantMessage {
   role: 'assistant'
   content: string
@@ -87,9 +109,17 @@ export interface ChatAssistantMessage {
  * One item of a chat stream.
  *
  * Deltas are items while the turn is being produced; the final `message` is the
- * authoritative answer and repeats everything the deltas carried, so a caller
- * that only wants the turn never reassembles it — the same shape `fromText`
- * gives a text engine.
+ * authoritative answer and repeats the text and every tool call, so a caller that
+ * only wants the turn never reassembles it — the same shape `fromText` gives a
+ * text engine.
+ *
+ * Reasoning is formatting, not an effect — the same category as markdown. An
+ * engine tags each reasoning delta as `<think>…</think>` and streams it as ordinary
+ * text, so a consumer that already renders markup renders it (the app's response
+ * categoriser reads exactly those tags) and a consumer that ignores it is still
+ * correct. It is deliberately absent from the closing message: nothing in the
+ * contract depends on it. A tool call is the opposite kind of thing — the caller has
+ * to run it — which is why it is an item *and* a field on the message.
  */
 export type ChatOutput
   = | { type: 'text', text: string }
