@@ -222,7 +222,7 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
           channel.postMessage({
             type: 'generate-failed',
             requestId: msg.requestId,
-            error: { code: 'INFERENCE_FAILED', message: 'web-llm generate stream ended without a result', recoverable: false },
+            error: { behavior: 'stop', code: 'INFERENCE_FAILED', message: 'web-llm generate stream ended without a result' },
           })
         }
         else {

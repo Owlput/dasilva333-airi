@@ -107,14 +107,14 @@ describe('background removal engine - lifecycle', () => {
     expect(engine.state).toBe('terminated')
   })
 
-  it('should declare itself as a convert engine with one model', async () => {
+  it('should declare itself as a convert engine for one image artifact', async () => {
     const { BACKGROUND_REMOVAL_ENGINE_MANIFEST, createBackgroundRemovalEngine } = await import('./client')
     const engine = createBackgroundRemovalEngine()
 
     expect(engine.manifest.kind).toBe('convert')
     expect(engine.manifest.reads).toEqual(['image'])
     expect(engine.manifest.writes).toBe('image')
-    expect(engine.manifest.catalog?.models?.map(model => model.id)).toEqual(['Xenova/modnet'])
+    // What it can offer is answered on demand, not frozen into the manifest.
     expect(engine.manifest).toBe(BACKGROUND_REMOVAL_ENGINE_MANIFEST)
   })
 

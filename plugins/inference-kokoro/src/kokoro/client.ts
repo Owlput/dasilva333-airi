@@ -18,6 +18,7 @@ import type {
   ConvertManifest,
   EngineActivationOptions,
   EngineActivationReport,
+  EngineCatalog,
   EngineInvokeOptions,
   InferenceEngine,
 } from '@proj-airi/inference-sdk/engine-contract'
@@ -43,7 +44,7 @@ import { KOKORO_VOICES } from './voices'
 /**
  * What a Kokoro conversion reads: the sentence and the voice that renders it.
  *
- * The voice is an `EngineSelectionDescriptor.id` from the manifest's catalog —
+ * The voice is an `EngineSelectionDescriptor.id` from the engine's catalog —
  * a trait vector bundled with the engine, not a loaded model parameter.
  */
 export interface KokoroConvertInput {
@@ -68,6 +69,8 @@ export interface KokoroLoadedModel {
 export interface KokoroEngine extends InferenceEngine<'audio', KokoroConvertInput> {
   /** Load (or replace) the resident model. `model` is a catalog id. */
   activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  /** Models and voices, answered from the package without a load. */
+  catalog: () => Promise<ContractResult<EngineCatalog>>
   /** Voices of the loaded model, or the static catalog before any load. */
   getVoices: () => KokoroVoices
   /** The load this engine settled on, or null before the first successful one. */
@@ -84,9 +87,10 @@ export interface KokoroEngine extends InferenceEngine<'audio', KokoroConvertInpu
  * What Kokoro declares before any of its code runs.
  *
  * `shape` is `unary` even though the worker streams segments: the contract's
- * answer is one artifact, and the stream is how the engine builds it. The
- * catalog is static — the voices ship with kokoro-js and the quantizations are
- * fixed — so a UI can list both without downloading a weight.
+ * answer is one artifact, and the stream is how the engine builds it. Its catalog
+ * is static — the voices ship with kokoro-js and the quantizations are fixed — so
+ * the engine can answer `catalog()` without downloading a weight; the manifest
+ * does not carry it.
  */
 export const KOKORO_ENGINE_MANIFEST: ConvertManifest = {
   id: 'kokoro',
@@ -101,19 +105,6 @@ export const KOKORO_ENGINE_MANIFEST: ConvertManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-kokoro/kokoro/worker.ts' },
-  catalog: {
-    models: KOKORO_MODELS.map(model => ({
-      id: model.id,
-      label: model.name,
-      meta: { quantization: model.quantization, platform: model.platform },
-    })),
-    selections: Object.entries(KOKORO_VOICES).map(([id, voice]) => ({
-      id,
-      label: voice.name,
-      group: voice.language,
-    })),
-  },
 }
 
 const LOAD_MODEL_TIMEOUT = TIMEOUTS.KOKORO_LOAD
@@ -192,9 +183,9 @@ export function createKokoroEngine(): KokoroEngine {
       return {
         ok: false,
         error: {
+          behavior: 'stop',
           code: 'LOAD_FAILED',
           message: `unknown Kokoro model '${options?.model}'; known: ${KOKORO_MODELS.map(model => model.id).join(', ')}`,
-          recoverable: false,
         },
       }
     }
@@ -407,10 +398,34 @@ export function createKokoroEngine(): KokoroEngine {
     return { ok: true, value: undefined }
   }
 
+  /**
+   * The static catalog, pulled rather than frozen into the manifest: models and
+   * voices ship with the package, so this answers without a load and without a
+   * caller that never lists them paying for the scan.
+   */
+  function catalog(): Promise<ContractResult<EngineCatalog>> {
+    return Promise.resolve({
+      ok: true,
+      value: {
+        models: KOKORO_MODELS.map(model => ({
+          id: model.id,
+          label: model.name,
+          meta: { quantization: model.quantization, platform: model.platform },
+        })),
+        selections: Object.entries(KOKORO_VOICES).map(([id, voice]) => ({
+          id,
+          label: voice.name,
+          group: voice.language,
+        })),
+      },
+    })
+  }
+
   return {
     manifest: KOKORO_ENGINE_MANIFEST,
     activate,
     invoke: unary<'audio', KokoroConvertInput, AudioClip>(convertClip),
+    catalog,
     unload,
     getVoices,
     terminate: host.terminate,

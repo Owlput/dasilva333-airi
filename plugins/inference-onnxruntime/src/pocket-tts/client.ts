@@ -85,17 +85,6 @@ export const POCKET_TTS_ENGINE_MANIFEST: ConvertManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-onnxruntime/pocket-tts/worker.ts' },
-  catalog: {
-    models: [
-      { id: 'english_2026-04', label: 'English (2026-04)' },
-      { id: 'french_24l', label: 'French' },
-      { id: 'spanish_24l', label: 'Spanish' },
-      { id: 'german_24l', label: 'German' },
-      { id: 'portuguese_24l', label: 'Portuguese' },
-      { id: 'italian_24l', label: 'Italian' },
-    ],
-  },
 }
 
 function concatFloat32(parts: Float32Array[]): Float32Array {

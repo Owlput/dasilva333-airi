@@ -15,9 +15,6 @@ import { INFERENCE_ENGINE_CONTRACT_VERSION, isCompatibleEngineManifest } from '.
 import { unary } from './stream'
 
 const requirements = { worker: true }
-const entry = { worker: '@proj-airi/inference-kokoro/kokoro/worker.ts' }
-// Required by the manifest: every engine publishes at least one model.
-const catalog = { models: [{ id: 'stub-model', label: 'Stub model' }] }
 
 function stubManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest {
   return {
@@ -33,8 +30,6 @@ function stubManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest
     determinism: 'deterministic',
     statefulness: 'stateless',
     requirements,
-    entry,
-    catalog,
     ...overrides,
   }
 }
@@ -51,7 +46,7 @@ function stubEngine(overrides: Partial<ConvertManifest> = {}): InferenceEngine<'
     manifest: stubManifest(overrides),
     activate: async (options) => {
       if (options?.model === 'missing')
-        return { ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } }
+        return { ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } }
       return { ok: true, value: { model: options?.model ?? 'stub-default' } }
     },
     invoke: unary<'audio', string, AudioClip>(async input => ({
@@ -85,37 +80,47 @@ describe('engine contract', () => {
     // `AbortSignal.reason` is a DOMException named 'AbortError', not one of our
     // classes, and `throwIfAborted` rethrows it verbatim.
     expect(toContractFailure(new DOMException('This operation was aborted', 'AbortError')).code).toBe('CANCELLED')
-    expect(toContractFailure(new Error('GPUOutOfMemoryError: out of memory'))).toMatchObject({ code: 'OOM', recoverable: false })
+    expect(toContractFailure(new Error('GPUOutOfMemoryError: out of memory'))).toMatchObject({ behavior: 'fallback', code: 'OOM' })
     // A wedge is a timeout, not a device loss, even though both restart the worker.
     expect(toContractFailure(new Error('inference: stream idle timeout')).code).toBe('TIMEOUT')
     expect(toContractFailure(new Error('Unsupported model type: moondream1'), 'load').code).toBe('LOAD_FAILED')
     expect(toContractFailure(new Error('cannot transcribe'), 'inference').code).toBe('INFERENCE_FAILED')
     // The default phase is inference: an engine that could not answer a call.
     expect(toContractFailure(new Error('something odd'))).toEqual({
+      behavior: 'stop',
       code: 'INFERENCE_FAILED',
       message: 'something odd',
-      recoverable: false,
     })
   })
 
   it('unwraps a result at a boundary that cannot return one, keeping cancellation recognizable', () => {
     expect(unwrapContractResult({ ok: true, value: 7 })).toBe(7)
 
-    const oom = () => unwrapContractResult({ ok: false, error: { code: 'OOM', message: 'vram', recoverable: false } })
+    const oom = () => unwrapContractResult({ ok: false, error: { behavior: 'fallback', code: 'OOM', message: 'vram' } })
     expect(oom).toThrow(InferenceContractError)
 
     // Downstream cancellation checks match on name === 'AbortError', so unwrapping
     // must re-raise the canonical error rather than a generic contract failure.
-    const cancelled = () => unwrapContractResult({ ok: false, error: { code: 'CANCELLED', message: 'stop', recoverable: false } })
+    const cancelled = () => unwrapContractResult({ ok: false, error: { behavior: 'cancel', code: 'CANCELLED', message: 'stop' } })
     expect(cancelled).toThrow(InferenceAbortError)
   })
 
-  it('keeps a forwarded failure code instead of re-classifying it by message', () => {
-    // A proxy window forwards what the leader reported. Re-deriving the code from
-    // the message would lose OOM/DEVICE_LOST, which are the ones callers branch on.
-    const forwarded = toContractFailure(new InferenceContractError({ code: 'DEVICE_LOST', message: 'gone', recoverable: true }))
+  it('keeps a forwarded failure vocabulary instead of re-classifying it by message', () => {
+    // A proxy window forwards what the leader reported. Re-deriving the behaviour
+    // from the message would lose fallback/retry, which are the ones callers act on.
+    const forwarded = toContractFailure(new InferenceContractError({
+      behavior: 'fallback',
+      code: 'DEVICE_LOST',
+      message: 'gone',
+      details: { status: 503 },
+    }))
 
-    expect(forwarded).toEqual({ code: 'DEVICE_LOST', message: 'gone', recoverable: true })
+    expect(forwarded).toEqual({
+      behavior: 'fallback',
+      code: 'DEVICE_LOST',
+      message: 'gone',
+      details: { status: 503 },
+    })
   })
 
   it('bridges a push producer into a stream, ending on its terminal artifact', async () => {

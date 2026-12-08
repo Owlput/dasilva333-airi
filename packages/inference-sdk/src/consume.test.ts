@@ -62,7 +62,7 @@ describe('settle', () => {
   it('lets a rejection out of the iterator instead of wrapping it', async () => {
     const failing = (async function* () {
       yield { value: 'partial', done: false }
-      throw new InferenceContractError({ code: 'OOM', message: 'vram', recoverable: false })
+      throw new InferenceContractError({ behavior: 'fallback', code: 'OOM', message: 'vram' })
     })()
 
     const failure = await settle<'text'>(failing).catch(error => error)
@@ -122,7 +122,7 @@ describe('latest', () => {
   it('lets a rejection out of the iterator instead of wrapping it', async () => {
     const failing = (async function* () {
       yield { value: 'partial', done: false }
-      throw new InferenceContractError({ code: 'CANCELLED', message: 'aborted', recoverable: true })
+      throw new InferenceContractError({ behavior: 'cancel', code: 'CANCELLED', message: 'aborted' })
     })()
 
     const failure = await latest<'text'>(failing).catch(error => error)

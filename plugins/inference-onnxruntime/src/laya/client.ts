@@ -136,13 +136,6 @@ export const LAYA_ENGINE_MANIFEST: DecideManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-onnxruntime/laya/worker.ts' },
-  catalog: {
-    models: [
-      { id: LAYA_INT8_MODEL, label: 'Laya INT8 (424 MB)', meta: { precision: 'int8' } },
-      { id: LAYA_FP16_MODEL, label: 'Laya FP16 (843 MB)', meta: { precision: 'fp16' } },
-    ],
-  },
 }
 
 function createLayaRpc(worker: Worker) {

@@ -64,10 +64,6 @@ export const BACKGROUND_REMOVAL_ENGINE_MANIFEST: ConvertManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { webgpu: true, worker: true },
-  entry: { worker: '@proj-airi/inference-transformers/background-removal/worker.ts' },
-  catalog: {
-    models: [{ id: BACKGROUND_REMOVAL_MODEL_ID, label: 'MODNet' }],
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.BG_REMOVAL_LOAD
@@ -101,9 +97,9 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
       return {
         ok: false,
         error: {
+          behavior: 'stop',
           code: 'LOAD_FAILED',
           message: `unknown background-removal model '${options.model}'; this engine only ships '${BACKGROUND_REMOVAL_MODEL_ID}'`,
-          recoverable: false,
         },
       }
     }

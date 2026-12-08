@@ -12,11 +12,11 @@
  * nothing about how it is spawned.
  */
 
-import type { ErrorPayload, ProgressPayload } from '../protocol'
+import type { ErrorBehavior, ErrorPayload, ProgressPayload } from '../protocol'
 
 import { errorMessageFrom } from '@moeru/std'
 
-import { classifyError, InferenceAbortError, InferenceTimeoutError, isRecoverable } from '../protocol'
+import { behaviorOf, classifyError, InferenceAbortError, InferenceTimeoutError } from '../protocol'
 
 /**
  * Either a value or a coded failure.
@@ -26,6 +26,10 @@ import { classifyError, InferenceAbortError, InferenceTimeoutError, isRecoverabl
  * wasm", cancelled means "silence" — should not need a try/catch per engine.
  * The vocabulary is the wire's (`ErrorPayload`), so a worker error and a client
  * refusal speak the same codes.
+ *
+ * What a caller branches on is `behavior` (`retry` | `fallback` | `stop` |
+ * `cancel`); `code` names the cause as free-form data, so a remote engine can
+ * report `AUTH` or `HTTP_429` without the SDK growing an enum for it.
  *
  * NOTICE: an `invoke` does not answer this shape — it returns the stream of
  * `./stream`, whose failures are rejections carrying {@link InferenceContractError}.
@@ -45,19 +49,22 @@ export type ContractResult<T>
  *
  * Most boundaries in AIRI can: a provider `fetch` returns a `Response`, a preload
  * task resolves or rejects. Neither can return `ContractResult`, so they throw —
- * and this carries the code and recoverability through the throw so the caller
+ * and this carries the behaviour and the cause through the throw so the caller
  * still sees what the engine reported. It is also what `settle` (`./consume`) and
- * the adapters reject with, which is why the code survives a stream boundary.
+ * the adapters reject with, which is why the vocabulary survives a stream boundary.
  */
 export class InferenceContractError extends Error {
   override readonly name = 'InferenceContractError'
-  readonly code: ContractFailure['code']
-  readonly recoverable: boolean
+  readonly code: string
+  readonly behavior: ErrorBehavior
+  /** Cause-specific facts, carried across the throw so a caller still sees them. */
+  readonly details?: Readonly<Record<string, unknown>>
 
   constructor(failure: ContractFailure) {
     super(failure.message)
     this.code = failure.code
-    this.recoverable = failure.recoverable
+    this.behavior = failure.behavior
+    this.details = failure.details
   }
 }
 
@@ -75,7 +82,7 @@ export function unwrapContractResult<T>(result: ContractResult<T>): T {
     return result.value
 
   const { error } = result
-  if (error.code === 'CANCELLED')
+  if (error.behavior === 'cancel')
     throw new InferenceAbortError(error.message)
   if (error.code === 'TIMEOUT')
     throw new InferenceTimeoutError(error.message)
@@ -95,11 +102,16 @@ export function toContractFailure(
   error: unknown,
   phase: 'load' | 'inference' = 'inference',
 ): ContractFailure {
-  // A failure that already crossed a contract boundary keeps its own code.
+  // A failure that already crossed a contract boundary keeps its own vocabulary.
   // Re-classifying it by message would turn a forwarded `OOM` into a generic
   // inference failure — relevant to proxies, which rethrow what a leader reported.
   if (error instanceof InferenceContractError) {
-    return { code: error.code, message: error.message, recoverable: error.recoverable }
+    return {
+      behavior: error.behavior,
+      code: error.code,
+      message: error.message,
+      ...(error.details ? { details: error.details } : {}),
+    }
   }
 
   // Cancellation is recognized by name, not only by class: `AbortSignal.reason`
@@ -112,9 +124,9 @@ export function toContractFailure(
       ? 'TIMEOUT'
       : classifyError(error, phase)
   return {
+    behavior: behaviorOf(code),
     code,
     message: errorMessageFrom(error) ?? String(error),
-    recoverable: isRecoverable(code),
   }
 }
 

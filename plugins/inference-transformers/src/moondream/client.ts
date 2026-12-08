@@ -90,12 +90,6 @@ export const MOONDREAM_ENGINE_MANIFEST: GenerateManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { webgpu: true, wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-transformers/moondream/worker.ts' },
-  catalog: {
-    models: [
-      { id: MOONDREAM_MODEL_ID, label: 'Moondream2 (1.6B, int4)', meta: { contextLength: 2048 } },
-    ],
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.LOCAL_VLM_LOAD

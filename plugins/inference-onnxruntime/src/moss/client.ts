@@ -80,10 +80,6 @@ export const MOSS_ENGINE_MANIFEST: ConvertManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-onnxruntime/moss/worker.ts' },
-  catalog: {
-    models: [{ id: MOSS_MODEL_ID, label: 'MOSS TTS Nano (100M)' }],
-  },
 }
 
 function concatFloat32(parts: Float32Array[]): Float32Array {
@@ -146,9 +142,9 @@ export function createMossEngine(): MossEngine {
       return {
         ok: false,
         error: {
+          behavior: 'stop',
           code: 'LOAD_FAILED',
           message: `unknown MOSS model '${options.model}'; this engine only ships '${MOSS_MODEL_ID}'`,
-          recoverable: false,
         },
       }
     }

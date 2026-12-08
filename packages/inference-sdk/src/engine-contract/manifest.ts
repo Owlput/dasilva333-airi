@@ -3,8 +3,14 @@
  *
  * Owner: the engine — a `plugins/inference-*` package — implements this; the SDK
  * and the host consume it at registration and before activation. The declaration
- * is data: a host can list models, check requirements and refuse an incompatible
- * contract without spawning a worker or allocating VRAM.
+ * is data: a host can check requirements and refuse an incompatible contract
+ * without spawning a worker or allocating VRAM.
+ *
+ * What the engine can *offer* is deliberately not here. Models, voices and
+ * languages change with a service and a credential, so a caller pulls them from
+ * the engine when it needs them (`catalog` in `./stream`) instead of finding them
+ * frozen into the registration. An engine that can answer without running —
+ * every local one — answers immediately; a remote one answers when asked.
  */
 
 import type { Determinism, EngineKind, Modality, Residency, Shape, Statefulness } from './taxonomy'
@@ -26,45 +32,6 @@ export interface InferenceEngineContractVersion {
 /** The revision this package defines; an engine declaring another minor is refused before activation. */
 export const INFERENCE_ENGINE_CONTRACT_VERSION: InferenceEngineContractVersion = { major: 0, minor: 1, patch: 0 }
 
-/** One model the engine can load, described without loading it. */
-export interface EngineModelDescriptor {
-  /** Engine-native id, stable across sessions and safe to persist. */
-  id: string
-  /** Suggested human label; the UI owns the stored value and its translation. */
-  label?: string
-  /** Engine-native facts (quantization, platform, context length). Opaque to the host. */
-  meta?: Readonly<Record<string, unknown>>
-}
-
-/**
- * One named choice that parameterizes an engine's output: a TTS voice, a motion
- * preset, a recognition language. Naming them lets UI list choices before the
- * engine is loaded; it is an enum of inputs, not of outputs.
- */
-export interface EngineSelectionDescriptor {
-  /** Engine-native id, passed back verbatim to select it. */
-  id: string
-  /** Suggested human label; the UI owns the stored value and its translation. */
-  label: string
-  /** Optional grouping (language, family). */
-  group?: string
-}
-
-/**
- * Everything the engine can enumerate before it is loaded.
- *
- * `models` is required, and the manifest requires this object with it: every
- * engine publishes at least one model, including the ones that ship exactly one
- * and offer no choice. Such an engine names itself — `{ id: <manifest id>,
- * label: <name> }` — instead of leaving the catalog out, so "what can this device
- * run" is answerable from manifests alone. An absent catalog used to mean "ask
- * again after `load`", and nothing ever did.
- */
-export interface EngineCatalog {
-  models: ReadonlyArray<EngineModelDescriptor>
-  selections?: ReadonlyArray<EngineSelectionDescriptor>
-}
-
 /** What must exist in the runtime before the engine can be activated. */
 export interface InferenceEngineRequirements {
   /** Needs a WebGPU adapter (and, for fp16 kernels, `shader-f16`). */
@@ -80,22 +47,12 @@ export interface InferenceEngineRequirements {
 }
 
 /**
- * Where the engine's worker lives: a module specifier that the host resolves.
- *
- * The engine never learns its own URL — that binding stays the app's
- * (`stage-ui/src/libs/inference/runtime.ts`), so the plugin does not depend on
- * how a given build serves its assets.
- */
-export interface InferenceEngineEntry {
-  worker: string
-}
-
-/**
  * What an engine presents to the host to announce its presence.
  *
- * Every field is required, `catalog` included. An engine that cannot enumerate
- * anything before loading still publishes the one model it loads; a manifest
- * with no catalog is not a state this contract can express.
+ * Every field is required: an engine that cannot say what it is cannot be
+ * resolved by capability, and a host that has to guess would discover the guess
+ * was wrong at the first call. Nothing here is about *where* the engine runs —
+ * no worker path, no service URL — because the engine owns that binding itself.
  */
 export interface InferenceEngineManifest<K extends EngineKind = EngineKind> {
   readonly id: InferenceEngineId
@@ -115,9 +72,6 @@ export interface InferenceEngineManifest<K extends EngineKind = EngineKind> {
   readonly determinism: Determinism
   readonly statefulness: Statefulness
   readonly requirements: InferenceEngineRequirements
-  readonly entry: InferenceEngineEntry
-  /** At least one model; required, so an engine cannot decline to say what it loads. */
-  readonly catalog: EngineCatalog
 }
 
 /** A manifest whose engine converts with fidelity. */

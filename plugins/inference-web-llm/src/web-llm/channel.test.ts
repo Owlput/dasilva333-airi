@@ -15,7 +15,7 @@ const mockActivate = vi.fn(async (options?: any) => {
   options?.onProgress?.({ phase: 'download', percent: 50, message: 'Downloading...' })
   options?.onProgress?.({ phase: 'download', percent: 100, message: 'Loaded' })
   if (options?.model === 'missing')
-    return { ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } }
+    return { ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } }
   return { ok: true, value: { model: options?.model } }
 })
 const mockTerminate = vi.fn()
@@ -166,7 +166,7 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
     // 5. The leader's failure code survives the channel rather than being
     //    re-classified by message on the client side.
     const refused = await client.activate({ model: 'missing' })
-    expect(refused).toEqual({ ok: false, error: { code: 'LOAD_FAILED', message: 'no such model', recoverable: false } })
+    expect(refused).toEqual({ ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } })
 
     client.terminate()
     leader.terminate()

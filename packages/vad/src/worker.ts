@@ -19,7 +19,7 @@ import type {
 
 import { AutoModel, env, Tensor } from '@huggingface/transformers'
 import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
-import { classifyError, isRecoverable } from '@proj-airi/inference-sdk/protocol'
+import { behaviorOf, classifyError } from '@proj-airi/inference-sdk/protocol'
 import { configureOrt } from '@proj-airi/onnx-runner'
 
 // Bundled ONNX artifacts, replacing the CDN wasm paths transformers sets for
@@ -64,9 +64,9 @@ function sendError(requestId: string, error: unknown, phase?: 'load' | 'inferenc
     type: 'error',
     requestId,
     payload: {
+      behavior: behaviorOf(code),
       code,
       message,
-      recoverable: isRecoverable(code),
     },
   }
   globalThis.postMessage(msg)
@@ -81,9 +81,9 @@ function markCancelled(targetRequestId: string): void {
     type: 'error',
     requestId: targetRequestId,
     payload: {
+      behavior: 'cancel',
       code: 'CANCELLED',
       message: 'Operation cancelled by caller',
-      recoverable: false,
     },
   }
   globalThis.postMessage(msg)

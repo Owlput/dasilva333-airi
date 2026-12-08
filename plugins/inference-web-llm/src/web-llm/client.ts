@@ -35,7 +35,7 @@ import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
-import { MODEL_NAMES, TIMEOUTS, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
+import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webLlmGenerateEvent, webLlmLoadEvent } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { fromText, INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
@@ -137,14 +137,6 @@ export const WEB_LLM_ENGINE_MANIFEST: GenerateManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { webgpu: true, worker: true },
-  entry: { worker: '@proj-airi/inference-web-llm/web-llm/worker.ts' },
-  catalog: {
-    models: WEB_LLM_MODELS.map(model => ({
-      id: model.id,
-      label: model.name,
-      meta: { vramMB: model.vramMB, fp16: model.fp16 ?? false },
-    })),
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.WEB_LLM_LOAD

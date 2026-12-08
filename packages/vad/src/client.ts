@@ -73,10 +73,6 @@ export const VAD_ENGINE_MANIFEST: MeasureManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/vad/worker.ts' },
-  catalog: {
-    models: [{ id: VAD_MODEL_ID, label: 'Silero VAD (v4, ~2 MB)', meta: { sampleRate: 16000 } }],
-  },
 }
 
 /** VAD as the app sees it: the contract members plus its lifecycle state. */

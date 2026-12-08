@@ -114,14 +114,14 @@ describe('whisper engine - lifecycle', () => {
     expect(engine.state).toBe('terminated')
   })
 
-  it('should declare itself as a convert engine with a catalog before any load', async () => {
+  it('should declare itself as a convert engine before any load', async () => {
     const { createWhisperEngine, WHISPER_ENGINE_MANIFEST } = await import('./client')
     const engine = createWhisperEngine(WORKER_URL)
 
     expect(engine.manifest.kind).toBe('convert')
     expect(engine.manifest.reads).toEqual(['audio'])
     expect(engine.manifest.writes).toBe('text')
-    expect(engine.manifest.catalog?.models?.length).toBeGreaterThan(0)
+    // The models it can load are answered on demand, not frozen into the manifest.
     expect(engine.manifest).toBe(WHISPER_ENGINE_MANIFEST)
   })
 

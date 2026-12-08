@@ -130,9 +130,9 @@ export async function settleChat(
 
   if (answer.type !== 'message') {
     throw new InferenceContractError({
+      behavior: 'stop',
       code: 'INFERENCE_FAILED',
       message: 'chat stream ended without a message item',
-      recoverable: false,
     })
   }
 

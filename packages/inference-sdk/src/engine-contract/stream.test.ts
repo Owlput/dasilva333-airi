@@ -44,7 +44,7 @@ describe('engine stream', () => {
   it('rejects with the failure a generator reports inside its own stream', async () => {
     const generate = async function* (): AsyncIterable<GenerateEvent<string>> {
       yield { type: 'delta', text: 'partial' }
-      yield { type: 'error', error: { code: 'TIMEOUT', message: 'worker wedged', recoverable: true } }
+      yield { type: 'error', error: { behavior: 'retry', code: 'TIMEOUT', message: 'worker wedged' } }
     }
     const failure = await settle(fromText(generate)('ask')).catch(error => error)
 

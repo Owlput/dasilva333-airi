@@ -46,9 +46,9 @@ export async function settle<M extends Modality, V = ModalityValue[M]>(
   }
 
   throw new InferenceContractError({
+    behavior: 'stop',
     code: 'INFERENCE_FAILED',
     message: 'inference stream ended without a done item',
-    recoverable: false,
   })
 }
 
@@ -71,9 +71,9 @@ export async function latest<M extends Modality, V = ModalityValue[M]>(
 
   if (last === undefined) {
     throw new InferenceContractError({
+      behavior: 'stop',
       code: 'INFERENCE_FAILED',
       message: 'inference stream ended without a value',
-      recoverable: false,
     })
   }
 

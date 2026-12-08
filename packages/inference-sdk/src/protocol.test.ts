@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { classifyDeviceLossReason, classifyError, createRequestId, InferenceAbortError, isRecoverable, serializeWorkerError, throwIfAborted } from './protocol'
+import { behaviorOf, classifyDeviceLossReason, classifyError, createRequestId, InferenceAbortError, isRetryable, serializeWorkerError, throwIfAborted } from './protocol'
 
 describe('createRequestId', () => {
   it('should produce ids prefixed with "req_"', () => {
@@ -72,33 +72,33 @@ describe('classifyError', () => {
   })
 })
 
-describe('isRecoverable', () => {
-  it('should mark TIMEOUT as recoverable', () => {
-    expect(isRecoverable('TIMEOUT')).toBe(true)
+describe('behaviorOf', () => {
+  it('sends a timeout back for another attempt', () => {
+    expect(behaviorOf('TIMEOUT')).toBe('retry')
   })
 
-  it('should mark DEVICE_LOST as recoverable', () => {
-    expect(isRecoverable('DEVICE_LOST')).toBe(true)
+  it('sends OOM and device loss to another place that can do the work', () => {
+    expect(behaviorOf('OOM')).toBe('fallback')
+    expect(behaviorOf('DEVICE_LOST')).toBe('fallback')
   })
 
-  it('should mark OOM as not recoverable', () => {
-    expect(isRecoverable('OOM')).toBe(false)
+  it('stops for a cause the caller has to fix', () => {
+    expect(behaviorOf('LOAD_FAILED')).toBe('stop')
+    expect(behaviorOf('INFERENCE_FAILED')).toBe('stop')
+    expect(behaviorOf('UNKNOWN')).toBe('stop')
   })
 
-  it('should mark LOAD_FAILED as not recoverable', () => {
-    expect(isRecoverable('LOAD_FAILED')).toBe(false)
+  it('cancels when nobody is waiting', () => {
+    expect(behaviorOf('CANCELLED')).toBe('cancel')
   })
+})
 
-  it('should mark INFERENCE_FAILED as not recoverable', () => {
-    expect(isRecoverable('INFERENCE_FAILED')).toBe(false)
-  })
-
-  it('should mark UNKNOWN as not recoverable', () => {
-    expect(isRecoverable('UNKNOWN')).toBe(false)
-  })
-
-  it('should mark CANCELLED as not recoverable', () => {
-    expect(isRecoverable('CANCELLED')).toBe(false)
+describe('isRetryable', () => {
+  it('answers true only for the retry behaviour', () => {
+    expect(isRetryable({ behavior: 'retry', code: 'TIMEOUT', message: 'wedged' })).toBe(true)
+    expect(isRetryable({ behavior: 'fallback', code: 'OOM', message: 'vram' })).toBe(false)
+    expect(isRetryable({ behavior: 'stop', code: 'AUTH', message: 'bad key' })).toBe(false)
+    expect(isRetryable({ behavior: 'cancel', code: 'CANCELLED', message: 'aborted' })).toBe(false)
   })
 })
 

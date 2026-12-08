@@ -43,6 +43,27 @@ export interface ProgressPayload {
   total?: number
 }
 
+/**
+ * What a caller does about a failure.
+ *
+ * The type is the behaviour because that is the only question a caller asks; the
+ * cause is data (`ErrorPayload.code`), because it names something the SDK does
+ * not enumerate and must not grow an enum for. `retry` runs the same call again
+ * (after `details.retryAfterMs` when the cause supplied one), `fallback` does the
+ * same work somewhere else (a smaller model, another device, an engine that
+ * accepts the request), `stop` means the request or its configuration has to
+ * change first, and `cancel` means nobody is waiting any more.
+ */
+export type ErrorBehavior = 'retry' | 'fallback' | 'stop' | 'cancel'
+
+/**
+ * The causes this package can name on its own.
+ *
+ * A local vocabulary, not the payload's type: an engine reports a free-form code,
+ * and {@link behaviorOf} maps this set to a behaviour. A remote engine says
+ * `AUTH`, `RATE_LIMITED`, `HTTP_429` or whatever else tells its callers apart,
+ * without the SDK learning a code for it.
+ */
 export type InferenceErrorCode
   = | 'OOM'
     | 'TIMEOUT'
@@ -53,10 +74,13 @@ export type InferenceErrorCode
     | 'UNKNOWN'
 
 export interface ErrorPayload {
-  code: InferenceErrorCode
+  /** What the caller should do about it. */
+  behavior: ErrorBehavior
   message: string
-  /** Whether the operation can be retried (e.g. with WASM fallback) */
-  recoverable: boolean
+  /** The specific cause, free-form: `OOM`, `AUTH`, `HTTP_429`. Data, not a type. */
+  code: string
+  /** Facts about the cause (`status`, `retryAfterMs`, `provider`); opaque to the SDK. */
+  details?: Readonly<Record<string, unknown>>
 }
 
 export interface LoadModelRequest {
@@ -208,8 +232,8 @@ export type DeviceLossReason = 'destroyed' | 'unknown'
 /**
  * Best-effort classification of a device-loss reason from an error message
  * or a `GPUDeviceLostInfo`-shaped object. 'destroyed' implies intentional
- * termination (no recovery); 'unknown' implies a transient event that may
- * be recoverable via adapter restart or WASM fallback.
+ * termination (nothing to retry); 'unknown' implies a transient event worth
+ * retrying after an adapter restart or on the WASM path.
  */
 export function classifyDeviceLossReason(error: unknown): DeviceLossReason {
   // Prefer structured info when available (some browsers attach GPUDeviceLostInfo)
@@ -227,12 +251,31 @@ export function classifyDeviceLossReason(error: unknown): DeviceLossReason {
 }
 
 /**
- * Determine whether an error code represents a potentially recoverable
- * condition. TIMEOUT and DEVICE_LOST may succeed on retry (e.g. with
- * WASM fallback or after device re-acquisition).
+ * The behaviour a local cause implies.
+ *
+ * The bridge from {@link classifyError}'s vocabulary to the payload's: an engine
+ * that only knows a local cause still has to answer the one question a caller
+ * asks. `OOM` and `DEVICE_LOST` can be answered elsewhere (a smaller model, the
+ * WASM path), `TIMEOUT` can be tried again, `CANCELLED` is nobody waiting, and
+ * the rest need the request or its configuration changed first.
  */
-export function isRecoverable(code: InferenceErrorCode): boolean {
-  return code === 'TIMEOUT' || code === 'DEVICE_LOST'
+export function behaviorOf(code: InferenceErrorCode): ErrorBehavior {
+  switch (code) {
+    case 'OOM':
+    case 'DEVICE_LOST':
+      return 'fallback'
+    case 'TIMEOUT':
+      return 'retry'
+    case 'CANCELLED':
+      return 'cancel'
+    default:
+      return 'stop'
+  }
+}
+
+/** Whether the caller can run the same call again. */
+export function isRetryable(failure: ErrorPayload): boolean {
+  return failure.behavior === 'retry'
 }
 
 /**

@@ -142,17 +142,20 @@ describe('kokoro engine - singleton recovery', () => {
     expect(engine.state).toBe('terminated')
   })
 
-  it('should declare itself as a convert engine with a catalog before any load', async () => {
+  it('should declare itself as a convert engine and answer its catalog before any load', async () => {
     const { createKokoroEngine, KOKORO_ENGINE_MANIFEST } = await import('./client')
     const engine = createKokoroEngine()
 
     expect(engine.manifest.kind).toBe('convert')
     expect(engine.manifest.reads).toEqual(['text'])
     expect(engine.manifest.writes).toBe('audio')
-    // The catalog is the whole point of declaring: a picker can list models and
-    // voices without downloading a weight.
-    expect(engine.manifest.catalog?.models?.length).toBeGreaterThan(0)
-    expect(engine.manifest.catalog?.selections?.some(selection => selection.id === 'af_heart')).toBe(true)
+    // The catalog is pulled rather than declared: a picker can list models and
+    // voices without downloading a weight, and a caller that never lists them
+    // never pays for the scan.
+    const catalog = await engine.catalog()
+    expect(catalog.ok).toBe(true)
+    expect(catalog.ok && catalog.value.models.length).toBeGreaterThan(0)
+    expect(catalog.ok && catalog.value.selections?.some(selection => selection.id === 'af_heart')).toBe(true)
     expect(engine.manifest).toBe(KOKORO_ENGINE_MANIFEST)
   })
 

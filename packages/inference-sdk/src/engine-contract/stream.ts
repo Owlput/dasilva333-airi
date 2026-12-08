@@ -1,5 +1,5 @@
 /**
- * The result of an engine, as an iterator.
+ * The result of an engine, as an iterator — and the interface an engine answers.
  *
  * Every engine answers with the same thing: a stream of values whose last item is
  * marked `done`. A unary engine is a stream of one, a generator a stream of many,
@@ -8,7 +8,7 @@
  * the values *are* — the modality — not how they arrive.
  *
  * Failures are the iterator's own: `next()` rejects with an
- * `InferenceContractError` (which carries a code and recoverability), and `break`
+ * `InferenceContractError` (which carries a behaviour and a cause), and `break`
  * calls `return()`, which is cancellation. There is no error variant in the
  * payload and no terminal item after the last value.
  */
@@ -41,6 +41,48 @@ export interface Progress<M extends Modality, V = ModalityValue[M]> {
  */
 export type EngineStream<M extends Modality, V = ModalityValue[M]> = AsyncIterableIterator<Progress<M, V>>
 
+/** One model the engine can serve, described without loading it. */
+export interface EngineModelDescriptor {
+  /**
+   * Engine-native id, stable across sessions and safe to persist.
+   *
+   * The same id is what an engine that loads weights takes in `activate({ model })`
+   * and what a remote engine expects in the request, so a caller that pulled the
+   * catalog never learns a quantization or a service-specific field name.
+   */
+  id: string
+  /** Suggested human label; the UI owns the stored value and its translation. */
+  label?: string
+  /** Engine-native facts (quantization, platform, context length). Opaque to the host. */
+  meta?: Readonly<Record<string, unknown>>
+}
+
+/**
+ * One named choice that parameterizes an engine's output: a TTS voice, a motion
+ * preset, a recognition language. Naming them lets UI list choices before the
+ * engine is loaded; it is an enum of inputs, not of outputs.
+ */
+export interface EngineSelectionDescriptor {
+  /** Engine-native id, passed back verbatim to select it. */
+  id: string
+  /** Suggested human label; the UI owns the stored value and its translation. */
+  label: string
+  /** Optional grouping (language, family). */
+  group?: string
+}
+
+/**
+ * What an engine can offer, as it answers it.
+ *
+ * Pulled when a caller needs it, never declared in advance: a remote engine
+ * cannot name its models before it has asked its service with a credential, and a
+ * local one whose catalog ships with its weights can answer without loading them.
+ */
+export interface EngineCatalog {
+  models: ReadonlyArray<EngineModelDescriptor>
+  selections?: ReadonlyArray<EngineSelectionDescriptor>
+}
+
 /**
  * What an engine is: a manifest and one way to run it.
  *
@@ -62,6 +104,23 @@ export interface InferenceEngine<M extends Modality = Modality, In = unknown, V 
    * item, so there is one failure path for every stage.
    */
   invoke: (input: In, options?: EngineInvokeOptions) => EngineStream<M, V>
+  /**
+   * What the engine can offer right now.
+   *
+   * Pulled, not declared: a remote engine cannot name its models before it has
+   * asked its service with a credential, and a local one whose catalog ships with
+   * its weights can answer without loading them. `meta` is where the engine puts
+   * facts a caller must not have to know — a quantization locally, a context
+   * length remotely.
+   *
+   * Nothing caches the answer: a caller that wants a fresh list asks again, and a
+   * caller that does not need one never pays for it.
+   *
+   * Answers `ContractResult` rather than throwing because listing is not a stream
+   * and shares `activate`'s failure shape: a refusal carries the behaviour and the
+   * cause the caller branches on.
+   */
+  catalog?: () => Promise<ContractResult<EngineCatalog>>
 }
 
 /**

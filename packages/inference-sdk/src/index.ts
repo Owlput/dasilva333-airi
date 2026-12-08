@@ -33,17 +33,19 @@ export * from './hardware'
 // legacy one is reachable from the `./protocol` entry for the worker-side
 // helpers that still speak it.
 export {
+  behaviorOf,
   classifyDeviceLossReason,
   classifyError,
   createRequestId,
   InferenceAbortError,
   InferenceTimeoutError,
-  isRecoverable,
+  isRetryable,
   serializeWorkerError,
   throwIfAborted,
 } from './protocol'
 export type {
   DeviceLossReason,
+  ErrorBehavior,
   ErrorPayload,
   InferenceErrorCode,
   ProgressPayload,

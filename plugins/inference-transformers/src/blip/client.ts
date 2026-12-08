@@ -22,7 +22,7 @@ import type {
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
-import { DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS, MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
+import { DEFAULT_LOCAL_VISION_MODEL, MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { blipLoadEvent, blipProcessEvent, blipUnloadEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
@@ -82,14 +82,6 @@ export const LOCAL_VISION_ENGINE_MANIFEST: ConvertManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { webgpu: true, worker: true },
-  entry: { worker: '@proj-airi/inference-transformers/blip/worker.ts' },
-  catalog: {
-    models: LOCAL_VISION_MODELS.map(model => ({
-      id: model.id,
-      label: model.name,
-      meta: { description: model.description },
-    })),
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.LOCAL_VISION_LOAD

@@ -28,7 +28,7 @@ import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { errorMessageFrom } from '@moeru/std'
 import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
-import { MODEL_NAMES, TIMEOUTS, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
+import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, whisperLoadEvent, whisperTranscribeEvent } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
@@ -130,14 +130,6 @@ export const WHISPER_ENGINE_MANIFEST: ConvertManifest = {
   determinism: 'deterministic',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-transformers/whisper/worker.ts' },
-  catalog: {
-    models: WHISPER_MODELS.map(model => ({
-      id: model.id,
-      label: model.name,
-      meta: { downloadBytes: model.downloadBytes, vramBytes: model.vramBytes, description: model.description },
-    })),
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.WHISPER_LOAD

@@ -95,10 +95,6 @@ export const ATTENTION_GUARD_ENGINE_MANIFEST: DecideManifest = {
   determinism: 'sampled',
   statefulness: 'session',
   requirements: { webgpu: true, wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-transformers/attention-guard/worker.ts' },
-  catalog: {
-    models: [{ id: MODEL_NAMES.ATTENTION_GUARD, label: 'Attention ecology cascade' }],
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_LOAD

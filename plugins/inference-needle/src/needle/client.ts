@@ -92,12 +92,6 @@ export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { wasm: true, worker: true },
-  entry: { worker: '@proj-airi/inference-needle/needle/worker.ts' },
-  // One bundled asset, so one model: publishing itself is the same statement a
-  // multi-model engine makes, and a manifest without a catalog is not legal.
-  catalog: {
-    models: [{ id: NEEDLE_MODEL_ID, label: 'Needle 2 (bundled asset)' }],
-  },
 }
 
 /** Needle as the app sees it: the contract members plus the asset questions a UI asks. */

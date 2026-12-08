@@ -14,15 +14,13 @@ async function probe(
 }
 
 describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
-  it('declares itself a generator that publishes exactly one model', () => {
+  it('declares itself a generator', () => {
     // The artifact is free-form language, not a member of a bounded set, so the
-    // kind is `generate`. The worker bundles one asset, so it names that asset:
-    // every manifest publishes a catalog, and `needle-2` is the id the host's
-    // model store answers for.
+    // kind is `generate`. The worker bundles one asset, and what the engine can
+    // offer is answered by `catalog()` on demand rather than frozen into the
+    // manifest.
     expect(NEEDLE_ENGINE_MANIFEST.kind).toBe('generate')
-    expect(NEEDLE_ENGINE_MANIFEST.catalog.models).toEqual([
-      { id: 'needle-2', label: 'Needle 2 (bundled asset)' },
-    ])
+    expect(NEEDLE_ENGINE_MANIFEST.writes).toBe('text')
   })
 
   it('activates, reporting whether the WASM path or the fallback answered', async () => {

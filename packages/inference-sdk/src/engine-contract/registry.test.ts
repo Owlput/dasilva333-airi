@@ -33,8 +33,6 @@ function convertManifest(overrides: Partial<ConvertManifest> = {}): ConvertManif
     determinism: 'deterministic',
     statefulness: 'stateless',
     requirements: { wasm: true, worker: true },
-    entry: { worker: '@proj-airi/inference-kokoro/kokoro/worker.ts' },
-    catalog: { models: [{ id: 'stub-model' }] },
     ...overrides,
   }
 }
@@ -53,8 +51,6 @@ function generateManifest(overrides: Partial<GenerateManifest> = {}): GenerateMa
     determinism: 'sampled',
     statefulness: 'stateless',
     requirements: { webgpu: true, opfs: true, worker: true },
-    entry: { worker: '@proj-airi/inference-web-rwkv/web-rwkv/worker.ts' },
-    catalog: { models: [{ id: 'stub-model' }] },
     ...overrides,
   }
 }
@@ -81,8 +77,6 @@ function decideManifest(overrides: Partial<DecideManifest> = {}): DecideManifest
     determinism: 'deterministic',
     statefulness: 'stateless',
     requirements: { wasm: true, worker: true },
-    entry: { worker: '@proj-airi/inference-onnxruntime/laya/worker.ts' },
-    catalog: { models: [{ id: 'stub-model' }] },
     ...overrides,
   }
 }

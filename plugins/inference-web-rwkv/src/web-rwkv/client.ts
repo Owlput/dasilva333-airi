@@ -114,19 +114,6 @@ export const WEB_RWKV_ENGINE_MANIFEST: GenerateManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { webgpu: true, opfs: true, worker: true },
-  entry: { worker: '@proj-airi/inference-web-rwkv/web-rwkv/worker.ts' },
-  catalog: {
-    models: WEB_RWKV_MODELS.map(model => ({
-      id: model.id,
-      label: model.name,
-      meta: {
-        vramMB: model.vramMB,
-        params: model.params,
-        layers: model.layers,
-        quantization: Object.keys(model.quantUrls ?? {}),
-      },
-    })),
-  },
 }
 
 const LOAD_TIMEOUT = TIMEOUTS.WEB_RWKV_LOAD

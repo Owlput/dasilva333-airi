@@ -71,13 +71,6 @@ export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   determinism: 'sampled',
   statefulness: 'stateless',
   requirements: { webgpu: true, worker: true },
-  entry: { worker: '@proj-airi/inference-onnxruntime/flowmdm/worker.ts' },
-  // One ONNX graph, so one model: the denoiser is fixed and the CLIP encoder is
-  // its text preprocessing. Publishing itself keeps the manifest complete even
-  // though there is nothing to choose between.
-  catalog: {
-    models: [{ id: FLOWMDM_MODEL_ID, label: 'FlowMDM (ONNX denoiser)' }],
-  },
 }
 
 /**
