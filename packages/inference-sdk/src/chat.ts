@@ -14,18 +14,18 @@
  * here is recovered from text: reasoning and tool calls arrive as their own items.
  */
 
+import type { ProviderToolCall } from './provider-contract/lifecycle'
 import type { InferenceProvider, ProviderStream } from './provider-contract/stream'
 
 import { InferenceContractError } from './provider-contract/lifecycle'
 
-/** One call the model asked the caller to run. */
-export interface ChatToolCall {
-  /** Provider id, or one the provider synthesized when the provider has none. */
-  id: string
-  name: string
-  /** JSON-encoded arguments, exactly as the model produced them. */
-  arguments: string
-}
+/**
+ * One call the model asked the caller to run.
+ *
+ * The shape a provider hands its executor (`ProviderInvokeOptions.executeTool`), so
+ * the call a stream reports and the call that ran are one value.
+ */
+export type ChatToolCall = ProviderToolCall
 
 /** A tool the caller offered for this turn. */
 export interface ChatTool {

@@ -2,7 +2,7 @@
 
 > Reference note for a package that does not exist yet. Facts marked *verified* were read from the pinned `@xsai/stream-text@0.4.3`, `@xsai/shared-chat@0.4.0-beta.13` and `@xsai/shared`; re-read those functions if the pins move.
 
-The package implements `ChatProvider` over a remote service. The SDK never imports xsai: the wrapper asks its provider library for one generation and yields `ChatOutput`.
+The package implements `ChatProvider` over a remote service. The SDK never imports xsai: the wrapper asks its provider library for one turn and yields `ChatOutput`.
 
 `kind: 'generate'`, `writes: 'chat'`, `shape: 'streaming'`, `residency: 'perCall'`, `determinism: 'sampled'`, `statefulness: 'session'` (see "What the service needs back"), `requirements: {}`. No `activate`; `terminate` is a no-op.
 
@@ -12,30 +12,37 @@ The app keeps: provider definitions, the active instance, which model an instanc
 
 | Item | From |
 |---|---|
-| `text-delta` | the answer as it streams |
+| `text-delta` | the answer as it streams, across every step |
 | `reasoning-delta` | a reasoning field, or the model family's own think block |
 | `tool-call` | a call the model made; `call.arguments` is the raw string |
 | `finish` | the wrapper's own close, on the item marked `done` |
 
-Nothing else. `tool-result` is not an item: the caller runs the call and owns the result.
+Nothing else. A `tool-call` item is a record for whoever paints the turn: the call ran before the item was yielded. `tool-result` is not an item — the caller ran the tool and already has the result.
 
-## One generation per invoke
+## One turn per invoke
 
-`invoke` makes exactly one request and ends. A generation that stopped on a tool call ends there too — the caller runs the calls, appends the assistant message and one `tool` message per call, and invokes again. The loop is the caller's, and its bound is the caller's.
+`invoke` answers one turn and may make several requests to do it: a generation that stops on a tool call is continued, with the tool's answer appended, until the model stops without calling anything or the step bound is reached. The bound is the wrapper's own option, 10 by default, which is the bound the app uses today.
 
-## Getting one generation out of xsai
+The loop lives here rather than in the caller because the tool has to be answered before the model's turn is finished: the call *is* the model's output, and the generation is incomplete without a result.
 
-`streamText({ ...chatOptions, maxSteps: 1, tools })`. `maxSteps` already defaults to 1; setting it keeps the bound explicit.
+## Running the loop
 
-`executeTool` is not optional: when the model answers with calls, `streamText` looks each one up by name and calls `tool.execute`, throwing when it is absent. So every tool the caller offered is mapped to an xsai `Tool` carrying one stub, `execute: () => ''`. No follow-up request is made because the recursion test is `steps.length < maxSteps` — `1 < 1`.
+`streamText({ ...chatOptions, maxSteps: bound, tools })`.
 
-Verified consequences of the stub:
+**Tools and their executor travel together.** `ChatRequest.tools` carries schemas only, so the wrapper rebuilds each as an xsai `Tool` whose `execute` bridges to `ProviderInvokeOptions.executeTool`, which the caller supplies per invoke:
 
-- the model never receives the stub result, because there is no second request;
-- `tool-call` still carries `args`, the raw string;
-- `tool-result` is emitted with the stub and dropped by the wrapper.
+```ts
+execute: (args, ctx) =>
+  options.executeTool({ id: ctx.toolCallId, name, arguments: JSON.stringify(args) })
+```
 
-The alternative is `chat()` plus hand-parsing `data:`-framed SSE: one request, no stub, but the framing, the delta accumulation and the reasoning-field detection become the wrapper's.
+`executeTool` is not optional in practice: `executeTool` is looked up by name in `options.tools` and requires `execute`, so offering tools without an executor is refused before the first request — a call nobody can run is a caller error, not a turn that fails halfway.
+
+Verified consequences of the bridge:
+
+- xsai awaits it and sends what comes back as the `tool` message, so the model sees the real result before it asks again;
+- a rejection fails the turn before that request is made — the caller decides whether a failed tool should have been answered with error text instead;
+- `execute` receives the parsed arguments while `tool-call` carries `args`, the raw string; the item is emitted after the call ran.
 
 ## Verified xsai facts
 
@@ -67,11 +74,11 @@ The wrapper yields its own `finish` item when xsai's `fullStream` closes: that i
 
 ## Failures
 
-A rejected `invoke` carries `InferenceContractError`. The status comes from `XSAIError.response`: `401` → `stop` / `AUTH`, `429` → `retry` / `HTTP_429` with `retryAfterMs` in `details`, `5xx` → `retry` / `HTTP_5XX`, any other `4xx` → `stop` / `HTTP_4XX`. There is no error item.
+A rejected `invoke` carries `InferenceContractError`. The status comes from `XSAIError.response`: `401` → `stop` / `AUTH`, `429` → `retry` / `HTTP_429` with `retryAfterMs` in `details`, `5xx` → `retry` / `HTTP_5XX`, any other `4xx` → `stop` / `HTTP_4XX`. A tool that rejects fails the turn with its own error, before the next request. There is no error item.
 
 ## What the service needs back
 
-Some services need their own bytes replayed to continue: DeepSeek's `reasoning_content` in thinking mode, an Anthropic `thinking` block's `signature`, a Gemini `thoughtSignature` on a function call. None of it is portable and none of it is useful to the app, so it never enters the stream or the transcript. The wrapper keeps it per `ProviderInvokeOptions.session` and reattaches it to the assistant message it sends back, matching the messages it produced by counting assistant messages from the tail.
+Some services need their own bytes replayed to continue: DeepSeek's `reasoning_content` in thinking mode, an Anthropic `thinking` block's `signature`, a Gemini `thoughtSignature` on a function call. None of it is portable and none of it is useful to the app, so it never enters the stream or the transcript. The wrapper keeps it per `ProviderInvokeOptions.session` and reattaches it to the assistant messages it sends back — within the turn's own requests, and again on the next turn, matching the messages it produced by counting assistant messages from the tail.
 
 A miss degrades: where the service only needs the field present, send it empty; where it verifies the bytes, the call fails with the service's own `4xx`. Reloading the app drops the cache, so a conversation resumed after a restart is a new session.
 
@@ -85,7 +92,7 @@ A miss degrades: where the service only needs the field present, send it empty; 
 
 ## What to test when it lands
 
-A fake `fetch` with a scripted SSE body: text only; reasoning in a field; one tool call, asserting exactly one fetch and that no tool result ever reached the model; the raw `arguments` string surviving; a truncated turn, where the stream rejects instead of ending; abort mid-stream; the status mapping for 401, 429 and 500.
+A fake `fetch` with a scripted SSE body: text only; reasoning in a field; one tool call answered by the executor with a real result, asserting two requests and that the second carries the result as a `tool` message; the raw `arguments` string surviving onto the item; an executor that rejects, asserting no second request and a rejected turn; a turn cut off at the step bound, where the stream still closes with `finish`; tools offered without an executor, refused before any request; abort mid-stream; the status mapping for 401, 429 and 500.
 
 ## Still open
 

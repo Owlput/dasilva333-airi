@@ -130,6 +130,21 @@ export function toContractFailure(
   }
 }
 
+/**
+ * One call a model made, as the provider hands it over to be run.
+ *
+ * The provider parses it off its service's wire; whoever can run the tool answers
+ * with the text the model should see. It is the chat artifact's `ChatToolCall`,
+ * named here because an invoke option may not import an artifact back.
+ */
+export interface ProviderToolCall {
+  /** Provider id, or one the provider synthesized when the provider has none. */
+  id: string
+  name: string
+  /** JSON-encoded arguments, exactly as the model produced them. */
+  arguments: string
+}
+
 /** Shared options on every provider call. */
 export interface ProviderInvokeOptions {
   /**
@@ -153,6 +168,16 @@ export interface ProviderInvokeOptions {
    * internal slots (`ImageData`).
    */
   session?: string
+  /**
+   * Runs one tool call the model made, for a provider that keeps the turn's loop.
+   *
+   * The provider hands the call over as the model produced it and sends what comes
+   * back as the tool's answer before asking again; a rejection fails the turn
+   * before that request is made. Only a provider that loops calls it: one that
+   * ends on the call never does, and one handed tools without an executor has no
+   * way to answer them.
+   */
+  executeTool?: (call: ProviderToolCall) => Promise<string>
 }
 
 /**
