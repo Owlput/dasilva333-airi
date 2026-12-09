@@ -1,28 +1,28 @@
-import type { ModalityValue } from './engine-contract/artifacts'
-import type { EngineStream, Progress } from './engine-contract/stream'
-import type { Modality } from './engine-contract/taxonomy'
+import type { ModalityValue } from './provider-contract/artifacts'
+import type { Progress, ProviderStream } from './provider-contract/stream'
+import type { Modality } from './provider-contract/taxonomy'
 
 import { describe, expect, it } from 'vitest'
 
 import { latest, settle } from './consume'
-import { InferenceContractError } from './engine-contract/lifecycle'
+import { InferenceContractError } from './provider-contract/lifecycle'
 
-/** A unary engine: exactly one item, marked done. */
-function unaryStream<M extends Modality>(value: ModalityValue[M]): EngineStream<M> {
+/** A unary provider: exactly one item, marked done. */
+function unaryStream<M extends Modality>(value: ModalityValue[M]): ProviderStream<M> {
   return (async function* () {
     yield { value, done: true }
   })()
 }
 
 /** A stream of literal items, for the multi-item and continuous cases. */
-function items<M extends Modality>(...progress: Array<Progress<M>>): EngineStream<M> {
+function items<M extends Modality>(...progress: Array<Progress<M>>): ProviderStream<M> {
   return (async function* () {
     yield* progress
   })()
 }
 
 describe('settle', () => {
-  it('answers a unary engine with its single item', async () => {
+  it('answers a unary provider with its single item', async () => {
     await expect(settle(unaryStream('hello'))).resolves.toBe('hello')
   })
 
@@ -37,7 +37,7 @@ describe('settle', () => {
   })
 
   it('refuses a stream that ends without a done item', async () => {
-    // The engine promised an answer and did not mark one: the last partial item
+    // The provider promised an answer and did not mark one: the last partial item
     // must not be dressed up as the result.
     const stream = items<'text'>(
       { value: 'partial', done: false },
@@ -71,10 +71,10 @@ describe('settle', () => {
     expect(failure.code).toBe('OOM')
   })
 
-  it('cancels through return(), so the engine finally runs on a break', async () => {
+  it('cancels through return(), so the provider finally runs on a break', async () => {
     // This is what replaces an abort signal: stopping the read stops the work.
     let released = false
-    const stream: EngineStream<'text'> = (async function* () {
+    const stream: ProviderStream<'text'> = (async function* () {
       try {
         yield { value: 'a', done: false }
         yield { value: 'b', done: true }

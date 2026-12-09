@@ -1,18 +1,18 @@
 /**
- * Main-thread engine for the FlowMDM worker: one prompt in, one motion artifact out.
+ * Main-thread provider for the FlowMDM worker: one prompt in, one motion artifact out.
  *
  * It runs at `GPU_PRIORITY.FLOWMDM_GENERATE`, hands the slot over at every step boundary, and
  * has no `activate` — the first invoke builds the ONNX session and there is no model to choose.
  */
 
-import type { GenerateEvent, GenerateManifest, InferenceEngine, MotionClip } from '@proj-airi/inference-sdk/engine-contract'
+import type { GenerateEvent, GenerateManifest, InferenceProvider, MotionClip } from '@proj-airi/inference-sdk/provider-contract'
 import type { WorkerClient } from '@proj-airi/worker-sdk/client'
 
 import type { FlowMdmGenerateRequest } from './contract'
 
 import { getGpuExecutor } from '@proj-airi/inference-sdk/coordinator'
-import { fromGenerate, INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
+import { fromGenerate, INFERENCE_PROVIDER_CONTRACT_VERSION, streamFromProducer } from '@proj-airi/inference-sdk/provider-contract'
 import { createWorkerClient } from '@proj-airi/worker-sdk/client'
 import { createEventaClientTransport } from '@proj-airi/worker-sdk/transport/eventa-main'
 
@@ -31,12 +31,12 @@ export interface GeneratedMotion {
 }
 
 /** What FlowMDM declares: `progressive` — the DDIM loop refines one answer, superseding earlier steps. */
-export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
+export const FLOWMDM_PROVIDER_MANIFEST: GenerateManifest = {
   id: 'flowmdm',
   kind: 'generate',
   name: 'FlowMDM Text-to-Motion',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'motion',
   shape: 'progressive',
@@ -46,8 +46,8 @@ export const FLOWMDM_ENGINE_MANIFEST: GenerateManifest = {
   requirements: { webgpu: true, worker: true },
 }
 
-/** The engine's one call: a request in, the motion stream out — `MotionClip` is `GeneratedMotion`. */
-export interface FlowMdmEngine extends InferenceEngine<'motion', FlowMdmGenerateRequest> {
+/** The provider's one call: a request in, the motion stream out — `MotionClip` is `GeneratedMotion`. */
+export interface FlowMdmProvider extends InferenceProvider<'motion', FlowMdmGenerateRequest> {
   /** Terminate the worker; the next `invoke` spawns a fresh one. */
   terminate: () => void
 }
@@ -64,9 +64,9 @@ function getClient(): WorkerClient<typeof flowMdmContract> {
   return client
 }
 
-let globalEngine: FlowMdmEngine | null = null
+let globalProvider: FlowMdmProvider | null = null
 
-export function createFlowMdmEngine(): FlowMdmEngine {
+export function createFlowMdmProvider(): FlowMdmProvider {
   /** Stream the worker's stages as contract events, queued and drained by `streamFromProducer`. */
   function generate(
     request: FlowMdmGenerateRequest,
@@ -120,14 +120,14 @@ export function createFlowMdmEngine(): FlowMdmEngine {
   }
 
   return {
-    manifest: FLOWMDM_ENGINE_MANIFEST,
+    manifest: FLOWMDM_PROVIDER_MANIFEST,
     invoke: fromGenerate<'motion', FlowMdmGenerateRequest, GeneratedMotion, MotionClip>(generate),
     terminate,
   }
 }
 
-/** The process-wide FlowMDM engine; spawned on first use. */
-export function getFlowMdmEngine(): FlowMdmEngine {
-  globalEngine ??= createFlowMdmEngine()
-  return globalEngine
+/** The process-wide FlowMDM provider; spawned on first use. */
+export function getFlowMdmProvider(): FlowMdmProvider {
+  globalProvider ??= createFlowMdmProvider()
+  return globalProvider
 }

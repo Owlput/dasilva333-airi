@@ -7,7 +7,7 @@
  * server-streaming invoke emitting decoded text deltas, unload is unary.
  *
  * WebLLM is **WebGPU-only** for chat — the MLC runtime calls `navigator.gpu` and
- * there is no WASM/CPU chat fallback. The engine owns its own `GPUDevice`
+ * there is no WASM/CPU chat fallback. The provider owns its own `GPUDevice`
  * (created via `requestAdapter()` inside this worker); the GPU-slot
  * serialization and VRAM bookkeeping live on the main-thread side (the adapter),
  * which is the same split web-rwkv uses.
@@ -26,7 +26,7 @@ import type {
   WebLlmGenerateChunk,
   WebLlmGenerateRequest,
   WebLlmLoadRequest,
-} from '@proj-airi/inference-sdk/engines/web-llm'
+} from '@proj-airi/inference-sdk/providers/web-llm'
 
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
@@ -43,10 +43,10 @@ async function getMlc() {
   return await import('@mlc-ai/web-llm')
 }
 
-type Engine = any
+type Provider = any
 
-let engine: Engine | null = null
-/** The model id the engine currently has loaded, or null when bare. */
+let provider: Provider | null = null
+/** The model id the provider currently has loaded, or null when bare. */
 let loadedModelId: string | null = null
 
 /**
@@ -107,10 +107,10 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
   const signal = options?.abortController?.signal
 
   // Already loaded with the requested model — nothing to do. A custom repo with
-  // the same modelId but a different weights URL still reloads (engine state
+  // the same modelId but a different weights URL still reloads (provider state
   // alone can't distinguish that), but the common case is a repeated load of the
   // same curated model, which this short-circuits.
-  if (engine && loadedModelId === payload.modelId) {
+  if (provider && loadedModelId === payload.modelId) {
     emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: payload.modelId } } })
     return
   }
@@ -118,15 +118,15 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
   const { CreateMLCEngine } = await getMlc()
   const appConfig = await buildAppConfig(payload)
 
-  // Discard any existing engine cleanly
-  if (engine) {
+  // Discard any existing provider cleanly
+  if (provider) {
     try {
-      await engine.unload()
+      await provider.unload()
     }
     catch (error) {
       console.warn('[web-llm:worker] unload() before reload threw (continuing):', error)
     }
-    engine = null
+    provider = null
     loadedModelId = null
   }
 
@@ -141,13 +141,13 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
       await created.unload().catch(() => {})
       return
     }
-    engine = created
+    provider = created
     loadedModelId = payload.modelId
   }
   catch (error) {
     const errStr = String(error)
     if (errStr.includes('NotFoundError') || errStr.includes('object stores was not found')) {
-      console.warn('[web-llm:worker] detected corrupted IndexedDB database stub, purging and retrying engine creation...', error)
+      console.warn('[web-llm:worker] detected corrupted IndexedDB database stub, purging and retrying provider creation...', error)
       for (const dbName of ['webllm/model', 'webllm/wasm', 'webllm/config']) {
         try {
           indexedDB.deleteDatabase(dbName)
@@ -167,14 +167,14 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
           await created.unload().catch(() => {})
           return
         }
-        engine = created
+        provider = created
         loadedModelId = payload.modelId
-        console.info('[web-llm:worker] engine creation succeeded on retry after clearing corrupted IndexedDB', { modelId: payload.modelId })
+        console.info('[web-llm:worker] provider creation succeeded on retry after clearing corrupted IndexedDB', { modelId: payload.modelId })
         emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: payload.modelId } } })
         return
       }
       catch (retryErr) {
-        console.error('[web-llm:worker] engine creation failed on retry:', retryErr)
+        console.error('[web-llm:worker] provider creation failed on retry:', retryErr)
         throw serializeWorkerError(retryErr)
       }
     }
@@ -182,7 +182,7 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
     // Surface MLC's device-lost / OOM message verbatim — it already tells the
     // user to reload with a smaller model; the adapter classifies it via
     // classifyError() into DEVICE_LOST / OOM for telemetry and restart.
-    console.error('[web-llm:worker] engine creation failed:', error)
+    console.error('[web-llm:worker] provider creation failed:', error)
     throw serializeWorkerError(error)
   }
 
@@ -191,7 +191,7 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
 }))
 
 defineStreamInvokeHandler(context, webLlmGenerateEvent, toStreamHandler<WebLlmGenerateRequest, WebLlmGenerateChunk>(async ({ payload, emit, options }) => {
-  if (!engine || loadedModelId !== payload.modelId)
+  if (!provider || loadedModelId !== payload.modelId)
     throw new Error(`web-llm: model not loaded (loaded=${loadedModelId ?? 'none'}, requested=${payload.modelId}). Call load first.`)
 
   const signal = options?.abortController?.signal
@@ -200,7 +200,7 @@ defineStreamInvokeHandler(context, webLlmGenerateEvent, toStreamHandler<WebLlmGe
   console.info('[web-llm:worker] stream generate starting', { modelId: payload.modelId, messagesCount: payload.messages.length, messages: mappedMessages })
 
   try {
-    const stream = await engine.chat.completions.create({
+    const stream = await provider.chat.completions.create({
       model: payload.modelId,
       messages: payload.messages.map(m => ({ role: m.role as never, content: m.content })),
       stream: true,
@@ -225,14 +225,14 @@ defineStreamInvokeHandler(context, webLlmGenerateEvent, toStreamHandler<WebLlmGe
 }))
 
 defineInvokeHandler(context, webLlmUnloadEvent, async () => {
-  if (engine) {
+  if (provider) {
     try {
-      await engine.unload()
+      await provider.unload()
     }
     catch (error) {
       console.warn('[web-llm:worker] unload() threw:', error)
     }
-    engine = null
+    provider = null
     loadedModelId = null
   }
 })

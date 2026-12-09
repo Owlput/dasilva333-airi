@@ -4,7 +4,7 @@
  * The audio artifact is samples (`AudioClip`), because that is what every TTS
  * worker already produces; a WAV is what a player or a media element wants, and
  * the 44-byte header is the same wherever it is written. Kokoro, MOSS and Pocket
- * TTS each carried their own copy of this before the audio engines answered
+ * TTS each carried their own copy of this before the audio providers answered
  * `invoke` — now the artifact is the clip and the container is encoded once, by
  * whoever is about to play it.
  */

@@ -6,7 +6,7 @@
  * FlowMDM ONNX graph (`dasilva333/flowmdm-onnx`) executed by
  * `onnxruntime-web`. The CLIP text encoder in `./clipEncoder` is a
  * `@huggingface/transformers` preprocessing step for that graph, not a second
- * engine: it is 512 floats, single forward pass, no session of its own. Splitting
+ * provider: it is 512 floats, single forward pass, no session of its own. Splitting
  * the two across packages would break the pipeline's cohesion for the sake of a
  * framework label, so the mixed dependency is deliberate.
  *
@@ -23,8 +23,8 @@
  * consumer's main bundle, because Rollup keeps a re-exported module's imports
  * even when the re-export is unused.
  */
-export type { FlowMdmEngine, GeneratedMotion } from './client'
-export { createFlowMdmEngine, DEFAULT_FLOWMDM_STEPS, FLOWMDM_ENGINE_MANIFEST, FLOWMDM_MODEL_ID, getFlowMdmEngine } from './client'
+export type { FlowMdmProvider, GeneratedMotion } from './client'
+export { createFlowMdmProvider, DEFAULT_FLOWMDM_STEPS, FLOWMDM_MODEL_ID, FLOWMDM_PROVIDER_MANIFEST, getFlowMdmProvider } from './client'
 export type {
   FlowMdmEvent,
   FlowMdmGenerateRequest,

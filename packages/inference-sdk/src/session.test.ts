@@ -1,10 +1,10 @@
-import type { GenerateManifest } from './engine-contract/manifest'
-import type { InferenceEngine } from './engine-contract/stream'
+import type { GenerateManifest } from './provider-contract/manifest'
+import type { InferenceProvider } from './provider-contract/stream'
 
 import { describe, expect, it } from 'vitest'
 
-import { InferenceContractError } from './engine-contract/lifecycle'
-import { INFERENCE_ENGINE_CONTRACT_VERSION } from './engine-contract/manifest'
+import { InferenceContractError } from './provider-contract/lifecycle'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION } from './provider-contract/manifest'
 import { invokeSession } from './session'
 
 function stubManifest(): GenerateManifest {
@@ -12,8 +12,8 @@ function stubManifest(): GenerateManifest {
     id: 'session-echo',
     kind: 'generate',
     name: 'Session echo',
-    engineVersion: '0.0.0',
-    contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+    providerVersion: '0.0.0',
+    contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
     reads: ['text'],
     writes: 'text',
     shape: 'streaming',
@@ -24,8 +24,8 @@ function stubManifest(): GenerateManifest {
   }
 }
 
-/** An engine that answers every item in two pieces and echoes the session it was given. */
-function echoEngine(calls: Array<{ prompt: string, session?: string }>): InferenceEngine<'text', { prompt: string }, string> {
+/** A provider that answers every item in two pieces and echoes the session it was given. */
+function echoProvider(calls: Array<{ prompt: string, session?: string }>): InferenceProvider<'text', { prompt: string }, string> {
   return {
     manifest: stubManifest(),
     terminate: () => {},
@@ -47,7 +47,7 @@ describe('session helper', () => {
 
     const items: string[] = []
     const sessions: Array<string | undefined> = []
-    for await (const item of invokeSession(echoEngine(calls), 'conversation-7', source())) {
+    for await (const item of invokeSession(echoProvider(calls), 'conversation-7', source())) {
       items.push(item.value)
       sessions.push(item.session)
     }
@@ -62,7 +62,7 @@ describe('session helper', () => {
 
   it('hands the caller\'s other options to every call', async () => {
     const signals: Array<AbortSignal | undefined> = []
-    const engine: InferenceEngine<'text', { prompt: string }, string> = {
+    const provider: InferenceProvider<'text', { prompt: string }, string> = {
       manifest: stubManifest(),
       terminate: () => {},
       async* invoke(_input, options) {
@@ -76,7 +76,7 @@ describe('session helper', () => {
       yield { prompt: 'two' }
     }
 
-    for await (const _ of invokeSession(engine, 'conversation-7', source(), { signal: controller.signal })) {
+    for await (const _ of invokeSession(provider, 'conversation-7', source(), { signal: controller.signal })) {
       // drain the whole session: both calls have to run for the assertion to mean anything
     }
 
@@ -85,7 +85,7 @@ describe('session helper', () => {
 
   it('cancels the open call and the source when the consumer stops', async () => {
     const closed: string[] = []
-    const engine: InferenceEngine<'text', { n: number }, number> = {
+    const provider: InferenceProvider<'text', { n: number }, number> = {
       manifest: stubManifest(),
       terminate: () => {},
       async* invoke(input) {
@@ -108,7 +108,7 @@ describe('session helper', () => {
       }
     })()
 
-    const session = invokeSession(engine, 'conversation-7', source)
+    const session = invokeSession(provider, 'conversation-7', source)
     await session.next()
     // return() is what break does to an iterator: both ends must close.
     await session.return?.()
@@ -118,7 +118,7 @@ describe('session helper', () => {
 
   it('rejects with the failure of the call that failed and stops reading', async () => {
     let read = 0
-    const engine: InferenceEngine<'text', { prompt: string }, string> = {
+    const provider: InferenceProvider<'text', { prompt: string }, string> = {
       manifest: stubManifest(),
       terminate: () => {},
       async* invoke(input) {
@@ -139,7 +139,7 @@ describe('session helper', () => {
 
     const failure = await (async () => {
       try {
-        for await (const _ of invokeSession(engine, 'conversation-7', source)) {
+        for await (const _ of invokeSession(provider, 'conversation-7', source)) {
           // the first call answers; the second is the failure under test
         }
         return null

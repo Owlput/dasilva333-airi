@@ -5,28 +5,28 @@
  * vocabulary is fetched, `RawImage.fromURL` decodes the picture, and the tags are
  * read back from the worker.
  *
- * This suite did not run for a while, and the reason was never this engine:
+ * This suite did not run for a while, and the reason was never this provider:
  * `RawImage.fromURL` returned a 0x0 image (pixels decoded, dimensions lost),
  * because `patches/@huggingface__transformers.patch` closed the `ImageBitmap`
  * before reading its width and height back — and a closed bitmap reports 0. The
- * patch captures the dimensions first now, so the engine gets the pixels and the
+ * patch captures the dimensions first now, so the provider gets the pixels and the
  * size. `capabilities.browser.test.ts` asserts that decode directly, so a
  * regression fails a 2 ms test instead of this 395 MB one.
  *
  * `wd-convnext-tagger-v3` is the cheapest catalog entry that can load at all:
  * the WD14 v2 repositories are smaller but ship no `config.json`, which
  * `AutoConfig` treats as fatal, and no repository has a quantised export, which
- * is why this engine needs WebGPU rather than falling back to WASM.
+ * is why this provider needs WebGPU rather than falling back to WASM.
  */
 
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { createLocalVisionEngine, LOCAL_VISION_ENGINE_MANIFEST } from '@proj-airi/inference-transformers/blip/client'
+import { createLocalVisionProvider, LOCAL_VISION_PROVIDER_MANIFEST } from '@proj-airi/inference-transformers/blip/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
 import { subjectCanvas } from './support/fixtures'
 import { gpuFacts } from './support/gpu'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -34,18 +34,18 @@ const gpu = gpuFacts()
 
 if (!gpu.available) {
   // No adapter. The suite cannot tag anything, but it can — and should — assert
-  // *how* the engine says no. The WASM path used to be attempted anyway, ask for
+  // *how* the provider says no. The WASM path used to be attempted anyway, ask for
   // `model_quantized.onnx` (which no tagger repository ships), and surface the
   // resulting 404 as a bare "Failed to fetch", indistinguishable from a network
   // fault. The refusal is the behaviour worth pinning here.
   describe('the local vision tagger without an adapter', () => {
     it('declares the WebGPU requirement that the refusal enforces', () => {
-      expect(LOCAL_VISION_ENGINE_MANIFEST.requirements.webgpu).toBe(true)
+      expect(LOCAL_VISION_PROVIDER_MANIFEST.requirements.webgpu).toBe(true)
     })
 
     it('refuses to load, and names WebGPU as the reason', async () => {
-      const engine = createLocalVisionEngine()
-      const result = await engine.activate({ model: 'SmilingWolf/wd-convnext-tagger-v3' })
+      const provider = createLocalVisionProvider()
+      const result = await provider.activate({ model: 'SmilingWolf/wd-convnext-tagger-v3' })
 
       expect(result.ok).toBe(false)
       if (!result.ok) {
@@ -61,13 +61,13 @@ if (!gpu.available) {
 else {
   describe('the local vision tagger', () => {
     describe('converting a picture into tags', () => {
-      const engine = createLocalVisionEngine()
+      const provider = createLocalVisionProvider()
       let tags = ''
 
       beforeAll(async () => {
         const startedAt = Date.now()
         const activation = expectOk(
-          await engine.activate({ model: 'SmilingWolf/wd-convnext-tagger-v3' }),
+          await provider.activate({ model: 'SmilingWolf/wd-convnext-tagger-v3' }),
           'activate the wd tagger',
         )
         stamp(`tagger ready: ${JSON.stringify(activation.details)}`, startedAt)
@@ -77,16 +77,16 @@ else {
           throw new Error('canvas.toBlob returned null')
         const imageUrl = URL.createObjectURL(png)
 
-        tags = await settle(engine.invoke({ imageUrl }))
+        tags = await settle(provider.invoke({ imageUrl }))
         URL.revokeObjectURL(imageUrl)
         stamp(`tags: ${tags.slice(0, 120)}`, startedAt)
         await preserveText('blip', 'tags', tags)
       }, 1_800_000)
 
       it('declares itself a converter of images into text', () => {
-        expect(LOCAL_VISION_ENGINE_MANIFEST.kind).toBe('convert')
-        expect(LOCAL_VISION_ENGINE_MANIFEST.reads).toContain('image')
-        expect(LOCAL_VISION_ENGINE_MANIFEST.writes).toBe('text')
+        expect(LOCAL_VISION_PROVIDER_MANIFEST.kind).toBe('convert')
+        expect(LOCAL_VISION_PROVIDER_MANIFEST.reads).toContain('image')
+        expect(LOCAL_VISION_PROVIDER_MANIFEST.writes).toBe('text')
       })
 
       it('returns a comma-separated tag list', () => {

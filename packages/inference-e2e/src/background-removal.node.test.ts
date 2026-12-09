@@ -2,7 +2,7 @@
  * MODNet background removal on Node's execution provider, mirroring
  * `background-removal.browser.test.ts`.
  *
- * The browser suite proves the whole engine: a worker, an `ImageData` in, a mask
+ * The browser suite proves the whole provider: a worker, an `ImageData` in, a mask
  * buffer out, and the client compositing it into RGBA. This suite proves the part
  * that is the model — the same 25.9 MB fp32 graph, the same processor, the same
  * `RawImage.fromTensor(...).resize(...)` — on `onnxruntime-node`, with the pixels
@@ -17,8 +17,8 @@
 import { AutoModel, AutoProcessor, RawImage } from '@huggingface/transformers'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { stamp } from './support/engine'
 import { NODE_DEVICE_OPTIONS } from './support/node-device'
+import { stamp } from './support/provider'
 
 const MODEL_ID = 'Xenova/modnet'
 const WIDTH = 256

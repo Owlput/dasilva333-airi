@@ -1,25 +1,25 @@
 /**
  * What this device can run, answered in one place.
  *
- * Two facts kept getting re-derived inside engine workers: whether a WebGPU
+ * Two facts kept getting re-derived inside provider workers: whether a WebGPU
  * adapter actually answers, and what to fall back to when it does not. Six
  * workers carried their own identical `detectWebGPUInWorker()` — one even
  * commented "mirrors the blip worker" — and each re-wrote the same
  * probe-then-downgrade block inside its load handler.
  *
  * Hardware is this SDK's business: the gate, the VRAM ledger and the residency
- * host already arbitrate for it, and the engine directory asks for capabilities
+ * host already arbitrate for it, and the provider directory asks for capabilities
  * by this exact shape. So the answer lives here and the workers ask.
  *
  * The probe delegates to `@proj-airi/stage-shared/webgpu`, which performs the
  * `requestAdapter()` round trip and caches the result per realm. Its VRAM
- * estimate stays there; what an engine or a host actually chooses from — whether
+ * estimate stays there; what a provider or a host actually chooses from — whether
  * an adapter answered, and whether it computes fp16 — is repeated here so there
  * is one report to read rather than two APIs to reconcile.
  */
 
 import type { InferenceDevice } from './contract'
-import type { EngineCapabilities } from './engine-contract/registry'
+import type { HostCapabilities } from './provider-contract/registry'
 
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 
@@ -34,10 +34,10 @@ export interface DeviceAdapter {
  * What the probe could establish about this device.
  *
  * Every axis is answered rather than left `undefined`: unlike a hand-written
- * `EngineCapabilities` passed to {@link findEngineManifests}, this is the result
+ * `HostCapabilities` passed to {@link findProviderManifests}, this is the result
  * of actually looking, so "unknown" is not one of the outcomes.
  */
-export interface DeviceCapabilities extends EngineCapabilities {
+export interface DeviceCapabilities extends HostCapabilities {
   /** An adapter answered `requestAdapter()`, which is stronger than `navigator.gpu` existing. */
   webgpu: boolean
   /** `WebAssembly` is available to this realm. */
@@ -93,7 +93,7 @@ export interface DeviceNegotiation {
  * Turn a requested device into one this device can actually run.
  *
  * "Ask for the GPU, fall back to WASM" is the whole policy, and it was written
- * out six times. VAD is the one engine that starts from `wasm` on purpose —
+ * out six times. VAD is the one provider that starts from `wasm` on purpose —
  * Silero is cheap enough that the GPU is wasted on it — which is why the
  * requested device stays the caller's decision and only the downgrade is shared.
  *

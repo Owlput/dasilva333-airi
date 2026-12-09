@@ -2,7 +2,7 @@
  * Host-injected inference runtime.
  *
  * The SDK owns the machinery of on-device inference — contract, GPU gate, VRAM
- * ledger, worker host, engine adapters — but there are two things it structurally
+ * ledger, worker host, provider adapters — but there are two things it structurally
  * cannot own, because they belong to the application:
  *
  * 1. **UI state.** Model status lives in the app's reactive store (and in the
@@ -13,9 +13,9 @@
  *    a {@link NativeModelCache}.
  *
  * A third thing the SDK used to own here is gone on purpose: the **worker
- * script**. An engine spawns its own entry (`new Worker(new URL('./worker.ts',
+ * script**. A provider spawns its own entry (`new Worker(new URL('./worker.ts',
  * import.meta.url), { type: 'module' })`), so neither the app nor this package
- * maps an engine kind to a URL — see `./engine-host` for the seam that binds the
+ * maps a provider kind to a URL — see `./provider-host` for the seam that binds the
  * resulting worker to a contract. What remains below is state, not plumbing.
  *
  * The app configures these once, at import time of its own runtime module,

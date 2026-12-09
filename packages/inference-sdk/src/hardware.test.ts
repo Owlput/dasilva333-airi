@@ -22,7 +22,7 @@ describe('probeDeviceCapabilities', () => {
     expect(capabilities.wasm).toBe(true)
     expect(capabilities.opfs).toBe(false)
     // No adapter, so no fp16 to claim: a host that reported `true` here would
-    // have engines ask for weights this runtime cannot run.
+    // have providers ask for weights this runtime cannot run.
     expect(capabilities.shaderF16).toBe(false)
   })
 })

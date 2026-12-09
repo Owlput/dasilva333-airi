@@ -1,5 +1,5 @@
 /**
- * Local Moondream2 VLM engine: an image and a question in, an answer out.
+ * Local Moondream2 VLM provider: an image and a question in, an answer out.
  *
  * The worker returns one string, not a token stream, so the manifest declares `unary`;
  * worker lifecycle, the GPU slot and the status sink belong to the host.
@@ -7,23 +7,23 @@
 
 import type {
   ContractResult,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
   GenerateEvent,
   GenerateManifest,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, moondreamLoadEvent, moondreamProcessEvent, moondreamUnloadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { fromGenerate, INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { fromGenerate, INFERENCE_PROVIDER_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
@@ -38,7 +38,7 @@ export interface MoondreamGenerateInput {
   prompt?: string
 }
 
-/** The load this engine settled on, after device fallback. */
+/** The load this provider settled on, after device fallback. */
 export interface MoondreamLoadedModel {
   model: string
   /** The device actually used, which may differ from the one requested. */
@@ -46,24 +46,24 @@ export interface MoondreamLoadedModel {
 }
 
 /** Moondream2 as the app sees it: the contract members plus its lifecycle state. */
-export interface LocalMoondreamEngine extends InferenceEngine<'text', MoondreamGenerateInput> {
+export interface LocalMoondreamProvider extends InferenceProvider<'text', MoondreamGenerateInput> {
   /** Load the model. `model` is the catalog id; any other id is refused. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** The load this engine settled on, or null before the first successful activation. */
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  /** The load this provider settled on, or null before the first successful activation. */
   readonly loaded: MoondreamLoadedModel | null
   /** Lifecycle phase; `busy` is reported as `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
 /** What Moondream2 declares: `unary`, and a closed catalog of one repo — any other id is refused. */
-export const MOONDREAM_ENGINE_MANIFEST: GenerateManifest = {
+export const MOONDREAM_PROVIDER_MANIFEST: GenerateManifest = {
   id: 'moondream',
   kind: 'generate',
   name: 'Moondream2 VLM',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['image', 'text'],
   writes: 'text',
   shape: 'unary',
@@ -87,7 +87,7 @@ function createMoondreamRpc(worker: Worker) {
 
 type MoondreamRpc = ReturnType<typeof createMoondreamRpc>
 
-export function createLocalMoondreamEngine(): LocalMoondreamEngine {
+export function createLocalMoondreamProvider(): LocalMoondreamProvider {
   let loaded: MoondreamLoadedModel | null = null
 
   const host = createGpuWorkerHost<MoondreamRpc>({
@@ -101,11 +101,11 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
   })
 
   /** The activation itself, throwing; `activate` reports the failure instead. */
-  async function activateOrThrow(options?: EngineActivationOptions): Promise<EngineActivationReport> {
+  async function activateOrThrow(options?: ProviderActivationOptions): Promise<ProviderActivationReport> {
     // The worker loads one repo at a fixed dtype, so a catalog id it does not
     // ship is a misconfiguration rather than a custom model.
     if (options?.model && options.model !== MOONDREAM_MODEL_ID)
-      throw new Error(`unknown Moondream model '${options.model}'; this engine runs ${MOONDREAM_MODEL_ID}`)
+      throw new Error(`unknown Moondream model '${options.model}'; this provider runs ${MOONDREAM_MODEL_ID}`)
 
     const requestedDevice = host.promoteDevice('webgpu')
     throwIfAborted(options?.signal)
@@ -155,7 +155,7 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
     })
   }
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       return { ok: true, value: await activateOrThrow(options) }
     }
@@ -169,13 +169,13 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
 
   function generate(
     input: MoondreamGenerateInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): AsyncIterable<GenerateEvent<string>> {
     return streamFromProducer<string>(async () => generateText(input, options))
   }
 
   /** The invoke itself, throwing; the stream reports the failure. */
-  async function generateText(input: MoondreamGenerateInput, options?: EngineInvokeOptions): Promise<string> {
+  async function generateText(input: MoondreamGenerateInput, options?: ProviderInvokeOptions): Promise<string> {
     throwIfAborted(options?.signal)
     const notReadyError = new Error('Local Moondream2 model not loaded. Call activate() first.')
 
@@ -221,7 +221,7 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
   }
 
   return {
-    manifest: MOONDREAM_ENGINE_MANIFEST,
+    manifest: MOONDREAM_PROVIDER_MANIFEST,
     activate,
     invoke: fromGenerate<'text', MoondreamGenerateInput, string>(generate),
     terminate: host.terminate,
@@ -231,10 +231,10 @@ export function createLocalMoondreamEngine(): LocalMoondreamEngine {
   }
 }
 
-let sharedMoondreamEngine: LocalMoondreamEngine | null = null
+let sharedMoondreamProvider: LocalMoondreamProvider | null = null
 
-/** The process-wide Moondream engine; the worker spawns on first use. */
-export function getMoondreamEngine(): LocalMoondreamEngine {
-  sharedMoondreamEngine ??= createLocalMoondreamEngine()
-  return sharedMoondreamEngine
+/** The process-wide Moondream provider; the worker spawns on first use. */
+export function getMoondreamProvider(): LocalMoondreamProvider {
+  sharedMoondreamProvider ??= createLocalMoondreamProvider()
+  return sharedMoondreamProvider
 }

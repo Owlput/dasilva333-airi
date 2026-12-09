@@ -8,13 +8,13 @@ import { toast } from 'vue-sonner'
 
 import { getStarterCharacter } from '../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroEngine, unwrapContractResult } from '../../../../../libs/inference'
+import { getKokoroProvider, unwrapContractResult } from '../../../../../libs/inference'
 import { NativeAI } from '../../../../../libs/native-ai'
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
 import { DEFAULT_APPLE_CORE_AI_MODEL } from '../../../../../stores/providers/apple-core-ai'
-import { getMossEngineInstance } from '../../../../../stores/providers/moss-audio-utils'
-import { getPocketTtsEngineInstance } from '../../../../../stores/providers/pocket-audio-utils'
+import { getMossProvider } from '../../../../../stores/providers/moss-audio-utils'
+import { getPocketTtsProvider } from '../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsAudioDevice } from '../../../../../stores/settings'
 import { ensureWhisperLoaded } from '../v2/whisper-loader'
 import { useStarterCardCommit } from './composables/useStarterCardCommit'
@@ -164,7 +164,7 @@ function selectCompanion(c: StarterCompanion) {
 
   // Dynamically update voice to assigned companion voice unless user chose a custom voice
   if (!isVoiceManuallyEdited.value) {
-    const assignedVoice = getCompanionVoice(c, ttsEngine.value)
+    const assignedVoice = getCompanionVoice(c, ttsProvider.value)
     draftStore.setSpeech({ voiceId: assignedVoice })
   }
 }
@@ -374,7 +374,7 @@ function normalizeSpeechProviderId(id: string) {
   return id
 }
 
-const ttsEngine = computed({
+const ttsProvider = computed({
   get: () => normalizeSpeechProviderId(draftStore.state.ttsProvider || 'kokoro-local'),
   set: (val) => {
     draftStore.setSpeech({ provider: val })
@@ -409,7 +409,7 @@ const cloudSpeechProviders = computed(() => {
 })
 
 const availableTtsModels = computed(() => {
-  const normId = normalizeSpeechProviderId(ttsEngine.value)
+  const normId = normalizeSpeechProviderId(ttsProvider.value)
   if (normId === 'kokoro-local') {
     return [
       { id: 'q4', label: 'Kokoro Q4 (Fast CPU WASM · Recommended)' },
@@ -443,7 +443,7 @@ const ttsModel = computed({
 })
 
 const availableTtsVoices = computed(() => {
-  const normId = normalizeSpeechProviderId(ttsEngine.value)
+  const normId = normalizeSpeechProviderId(ttsProvider.value)
   if (normId === 'kokoro-local') {
     return [
       { id: 'af_bella', label: 'Bella (Soft Anime Tone · Sweet)' },
@@ -491,7 +491,7 @@ const availableTtsVoices = computed(() => {
 })
 
 const ttsVoice = computed({
-  get: () => draftStore.state.ttsVoiceId || getCompanionVoice(activeCompanion.value, ttsEngine.value),
+  get: () => draftStore.state.ttsVoiceId || getCompanionVoice(activeCompanion.value, ttsProvider.value),
   set: val => draftStore.setSpeech({ voiceId: val }),
 })
 
@@ -687,8 +687,8 @@ async function handleStartChatting() {
   preparationProgress.value = 5
 
   const charName = companionName.value || activeCompanion.value.name
-  const charRawVoice = ttsVoice.value || getCompanionVoice(activeCompanion.value, ttsEngine.value)
-  const normSpeechId = normalizeSpeechProviderId(ttsEngine.value)
+  const charRawVoice = ttsVoice.value || getCompanionVoice(activeCompanion.value, ttsProvider.value)
+  const normSpeechId = normalizeSpeechProviderId(ttsProvider.value)
   const profileId = `voice_profile_${charName.toLowerCase().replace(/\s+/g, '_')}`
 
   try {
@@ -699,8 +699,8 @@ async function handleStartChatting() {
     if (llmProvider.value === 'web-llm') {
       prepSteps.value[0].desc = 'Checking on-device WebLLM model cache...'
       try {
-        const { getWebLlmEngine, unwrapContractResult } = await import('../../../../../libs/inference')
-        const engine = await getWebLlmEngine()
+        const { getWebLlmProvider, unwrapContractResult } = await import('../../../../../libs/inference')
+        const engine = await getWebLlmProvider()
         if (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value) {
           prepSteps.value[0].desc = 'Downloading WebLLM model weights...'
           const curated = WEB_LLM_MODELS.find(m => m.id === llmModel.value)
@@ -783,7 +783,7 @@ async function handleStartChatting() {
       if (normSpeechId === 'kokoro-local') {
         prepSteps.value[2].desc = 'Synthesizing Kokoro 82M voice weights...'
         try {
-          const engine = await getKokoroEngine()
+          const engine = await getKokoroProvider()
           const modelDef = KOKORO_MODELS.find(m => m.id === ttsModel.value) || KOKORO_MODELS.find(m => m.id === 'q4') || KOKORO_MODELS[0]
           unwrapContractResult(await engine.activate({
             model: modelDef.id,
@@ -802,7 +802,7 @@ async function handleStartChatting() {
       else if (normSpeechId === 'pocket-tts-local') {
         prepSteps.value[2].desc = 'Loading Pocket-TTS weights...'
         try {
-          const adapter = await getPocketTtsEngineInstance()
+          const adapter = await getPocketTtsProvider()
           unwrapContractResult(await adapter.activate({ model: ttsModel.value || 'english_2026-04' }))
         }
         catch (err) {
@@ -811,7 +811,7 @@ async function handleStartChatting() {
       }
       else if (normSpeechId === 'moss-nano-local') {
         try {
-          const adapter = await getMossEngineInstance()
+          const adapter = await getMossProvider()
           unwrapContractResult(await adapter.activate())
         }
         catch (err) {
@@ -1212,7 +1212,7 @@ async function handleStartChatting() {
           <div :class="['flex items-center justify-between gap-3']">
             <span :class="['text-neutral-500 dark:text-neutral-400 w-20 shrink-0']">Engine</span>
             <select
-              v-model="ttsEngine"
+              v-model="ttsProvider"
               :class="['flex-1 h-8 px-2.5 rounded-xl border border-neutral-300/80 dark:border-white/10 bg-white dark:bg-neutral-800/90 text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer']"
             >
               <optgroup label="Local / On-Device (Zero-Cloud)">

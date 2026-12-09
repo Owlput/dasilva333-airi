@@ -1,8 +1,8 @@
 /**
- * Whether this browser can run an engine that needs the GPU.
+ * Whether this browser can run a provider that needs the GPU.
  *
  * The answer decides whole suites, so it is measured rather than assumed, and it
- * is measured the same way the engines decide: ask for an adapter. Two facts the
+ * is measured the same way the providers decide: ask for an adapter. Two facts the
  * suites rely on:
  *
  * - `navigator.gpu` existing is not the same as an adapter existing. Playwright's

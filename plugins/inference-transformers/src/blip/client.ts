@@ -1,5 +1,5 @@
 /**
- * Local vision (BLIP / WD14 tagger) engine: one image in, one caption out.
+ * Local vision (BLIP / WD14 tagger) provider: one image in, one caption out.
  *
  * The image is named by reference (URL, canvas data URL or base64) and the worker reads
  * it, so no pixel crosses the contract; worker lifecycle and the GPU slot are the host's.
@@ -8,21 +8,21 @@
 import type {
   ContractResult,
   ConvertManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { DEFAULT_LOCAL_VISION_MODEL, MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { blipLoadEvent, blipProcessEvent, blipUnloadEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
@@ -36,7 +36,7 @@ export interface BlipConvertInput {
   characterThreshold?: number
 }
 
-/** The load this engine settled on. */
+/** The load this provider settled on. */
 export interface BlipLoadedModel {
   /** Hugging Face repo the worker loaded. */
   model: string
@@ -44,23 +44,23 @@ export interface BlipLoadedModel {
   device: string
 }
 
-export interface LocalVisionEngine extends InferenceEngine<'text', BlipConvertInput> {
+export interface LocalVisionProvider extends InferenceProvider<'text', BlipConvertInput> {
   /** Load (or replace) the resident tagger. `model` is a Hugging Face repo. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** The load this engine settled on, or null before the first successful one. */
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  /** The load this provider settled on, or null before the first successful one. */
   readonly loaded: BlipLoadedModel | null
   readonly state: 'idle' | 'loading' | 'ready' | 'processing' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
 /** What BLIP declares: `unary`, and an open catalog — an id outside it is a custom WD-tagger repo. */
-export const LOCAL_VISION_ENGINE_MANIFEST: ConvertManifest = {
+export const LOCAL_VISION_PROVIDER_MANIFEST: ConvertManifest = {
   id: 'blip',
   kind: 'convert',
   name: 'Local Vision (WD Tagger)',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['image'],
   writes: 'text',
   shape: 'unary',
@@ -84,7 +84,7 @@ function createBlipRpc(worker: Worker) {
 
 type BlipRpc = ReturnType<typeof createBlipRpc>
 
-export function createLocalVisionEngine(): LocalVisionEngine {
+export function createLocalVisionProvider(): LocalVisionProvider {
   let loaded: BlipLoadedModel | null = null
 
   const host = createGpuWorkerHost<BlipRpc>({
@@ -94,7 +94,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
     onTerminate: () => removeInferenceStatus(MODEL_NAMES.BLIP),
   })
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     const model = options?.model ?? DEFAULT_LOCAL_VISION_MODEL
 
     // NOTICE: proactive WASM promotion after repeated device-loss events; the
@@ -167,7 +167,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
 
   async function captionImage(
     input: BlipConvertInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<string>> {
     const notReadyError = new Error('Local vision model not loaded. Call activate() first.')
     // A completed invoke that returns no text is a dropped result, not a valid
@@ -228,7 +228,7 @@ export function createLocalVisionEngine(): LocalVisionEngine {
   }
 
   return {
-    manifest: LOCAL_VISION_ENGINE_MANIFEST,
+    manifest: LOCAL_VISION_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'text', BlipConvertInput, string>(captionImage),
     terminate: host.terminate,

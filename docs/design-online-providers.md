@@ -1,8 +1,8 @@
-# Online provider engines: the xsai wrapper
+# Online providers: the xsai wrapper
 
 > Reference note for a package that does not exist yet. Facts marked *verified* were read from the pinned `@xsai/stream-text@0.4.3` and `@xsai/shared-chat@0.4.0-beta.13`; re-read those functions if the pins move.
 
-The package implements `ChatEngine` over a remote service. The SDK never imports xsai: the wrapper parses its wire and yields `ChatOutput`.
+The package implements `ChatProvider` over a remote service. The SDK never imports xsai: the wrapper parses its wire and yields `ChatOutput`.
 
 `kind: 'generate'`, `writes: 'chat'`, `shape: 'streaming'`, `residency: 'perCall'`, `determinism: 'sampled'`, `statefulness: 'stateless'` (the history is `ChatRequest.messages`), `requirements: {}`. No `activate`; `terminate` is a no-op.
 
@@ -17,7 +17,7 @@ The app keeps: provider definitions, the active instance, which model an instanc
 - `ChatMessage.content: string | ReadonlyArray<ChatContentPart>`; an image part is `{ type: 'image', imageUrl }`.
 - Reasoning has no member: each delta is wrapped `<think>…</think>` and yielded as `text`.
 - Failure rejects with `InferenceContractError` (`behavior` + `code`). HTTP mapping is the wrapper's: `401` → `stop`/`AUTH`, `429` → `retry`/`HTTP_429` with `retryAfterMs`, `5xx` → `retry`/`HTTP_5XX`, other `4xx` → `stop`/`HTTP_4XX`.
-- Settings via `EngineSettingsDeclaration` (`./settings`); a chat engine needs no `catalog()`.
+- Settings via `ProviderSettingsDeclaration` (`./settings`); a chat provider needs no `catalog()`.
 
 ## Loop placement
 
@@ -35,12 +35,12 @@ Either is conformant; the contract fixes only the boundary. A stream ends at the
 | `wrapToolResult`: a string verbatim, content-part arrays verbatim, anything else `JSON.stringify` | `shared-chat/index.js:34-43` |
 | `chat` (the transport) maps tools to `{ type: 'function', function }` only — `execute` never reaches the wire — and returns the fetch response; with `stream: true` its `body` is the raw response body, so the SSE line framing is the wrapper's to parse (`streamText`'s `transformChunk` is not exported) | `shared-chat/index.js:3-20`, `stream-text/index.js:4-18` |
 
-## Placement A — the engine runs the step loop
+## Placement A — the provider runs the step loop
 
 `streamText` with a real `execute` bridged to the app. The executor is supplied at construction; per-turn tool schemas still arrive in `ChatRequest.tools`, so `In` stays `ChatRequest`.
 
 ```ts
-const engine = createOnlineChatEngine({
+const provider = createOnlineChatEngine({
   provider, // authorized xsai provider, app-built
   model: 'gpt-5.1', // the static id this registration names; not a setting
   executeTool: call => runTool(call), // awaited by xsai; its result goes to the model
@@ -64,7 +64,7 @@ execute: async (args, ctx) => {
 - One `message` per step from `onStepFinish` (`toolCalls` there spell `args`); mark the last `done`. A step that ends the loop by hitting `maxSteps` is still a legitimate final message.
 - The caller appends each message and its own tool results (by `toolCallId`) to its transcript for the next invoke.
 
-## Placement B — the engine makes one provider call
+## Placement B — the provider makes one provider call
 
 `chat({ ...options, stream: true })`, mapped by hand. Nothing executes; no `execute` exists.
 
@@ -79,7 +79,7 @@ execute: async (args, ctx) => {
 - Loop end: don't trust `finishReason === 'tool_calls'` — Gemini's compatible proxy returns `stop` on the first step (`stores/llm.ts:333-340`). A step carrying calls is the signal.
 - Refusals: xsai pushes `{ type: 'error', error }`; reject the stream, never drop it (`stream-text/index.js:131-132`).
 - Idle timeout: a stalled SSE otherwise holds an invoke forever and never reports `TIMEOUT`.
-- `tool-result`: the caller owns it; the engine needs no item.
+- `tool-result`: the caller owns it; the provider needs no item.
 - Abort: the generator's `finally` aborts the request and, under A, the executor.
 
 ## Rejected
@@ -90,14 +90,14 @@ execute: async (args, ctx) => {
 
 ## Not open
 
-- Catalog depth: a chat engine's model is its registration, so it has no catalog. The provider's model list stays the app's `ModelInfo`, and `EngineModelDescriptor.meta` needs no typed fields.
+- Catalog depth: a chat provider's model is its registration, so it has no catalog. The provider's model list stays the app's `ModelInfo`, and `ProviderModelDescriptor.meta` needs no typed fields.
 - Duplex speech: `session` is the shape. A wrapper adds only its own end-of-input value in `In`, because `invokeSession` forwards items and never invents one.
 
 ## Still open
 
-- Credentials: their own SDK; the engine takes an authorized provider, never a key.
-- `unregisterEngine`: one change with per-instance registration — otherwise deleting an instance leaves a live, authorized engine callable by id.
-- Speech and transcription wrappers: `convert` engines, per call.
+- Credentials: their own SDK; the provider takes an authorized provider, never a key.
+- `unregisterEngine`: one change with per-instance registration — otherwise deleting an instance leaves a live, authorized provider callable by id.
+- Speech and transcription wrappers: `convert` providers, per call.
 
 ## What to test when it lands
 

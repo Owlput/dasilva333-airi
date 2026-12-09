@@ -6,7 +6,7 @@
  * Only preloads models whose providers are configured and added by the user.
  *
  * Which engine *can* be preloaded here is decided by the SDK's engine directory
- * (`findEngineManifests` + each manifest's `requirements`), not by a comment
+ * (`findProviderManifests` + each manifest's `requirements`), not by a comment
  * about which backend an engine supports. Which engine the user *wants* is a
  * provider choice, so the ids below stay explicit.
  *
@@ -18,7 +18,7 @@ import { getDefaultKokoroModel, KOKORO_MODELS } from '@proj-airi/inference-kokor
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
 
-import { findEngineManifests, getKokoroEngine, getWebRwkvEngine, probeDeviceCapabilities, unwrapContractResult } from '../libs/inference'
+import { findProviderManifests, getKokoroProvider, getWebRwkvProvider, probeDeviceCapabilities, unwrapContractResult } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
 import { useModelPreload } from './use-model-preload'
 
@@ -36,7 +36,7 @@ import { useModelPreload } from './use-model-preload'
  */
 async function availableEngineIds(): Promise<Set<string>> {
   const { webgpu } = await probeDeviceCapabilities()
-  return new Set(findEngineManifests({ capabilities: { webgpu } }).map(manifest => manifest.id))
+  return new Set(findProviderManifests({ capabilities: { webgpu } }).map(manifest => manifest.id))
 }
 
 export interface UseInferencePreloadOptions {
@@ -75,7 +75,7 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
         tasks.push({
           modelId: `kokoro-${modelDef.id}`,
           loader: async (signal) => {
-            const engine = await getKokoroEngine()
+            const engine = await getKokoroProvider()
             unwrapContractResult(await engine.activate({ model: modelDef.id, signal }))
           },
         })
@@ -97,7 +97,7 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
       tasks.push({
         modelId: `web-rwkv-${modelUrl}`,
         loader: async (signal) => {
-          const engine = await getWebRwkvEngine()
+          const engine = await getWebRwkvProvider()
           unwrapContractResult(await engine.activate({ model: modelUrl, vocab, signal }))
         },
       })

@@ -1,19 +1,19 @@
 /**
- * Whisper ASR engine: one audio clip in, one transcript out.
+ * Whisper ASR provider: one audio clip in, one transcript out.
  *
- * The worker streams per-token progress; the engine turns it into the one artifact the invoke
+ * The worker streams per-token progress; the provider turns it into the one artifact the invoke
  * promises and re-emits that progress as `WhisperEvent`s for streaming UI. The host owns the rest.
  */
 
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 import type {
   ContractResult,
   ConvertManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
-import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
@@ -22,15 +22,15 @@ import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, whisperLoadEvent, whisperTranscribeEvent } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { classifyError, InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-/** Drop every cached Whisper shard except the one just loaded — which to keep is this engine's. */
+/** Drop every cached Whisper shard except the one just loaded — which to keep is this provider's. */
 async function evictOtherWhisperShards(keepModelId: string): Promise<void> {
   await getModelStore('transformers')
     ?.clear(url => url.includes('whisper') && !url.includes(keepModelId))
@@ -54,7 +54,7 @@ export interface WhisperTranscribeInput {
   language: string
 }
 
-/** The load this engine settled on. */
+/** The load this provider settled on. */
 export interface WhisperLoadedModel {
   /** Hugging Face repo the worker loaded. */
   model?: string
@@ -65,7 +65,7 @@ export interface WhisperLoadedModel {
 /**
  * Activation that can reload on request: `force` re-downloads a model already resident.
  */
-export interface WhisperActivationOptions extends EngineActivationOptions {
+export interface WhisperActivationOptions extends ProviderActivationOptions {
   force?: boolean
 }
 
@@ -76,16 +76,16 @@ export type WhisperEvent
     | { type: 'inference-result', output: { text: string[] } }
     | { type: 'error', payload: { code: string, message: string } }
 
-export interface WhisperEngine extends InferenceEngine<'text', WhisperTranscribeInput> {
+export interface WhisperProvider extends InferenceProvider<'text', WhisperTranscribeInput> {
   /** Load (or replace, or force-reload) the resident model. `model` is a Hugging Face repo. */
-  activate: (options?: WhisperActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: WhisperActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   /** Subscribe to unified protocol events for streaming UI updates. Returns an unsubscribe function. */
   onMessage: (handler: (event: WhisperEvent) => void) => () => void
-  /** The load this engine settled on, or null before the first successful one. */
+  /** The load this provider settled on, or null before the first successful one. */
   readonly loaded: WhisperLoadedModel | null
   /** Lifecycle phase; `busy` is reported as `transcribing`. */
   readonly state: WhisperState
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
@@ -93,12 +93,12 @@ export interface WhisperEngine extends InferenceEngine<'text', WhisperTranscribe
  * What Whisper declares: `unary`, and a catalog that is a list rather than a closed set —
  * the worker takes any Hugging Face Whisper repo.
  */
-export const WHISPER_ENGINE_MANIFEST: ConvertManifest = {
+export const WHISPER_PROVIDER_MANIFEST: ConvertManifest = {
   id: 'whisper',
   kind: 'convert',
   name: 'Whisper ASR',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['audio'],
   writes: 'text',
   shape: 'unary',
@@ -124,11 +124,11 @@ function createWhisperRpc(worker: Worker) {
 type WhisperRpc = ReturnType<typeof createWhisperRpc>
 
 /**
- * Create a Whisper engine; `workerUrl` overrides the worker entry (used by tests).
+ * Create a Whisper provider; `workerUrl` overrides the worker entry (used by tests).
  */
-export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
+export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider {
   const messageHandlers = new Set<(event: WhisperEvent) => void>()
-  // What this engine last loaded, after any device fallback. Engine-owned: the
+  // What this provider last loaded, after any device fallback. Provider-owned: the
   // host has no notion of Whisper's manifest shape.
   let loaded: WhisperLoadedModel | null = null
 
@@ -148,7 +148,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
     },
   })
 
-  async function activate(options?: WhisperActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: WhisperActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     const isModelSwitch = !!(loaded?.model && options?.model && loaded.model !== options.model)
     const isForced = !!options?.force
 
@@ -230,7 +230,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
 
   async function transcribe(
     input: WhisperTranscribeInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<string>> {
     const notReadyError = new Error('Model not loaded. Call activate() first.')
 
@@ -303,7 +303,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
             // stream closes without it (worker-side cancel/early return, transport
             // close), an empty `text` is a dropped result, NOT a valid blank
             // transcription — resolving with '' would hide the failure. The
-            // pre-Eventa engine rejected/timed out in this case rather than
+            // pre-Eventa provider rejected/timed out in this case rather than
             // returning empty text. Mirrors consumeLoadStream's `ready` check.
             if (!sawResult)
               throw new Error('inference: whisper transcribe stream ended without a result')
@@ -312,7 +312,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
           })
         }
         catch (error) {
-          // Match the pre-Eventa engine: any transcribe failure leaves the engine
+          // Match the pre-Eventa provider: any transcribe failure leaves the provider
           // in 'error' until the next activate(). A worker crash is handled
           // separately by the host's native 'error' listener.
           host.setPhase('error')
@@ -346,7 +346,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
     }
     catch (error) {
       // Only an inactivity timeout restarts the worker (presumed wedged). Caller
-      // aborts and other transcribe failures leave the engine in 'error' for the
+      // aborts and other transcribe failures leave the provider in 'error' for the
       // next activate(), matching whisper's pre-existing recovery model.
       if ((error as Error)?.name === 'TimeoutError')
         host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
@@ -360,7 +360,7 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
   }
 
   return {
-    manifest: WHISPER_ENGINE_MANIFEST,
+    manifest: WHISPER_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'text', WhisperTranscribeInput, string>(transcribe),
     terminate: host.terminate,
@@ -371,25 +371,25 @@ export function createWhisperEngine(workerUrl?: string | URL): WhisperEngine {
   }
 }
 
-let globalEngine: WhisperEngine | null = null
+let globalProvider: WhisperProvider | null = null
 const singletonMutex = new Mutex()
 
 /**
- * The global Whisper engine, created on first call and re-created after a terminal state.
+ * The global Whisper provider, created on first call and re-created after a terminal state.
  */
-export async function getWhisperEngine(): Promise<WhisperEngine> {
+export async function getWhisperProvider(): Promise<WhisperProvider> {
   return singletonMutex.runExclusive(async () => {
     if (
-      !globalEngine
-      || globalEngine.state === 'terminated'
-      || globalEngine.state === 'error'
+      !globalProvider
+      || globalProvider.state === 'terminated'
+      || globalProvider.state === 'error'
     ) {
       // Dispose the dead instance before replacing it: terminate() cancels any
-      // pending restart timer so the discarded engine can't spawn an orphan
+      // pending restart timer so the discarded provider can't spawn an orphan
       // worker after we drop our reference to it.
-      globalEngine?.terminate()
-      globalEngine = createWhisperEngine()
+      globalProvider?.terminate()
+      globalProvider = createWhisperProvider()
     }
-    return globalEngine
+    return globalProvider
   })
 }

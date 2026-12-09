@@ -1,27 +1,27 @@
 /**
- * Silero VAD engine: one audio frame in, one reading out — the probability it contains speech.
+ * Silero VAD provider: one audio frame in, one reading out — the probability it contains speech.
  *
  * The caller is frame-driven — one 512-sample buffer per AudioWorklet callback — so an invoke
  * measures that frame and yields one reading; a failed frame rejects, meaning "not speech".
  */
 
+import type { AllocationToken } from '@proj-airi/inference-sdk/gpu-resource-coordinator'
 import type {
   ContractResult,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
+  InferenceProvider,
   MeasureManifest,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
   SignalSample,
-} from '@proj-airi/inference-sdk/engine-contract'
-import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/engines/vad'
-import type { AllocationToken } from '@proj-airi/inference-sdk/gpu-resource-coordinator'
+} from '@proj-airi/inference-sdk/provider-contract'
+import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/providers/vad'
 
 import { getGPUCoordinator, getGpuExecutor } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { createRequestId, InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
@@ -34,7 +34,7 @@ export interface VadMeasureInput {
   sampleRate: number
 }
 
-/** The load this engine settled on. */
+/** The load this provider settled on. */
 export interface VadLoadedModel {
   model: string
   device: string
@@ -43,12 +43,12 @@ export interface VadLoadedModel {
 /**
  * What VAD declares: `alwaysOn` — 2 MB, started once at session start and never released.
  */
-export const VAD_ENGINE_MANIFEST: MeasureManifest = {
+export const VAD_PROVIDER_MANIFEST: MeasureManifest = {
   id: 'vad',
   kind: 'measure',
   name: 'Silero VAD',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['audio'],
   writes: 'signal',
   shape: 'continuous',
@@ -59,10 +59,10 @@ export const VAD_ENGINE_MANIFEST: MeasureManifest = {
 }
 
 /** VAD as the app sees it: the contract members plus its lifecycle state. */
-export interface VadEngine extends InferenceEngine<'signal', VadMeasureInput, SignalSample> {
+export interface VadProvider extends InferenceProvider<'signal', VadMeasureInput, SignalSample> {
   /** Load the model. `model` is the catalog id; any other id is refused. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** The load this engine settled on, or null before the first successful activation. */
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  /** The load this provider settled on, or null before the first successful activation. */
   readonly loaded: VadLoadedModel | null
   /** Lifecycle phase; a measurement in flight is `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
@@ -71,14 +71,14 @@ export interface VadEngine extends InferenceEngine<'signal', VadMeasureInput, Si
 const LOAD_TIMEOUT = 120_000
 const INFERENCE_TIMEOUT = 10_000
 
-export function createVADEngine(): VadEngine {
-  let phase: VadEngine['state'] = 'idle'
+export function createVADProvider(): VadProvider {
+  let phase: VadProvider['state'] = 'idle'
   let loaded: VadLoadedModel | null = null
   let allocationToken: AllocationToken | null = null
 
   const operationMutex = new Mutex()
 
-  // The residency host, GPU half unused: Silero runs on WASM, so this engine keeps
+  // The residency host, GPU half unused: Silero runs on WASM, so this provider keeps
   // its executor slot and VRAM token (it allocates for the session) but hands the
   // worker's *lifetime* to the host — lazy spawn, one terminate, crash detection and
   // restart backoff, which it had been reimplementing here by hand.
@@ -175,11 +175,11 @@ export function createVADEngine(): VadEngine {
   }
 
   /** The activation itself, throwing; `activate` reports the failure instead. */
-  async function activateOrThrow(options?: EngineActivationOptions): Promise<EngineActivationReport> {
+  async function activateOrThrow(options?: ProviderActivationOptions): Promise<ProviderActivationReport> {
     // One model, fixed device: a different id is a misconfiguration, not a custom
     // model the worker could read.
     if (options?.model && options.model !== VAD_MODEL_ID)
-      throw new Error(`unknown VAD model '${options.model}'; this engine runs ${VAD_MODEL_ID}`)
+      throw new Error(`unknown VAD model '${options.model}'; this provider runs ${VAD_MODEL_ID}`)
 
     throwIfAborted(options?.signal)
 
@@ -236,7 +236,7 @@ export function createVADEngine(): VadEngine {
     })
   }
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       return { ok: true, value: await activateOrThrow(options) }
     }
@@ -310,10 +310,10 @@ export function createVADEngine(): VadEngine {
   }
 
   return {
-    manifest: VAD_ENGINE_MANIFEST,
+    manifest: VAD_PROVIDER_MANIFEST,
     activate,
     /** One frame in, one reading out; `at` is -1 and nothing marks an item `done`. */
-    async* invoke(input: VadMeasureInput, options?: EngineInvokeOptions) {
+    async* invoke(input: VadMeasureInput, options?: ProviderInvokeOptions) {
       // One frame, one reading: the caller's cadence is the audio callback's, not
       // this stream's.
       yield { value: { at: -1 as const, value: await detect(input, options?.signal) }, done: false }
@@ -324,10 +324,10 @@ export function createVADEngine(): VadEngine {
   }
 }
 
-let sharedEngine: VadEngine | null = null
+let sharedProvider: VadProvider | null = null
 
-/** The process-wide VAD engine; the worker spawns on first activation. */
-export function getVADEngine(): VadEngine {
-  sharedEngine ??= createVADEngine()
-  return sharedEngine
+/** The process-wide VAD provider; the worker spawns on first activation. */
+export function getVADProvider(): VadProvider {
+  sharedProvider ??= createVADProvider()
+  return sharedProvider
 }

@@ -14,7 +14,7 @@
  *   provider is the one that still refuses fp16 graphs, and fp32 is the same
  *   fallback the worker already takes when its fp16 attempt fails.
  * - Kokoro's `RawAudio` samples are fed to Whisper directly instead of being
- *   encoded to 16-bit PCM and decoded again: the engine's encoder is browser
+ *   encoded to 16-bit PCM and decoded again: the provider's encoder is browser
  *   code and stays in the browser suite.
  *
  * On `onnxruntime-web` 1.24.2's WASM provider the merged decoder is refused by the
@@ -29,8 +29,8 @@ import { pipeline } from '@huggingface/transformers'
 import { KokoroTTS } from 'kokoro-js'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { stamp } from './support/engine'
 import { peak, resample } from './support/fixtures'
+import { stamp } from './support/provider'
 
 const WHISPER_MODEL = 'onnx-community/whisper-tiny'
 const KOKORO_MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX'

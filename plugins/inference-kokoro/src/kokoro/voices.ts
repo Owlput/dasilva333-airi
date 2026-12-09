@@ -1,9 +1,9 @@
 /**
- * Kokoro TTS engine metadata: the fixed voice catalog bundled with kokoro-js.
+ * Kokoro TTS provider metadata: the fixed voice catalog bundled with kokoro-js.
  *
- * Voices are constant trait vectors shipped with the engine, independent of the
+ * Voices are constant trait vectors shipped with the provider, independent of the
  * loaded ONNX weights or quantization, so they can be described before any
- * model is downloaded. They live with the engine: the worker synthesises them,
+ * model is downloaded. They live with the provider: the worker synthesises them,
  * the client selects one, and the UI lists them, so the catalog has one owner.
  */
 
@@ -26,7 +26,7 @@ export type KokoroVoices = Record<string, KokoroVoice>
 
 /**
  * Static metadata for all voices built into kokoro-js.
- * Kokoro's voice styles are constant trait vectors bundled with the engine;
+ * Kokoro's voice styles are constant trait vectors bundled with the provider;
  * they are independent of the model's ONNX weights or quantization precision.
  */
 export const KOKORO_VOICES: KokoroVoices = Object.freeze({

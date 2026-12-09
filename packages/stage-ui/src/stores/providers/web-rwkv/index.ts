@@ -5,7 +5,7 @@ import type { ChatMessage } from './format'
 
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWebRwkvEngine, resolveWebRwkvQuantization, settle, unwrapContractResult } from '../../../libs/inference'
+import { getWebRwkvProvider, resolveWebRwkvQuantization, settle, unwrapContractResult } from '../../../libs/inference'
 import { buildRwkvPrompt, createThinkPrefixStripper, openAIChatChunk, openAIChatCompletion, SSE_DONE } from './format'
 
 export { buildRwkvPrompt, createThinkPrefixStripper } from './format'
@@ -53,7 +53,7 @@ interface OpenAIChatBody {
  * - A {@link ChatProvider} whose `chat()` yields an OpenAI-compatible endpoint;
  *   its `fetch` intercepts `/chat/completions`, builds an RWKV "World" prompt from
  *   the messages, and streams the in-browser model's output as SSE (or a single
- *   JSON body when `stream` is false) — see {@link getWebRwkvEngine}.
+ *   JSON body when `stream` is false) — see {@link getWebRwkvProvider}.
  */
 export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): ChatProvider {
   const defaultModelUrl = config.model || DEFAULT_WEB_RWKV_MODEL
@@ -74,7 +74,7 @@ export function createWebRwkvChatProvider(config: WebRwkvProviderConfig = {}): C
         }
         const prompt = buildRwkvPrompt(body.messages ?? [], { enableG1Prefill })
 
-        const engine = await getWebRwkvEngine()
+        const engine = await getWebRwkvProvider()
         // Activate on demand and re-activate when the selected model/vocab/quantization
         // differs from what's loaded (the engine is a singleton shared across requests).
         // G1 catalog models resolve quant to FP16 (quant kernels garble G1 output).

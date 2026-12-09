@@ -2,7 +2,7 @@
  * Kokoro TTS on Node's execution provider, with the same `q8` weights the
  * browser suite uses.
  *
- * The browser suite drives `getKokoroEngine()` — a worker, a streamed chunk
+ * The browser suite drives `getKokoroProvider()` — a worker, a streamed chunk
  * protocol, an encoder that writes 16-bit PCM into a WAV — and asserts on the
  * artifact a caller receives. This suite measures the model half of that promise:
  * `kokoro-js` on `onnxruntime-node`, the same 92 MB quantised graph, synthesising
@@ -10,7 +10,7 @@
  * embeddings or the output rate is caught in seconds.
  *
  * What it deliberately does not assert is the WAV framing: `RawAudio.toWav()`
- * writes 32-bit float while the engine's encoder writes 16-bit PCM, so the bytes
+ * writes 32-bit float while the provider's encoder writes 16-bit PCM, so the bytes
  * are a different encoder's, and the framing stays in the browser suite. The
  * samples and the rate are the model's and are asserted here.
  */
@@ -18,11 +18,11 @@
 import { KokoroTTS } from 'kokoro-js'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { stamp } from './support/engine'
 import { peak } from './support/fixtures'
+import { stamp } from './support/provider'
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX'
-/** Kokoro synthesises at 24 kHz; the engine's encoder has to keep it. */
+/** Kokoro synthesises at 24 kHz; the provider's encoder has to keep it. */
 const KOKORO_SAMPLE_RATE = 24_000
 
 interface Clip {
@@ -84,7 +84,7 @@ describe('kokoro on onnxruntime-node', () => {
     expect(shortAudio.sampleRate).toBe(KOKORO_SAMPLE_RATE)
   })
 
-  it('ships the voice catalog the engine selects from', () => {
+  it('ships the voice catalog the provider selects from', () => {
     expect(Object.keys(tts.voices)).toContain('af_heart')
   })
 })

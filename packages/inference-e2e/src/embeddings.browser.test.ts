@@ -1,5 +1,5 @@
 /**
- * The local embedding engine, end to end.
+ * The local embedding provider, end to end.
  *
  * What runs here is not a mock of anything: a real Chromium spawns the real
  * worker entry (`new Worker(new URL('./worker.ts', import.meta.url))`), that
@@ -24,7 +24,7 @@ import { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { EMBEDDING_DIMENSIONS, FIXTURE_DOCUMENTS, QUERIES } from './documents'
-import { stamp } from './support/engine'
+import { stamp } from './support/provider'
 
 let indexedCount = 0
 
@@ -32,7 +32,7 @@ beforeAll(async () => {
   // The client's whole lifecycle is invisible otherwise: the model download, the
   // wasm compile and the device it settled on all report through this sink.
   configureEmbeddingStatusSink((modelId, update) => {
-    console.info(`[inference-e2e] engine status: ${modelId} ${JSON.stringify(update)}`)
+    console.info(`[inference-e2e] provider status: ${modelId} ${JSON.stringify(update)}`)
   })
 
   const startedAt = Date.now()

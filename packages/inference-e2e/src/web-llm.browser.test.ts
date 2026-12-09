@@ -1,5 +1,5 @@
 /**
- * WebLLM, end to end —the one engine with no CPU path at all.
+ * WebLLM, end to end —the one provider with no CPU path at all.
  *
  * It runs through MLC's own WebGPU runtime rather than ONNX, so its failure mode
  * without an adapter is loud rather than a silent fallback, and its weights are
@@ -10,17 +10,17 @@
  * software adapter does not have. Neither id is a mock —both download real
  * weights.
  *
- * `createWebLlmEngine()` is used instead of the singleton on purpose: the
+ * `createWebLlmProvider()` is used instead of the singleton on purpose: the
  * singleton goes through the BroadcastChannel leader election, which is the right
  * behaviour for an application with several windows and pure overhead for a test.
  */
 
-import { createWebLlmEngine, WEB_LLM_ENGINE_MANIFEST } from '@proj-airi/inference-web-llm/web-llm/client'
+import { createWebLlmProvider, WEB_LLM_PROVIDER_MANIFEST } from '@proj-airi/inference-web-llm/web-llm/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText } from './support/artifacts'
-import { collectStream, expectOk, stamp } from './support/engine'
 import { gpuFacts, gpuSkipReason } from './support/gpu'
+import { collectStream, expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -33,11 +33,11 @@ const MODEL_ID = gpu.shaderF16
   : 'Llama-3.2-1B-Instruct-q4f32_1-MLC'
 
 describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, () => {
-  const engine = createWebLlmEngine()
+  const provider = createWebLlmProvider()
   let run: Awaited<ReturnType<typeof collect>>
 
   async function collect() {
-    return collectStream(onProgress => engine.invoke({
+    return collectStream(onProgress => provider.invoke({
       modelId: MODEL_ID,
       messages: [{ role: 'user', content: 'Reply with exactly one word: ready' }],
       maxTokens: 16,
@@ -48,7 +48,7 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
 
   beforeAll(async () => {
     const startedAt = Date.now()
-    const activation = expectOk(await engine.activate({ model: MODEL_ID }), `activate ${MODEL_ID}`)
+    const activation = expectOk(await provider.activate({ model: MODEL_ID }), `activate ${MODEL_ID}`)
     stamp(`web-llm ready: ${JSON.stringify(activation.details)}`, startedAt)
 
     run = await collect()
@@ -57,9 +57,9 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
   }, 2_400_000)
 
   it('declares itself a generator of text', () => {
-    expect(WEB_LLM_ENGINE_MANIFEST.kind).toBe('generate')
-    expect(WEB_LLM_ENGINE_MANIFEST.reads).toContain('text')
-    expect(WEB_LLM_ENGINE_MANIFEST.requirements.webgpu).toBe(true)
+    expect(WEB_LLM_PROVIDER_MANIFEST.kind).toBe('generate')
+    expect(WEB_LLM_PROVIDER_MANIFEST.reads).toContain('text')
+    expect(WEB_LLM_PROVIDER_MANIFEST.requirements.webgpu).toBe(true)
   })
 
   it('streams the answer as deltas, then reports the joined result', () => {
@@ -80,7 +80,7 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
   })
 
   it('reports the resident model it loaded', () => {
-    expect(engine.loaded?.model).toBe(MODEL_ID)
-    expect(['ready', 'running']).toContain(engine.state)
+    expect(provider.loaded?.model).toBe(MODEL_ID)
+    expect(['ready', 'running']).toContain(provider.state)
   })
 })

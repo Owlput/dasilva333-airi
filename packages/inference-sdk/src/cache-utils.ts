@@ -3,8 +3,8 @@
  * it, drop it.
  *
  * Every answer is an aggregate over the stores registered in `./cache-registry`.
- * This module knows no engine name, no storage layout and no platform API — that
- * is the point of the registry. Adding an engine, or a platform, changes the set
+ * This module knows no provider name, no storage layout and no platform API — that
+ * is the point of the registry. Adding a provider, or a platform, changes the set
  * of registered stores and nothing here.
  *
  * A store that rejects is treated as a store with no answer: a cache is

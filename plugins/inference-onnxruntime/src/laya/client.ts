@@ -1,5 +1,5 @@
 /**
- * Laya System-1 decision engine: a state plus questions in, one bounded-vocabulary answer
+ * Laya System-1 decision provider: a state plus questions in, one bounded-vocabulary answer
  * per question out — never free-form text, which is what makes it a decider.
  *
  * Worker lifecycle, the GPU slot, device-loss resilience and the OOM breaker are the host's.
@@ -8,11 +8,11 @@
 import type {
   ContractResult,
   DecideManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
@@ -20,10 +20,10 @@ import { errorMessageFrom } from '@moeru/std'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, layaDecideEvent, layaLoadEvent, layaUnloadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
@@ -35,7 +35,7 @@ export const LAYA_INT8_MODEL = 'tozp/laya-onnx'
 export const LAYA_FP16_MODEL = 'tozp/laya-onnx-fp16'
 
 /** What activation may select: the catalog `model`, the backend (`useWebGpu`), and `force`. */
-export interface LayaActivationOptions extends EngineActivationOptions {
+export interface LayaActivationOptions extends ProviderActivationOptions {
   /** Run on WebGPU instead of the default WASM. */
   useWebGpu?: boolean
   /** Reload even when the same model is resident. */
@@ -67,7 +67,7 @@ export interface LayaDecision {
 }
 
 /** Decision options: `model`/`useWebGpu` apply only when nothing is resident, not per call. */
-export interface LayaDecideOptions extends EngineInvokeOptions {
+export interface LayaDecideOptions extends ProviderInvokeOptions {
   /** Catalog id to activate first when the resident one differs. */
   model?: string
   /** Device for that on-demand activation. */
@@ -84,26 +84,26 @@ export interface LayaLoadedModel {
 }
 
 /** Laya as the app sees it: the contract members plus its lifecycle state. */
-export interface LayaEngine extends InferenceEngine<'label', LayaDecideInput, LayaDecision> {
+export interface LayaProvider extends InferenceProvider<'label', LayaDecideInput, LayaDecision> {
   /** Load (or replace) the resident session. `model` is a catalog id. */
-  activate: (options?: LayaActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: LayaActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   /** Drop the worker-side session, keeping the client for a later activation. */
   unload: () => Promise<ContractResult<void>>
-  /** The load this engine settled on, or null before the first successful activation. */
+  /** The load this provider settled on, or null before the first successful activation. */
   readonly loaded: LayaLoadedModel | null
   /** Lifecycle phase; `busy` is reported as `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
 /** What Laya declares: a closed catalog — any other id would be a silent lie. */
-export const LAYA_ENGINE_MANIFEST: DecideManifest = {
+export const LAYA_PROVIDER_MANIFEST: DecideManifest = {
   id: 'laya',
   kind: 'decide',
   name: 'Laya System-1',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'label',
   shape: 'unary',
@@ -133,7 +133,7 @@ function precisionOf(model: string | undefined): LayaPrecision | undefined {
   return undefined
 }
 
-export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
+export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
   let loaded: LayaLoadedModel | null = null
   // The last successful activation, replayed by `invoke` when a crash/restart
   // left the worker bare.
@@ -156,10 +156,10 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
   }
 
   /** The activation itself, throwing; `activate` reports the failure instead. */
-  async function activateOrThrow(options?: LayaActivationOptions): Promise<EngineActivationReport> {
+  async function activateOrThrow(options?: LayaActivationOptions): Promise<ProviderActivationReport> {
     const precision = precisionOf(options?.model)
     if (!precision) {
-      throw new Error(`unknown Laya model '${options?.model}'; this engine runs ${LAYA_INT8_MODEL} or ${LAYA_FP16_MODEL}`)
+      throw new Error(`unknown Laya model '${options?.model}'; this provider runs ${LAYA_INT8_MODEL} or ${LAYA_FP16_MODEL}`)
     }
 
     const useWebGpu = options?.useWebGpu ?? false
@@ -212,7 +212,7 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
     })
   }
 
-  async function activate(options?: LayaActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: LayaActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       return { ok: true, value: await activateOrThrow(options) }
     }
@@ -309,7 +309,7 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
   }
 
   return {
-    manifest: LAYA_ENGINE_MANIFEST,
+    manifest: LAYA_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'label', LayaDecideInput, LayaDecision>(decide),
     unload,
@@ -320,16 +320,16 @@ export function createLayaEngine(workerUrl?: string | URL): LayaEngine {
   }
 }
 
-let globalEngine: LayaEngine | null = null
+let globalProvider: LayaProvider | null = null
 const singletonMutex = new Mutex()
 
-/** The process-wide Laya engine; the worker spawns on first use. */
-export async function getLayaEngine(): Promise<LayaEngine> {
+/** The process-wide Laya provider; the worker spawns on first use. */
+export async function getLayaProvider(): Promise<LayaProvider> {
   return singletonMutex.runExclusive(async () => {
-    if (!globalEngine || globalEngine.state === 'terminated' || globalEngine.state === 'error') {
-      globalEngine?.terminate()
-      globalEngine = createLayaEngine()
+    if (!globalProvider || globalProvider.state === 'terminated' || globalProvider.state === 'error') {
+      globalProvider?.terminate()
+      globalProvider = createLayaProvider()
     }
-    return globalEngine
+    return globalProvider
   })
 }

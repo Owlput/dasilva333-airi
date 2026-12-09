@@ -1,7 +1,7 @@
 /**
  * Laya's decision maths, on `onnxruntime-node`.
  *
- * The browser suite drives the engine client, which means a worker, a GPU gate and
+ * The browser suite drives the provider client, which means a worker, a GPU gate and
  * an Eventa round trip sit between the test and the model. This suite drives
  * `laya/model.ts` — the module the shipping worker calls for its session, its
  * tokenizer and its forward pass — so the 414 MB int8 checkpoint is the thing
@@ -9,7 +9,7 @@
  *
  * What only the browser can prove stays there: worker lifecycle, the GPU slot, the
  * cache-refusal fallback and the activation report. What this half pins is what the
- * engine actually computes: one answer from the criteria it was given, a
+ * provider actually computes: one answer from the criteria it was given, a
  * distribution over those criteria, and a confidence derived from that
  * distribution rather than copied next to it.
  */
@@ -25,7 +25,7 @@ let decision: Awaited<ReturnType<typeof decideWithLayaModel>>
 beforeAll(async () => {
   const startedAt = Date.now()
 
-  // `wasm` is the engine's own word for "the host's portable provider"; on this
+  // `wasm` is the runtime's own word for "the host's portable provider"; on this
   // host that is the CPU, so the same request that a browser answers with WASM is
   // answered here by `onnxruntime-node`.
   const model = await loadLayaModel({ precision: 'int8', backend: 'wasm' })

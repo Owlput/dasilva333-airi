@@ -19,7 +19,7 @@ let _wasmInstance: WebAssembly.Instance | null = null
 
 /**
  * Intelligent neural-grammar fallback extractor for initial reaction (Task 2).
- * Runs in sub-millisecond time when WASM is bootstrapping or as a deterministic rule engine.
+ * Runs in sub-millisecond time when WASM is bootstrapping or as a deterministic rule provider.
  */
 function extractInitialReactionFallback(prompt: string): string {
   const p = prompt.trim().toLowerCase()

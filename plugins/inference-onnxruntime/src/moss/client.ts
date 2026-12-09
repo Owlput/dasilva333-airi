@@ -1,5 +1,5 @@
 /**
- * MOSS TTS (Nano) engine: text plus a voice in, one decoded `AudioClip` out.
+ * MOSS TTS (Nano) provider: text plus a voice in, one decoded `AudioClip` out.
  *
  * `invoke` accumulates the worker's PCM into one buffer and persists freshly encoded
  * reference codes for the next call. It runs on WASM under its own mutex, not `GpuWorkerHost`.
@@ -9,21 +9,21 @@ import type {
   AudioClip,
   ContractResult,
   ConvertManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '@proj-airi/inference-sdk/contract'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 
-/** The one model this engine ships, and the status id it reports under. */
+/** The one model this provider ships, and the status id it reports under. */
 export const MOSS_MODEL_ID = 'moss-tts-nano-100m'
 const MOSS_STATUS_ID = 'moss-tts-nano'
 
@@ -40,21 +40,21 @@ export interface MossConvertInput {
   promptAudioCodes?: number[][]
 }
 
-export interface MossEngine extends InferenceEngine<'audio', MossConvertInput> {
+export interface MossProvider extends InferenceProvider<'audio', MossConvertInput> {
   /** Load the resident weights (OPFS cache first, Hugging Face otherwise). */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
   /** Codec packing info reported by the worker after load. */
   readonly codecConfig: { sample_rate: number, channels: number } | null
 }
 
 /** What MOSS declares: `unary`, and `sampled` — a chosen `samplingMode` means no result cache. */
-export const MOSS_ENGINE_MANIFEST: ConvertManifest = {
+export const MOSS_PROVIDER_MANIFEST: ConvertManifest = {
   id: 'moss',
   kind: 'convert',
   name: 'MOSS TTS (Nano)',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'audio',
   shape: 'unary',
@@ -79,8 +79,8 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
   return out
 }
 
-export function createMossEngine(): MossEngine {
-  let state: MossEngine['state'] = 'idle'
+export function createMossProvider(): MossProvider {
+  let state: MossProvider['state'] = 'idle'
   let codecConfig: { sample_rate: number, channels: number } | null = null
 
   function getRpc(w: Worker) {
@@ -97,14 +97,14 @@ export function createMossEngine(): MossEngine {
   // it does buy is supervision — lazy spawn, one owner for `terminate()`, crash
   // detection, restart backoff and the OOM-storm halt.
   //
-  // TTL is off: this engine has no "unload the weights, keep the worker" op, and the
+  // TTL is off: this provider has no "unload the weights, keep the worker" op, and the
   // 100 MB model re-downloads from cache on every reload, so an idle eviction costs
   // far more than the idle heap it frees.
   const host = createGpuWorkerHost({
     modelId: MOSS_STATUS_ID,
     createWorker: () => {
       const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-      // The host owns teardown; this listener exists only so the engine's own state
+      // The host owns teardown; this listener exists only so the provider's own state
       // and the status sink still report a crash.
       worker.addEventListener('error', () => {
         state = 'error'
@@ -119,14 +119,14 @@ export function createMossEngine(): MossEngine {
     },
   })
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     if (options?.model && options.model !== MOSS_MODEL_ID) {
       return {
         ok: false,
         error: {
           behavior: 'stop',
           code: 'LOAD_FAILED',
-          message: `unknown MOSS model '${options.model}'; this engine only ships '${MOSS_MODEL_ID}'`,
+          message: `unknown MOSS model '${options.model}'; this provider only ships '${MOSS_MODEL_ID}'`,
         },
       }
     }
@@ -178,7 +178,7 @@ export function createMossEngine(): MossEngine {
 
   async function convertClip(
     input: MossConvertInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<AudioClip>> {
     try {
       const clip = await host.runExclusive(async () => {
@@ -231,7 +231,7 @@ export function createMossEngine(): MossEngine {
             }
             catch (err) {
               // Non-fatal: caching is an optimization only
-              console.warn('[MossEngine] Failed to cache prompt_audio_codes:', err)
+              console.warn('[MossProvider] Failed to cache prompt_audio_codes:', err)
             }
           }
 
@@ -265,7 +265,7 @@ export function createMossEngine(): MossEngine {
   }
 
   return {
-    manifest: MOSS_ENGINE_MANIFEST,
+    manifest: MOSS_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'audio', MossConvertInput, AudioClip>(convertClip),
     terminate,

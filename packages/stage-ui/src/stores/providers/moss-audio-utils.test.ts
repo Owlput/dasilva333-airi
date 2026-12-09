@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { getMossEngineInstance, sanitizeMossInputText } from './moss-audio-utils'
+import { getMossProvider, sanitizeMossInputText } from './moss-audio-utils'
 
 describe('mOSS audio utilities unit tests', () => {
   it('instantiates MOSS adapter singleton lazily', async () => {
-    const adapter1 = await getMossEngineInstance()
-    const adapter2 = await getMossEngineInstance()
+    const adapter1 = await getMossProvider()
+    const adapter2 = await getMossProvider()
 
     expect(adapter1).toBeDefined()
     expect(adapter2).toBeDefined()

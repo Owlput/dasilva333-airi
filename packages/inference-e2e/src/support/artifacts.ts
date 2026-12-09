@@ -1,9 +1,9 @@
 /**
- * Preserve what the engines produced.
+ * Preserve what the providers produced.
  *
  * Every assertion in this package is about data a model generated — a WAV, an
  * alpha matte, a tag list, a decision — and until now that data died with the
- * page. "Speech, 2.1 s, peak 0.4" is not the speech, and an engine can satisfy
+ * page. "Speech, 2.1 s, peak 0.4" is not the speech, and a provider can satisfy
  * every shape assertion while still sounding wrong or matting the wrong region.
  *
  * So each suite hands its output to `saveArtifact`, a browser command that writes
@@ -61,7 +61,7 @@ function asBytes(data: ArrayBuffer | Uint8Array): Uint8Array {
 }
 
 /**
- * A waveform, drawn from the samples the engine returned rather than from the
+ * A waveform, drawn from the samples the provider returned rather than from the
  * file, so the picture is of the model's output and not of a re-encode.
  */
 async function waveformPng(decoded: DecodedWav, width = 960, height = 240): Promise<Uint8Array> {

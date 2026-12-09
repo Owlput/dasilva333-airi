@@ -1,32 +1,32 @@
 /**
  * Pocket TTS, end to end.
  *
- * A small (150 MB) ONNX text-to-speech engine whose second input is the voice:
+ * A small (150 MB) ONNX text-to-speech provider whose second input is the voice:
  * it synthesises with a reference waveform rather than a named preset, which is
  * the path this suite exercises because the named presets live behind a gated
  * Hugging Face repo.
  *
  * The model lives in OPFS (`pocket-tts-browser-model-store`), so this is also the
- * suite that proves the browser can give an engine persistent storage inside a
+ * suite that proves the browser can give a provider persistent storage inside a
  * worker —and the one that fails first when that storage is refused.
  */
 
 import {
-  createPocketTtsEngine,
+  createPocketTtsProvider,
   POCKET_TTS_DEFAULT_MODEL,
-  POCKET_TTS_ENGINE_MANIFEST,
+  POCKET_TTS_PROVIDER_MANIFEST,
 } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
+import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
 import { decodeWav, peak, speechLikeSignal } from './support/fixtures'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
-const engine = createPocketTtsEngine()
+const provider = createPocketTtsProvider()
 
 /** The reference voice: one second of voiced signal, which is all the encoder needs. */
 const REFERENCE_RATE = 24_000
@@ -36,13 +36,13 @@ let activationDetails: Record<string, unknown> | undefined
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await engine.activate({ model: POCKET_TTS_DEFAULT_MODEL }), 'activate pocket tts')
+  const activation = expectOk(await provider.activate({ model: POCKET_TTS_DEFAULT_MODEL }), 'activate pocket tts')
   activationDetails = activation.details
   stamp(`pocket tts ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // The contract answers decoded audio, `encodeWav` the container a player wants;
   // the assertions below decode exactly that.
-  const buffer = encodeWav(await settle(engine.invoke({
+  const buffer = encodeWav(await settle(provider.invoke({
     text: 'The quick brown fox jumps over the lazy dog.',
     voiceId: 'e2e-reference',
     promptAudioWaveform: speechLikeSignal(REFERENCE_RATE, 1),
@@ -54,8 +54,8 @@ beforeAll(async () => {
 
 describe('pocket tts', () => {
   it('declares itself a converter of text into audio', () => {
-    expect(POCKET_TTS_ENGINE_MANIFEST.kind).toBe('convert')
-    expect(POCKET_TTS_ENGINE_MANIFEST.writes).toBe('audio')
+    expect(POCKET_TTS_PROVIDER_MANIFEST.kind).toBe('convert')
+    expect(POCKET_TTS_PROVIDER_MANIFEST.writes).toBe('audio')
   })
 
   it('reports the codec it will produce', () => {
@@ -80,7 +80,7 @@ describe('pocket tts', () => {
   })
 
   it('finishes in a resident state that a second call can reuse', async () => {
-    const second = encodeWav(await settle(engine.invoke({
+    const second = encodeWav(await settle(provider.invoke({
       text: 'A second sentence.',
       voiceId: 'e2e-reference',
       promptAudioWaveform: speechLikeSignal(REFERENCE_RATE, 1),

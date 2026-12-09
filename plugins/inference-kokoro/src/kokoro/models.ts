@@ -1,10 +1,10 @@
 /**
  * Kokoro TTS model + voice catalog.
  *
- * Engine metadata, not UI state: which quantizations exist, which device each
- * needs, and how a voice maps to a language. It ships with the engine because
+ * Provider metadata, not UI state: which quantizations exist, which device each
+ * needs, and how a voice maps to a language. It ships with the provider because
  * the worker is what loads those quantizations; the app reads it through
- * `@proj-airi/inference-kokoro/models` instead of the engine reaching out.
+ * `@proj-airi/inference-kokoro/models` instead of the provider reaching out.
  *
  * The UI supplies its own i18n: `descriptionKey` is a key, and
  * `kokoroModelsToModelInfo` takes the `t` function rather than importing one.

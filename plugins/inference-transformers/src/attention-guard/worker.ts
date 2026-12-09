@@ -1,7 +1,7 @@
 /**
  * Attention Ecology Guard — 0-cost local cascading salience Web Worker.
  *
- * Implements the proposal §4/§10 cascade on top of the browser-ported engine
+ * Implements the proposal §4/§10 cascade on top of the browser-ported provider
  * (`./engine/*`), speaking the Eventa inference contract (same shape as the
  * blip worker):
  *   - load (server-streaming): warm CLIP vision+text towers, optionally warm
@@ -34,7 +34,7 @@ import { configureOrt } from '@proj-airi/onnx-runner'
 
 import {
   DEFAULT_ERROR_PATTERNS,
-  disposeOcrEngine,
+  disposeOcrProvider,
   extractRelevantSnippet,
   getWorker,
   matchInterestTags,
@@ -465,7 +465,7 @@ defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBy
 defineInvokeHandler(context, attentionGuardUnloadEvent, () => {
   void disposeVisionEncoder()
   void disposeTextEncoder()
-  void disposeOcrEngine()
+  void disposeOcrProvider()
   void disposeVlmForwarder()
   if (scratchDecodeCanvas) {
     scratchDecodeCanvas.width = 0

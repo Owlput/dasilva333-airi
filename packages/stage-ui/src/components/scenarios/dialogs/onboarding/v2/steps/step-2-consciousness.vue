@@ -183,8 +183,8 @@ async function checkModelResident() {
   if (!isWebLlmSelected.value)
     return
   try {
-    const { getWebLlmEngine } = await import('../../../../../../libs/inference')
-    const engine = await getWebLlmEngine()
+    const { getWebLlmProvider } = await import('../../../../../../libs/inference')
+    const engine = await getWebLlmProvider()
     if (engine.state === 'ready' && engine.loaded?.model === selectedLlmModel.value) {
       downloadState.value = 'ready'
       downloadProgress.value = 100
@@ -227,8 +227,8 @@ async function startWebLlmDownload() {
   downloadStatusText.value = 'Preparing model…'
   downloadErrorMessage.value = ''
   try {
-    const { getWebLlmEngine, unwrapContractResult } = await import('../../../../../../libs/inference')
-    const engine = await getWebLlmEngine()
+    const { getWebLlmProvider, unwrapContractResult } = await import('../../../../../../libs/inference')
+    const engine = await getWebLlmProvider()
 
     const curated = WEB_LLM_MODELS.find(m => m.id === selectedLlmModel.value)
 

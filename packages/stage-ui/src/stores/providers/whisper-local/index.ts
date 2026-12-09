@@ -2,7 +2,7 @@ import type { TranscriptionProvider } from '@xsai-ext/providers/utils'
 
 import { DEFAULT_WHISPER_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWhisperEngine, settle, unwrapContractResult } from '../../../libs/inference'
+import { getWhisperProvider, settle, unwrapContractResult } from '../../../libs/inference'
 
 /** Sample rate Whisper's processor expects (16 kHz mono PCM). */
 const WHISPER_SAMPLE_RATE = 16000
@@ -61,7 +61,7 @@ export interface WhisperLocalProviderConfig {
  * - An OpenAI-compatible {@link TranscriptionProvider}. The returned `fetch`
  *   intercepts the multipart request, decodes the uploaded audio to 16 kHz mono
  *   (see {@link decodeToWhisperAudio}), and runs it through the in-browser
- *   Whisper worker (see {@link getWhisperEngine}) instead of hitting the
+ *   Whisper worker (see {@link getWhisperProvider}) instead of hitting the
  *   network — mirroring the cloud transcription providers' shape.
  */
 export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProviderConfig = {}): TranscriptionProvider {
@@ -84,7 +84,7 @@ export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProv
 
         const audioFloat32 = await decodeToWhisperAudio(file)
 
-        const engine = await getWhisperEngine()
+        const engine = await getWhisperProvider()
         // Load-on-demand, and reload when the requested model differs from what is
         // currently loaded — the engine is a singleton shared across calls.
         // activate() is serialized by the worker host, so concurrent callers don't

@@ -1,5 +1,5 @@
 /**
- * WebLLM (`@mlc-ai/web-llm`) text engine: chat messages in, decoded deltas out.
+ * WebLLM (`@mlc-ai/web-llm`) text provider: chat messages in, decoded deltas out.
  *
  * WebGPU-only — no WASM chat backend — so a device loss restarts the worker and retries on
  * WebGPU. Worker lifecycle, GPU slot and status sink are the host's (`createGpuWorkerHost`).
@@ -7,14 +7,14 @@
 
 import type {
   ContractResult,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
   GenerateEvent,
   GenerateManifest,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
-import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web-llm'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
+import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/web-llm'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
@@ -22,15 +22,15 @@ import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webLlmGenerateEvent, webLlmLoadEvent } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { fromText, INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { fromText, INFERENCE_PROVIDER_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
 
-import { createSingleOwnerWebLlmEngine } from './channel'
+import { createSingleOwnerWebLlmProvider } from './channel'
 
 /** The WebLLM cache size from the host's `web-llm` store; an unregistered store reads as empty. */
 export async function getWebLlmCacheSize(): Promise<number> {
@@ -58,7 +58,7 @@ export async function clearWebLlmCache(): Promise<void> {
 /**
  * What activation may select: a curated `model_id`, or a custom `modelUrl` with its `modelLib`.
  */
-export interface WebLlmActivationOptions extends EngineActivationOptions {
+export interface WebLlmActivationOptions extends ProviderActivationOptions {
   /** Custom HF weights URL. Omit for curated `model` ids. */
   modelUrl?: string
   /** Custom `model_lib` WASM URL. Required when `modelUrl` is set. */
@@ -67,7 +67,7 @@ export interface WebLlmActivationOptions extends EngineActivationOptions {
   vramMB?: number
 }
 
-/** The load this engine settled on, after the worker accepted it. */
+/** The load this provider settled on, after the worker accepted it. */
 export interface WebLlmLoadedModel {
   /** The MLC `model_id` resident in the worker. */
   model: string
@@ -76,26 +76,26 @@ export interface WebLlmLoadedModel {
 }
 
 /** WebLLM as the app sees it: the contract members plus the resident model, phase and device losses. */
-export interface WebLlmEngine extends InferenceEngine<'text', WebLlmGenerateRequest> {
+export interface WebLlmProvider extends InferenceProvider<'text', WebLlmGenerateRequest> {
   /** Load (or replace) the resident model. `model` is a catalog id or a custom id. */
-  activate: (options?: WebLlmActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** The model this engine settled on, or null before the first successful activation. */
+  activate: (options?: WebLlmActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  /** The model this provider settled on, or null before the first successful activation. */
   readonly loaded: WebLlmLoadedModel | null
   /** Lifecycle phase; `busy` is reported as `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine (or its leader window). */
+  /** WebGPU device-loss events observed by this provider (or its leader window). */
   readonly deviceLossCount: number
 }
 
 /**
  * What WebLLM declares: `streaming` (each delta stands), a curated but open catalog.
  */
-export const WEB_LLM_ENGINE_MANIFEST: GenerateManifest = {
+export const WEB_LLM_PROVIDER_MANIFEST: GenerateManifest = {
   id: 'web-llm',
   kind: 'generate',
   name: 'WebLLM',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'text',
   shape: 'streaming',
@@ -120,7 +120,7 @@ function createWebLlmRpc(worker: Worker) {
 
 type WebLlmRpc = ReturnType<typeof createWebLlmRpc>
 
-export function createWebLlmEngine(): WebLlmEngine {
+export function createWebLlmProvider(): WebLlmProvider {
   let loaded: WebLlmLoadedModel | null = null
   // The last successful activation, replayed by generate()'s load-on-demand
   // guard after a crash/restart left the worker bare. Kept whole (not just the
@@ -138,7 +138,7 @@ export function createWebLlmEngine(): WebLlmEngine {
   })
 
   /** The activation itself, throwing so `generate`'s rehydrate path can surface the failure. */
-  async function activateOrThrow(options?: WebLlmActivationOptions): Promise<EngineActivationReport> {
+  async function activateOrThrow(options?: WebLlmActivationOptions): Promise<ProviderActivationReport> {
     const modelId = options?.model
     if (!modelId)
       throw new Error('web-llm activation needs a model id (curated `model_id` or a custom id with `modelUrl`)')
@@ -195,7 +195,7 @@ export function createWebLlmEngine(): WebLlmEngine {
     }), { custom })
   }
 
-  async function activate(options?: WebLlmActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: WebLlmActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       return { ok: true, value: await activateOrThrow(options) }
     }
@@ -209,7 +209,7 @@ export function createWebLlmEngine(): WebLlmEngine {
 
   function generate(
     request: WebLlmGenerateRequest,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): AsyncIterable<GenerateEvent<string>> {
     // NOTICE: a stream, not a promise. The worker pushes decoded chunks as they
     // arrive, so the events are queued here and the consumer wakes on each.
@@ -218,7 +218,7 @@ export function createWebLlmEngine(): WebLlmEngine {
 
       // Load-on-demand recovery: a crash/restart respawns a bare worker ('idle').
       // Replay the last activation before generating — and reload when the request
-      // targets another model than the resident one (the worker owns one engine =
+      // targets another model than the resident one (the worker owns one provider =
       // one model at a time). Done before runExclusive, which activate also takes.
       if (lastActivation && (host.phase === 'idle' || loaded?.model !== request.modelId)) {
         const activated = await activate({ ...lastActivation, signal: options?.signal })
@@ -296,7 +296,7 @@ export function createWebLlmEngine(): WebLlmEngine {
   }
 
   return {
-    manifest: WEB_LLM_ENGINE_MANIFEST,
+    manifest: WEB_LLM_PROVIDER_MANIFEST,
     activate,
     invoke: fromText(generate),
     terminate: () => host.terminate(),
@@ -306,20 +306,20 @@ export function createWebLlmEngine(): WebLlmEngine {
   }
 }
 
-let globalEngine: WebLlmEngine | null = null
+let globalProvider: WebLlmProvider | null = null
 const singletonMutex = new Mutex()
 
-/** The global WebLLM engine, created on first use and re-created after a terminal state. */
-export async function getWebLlmEngine(): Promise<WebLlmEngine> {
+/** The global WebLLM provider, created on first use and re-created after a terminal state. */
+export async function getWebLlmProvider(): Promise<WebLlmProvider> {
   return singletonMutex.runExclusive(async () => {
     if (
-      !globalEngine
-      || globalEngine.state === 'terminated'
-      || globalEngine.state === 'error'
+      !globalProvider
+      || globalProvider.state === 'terminated'
+      || globalProvider.state === 'error'
     ) {
-      globalEngine?.terminate()
-      globalEngine = await createSingleOwnerWebLlmEngine()
+      globalProvider?.terminate()
+      globalProvider = await createSingleOwnerWebLlmProvider()
     }
-    return globalEngine
+    return globalProvider
   })
 }

@@ -1,13 +1,13 @@
-import type { ChatAssistantMessage, ChatEngine, ChatMessage, ChatOutput, ChatRequest } from './chat'
-import type { EngineStream, InferenceEngine, Progress } from './engine-contract/stream'
+import type { ChatAssistantMessage, ChatMessage, ChatOutput, ChatProvider, ChatRequest } from './chat'
+import type { InferenceProvider, Progress, ProviderStream } from './provider-contract/stream'
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import { settleChat } from './chat'
-import { InferenceContractError } from './engine-contract/lifecycle'
+import { InferenceContractError } from './provider-contract/lifecycle'
 
 /** A stream of literal items, for the turn cases. */
-function items(...progress: Array<Progress<'chat', ChatOutput>>): EngineStream<'chat', ChatOutput> {
+function items(...progress: Array<Progress<'chat', ChatOutput>>): ProviderStream<'chat', ChatOutput> {
   return (async function* () {
     yield* progress
   })()
@@ -68,12 +68,12 @@ describe('chat artifact', () => {
     expect(settled.finishReason).toBe('tool-calls')
   })
 
-  it('is an engine whose artifact is the turn', () => {
-    expectTypeOf<ChatEngine>().toEqualTypeOf<InferenceEngine<'chat', ChatRequest, ChatOutput>>()
+  it('is a provider whose artifact is the turn', () => {
+    expectTypeOf<ChatProvider>().toEqualTypeOf<InferenceProvider<'chat', ChatRequest, ChatOutput>>()
   })
 
   it('carries reasoning as tagged text, not as a second channel', async () => {
-    // Reasoning is formatting like markdown: the engine wraps each delta and the
+    // Reasoning is formatting like markdown: the provider wraps each delta and the
     // consumer's markup handling does the rest. Asserting the union has no such
     // member is the decision; the tagged text is ordinary `text` items.
     expectTypeOf<Extract<ChatOutput, { type: 'reasoning' }>>().toEqualTypeOf<never>()
@@ -96,7 +96,7 @@ describe('chat artifact', () => {
       ],
     }
 
-    // The image stays the value the local vision engines take, so nothing is decoded
+    // The image stays the value the local vision providers take, so nothing is decoded
     // or re-encoded at the seam.
     expect(message.content).toHaveLength(2)
   })

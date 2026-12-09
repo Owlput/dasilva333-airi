@@ -23,7 +23,7 @@ export const MODEL_CACHE_DIR = resolve(import.meta.dirname, '..', '..', 'model-c
  * A redirect is followed by the downloader before it writes anything, so the
  * original `huggingface.co` URL is what ends up on disk.
  *
- * Two non-Hub hosts are here because two engines do not use the Hub:
+ * Two non-Hub hosts are here because two providers do not use the Hub:
  * `raw.githubusercontent.com` serves WebLLM's compiled `model_lib` wasm, and
  * `cdn.jsdelivr.net` serves tesseract's worker, core and language data — the
  * attention guard's `activate()` fails without it, so it is part of the cache.

@@ -1,106 +1,106 @@
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createNeedleEngine, NEEDLE_ENGINE_MANIFEST } from './client'
+import { createNeedleProvider, NEEDLE_PROVIDER_MANIFEST } from './client'
 
 /** Drain one probe the way a pacing loop does: the artifact, or `null` for a miss. */
 async function probe(
-  engine: ReturnType<typeof createNeedleEngine>,
-  input: Parameters<ReturnType<typeof createNeedleEngine>['invoke']>[0],
+  provider: ReturnType<typeof createNeedleProvider>,
+  input: Parameters<ReturnType<typeof createNeedleProvider>['invoke']>[0],
 ) {
   // An abstention crosses the erased boundary as the empty string, so the pacing
   // loop's `|| null` is what makes a miss readable as one.
-  return (await settle(engine.invoke(input))) || null
+  return (await settle(provider.invoke(input))) || null
 }
 
-describe('needleEngine (Needle 2 Subconscious Runtime)', () => {
+describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
   it('declares itself a generator', () => {
     // The artifact is free-form language, not a member of a bounded set, so the
-    // kind is `generate`. The worker bundles one asset, and what the engine can
+    // kind is `generate`. The worker bundles one asset, and what the provider can
     // offer is answered by `catalog()` on demand rather than frozen into the
     // manifest.
-    expect(NEEDLE_ENGINE_MANIFEST.kind).toBe('generate')
-    expect(NEEDLE_ENGINE_MANIFEST.writes).toBe('text')
+    expect(NEEDLE_PROVIDER_MANIFEST.kind).toBe('generate')
+    expect(NEEDLE_PROVIDER_MANIFEST.writes).toBe('text')
   })
 
   it('activates, reporting whether the WASM path or the fallback answered', async () => {
-    const engine = createNeedleEngine()
+    const provider = createNeedleProvider()
     const progressSpy = vi.fn()
 
-    const activated = await engine.activate({ onProgress: progressSpy })
+    const activated = await provider.activate({ onProgress: progressSpy })
 
     // Node has no Worker, so activation takes the degraded path — and that is
     // still success: pacing must not stall on a missing asset.
     expect(activated.ok).toBe(true)
     expect(activated.ok && activated.value.details).toMatchObject({ wasm: true })
     expect(progressSpy).toHaveBeenCalledWith({ phase: 'download', percent: 100 })
-    expect(engine.state).toBe('ready')
+    expect(provider.state).toBe('ready')
   })
 
   it('probes the initial reaction (Task 2) on a user prompt', async () => {
-    const engine = createNeedleEngine()
+    const provider = createNeedleProvider()
 
     // Not prepared yet: the probe abstains rather than starting a download inside
     // an active turn.
-    expect(await probe(engine, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
+    expect(await probe(provider, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
 
-    await engine.activate()
+    await provider.activate()
 
     // Prepared, but there is no Worker under Node: the probe abstains instead of
-    // inventing a filler the engine cannot actually produce.
-    expect(await probe(engine, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
+    // inventing a filler the provider cannot actually produce.
+    expect(await probe(provider, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
     // An empty prompt is a miss, not an error.
-    expect(await probe(engine, { probe: 'reaction', text: '   ' })).toBeNull()
+    expect(await probe(provider, { probe: 'reaction', text: '   ' })).toBeNull()
   })
 
   it('probes the CoT pivot (Task 3) on a reasoning snippet', async () => {
-    const engine = createNeedleEngine()
-    await engine.activate()
+    const provider = createNeedleProvider()
+    await provider.activate()
 
     // The worker lives in a browser; here the probe answers null rather than
     // throwing, which is the same thing the caller does on a budget miss.
-    expect(await probe(engine, { probe: 'pivot', text: 'We started with method A. Wait, that creates an edge case.' })).toBeNull()
+    expect(await probe(provider, { probe: 'pivot', text: 'We started with method A. Wait, that creates an edge case.' })).toBeNull()
     // Too short to hold a pivot: answered without asking the worker.
-    expect(await probe(engine, { probe: 'pivot', text: 'Calculating...' })).toBeNull()
+    expect(await probe(provider, { probe: 'pivot', text: 'Calculating...' })).toBeNull()
   })
 
   it('refuses an aborted probe as cancelled, not as a miss', async () => {
-    const engine = createNeedleEngine()
-    await engine.activate()
+    const provider = createNeedleProvider()
+    await provider.activate()
 
     const controller = new AbortController()
     controller.abort()
 
     // The abort is a rejection, not a miss: `CANCELLED` is what the pacing loop
     // must see instead of an empty filler.
-    await expect(settle(engine.invoke({ probe: 'reaction', text: 'hello' }, { signal: controller.signal })))
+    await expect(settle(provider.invoke({ probe: 'reaction', text: 'hello' }, { signal: controller.signal })))
       .rejects
       .toMatchObject({ code: 'CANCELLED' })
   })
 
   it('reports cache state without loading the asset', async () => {
-    const engine = createNeedleEngine()
+    const provider = createNeedleProvider()
 
     // CacheStorage is absent under Node, so the probe answers false instead of
     // throwing — the same contract the settings page relies on.
-    expect(await engine.isCached()).toBe(false)
+    expect(await provider.isCached()).toBe(false)
   })
 
   it('handles terminate cleanly', () => {
-    const engine = createNeedleEngine()
-    expect(() => engine.terminate()).not.toThrow()
-    expect(engine.state).toBe('terminated')
+    const provider = createNeedleProvider()
+    expect(() => provider.terminate()).not.toThrow()
+    expect(provider.state).toBe('terminated')
   })
 
-  it('falls back to the rule engine when the worker dies before answering', async () => {
+  it('falls back to the rule provider when the worker dies before answering', async () => {
     // A worker whose script fails to load reports only `error`; it never answers.
     // Without a listener the handle stayed set, so every later prepare waited out
-    // its full 60 s timeout and the engine never respawned.
+    // its full 60 s timeout and the provider never respawned.
     vi.stubGlobal('Worker', DeadWorker)
 
     try {
-      const engine = createNeedleEngine()
-      const activation = engine.activate()
+      const provider = createNeedleProvider()
+      const activation = provider.activate()
 
       const outcome = await Promise.race([
         activation,

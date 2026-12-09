@@ -12,7 +12,7 @@ import {
 import {
   DEFAULT_WEB_RWKV_MODEL,
   formatBytes,
-  getWebRwkvEngine,
+  getWebRwkvProvider,
   isModelCached,
   unwrapContractResult,
   WEB_RWKV_MODELS,
@@ -242,7 +242,7 @@ async function runBenchmark() {
   let tokensEmitted = 0
 
   try {
-    const engine = await getWebRwkvEngine()
+    const engine = await getWebRwkvProvider()
 
     testStatusMessage.value = 'Loading model weights...'
     unwrapContractResult(await engine.activate({

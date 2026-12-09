@@ -1,5 +1,5 @@
 /**
- * Background removal engine: one image in, the same image with its background alpha at 0.
+ * Background removal provider: one image in, the same image with its background alpha at 0.
  *
  * The worker returns the raw mask and the alpha compositing happens here; worker lifecycle,
  * the GPU slot and the status sink belong to the host.
@@ -8,42 +8,42 @@
 import type {
   ContractResult,
   ConvertManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { backgroundRemovalLoadEvent, backgroundRemovalProcessEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
-export interface BackgroundRemovalEngine extends InferenceEngine<'image', ImageData> {
+export interface BackgroundRemovalProvider extends InferenceProvider<'image', ImageData> {
   /** Load the resident matting model. One model; naming another is refused. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'processing' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
-/** The one matting model this engine ships; the manifest publishes it as its catalog. */
+/** The one matting model this provider ships; the manifest publishes it as its catalog. */
 export const BACKGROUND_REMOVAL_MODEL_ID = 'Xenova/modnet'
 
 /** What background removal declares: `unary`, and a catalog of one entry — the worker is MODNet. */
-export const BACKGROUND_REMOVAL_ENGINE_MANIFEST: ConvertManifest = {
+export const BACKGROUND_REMOVAL_PROVIDER_MANIFEST: ConvertManifest = {
   id: 'background-removal',
   kind: 'convert',
   name: 'Background Removal (MODNet)',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['image'],
   writes: 'image',
   shape: 'unary',
@@ -67,7 +67,7 @@ function createBgRemovalRpc(worker: Worker) {
 
 type BgRemovalRpc = ReturnType<typeof createBgRemovalRpc>
 
-export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
+export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
   const host = createGpuWorkerHost<BgRemovalRpc>({
     modelId: MODEL_NAMES.BG_REMOVAL,
     createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
@@ -75,14 +75,14 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
     onTerminate: () => removeInferenceStatus(MODEL_NAMES.BG_REMOVAL),
   })
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     if (options?.model && options.model !== BACKGROUND_REMOVAL_MODEL_ID) {
       return {
         ok: false,
         error: {
           behavior: 'stop',
           code: 'LOAD_FAILED',
-          message: `unknown background-removal model '${options.model}'; this engine only ships '${BACKGROUND_REMOVAL_MODEL_ID}'`,
+          message: `unknown background-removal model '${options.model}'; this provider only ships '${BACKGROUND_REMOVAL_MODEL_ID}'`,
         },
       }
     }
@@ -147,7 +147,7 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
 
   async function removeBackground(
     imageData: ImageData,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<ImageData>> {
     // Model-not-loaded is a request-level failure, not a worker death: sentinel
     // it so the catch below reports it without tearing the worker down.
@@ -214,7 +214,7 @@ export function createBackgroundRemovalEngine(): BackgroundRemovalEngine {
   }
 
   return {
-    manifest: BACKGROUND_REMOVAL_ENGINE_MANIFEST,
+    manifest: BACKGROUND_REMOVAL_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'image', ImageData, ImageData>(removeBackground),
     terminate: host.terminate,

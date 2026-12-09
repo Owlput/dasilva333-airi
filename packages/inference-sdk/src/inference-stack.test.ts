@@ -5,15 +5,15 @@
  * the coordinator module wholesale, `gpu-resource-coordinator.test.ts` never
  * sees a host, and `gpu-executor.test.ts` only knows its own queue. Nobody was
  * testing the seams — that a host's `allocate` is the booking the ledger later
- * reclaims, that a critical-pressure eviction actually reaches an engine's
+ * reclaims, that a critical-pressure eviction actually reaches a provider's
  * `unload`, that a crash frees the shared slot instead of stalling every other
  * model behind it.
  *
  * So here the three layers are real and everything below them is a fake:
  * `createGPUResourceCoordinator` (with a 2 GB card, so the budget is arithmetic
  * rather than infinite), `createGpuExecutor`, `createGpuWorkerHost`, a fake
- * `Worker` that only has to dispatch an `'error'` event, and a scripted engine
- * standing in for the worker runtime. The engine speaks the shape the host
+ * `Worker` that only has to dispatch an `'error'` event, and a scripted provider
+ * standing in for the worker runtime. The provider speaks the shape the host
  * binds, not the Eventa wire itself — binding the contract is the adapter's
  * job (see `plugins/inference-kokoro/src/kokoro/client.test.ts`), and the host deliberately
  * does not do it.
@@ -73,7 +73,7 @@ class FakeWorker {
   }
 }
 
-interface ScriptedEngine {
+interface ScriptedProvider {
   loadCalls: unknown[]
   generateCalls: string[]
   unloadCalls: number
@@ -82,39 +82,39 @@ interface ScriptedEngine {
   unload: () => Promise<void>
 }
 
-function createEngine(name: string, options: { failGenerateWith?: Error } = {}): ScriptedEngine {
-  const engine: ScriptedEngine = {
+function createProvider(name: string, options: { failGenerateWith?: Error } = {}): ScriptedProvider {
+  const provider: ScriptedProvider = {
     loadCalls: [],
     generateCalls: [],
     unloadCalls: 0,
     async load(request) {
-      engine.loadCalls.push(request)
+      provider.loadCalls.push(request)
       return { device: 'webgpu' }
     },
     async generate(text) {
-      engine.generateCalls.push(text)
+      provider.generateCalls.push(text)
       if (options.failGenerateWith)
         throw options.failGenerateWith
       return `${name}:${text}`
     },
     async unload() {
-      engine.unloadCalls += 1
+      provider.unloadCalls += 1
     },
   }
-  return engine
+  return provider
 }
 
-const hosts: Array<ReturnType<typeof createGpuWorkerHost<ScriptedEngine>>> = []
+const hosts: Array<ReturnType<typeof createGpuWorkerHost<ScriptedProvider>>> = []
 
 function makeHost(
   modelId: string,
-  engine: ScriptedEngine,
+  provider: ScriptedProvider,
   options: { inactivityTtlMs?: number | null } = {},
 ) {
-  const host = createGpuWorkerHost<ScriptedEngine>({
+  const host = createGpuWorkerHost<ScriptedProvider>({
     modelId,
     createWorker: () => new FakeWorker() as unknown as Worker,
-    createRpc: () => engine,
+    createRpc: () => provider,
     inactivityTtlMs: options.inactivityTtlMs ?? null,
   })
   hosts.push(host)
@@ -135,10 +135,10 @@ describe('inference stack', () => {
     vi.useRealTimers()
   })
 
-  describe('engine lifecycle over the real ledger', () => {
+  describe('provider lifecycle over the real ledger', () => {
     it('books VRAM on load, keeps the booking while generating, and gives it back on unload', async () => {
-      const engine = createEngine('kokoro')
-      const host = makeHost('kokoro-82m', engine)
+      const provider = createProvider('kokoro')
+      const host = makeHost('kokoro-82m', provider)
 
       host.ensure()
       host.setPhase('loading')
@@ -154,7 +154,7 @@ describe('inference stack', () => {
         ({ slot }) => {
           // Work handed to the caller is the gate's own slot, not a stub.
           expect(typeof slot.yield).toBe('function')
-          return engine.generate('hello')
+          return provider.generate('hello')
         },
       )
 
@@ -164,7 +164,7 @@ describe('inference stack', () => {
       const unloaded = await host.unloadWorker()
 
       expect(unloaded).toBe(true)
-      expect(engine.unloadCalls).toBe(1)
+      expect(provider.unloadCalls).toBe(1)
       expect(resources.ledger.getUsage()).toMatchObject({ allocated: 0, models: [] })
       expect(host.phase).toBe('idle')
       // Retention, not teardown: the next operation rehydrates from cache.
@@ -173,8 +173,8 @@ describe('inference stack', () => {
 
     it('reclaims the booking when the inactivity timer expires, keeping the worker and manifest', async () => {
       vi.useFakeTimers()
-      const engine = createEngine('whisper')
-      const host = makeHost('whisper-large-v3-turbo', engine, { inactivityTtlMs: 1000 })
+      const provider = createProvider('whisper')
+      const host = makeHost('whisper-large-v3-turbo', provider, { inactivityTtlMs: 1000 })
 
       host.ensure()
       host.setPhase('ready')
@@ -182,12 +182,12 @@ describe('inference stack', () => {
       host.setLoadManifest({ quantization: 'q4', device: 'webgpu' })
 
       // A real load runs through the host, which is what arms the countdown.
-      await host.runExclusive(async () => engine.load({ device: 'webgpu' }))
+      await host.runExclusive(async () => provider.load({ device: 'webgpu' }))
       expect(resources.ledger.getUsage().allocated).toBe(800 * MB)
 
       await vi.advanceTimersByTimeAsync(1000)
 
-      expect(engine.unloadCalls).toBe(1)
+      expect(provider.unloadCalls).toBe(1)
       expect(resources.ledger.getUsage().allocated).toBe(0)
       expect(host.phase).toBe('idle')
       expect(host.lastLoadManifest).toEqual({ quantization: 'q4', device: 'webgpu' })
@@ -196,11 +196,11 @@ describe('inference stack', () => {
   })
 
   describe('pressure', () => {
-    it('evicts the least-recently-used idle engine when a new load crosses critical pressure', async () => {
+    it('evicts the least-recently-used idle provider when a new load crosses critical pressure', async () => {
       vi.useFakeTimers()
 
-      const olderEngine = createEngine('kokoro')
-      const older = makeHost('kokoro-82m', olderEngine)
+      const olderProvider = createProvider('kokoro')
+      const older = makeHost('kokoro-82m', olderProvider)
       older.ensure()
       older.setPhase('ready')
       older.allocate('kokoro-82m', 400 * MB)
@@ -208,8 +208,8 @@ describe('inference stack', () => {
       // Distinct `lastUsedAt` per booking: the ledger orders eviction by it.
       await vi.advanceTimersByTimeAsync(1000)
 
-      const middleEngine = createEngine('whisper')
-      const middle = makeHost('whisper-large-v3-turbo', middleEngine)
+      const middleProvider = createProvider('whisper')
+      const middle = makeHost('whisper-large-v3-turbo', middleProvider)
       middle.ensure()
       middle.setPhase('ready')
       middle.allocate('whisper-large-v3-turbo', 400 * MB)
@@ -217,8 +217,8 @@ describe('inference stack', () => {
       await vi.advanceTimersByTimeAsync(1000)
 
       // 800 MB + 700 MB overshoots the 1.43 GB budget at the 0.95 threshold.
-      const newestEngine = createEngine('web-llm')
-      const newest = makeHost('web-llm', newestEngine)
+      const newestProvider = createProvider('web-llm')
+      const newest = makeHost('web-llm', newestProvider)
       newest.ensure()
       newest.setPhase('loading')
       newest.allocate('web-llm', 700 * MB)
@@ -226,27 +226,27 @@ describe('inference stack', () => {
       // The eviction calls the host's unload handler, which settles a microtask later.
       await vi.advanceTimersByTimeAsync(0)
 
-      expect(olderEngine.unloadCalls).toBe(1)
+      expect(olderProvider.unloadCalls).toBe(1)
       expect(older.phase).toBe('idle')
       // Only the victim was reclaimed: the busy loads keep their booking.
       expect(resources.ledger.getUsage().models).toEqual(['whisper-large-v3-turbo', 'web-llm'])
-      expect(middleEngine.unloadCalls).toBe(0)
-      expect(newestEngine.unloadCalls).toBe(0)
+      expect(middleProvider.unloadCalls).toBe(0)
+      expect(newestProvider.unloadCalls).toBe(0)
     })
   })
 
   describe('failure containment', () => {
     it('trips the OOM breaker, stops restarting, and leaves the gate available to another model', async () => {
       vi.useFakeTimers()
-      const engine = createEngine('web-llm', { failGenerateWith: Object.assign(new Error('GPUOutOfMemoryError'), { name: 'GPUOutOfMemoryError' }) })
-      const host = makeHost('web-llm', engine)
+      const provider = createProvider('web-llm', { failGenerateWith: Object.assign(new Error('GPUOutOfMemoryError'), { name: 'GPUOutOfMemoryError' }) })
+      const host = makeHost('web-llm', provider)
 
       host.ensure()
       host.setPhase('ready')
 
-      // The adapter's shape: the engine rejects, the adapter routes it to the host.
+      // The adapter's shape: the provider rejects, the adapter routes it to the host.
       const failure = await host
-        .runOnGpu('web-llm', GPU_PRIORITY.LLM_GENERATE, undefined, () => engine.generate('explain'))
+        .runOnGpu('web-llm', GPU_PRIORITY.LLM_GENERATE, undefined, () => provider.generate('explain'))
         .then(() => null, (error: unknown) => error)
 
       expect(failure).toBeInstanceOf(Error)
@@ -259,18 +259,18 @@ describe('inference stack', () => {
       await vi.advanceTimersByTimeAsync(RESTART_DELAY_MS * (MAX_RESTARTS + 2))
       expect(FakeWorker.instances).toHaveLength(spawned)
 
-      // The breaker short-circuits before touching a dead engine.
+      // The breaker short-circuits before touching a dead provider.
       await expect(
-        host.runOnGpu('web-llm', GPU_PRIORITY.LLM_GENERATE, undefined, () => engine.generate('again')),
+        host.runOnGpu('web-llm', GPU_PRIORITY.LLM_GENERATE, undefined, () => provider.generate('again')),
       ).rejects.toThrow(/circuit breaker/)
-      expect(engine.generateCalls).toEqual(['explain'])
+      expect(provider.generateCalls).toEqual(['explain'])
 
       // The shared slot is free: a different model still runs.
-      const otherEngine = createEngine('kokoro')
-      const other = makeHost('kokoro-82m', otherEngine)
+      const otherProvider = createProvider('kokoro')
+      const other = makeHost('kokoro-82m', otherProvider)
       other.ensure()
       await expect(
-        other.runOnGpu('kokoro-82m', GPU_PRIORITY.TTS_GENERATE, undefined, () => otherEngine.generate('hi')),
+        other.runOnGpu('kokoro-82m', GPU_PRIORITY.TTS_GENERATE, undefined, () => otherProvider.generate('hi')),
       ).resolves.toBe('kokoro:hi')
 
       host.reset()
@@ -279,8 +279,8 @@ describe('inference stack', () => {
 
     it('promotes to wasm after repeated device loss and frees the slot the crash was holding', async () => {
       vi.useFakeTimers()
-      const engine = createEngine('kokoro')
-      const host = makeHost('kokoro-82m', engine)
+      const provider = createProvider('kokoro')
+      const host = makeHost('kokoro-82m', provider)
 
       host.ensure()
 
@@ -298,12 +298,12 @@ describe('inference stack', () => {
       expect(host.phase).toBe('error')
       expect(host.deviceLossCount).toBe(1)
 
-      // The slot was released by the abort, so another engine runs immediately.
-      const otherEngine = createEngine('whisper')
-      const other = makeHost('whisper-large-v3-turbo', otherEngine)
+      // The slot was released by the abort, so another provider runs immediately.
+      const otherProvider = createProvider('whisper')
+      const other = makeHost('whisper-large-v3-turbo', otherProvider)
       other.ensure()
       await expect(
-        other.runOnGpu('whisper-large-v3-turbo', GPU_PRIORITY.STT_TRANSCRIBE, undefined, () => otherEngine.generate('hi')),
+        other.runOnGpu('whisper-large-v3-turbo', GPU_PRIORITY.STT_TRANSCRIBE, undefined, () => otherProvider.generate('hi')),
       ).resolves.toBe('whisper:hi')
 
       // Second distinct loss: telemetry crosses the promotion threshold.
@@ -323,12 +323,12 @@ describe('inference stack', () => {
     it('runs a queued TTS generate before a queued LLM load', async () => {
       const order: string[] = []
 
-      const llmEngine = createEngine('web-llm')
-      const llm = makeHost('web-llm', llmEngine)
+      const llmProvider = createProvider('web-llm')
+      const llm = makeHost('web-llm', llmProvider)
       llm.ensure()
 
-      const ttsEngine = createEngine('kokoro')
-      const tts = makeHost('kokoro-82m', ttsEngine)
+      const ttsProvider = createProvider('kokoro')
+      const tts = makeHost('kokoro-82m', ttsProvider)
       tts.ensure()
 
       // Hold the single GPU slot so both units below queue behind it.
@@ -342,11 +342,11 @@ describe('inference stack', () => {
 
       const llmLoad = llm.runOnGpu('web-llm', GPU_PRIORITY.LLM_LOAD, undefined, async () => {
         order.push('llm:load')
-        await llmEngine.load({ device: 'webgpu' })
+        await llmProvider.load({ device: 'webgpu' })
       })
       const ttsGenerate = tts.runOnGpu('kokoro-82m', GPU_PRIORITY.TTS_GENERATE, undefined, async () => {
         order.push('tts:generate')
-        await ttsEngine.generate('hi')
+        await ttsProvider.generate('hi')
       })
 
       await new Promise(resolve => setTimeout(resolve, 0))

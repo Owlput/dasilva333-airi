@@ -14,7 +14,7 @@
 
 import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
 
-import type { AttentionGuardEngine } from '../../../libs/inference'
+import type { AttentionGuardProvider } from '../../../libs/inference'
 import type { SentinelQuestionConfig } from '../airi-card'
 
 import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
@@ -22,7 +22,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { ATTENTION_GUARD_WORKLOAD_ID } from '../../../composables/vision/use-vision-workloads'
-import { getAttentionGuardEngine, settle, unwrapContractResult } from '../../../libs/inference'
+import { getAttentionGuardProvider, settle, unwrapContractResult } from '../../../libs/inference'
 import { shouldDegradeBackgroundWork } from '../../../utils/memory-sentinel'
 import { useChatOrchestratorStore } from '../../chat'
 import { useEntityLedgerStore } from '../../entity-ledger'
@@ -182,11 +182,11 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
   const isVlmReady = ref(false)
 
   // Guard engine (lazy)
-  let guardEngine: AttentionGuardEngine | null = null
+  let guardEngine: AttentionGuardProvider | null = null
   let guardLoadPromise: Promise<void> | null = null
 
-  function ensureGuardEngine(): AttentionGuardEngine {
-    guardEngine ??= getAttentionGuardEngine()
+  function ensureGuardEngine(): AttentionGuardProvider {
+    guardEngine ??= getAttentionGuardProvider()
     return guardEngine
   }
 
@@ -195,7 +195,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
     forceReload?: boolean
     onProgress?: (p: any) => void
     signal?: AbortSignal
-  }): Promise<AttentionGuardEngine> {
+  }): Promise<AttentionGuardProvider> {
     const engine = ensureGuardEngine()
     const needsReload = Boolean(options?.forceReload)
       || (Boolean(options?.enableVlm) && !engine.loaded?.enableVlm)

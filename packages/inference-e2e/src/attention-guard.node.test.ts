@@ -1,7 +1,7 @@
 /**
  * The attention guard's model stage on Node's execution provider.
  *
- * This engine is the one whose model code is already factored out of its worker:
+ * This provider is the one whose model code is already factored out of its worker:
  * `attention-guard/engine/vision.ts` holds the CLIP embedding, the unit-norm
  * helpers, the novelty geometry and the zero-shot salience classifier, and it
  * takes the device as a parameter instead of reading a browser. So the Node suite
@@ -24,7 +24,7 @@ import {
 } from '@proj-airi/inference-transformers/attention-guard/engine/vision'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { stamp } from './support/engine'
+import { stamp } from './support/provider'
 
 const SIZE = 384
 
@@ -75,7 +75,7 @@ function frame(kind: 'subject' | 'shifted' | 'other'): RawImage {
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  // `'cpu'` even under `AIRI_E2E_GPU=1`: the engine module takes a device but no
+  // `'cpu'` even under `AIRI_E2E_GPU=1`: the provider module takes a device but no
   // `session_options`, so it cannot pin the dedicated DirectML adapter, and the
   // default DML adapter on a hybrid machine is the integrated one. CLIP is 155 MB
   // and this suite is under 5 s; the browser suite is where the GPU path runs.

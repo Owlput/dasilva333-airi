@@ -19,8 +19,8 @@ import { pipeline } from '@huggingface/transformers'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { EMBEDDING_DIMENSIONS, FIXTURE_DOCUMENTS, QUERIES } from './documents'
-import { stamp } from './support/engine'
 import { NODE_DEVICE_OPTIONS } from './support/node-device'
+import { stamp } from './support/provider'
 
 const MODEL_ID = 'Xenova/bge-small-en-v1.5'
 

@@ -113,11 +113,11 @@ export default defineConfig({
     }],
   },
 }, {
-  // The app talks to engines, not to inference frameworks. `plugins/inference-*`
+  // The app talks to providers, not to inference frameworks. `plugins/inference-*`
   // owns the framework choice and the worker boundary; a main-thread import of a
-  // framework here is either a second copy of an engine (see the old MODNet
-  // devtools page) or ONNX/transformers pulled into the main chunk. The engine
-  // registry in `libs/inference/engines.ts` is the way in.
+  // framework here is either a second copy of a provider (see the old MODNet
+  // devtools page) or ONNX/transformers pulled into the main chunk. The provider
+  // registry in `libs/inference/provider-registry.ts` is the way in.
   files: ['packages/stage-ui/src/**/*.{ts,tsx,vue}', 'apps/*/src/**/*.{ts,tsx,vue}'],
   ignores: [
     '**/node_modules/**',
@@ -149,7 +149,7 @@ export default defineConfig({
           '@proj-airi/onnx-runner-node',
           '@proj-airi/onnx-runner-node/*',
         ],
-        message: 'Load an engine instead: register it in `libs/inference/engines.ts` and resolve it by capability. Framework packages belong to `plugins/inference-*`, behind the worker boundary.',
+        message: 'Load a provider instead: register it in `libs/inference/provider-registry.ts` and resolve it by capability. Framework packages belong to `plugins/inference-*`, behind the worker boundary.',
       }],
     }],
   },

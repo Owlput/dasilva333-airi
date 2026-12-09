@@ -1,5 +1,5 @@
 /**
- * The attention guard, end to end —a `decide` engine driven as a sequence.
+ * The attention guard, end to end —a `decide` provider driven as a sequence.
  *
  * Its answer is one of four labels, and the interesting part is that the label is
  * chosen by a cascade: a perceptual hash short-circuit, then CLIP novelty, then
@@ -16,12 +16,12 @@
  */
 
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { createAttentionGuardEngine } from '@proj-airi/inference-transformers/attention-guard/client'
+import { createAttentionGuardProvider } from '@proj-airi/inference-transformers/attention-guard/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
 import { subjectCanvas, textCanvas, toPngBytes } from './support/fixtures'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -36,7 +36,7 @@ interface Decision {
   stageMs?: { stage0Ms?: number, stage1Ms?: number, stage2Ms?: number, stage3Ms?: number }
 }
 
-const engine = createAttentionGuardEngine()
+const provider = createAttentionGuardProvider()
 
 /** One size for every frame: the delta bbox requires same-dimension frames. */
 const WIDTH = 1280
@@ -48,12 +48,12 @@ let promoted: Decision
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await engine.activate({ enableVlm: false }), 'activate the attention guard')
+  const activation = expectOk(await provider.activate({ enableVlm: false }), 'activate the attention guard')
   stamp(`attention guard ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // A plain frame: nothing to read, nothing to compare against.
   const first = await toPngBytes(subjectCanvas(WIDTH, HEIGHT))
-  baseline = await settle(engine.invoke({
+  baseline = await settle(provider.invoke({
     dataUrl: '',
     pngBytes: first.slice(0),
     width: WIDTH,
@@ -62,7 +62,7 @@ beforeAll(async () => {
   }))
 
   // The same bytes, so stage 0 has nothing to report.
-  repeated = await settle(engine.invoke({
+  repeated = await settle(provider.invoke({
     dataUrl: '',
     pngBytes: first.slice(0),
     width: WIDTH,
@@ -77,7 +77,7 @@ beforeAll(async () => {
     'error: failed to load module',
     'please check the configuration',
   ], WIDTH, HEIGHT))
-  promoted = await settle(engine.invoke({
+  promoted = await settle(provider.invoke({
     dataUrl: '',
     pngBytes: withError,
     width: WIDTH,

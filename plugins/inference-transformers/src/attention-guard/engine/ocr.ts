@@ -46,7 +46,7 @@ export async function getWorker(): Promise<Worker> {
   return workerPromise
 }
 
-export async function disposeOcrEngine(): Promise<void> {
+export async function disposeOcrProvider(): Promise<void> {
   if (workerPromise) {
     try {
       const worker = await workerPromise
@@ -246,7 +246,7 @@ export async function ocrImageData(imageData: ImageData, options?: { degraded?: 
     ocrRecognizeCount++
     if (ocrRecognizeCount >= OCR_RECYCLE_INTERVAL) {
       console.log(`[Attention Guard OCR] ♻️ Periodic recycle (${ocrRecognizeCount} recognitions): releasing Tesseract WASM heap`)
-      await disposeOcrEngine()
+      await disposeOcrProvider()
       ocrRecognizeCount = 0
     }
 
@@ -266,7 +266,7 @@ export async function ocrImageData(imageData: ImageData, options?: { degraded?: 
   catch (err: any) {
     console.warn('[Attention Guard OCR] OCR failed on delta crop:', err?.message || err)
     if (err?.message?.includes('timed out')) {
-      await disposeOcrEngine().catch(() => {})
+      await disposeOcrProvider().catch(() => {})
       ocrRecognizeCount = 0
     }
     return { text: '', ocrMs: performance.now() - started }

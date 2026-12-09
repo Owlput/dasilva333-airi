@@ -5,7 +5,7 @@ import type { WhisperEvent } from '../libs/inference'
 import { errorMessageFrom, merge } from '@moeru/std'
 import { onUnmounted, ref } from 'vue'
 
-import { createWhisperEngine, settle, unwrapContractResult } from '../libs/inference'
+import { createWhisperProvider, settle, unwrapContractResult } from '../libs/inference'
 
 export interface UseWhisperOptions {
   onLoading: (message: string) => void
@@ -28,7 +28,7 @@ export function useWhisper(url: string, options?: Partial<UseWhisperOptions>) {
     onError: () => {},
   }, options)
 
-  const engine = createWhisperEngine(url)
+  const engine = createWhisperProvider(url)
 
   const status = ref<'loading' | 'ready' | null>(null)
   const loadingMessage = ref('')

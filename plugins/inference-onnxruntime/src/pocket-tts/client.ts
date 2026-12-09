@@ -1,5 +1,5 @@
 /**
- * Kyutai Pocket TTS engine: text plus a voice in, one decoded `AudioClip` out.
+ * Kyutai Pocket TTS provider: text plus a voice in, one decoded `AudioClip` out.
  *
  * `invoke` accumulates the worker's PCM into one buffer and persists a freshly encoded
  * voice embedding for the next call. It runs on WASM under its own mutex, not `GpuWorkerHost`.
@@ -10,18 +10,18 @@ import type {
   AudioClip,
   ContractResult,
   ConvertManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent } from '@proj-airi/inference-sdk/contract'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
@@ -33,7 +33,7 @@ export const POCKET_TTS_DEFAULT_MODEL = 'english_2026-04'
 export interface PocketTtsConvertInput {
   text: string
   voiceId: string
-  /** Language bundle; overrides the engine's activated language for this call. */
+  /** Language bundle; overrides the provider's activated language for this call. */
   language?: string
   cpuThreads?: number
   promptAudioWaveform?: Float32Array
@@ -42,21 +42,21 @@ export interface PocketTtsConvertInput {
   predefinedVoiceName?: string
 }
 
-export interface PocketTtsEngine extends InferenceEngine<'audio', PocketTtsConvertInput> {
+export interface PocketTtsProvider extends InferenceProvider<'audio', PocketTtsConvertInput> {
   /** Load the weights for `model` (a language bundle); defaults to English. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
   /** Codec packing info reported by the worker after load. */
   readonly codecConfig: { sample_rate: number, channels: number } | null
 }
 
 /** What Pocket TTS declares: `unary`, `sampled` (no result cache), and an open list of bundles. */
-export const POCKET_TTS_ENGINE_MANIFEST: ConvertManifest = {
+export const POCKET_TTS_PROVIDER_MANIFEST: ConvertManifest = {
   id: 'pocket-tts',
   kind: 'convert',
   name: 'Pocket TTS',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'audio',
   shape: 'unary',
@@ -81,8 +81,8 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
   return out
 }
 
-export function createPocketTtsEngine(): PocketTtsEngine {
-  let state: PocketTtsEngine['state'] = 'idle'
+export function createPocketTtsProvider(): PocketTtsProvider {
+  let state: PocketTtsProvider['state'] = 'idle'
   let codecConfig: { sample_rate: number, channels: number } | null = null
   // Which language bundle is resident. Adapter-owned; the worker keeps its own
   // copy, but only this side can answer "is the requested bundle the loaded one".
@@ -91,7 +91,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
 
   // The residency host, GPU half unused: Pocket TTS is WASM with its own thread
   // budget. It owns spawn, teardown, crash detection, restart backoff and the
-  // OOM-storm halt; the engine keeps its own lock because its critical sections span
+  // OOM-storm halt; the provider keeps its own lock because its critical sections span
   // status transitions the host knows nothing about. TTL is off — there is no
   // unload-the-weights op here, so an idle eviction would only cost a re-download.
   const host = createGpuWorkerHost({
@@ -112,7 +112,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
     },
   })
 
-  async function doLoadModel(language: string, options?: EngineActivationOptions): Promise<void> {
+  async function doLoadModel(language: string, options?: ProviderActivationOptions): Promise<void> {
     state = 'loading'
     updateInferenceStatus(POCKET_STATUS_ID, {
       state: 'downloading',
@@ -150,7 +150,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
     updateInferenceStatus(POCKET_STATUS_ID, { state: 'ready' })
   }
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     const language = options?.model ?? POCKET_TTS_DEFAULT_MODEL
 
     // Re-activating the bundle that is already resident is a no-op, so a caller
@@ -185,7 +185,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
 
   async function convertClip(
     input: PocketTtsConvertInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<AudioClip>> {
     const language = input.language ?? loadedLanguage ?? POCKET_TTS_DEFAULT_MODEL
 
@@ -193,7 +193,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
       const clip = await (async () => {
         const release = await mutex.acquire()
         try {
-          // Load-on-demand, preserving this engine's pre-existing behaviour: a
+          // Load-on-demand, preserving this provider's pre-existing behaviour: a
           // call that arrives before any activate() loads the bundle it needs.
           if (state !== 'ready' || loadedLanguage !== language)
             await doLoadModel(language, { signal: options?.signal })
@@ -248,7 +248,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
             }
             catch (err) {
               // Non-fatal: caching is an optimization only
-              console.warn('[PocketTtsEngine] Failed to persist promptVoiceEmbedding:', err)
+              console.warn('[PocketTtsProvider] Failed to persist promptVoiceEmbedding:', err)
             }
           }
 
@@ -291,7 +291,7 @@ export function createPocketTtsEngine(): PocketTtsEngine {
   }
 
   return {
-    manifest: POCKET_TTS_ENGINE_MANIFEST,
+    manifest: POCKET_TTS_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'audio', PocketTtsConvertInput, AudioClip>(convertClip),
     terminate,

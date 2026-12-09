@@ -7,7 +7,7 @@
  * (`@proj-airi/inference-sdk/cache-stores`), the names are this lane's, exactly as
  * they are the app's.
  *
- * Worker scripts are not here: each engine spawns its own entry.
+ * Worker scripts are not here: each provider spawns its own entry.
  */
 
 import type { InferenceModelStatus } from '@proj-airi/inference-sdk/status'

@@ -50,7 +50,7 @@ export interface ProgressPayload {
  * cause is data (`ErrorPayload.code`), because it names something the SDK does
  * not enumerate and must not grow an enum for. `retry` runs the same call again
  * (after `details.retryAfterMs` when the cause supplied one), `fallback` does the
- * same work somewhere else (a smaller model, another device, an engine that
+ * same work somewhere else (a smaller model, another device, a provider that
  * accepts the request), `stop` means the request or its configuration has to
  * change first, and `cancel` means nobody is waiting any more.
  */
@@ -59,8 +59,8 @@ export type ErrorBehavior = 'retry' | 'fallback' | 'stop' | 'cancel'
 /**
  * The causes this package can name on its own.
  *
- * A local vocabulary, not the payload's type: an engine reports a free-form code,
- * and {@link behaviorOf} maps this set to a behaviour. A remote engine says
+ * A local vocabulary, not the payload's type: a provider reports a free-form code,
+ * and {@link behaviorOf} maps this set to a behaviour. A remote provider says
  * `AUTH`, `RATE_LIMITED`, `HTTP_429` or whatever else tells its callers apart,
  * without the SDK learning a code for it.
  */
@@ -253,7 +253,7 @@ export function classifyDeviceLossReason(error: unknown): DeviceLossReason {
 /**
  * The behaviour a local cause implies.
  *
- * The bridge from {@link classifyError}'s vocabulary to the payload's: an engine
+ * The bridge from {@link classifyError}'s vocabulary to the payload's: a provider
  * that only knows a local cause still has to answer the one question a caller
  * asks. `OOM` and `DEVICE_LOST` can be answered elsewhere (a smaller model, the
  * WASM path), `TIMEOUT` can be tried again, `CANCELLED` is nobody waiting, and

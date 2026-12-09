@@ -22,15 +22,15 @@
  * rather than a number the model invented.
  */
 
-import type { LayaDecision, LayaEngine } from '@proj-airi/inference-onnxruntime/laya/client'
+import type { LayaDecision, LayaProvider } from '@proj-airi/inference-onnxruntime/laya/client'
 
-import { getLayaEngine, LAYA_ENGINE_MANIFEST, LAYA_INT8_MODEL } from '@proj-airi/inference-onnxruntime/laya/client'
+import { getLayaProvider, LAYA_INT8_MODEL, LAYA_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/laya/client'
 import { LAYA_CACHE_NAME } from '@proj-airi/inference-onnxruntime/laya/engine'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -39,13 +39,13 @@ const CRITERIA = ['question', 'greeting', 'command']
 /** The exact cache entry the worker looks for, keyed the way it keys it. */
 const MODEL_URL = 'https://huggingface.co/tozp/laya-onnx/resolve/main/model_int8.onnx'
 
-let laya: LayaEngine
+let laya: LayaProvider
 let decision: LayaDecision
 
 describe('laya int8', () => {
   beforeAll(async () => {
     const startedAt = Date.now()
-    laya = await getLayaEngine()
+    laya = await getLayaProvider()
 
     // Seeding the cache is a warm-run optimisation, not a precondition: this
     // profile cannot hold a 414 MB entry, and the worker falls back to the bytes
@@ -88,8 +88,8 @@ describe('laya int8', () => {
   }, 1_800_000)
 
   it('declares itself a decider of labels', () => {
-    expect(LAYA_ENGINE_MANIFEST.kind).toBe('decide')
-    expect(LAYA_ENGINE_MANIFEST.writes).toBe('label')
+    expect(LAYA_PROVIDER_MANIFEST.kind).toBe('decide')
+    expect(LAYA_PROVIDER_MANIFEST.writes).toBe('label')
   })
 
   it('answers the question it was asked, from the criteria it was given', () => {
@@ -113,7 +113,7 @@ describe('laya int8', () => {
     expect(answer.confidence).toBeGreaterThanOrEqual(0)
     expect(answer.confidence).toBeLessThanOrEqual(1)
 
-    // The engine's confidence is `1 - H(p) / log(k)` — how far the distribution
+    // The provider's confidence is `1 - H(p) / log(k)` — how far the distribution
     // is from uniform — not the chosen criterion's probability. That is the number
     // the app thresholds on (`>= 0.75`, `>= 0.85`), so a two-way near-tie scores
     // low even when the winner is clear: the model is confident in a *choice* only

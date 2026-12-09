@@ -6,16 +6,16 @@
  * rate — silence trimming, peak normalization).
  */
 
-import { getPocketTtsEngineInstance as resolvePocketTtsEngine } from '../../libs/inference/engines'
+import { getPocketTtsProvider as resolvePocketTtsProvider } from '../../libs/inference/provider-registry'
 
 /**
  * Singleton accessor for the Pocket TTS engine.
  *
- * The instance is owned by `libs/inference/engines.ts`, beside the registration:
+ * The instance is owned by `libs/inference/provider-registry.ts`, beside the registration:
  * the plugin exports the factory, not a singleton, so one owner means one worker.
  * This alias keeps the provider's import path stable.
  */
-export const getPocketTtsEngineInstance = resolvePocketTtsEngine
+export const getPocketTtsProvider = resolvePocketTtsProvider
 
 export interface PocketReferencePreprocessOptions {
   silenceThresholdDb: number

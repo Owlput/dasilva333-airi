@@ -6,7 +6,7 @@ import type { PacingProfileId, ThinkingCategory, ThinkingFillerPhrase } from '@p
 
 import { extractTokensFromPrompt } from '@proj-airi/stage-ui/composables'
 import { DEFAULT_THINK_ALOUD_PROMPT } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
-import { isNeedleModelCached, getNeedleEngine } from '@proj-airi/stage-ui/libs/inference'
+import { getNeedleProvider, isNeedleModelCached } from '@proj-airi/stage-ui/libs/inference'
 import {
   clearThinkingAudioCache,
   getThinkingAudio,
@@ -487,7 +487,7 @@ async function downloadAndPrepareNeedle() {
   isNeedleDownloading.value = true
   needleDownloadProgress.value = 0
   try {
-    const activated = await getNeedleEngine().activate({
+    const activated = await getNeedleProvider().activate({
       onProgress: (progress) => {
         needleDownloadProgress.value = Math.round(progress.percent)
       },

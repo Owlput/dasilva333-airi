@@ -1,8 +1,8 @@
 /**
- * The southbound seam: an engine declares a contract, the SDK owns the worker.
+ * The southbound seam: a provider declares a contract, the SDK owns the worker.
  *
- * The northbound seam hides *which engine* from the application (`./engine-contract/registry.ts`).
- * This one hides *the worker* from the engine: a plugin never sees a `Worker`,
+ * The northbound seam hides *which provider* from the application (`./provider-contract/registry.ts`).
+ * This one hides *the worker* from the provider: a plugin never sees a `Worker`,
  * never calls `createContext`, and never names an Eventa event. It hands the SDK a
  * contract — the request/stream shapes both sides agree on, which
  * `@proj-airi/worker-sdk` already knows how to serve and consume — and calls
@@ -10,16 +10,16 @@
  *
  * Two halves, because a worker cannot be spawned from inside itself:
  *
- * - **Main thread** — {@link createEngineContractClient}. Binds the engine's own
+ * - **Main thread** — {@link createProviderContractClient}. Binds the provider's own
  *   spawn (`new Worker(new URL('./worker.ts', import.meta.url), …)`, written by
- *   the engine) to a `WorkerClient` and returns typed operations. The engine
+ *   the provider) to a `WorkerClient` and returns typed operations. The provider
  *   knows its entry point; the app and the SDK do not.
- * - **Worker** — {@link serveInferenceEngine}. Wraps `serveWorker` with the
+ * - **Worker** — {@link serveInferenceProvider}. Wraps `serveWorker` with the
  *   connection the worker can actually open, so a plugin's worker file is a
  *   handler table and nothing else.
  *
  * Ownership is unchanged from the rest of the package: the SDK owns transport and
- * lifecycle mechanics, the engine owns its loop. Nothing here caches, schedules or
+ * lifecycle mechanics, the provider owns its loop. Nothing here caches, schedules or
  * arbitrates — the GPU gate stays with whoever calls these.
  */
 
@@ -32,25 +32,25 @@ import { serveWorker } from '@proj-airi/worker-sdk/serve'
 import { createEventaClientTransport } from '@proj-airi/worker-sdk/transport/eventa-main'
 import { createEventaServeConnection } from '@proj-airi/worker-sdk/transport/eventa-worker'
 
-/** What {@link createEngineContractClient} needs to bind a worker to a contract. */
-export type EngineContractClientOptions<C extends WorkerContract> = {
+/** What {@link createProviderContractClient} needs to bind a worker to a contract. */
+export type ProviderContractClientOptions<C extends WorkerContract> = {
   contract: C
   /**
    * Reconnect on death. Defaults to `worker-sdk`'s `0` — no restart — because a
    * `GpuWorkerHost` caller already supervises the worker. Raise it only for an
-   * engine that owns its own lifecycle and has no host.
+   * provider that owns its own lifecycle and has no host.
    */
   restart?: RestartPolicy
 } & (
   | {
-    /** The engine's own spawn, e.g. `() => new Worker(new URL('./worker.ts', import.meta.url))`. */
+    /** The provider's own spawn, e.g. `() => new Worker(new URL('./worker.ts', import.meta.url))`. */
     createWorker: () => Worker
     transport?: undefined
   }
   | {
     /**
      * Replace the transport. Tests pass the in-memory one; production never does,
-     * because the point of the seam is that the engine does not choose a transport.
+     * because the point of the seam is that the provider does not choose a transport.
      */
     transport: ClientTransport
     createWorker?: undefined
@@ -64,8 +64,8 @@ export type EngineContractClientOptions<C extends WorkerContract> = {
  * fault the client is the one that knows. A caller that wants GPU arbitration and
  * restart policy keeps wrapping this in its own supervisor.
  */
-export function createEngineContractClient<C extends WorkerContract>(
-  options: EngineContractClientOptions<C>,
+export function createProviderContractClient<C extends WorkerContract>(
+  options: ProviderContractClientOptions<C>,
 ): WorkerClient<C> {
   const { createWorker, contract, transport, restart } = options
   return createWorkerClient({
@@ -75,8 +75,8 @@ export function createEngineContractClient<C extends WorkerContract>(
   })
 }
 
-/** What {@link bindEngineContractClient} needs: the handle, not a way to make one. */
-export interface BoundEngineClientOptions<C extends WorkerContract> {
+/** What {@link bindProviderContractClient} needs: the handle, not a way to make one. */
+export interface BoundProviderClientOptions<C extends WorkerContract> {
   /** A worker someone else created and will replace. */
   worker: Worker
   contract: C
@@ -108,15 +108,15 @@ export interface BoundEngineClientOptions<C extends WorkerContract> {
  *   transport's fault path rejects in-flight calls so nothing waits forever. Both
  *   are wanted; only one of them decides to spawn.
  */
-export function bindEngineContractClient<C extends WorkerContract>(
-  options: BoundEngineClientOptions<C>,
+export function bindProviderContractClient<C extends WorkerContract>(
+  options: BoundProviderClientOptions<C>,
 ): WorkerClient<C> {
   const { worker, contract, restart } = options
 
   if ((restart?.attempts ?? 0) > 0) {
     throw new Error(
-      '[inference-sdk] A bound engine client cannot restart: the handle belongs to whoever bound it. '
-      + 'Let that owner spawn the replacement and re-bind with the new worker, or use createEngineContractClient.',
+      '[inference-sdk] A bound provider client cannot restart: the handle belongs to whoever bound it. '
+      + 'Let that owner spawn the replacement and re-bind with the new worker, or use createProviderContractClient.',
     )
   }
 
@@ -140,7 +140,7 @@ export function bindEngineContractClient<C extends WorkerContract>(
  * `connection` exists so a suite can serve on the in-memory connection and prove
  * the handlers without a thread; production omits it.
  */
-export function serveInferenceEngine<C extends WorkerContract>(
+export function serveInferenceProvider<C extends WorkerContract>(
   contract: C,
   ops: RuntimeOps<C>,
   connection: ServeConnection = createEventaServeConnection(),

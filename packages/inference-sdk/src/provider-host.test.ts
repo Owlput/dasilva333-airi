@@ -4,12 +4,12 @@ import { defineWorkerContract, streamOp, unaryOp } from '@proj-airi/worker-sdk/c
 import { createInMemoryTransport } from '@proj-airi/worker-sdk/transport/in-memory'
 import { describe, expect, it } from 'vitest'
 
-import { bindEngineContractClient, createEngineContractClient, serveInferenceEngine } from './engine-host'
+import { bindProviderContractClient, createProviderContractClient, serveInferenceProvider } from './provider-host'
 
 /**
- * A stand-in engine contract: one unary op and one stream op, which is all an
- * inference engine needs (an answer, or events). The point of this suite is not
- * the shape — `worker-sdk` covers that — but that an engine reaches it through
+ * A stand-in provider contract: one unary op and one stream op, which is all an
+ * inference provider needs (an answer, or events). The point of this suite is not
+ * the shape — `worker-sdk` covers that — but that a provider reaches it through
  * this seam without naming a transport.
  */
 const seamContract = defineWorkerContract({
@@ -21,7 +21,7 @@ const seamContract = defineWorkerContract({
 })
 
 function serve(connection: ServeConnection): void {
-  serveInferenceEngine(seamContract, {
+  serveInferenceProvider(seamContract, {
     ping: async request => `pong:${request}`,
     async* count(request, context) {
       for (let index = 0; index < request; index++) {
@@ -35,7 +35,7 @@ function serve(connection: ServeConnection): void {
 
 function connect() {
   const transport = createInMemoryTransport(serve)
-  const client = createEngineContractClient({ contract: seamContract, transport })
+  const client = createProviderContractClient({ contract: seamContract, transport })
   return { client, transport }
 }
 
@@ -58,8 +58,8 @@ function fakeWorker() {
   return { calls, worker: worker as unknown as Worker }
 }
 
-describe('engine host seam', () => {
-  it('answers a unary operation without the engine seeing a Worker', async () => {
+describe('provider host seam', () => {
+  it('answers a unary operation without the provider seeing a Worker', async () => {
     const { client } = connect()
 
     await expect(client.ping('hello')).resolves.toBe('pong:hello')
@@ -106,14 +106,14 @@ describe('engine host seam', () => {
 
     // Two respawn policies on one handle means two workers, so the option is
     // refused instead of silently ignored.
-    expect(() => bindEngineContractClient({ worker, contract: seamContract, restart: { attempts: 1 } }))
+    expect(() => bindProviderContractClient({ worker, contract: seamContract, restart: { attempts: 1 } }))
       .toThrow(/cannot restart/)
   })
 
   it('binds to a handle it does not own without touching it', () => {
     const { calls, worker } = fakeWorker()
 
-    bindEngineContractClient({ worker, contract: seamContract })
+    bindProviderContractClient({ worker, contract: seamContract })
 
     // Binding is lazy and hands-off: spawning and terminating belong to the
     // owner of the handle (a `GpuWorkerHost`).

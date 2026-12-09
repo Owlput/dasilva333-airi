@@ -1,17 +1,17 @@
 /**
- * Small helpers shared by every engine suite.
+ * Small helpers shared by every provider suite.
  *
- * An engine answers one stream of `{ value, done }`, and a load or a call that
- * fails rejects with an `InferenceContractError` carrying the engine's own code
+ * A provider answers one stream of `{ value, done }`, and a load or a call that
+ * fails rejects with an `InferenceContractError` carrying the provider's own code
  * and message — otherwise a 30-second model load fails as `expected false to be
  * true`. These helpers make the failure say what happened, and collect a stream
  * into the buckets a suite asserts on.
  */
 
-import type { ContractResult, EngineStream, Modality } from '@proj-airi/inference-sdk/engine-contract'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ContractResult, Modality, ProviderStream } from '@proj-airi/inference-sdk/provider-contract'
 
-/** Unwrap a contract result, failing with the engine's own code and message. */
+/** Unwrap a contract result, failing with the provider's own code and message. */
 export function expectOk<T>(result: ContractResult<T>, what: string): T {
   if (!result.ok) {
     const { code, message } = result.error
@@ -37,12 +37,12 @@ export interface StreamRun<T> {
   value: T | undefined
   /** How many progress reports the call saw. */
   progressEvents: number
-  /** The message of each progress report, in order; engines log their stages through these. */
+  /** The message of each progress report, in order; providers log their stages through these. */
   progressMessages: string[]
 }
 
 /**
- * Drain an engine stream into the buckets a suite asserts on.
+ * Drain a provider stream into the buckets a suite asserts on.
  *
  * The callback opens the stream because progress is an option of the `invoke` that
  * created it, never an item of the stream itself: that option is the only channel,
@@ -50,10 +50,10 @@ export interface StreamRun<T> {
  *
  * A stream that ends without a `done` item answers `value: undefined`, which is a
  * contract violation a caller can assert on. A call that fails rejects and fails
- * the test with the engine's own code and message.
+ * the test with the provider's own code and message.
  */
 export async function collectStream<M extends Modality, V>(
-  open: (onProgress: (progress: ProgressPayload) => void) => EngineStream<M, V>,
+  open: (onProgress: (progress: ProgressPayload) => void) => ProviderStream<M, V>,
 ): Promise<StreamRun<V>> {
   const items: V[] = []
   const progressMessages: string[] = []

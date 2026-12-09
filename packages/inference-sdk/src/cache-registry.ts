@@ -1,10 +1,10 @@
 /**
  * The directory of model stores.
  *
- * Same shape and same reason as `./engine-contract/registry`: the SDK offers a
+ * Same shape and same reason as `./provider-contract/registry`: the SDK offers a
  * place to register, not the registrations. A host registers the stores its
- * platform has; an engine may register one it owns; a test lane registers a
- * fake. Nothing here knows an engine or a filesystem.
+ * platform has; a provider may register one it owns; a test lane registers a
+ * fake. Nothing here knows a provider or a filesystem.
  *
  * Module-level mutable state is intentional, matching `./runtime` and
  * `./coordinator`: a host configures this once, at import time of its runtime

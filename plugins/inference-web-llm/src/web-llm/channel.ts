@@ -1,32 +1,32 @@
 /**
- * Single-owner WebLLM engine using BroadcastChannel.
+ * Single-owner WebLLM provider using BroadcastChannel.
  *
- * Ensures only ONE WebLLM engine / GPUDevice is resident in VRAM across all
+ * Ensures only ONE WebLLM provider / GPUDevice is resident in VRAM across all
  * windows (main stage, chat, onboarding, dating sim).
  *
  * The elected Leader (typically mainWindow) hosts the physical
- * createWebLlmEngine() and is the only window that allocates VRAM. Secondary
+ * createWebLlmProvider() and is the only window that allocates VRAM. Secondary
  * windows proxy `activate` and `invoke` over the
  * 'airi:inference:web-llm' BroadcastChannel and answer in the same contract
  * shapes — a follower's call is indistinguishable from a leader's, down to the
  * failure code, because the leader's `ContractFailure` is what crosses the wire.
  */
 
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 import type {
   ContractFailure,
   ContractResult,
-  EngineActivationReport,
   GenerateEvent,
-} from '@proj-airi/inference-sdk/engine-contract'
-import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web-llm'
-import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+  ProviderActivationReport,
+} from '@proj-airi/inference-sdk/provider-contract'
+import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/web-llm'
 
-import type { WebLlmActivationOptions, WebLlmEngine, WebLlmLoadedModel } from './client'
+import type { WebLlmActivationOptions, WebLlmLoadedModel, WebLlmProvider } from './client'
 
-import { fromText, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { createRequestId, InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
+import { fromText, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 
-import { createWebLlmEngine, WEB_LLM_ENGINE_MANIFEST } from './client'
+import { createWebLlmProvider, WEB_LLM_PROVIDER_MANIFEST } from './client'
 
 const CHANNEL_NAME = 'airi:inference:web-llm'
 const PING_TIMEOUT_MS = 150
@@ -40,18 +40,18 @@ const PING_TIMEOUT_MS = 150
  */
 export type WebLlmActivationRequest = Omit<WebLlmActivationOptions, 'onProgress' | 'signal'>
 
-interface EngineSnapshot {
-  state: WebLlmEngine['state']
+interface ProviderSnapshot {
+  state: WebLlmProvider['state']
   loaded: WebLlmLoadedModel | null
   deviceLossCount: number
 }
 
 export type WebLlmChannelMessage
   = | { type: 'ping', senderId: string }
-    | ({ type: 'pong', senderId: string, leaderId: string } & EngineSnapshot)
+    | ({ type: 'pong', senderId: string, leaderId: string } & ProviderSnapshot)
     | { type: 'activate', requestId: string, senderId: string, request: WebLlmActivationRequest }
     | { type: 'activate-progress', requestId: string, payload: ProgressPayload }
-    | { type: 'activate-done', requestId: string, report: EngineActivationReport }
+    | { type: 'activate-done', requestId: string, report: ProviderActivationReport }
     | { type: 'activate-failed', requestId: string, error: ContractFailure }
     | { type: 'generate', requestId: string, senderId: string, request: WebLlmGenerateRequest }
     | { type: 'generate-delta', requestId: string, text: string }
@@ -59,7 +59,7 @@ export type WebLlmChannelMessage
     | { type: 'generate-done', requestId: string, text: string }
     | { type: 'generate-failed', requestId: string, error: ContractFailure }
     | { type: 'cancel', requestId: string, senderId: string }
-    | ({ type: 'state-change', leaderId: string } & EngineSnapshot)
+    | ({ type: 'state-change', leaderId: string } & ProviderSnapshot)
 
 export function isMainWindow(): boolean {
   if (typeof window === 'undefined')
@@ -69,20 +69,20 @@ export function isMainWindow(): boolean {
 }
 
 /**
- * Creates a single-owner WebLLM engine:
+ * Creates a single-owner WebLLM provider:
  * - If running in mainWindow (or if no leader is detected), acts as Leader hosting the real Web Worker.
  * - If running in a secondary window, acts as a Client proxying activate/invoke over BroadcastChannel.
  */
-export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: boolean }): Promise<WebLlmEngine> {
+export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: boolean }): Promise<WebLlmProvider> {
   if (typeof BroadcastChannel === 'undefined') {
-    return createWebLlmEngine()
+    return createWebLlmProvider()
   }
 
   const channel = new BroadcastChannel(CHANNEL_NAME)
   const localId = createRequestId()
 
   let isLeader = options?.forceLeader || isMainWindow()
-  let leaderState: WebLlmEngine['state'] = 'idle'
+  let leaderState: WebLlmProvider['state'] = 'idle'
   let leaderLoaded: WebLlmLoadedModel | null = null
   let leaderDeviceLossCount = 0
 
@@ -124,13 +124,13 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
 
   if (isLeader) {
     // --- LEADER MODE ---
-    const localEngine = createWebLlmEngine()
+    const localProvider = createWebLlmProvider()
     const activeAborts = new Map<string, AbortController>()
 
-    const snapshot = (): EngineSnapshot => ({
-      state: localEngine.state,
-      loaded: localEngine.loaded,
-      deviceLossCount: localEngine.deviceLossCount,
+    const snapshot = (): ProviderSnapshot => ({
+      state: localProvider.state,
+      loaded: localProvider.loaded,
+      deviceLossCount: localProvider.deviceLossCount,
     })
 
     function broadcastState() {
@@ -161,7 +161,7 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
         activeAborts.set(msg.requestId, abortController)
         broadcastState()
         try {
-          const result = await localEngine.activate({
+          const result = await localProvider.activate({
             ...msg.request,
             signal: abortController.signal,
             onProgress: (progress) => {
@@ -192,7 +192,7 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
         let text: string | null = null
         let failure: ContractFailure | null = null
         try {
-          for await (const item of localEngine.invoke(msg.request, {
+          for await (const item of localProvider.invoke(msg.request, {
             signal: abortController.signal,
             // Progress is not an item, so it crosses as its own wire message.
             onProgress: (progress) => {
@@ -232,23 +232,23 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
     })
 
     return {
-      manifest: localEngine.manifest,
+      manifest: localProvider.manifest,
       activate: async (activation) => {
-        const result = await localEngine.activate(activation)
+        const result = await localProvider.activate(activation)
         broadcastState()
         return result
       },
       // Delegate lazily: the leader's own callers iterate the same `invoke` stream
       // the channel forwards to followers.
-      invoke: (request, invocation) => localEngine.invoke(request, invocation),
+      invoke: (request, invocation) => localProvider.invoke(request, invocation),
       terminate: () => {
-        localEngine.terminate()
+        localProvider.terminate()
         broadcastState()
         channel.close()
       },
-      get loaded() { return localEngine.loaded },
-      get state() { return localEngine.state },
-      get deviceLossCount() { return localEngine.deviceLossCount },
+      get loaded() { return localProvider.loaded },
+      get state() { return localProvider.state },
+      get deviceLossCount() { return localProvider.deviceLossCount },
     }
   }
 
@@ -265,12 +265,12 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
     }
   })
 
-  function activate(options?: WebLlmActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  function activate(options?: WebLlmActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     const { signal, onProgress, ...request } = options ?? {}
     const requestId = createRequestId()
     leaderState = 'loading'
 
-    return new Promise<ContractResult<EngineActivationReport>>((resolve, reject) => {
+    return new Promise<ContractResult<ProviderActivationReport>>((resolve, reject) => {
       function onAbort() {
         channel.postMessage({ type: 'cancel', requestId, senderId: localId })
         cleanup()
@@ -390,7 +390,7 @@ export async function createSingleOwnerWebLlmEngine(options?: { forceLeader?: bo
   return {
     // The declaration is static data, so a follower window publishes the same one
     // without spawning a worker of its own.
-    manifest: WEB_LLM_ENGINE_MANIFEST,
+    manifest: WEB_LLM_PROVIDER_MANIFEST,
     activate,
     // The proxy's own stream, built from the deltas the leader broadcasts: a
     // follower answers the same shape as the leader it is standing in for.

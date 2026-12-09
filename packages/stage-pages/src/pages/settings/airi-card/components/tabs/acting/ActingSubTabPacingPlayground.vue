@@ -2,7 +2,7 @@
 import type { Message } from '@xsai/shared-chat'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { getNeedleEngine } from '@proj-airi/stage-ui/libs/inference'
+import { getNeedleProvider } from '@proj-airi/stage-ui/libs/inference'
 import { BoundedCategoryClassifier } from '@proj-airi/stage-ui/libs/pacing/category-classifier'
 import { getThinkingAudio } from '@proj-airi/stage-ui/libs/pacing/pacing-cache'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
@@ -465,7 +465,7 @@ async function evaluateCurrentStride(isFinal = false) {
     let extractionSource: 'Needle 2 (Tier 2)' | 'Curated Pacing Filler' = 'Needle 2 (Tier 2)'
 
     try {
-      const probed = await settle(getNeedleEngine().invoke({
+      const probed = await settle(getNeedleProvider().invoke({
         probe: 'pivot',
         text: strideSnippet,
         budgetMs: 1500,
@@ -727,7 +727,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   // Activation answers a result; a degraded one is still ready, so there is no
   // failure to swallow here.
-  void getNeedleEngine().activate()
+  void getNeedleProvider().activate()
 })
 </script>
 

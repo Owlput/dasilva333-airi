@@ -13,16 +13,16 @@
  * until both paths converge on one.
  */
 
-import { getMossEngineInstance as resolveMossEngine } from '../../libs/inference/engines'
+import { getMossProvider as resolveMossProvider } from '../../libs/inference/provider-registry'
 
 /**
  * Singleton accessor for the MOSS engine.
  *
- * The instance is owned by `libs/inference/engines.ts`, beside the registration:
+ * The instance is owned by `libs/inference/provider-registry.ts`, beside the registration:
  * the plugin exports the factory, not a singleton, so one owner means one worker.
  * This alias keeps the provider's import path stable.
  */
-export const getMossEngineInstance = resolveMossEngine
+export const getMossProvider = resolveMossProvider
 
 export interface MossReferencePreprocessOptions {
   silenceThresholdDb: number

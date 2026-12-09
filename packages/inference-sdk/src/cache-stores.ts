@@ -1,7 +1,7 @@
 /**
  * Model-store implementations for the two platforms this repo runs on, written
  * generically: every name, directory and glob is a caller-supplied option, so
- * this module still knows no engine and no layout.
+ * this module still knows no provider and no layout.
  *
  * The SDK owns these because *two* downstreams need the same code — a browser
  * host registering the scopes its settings pages report, and a test lane

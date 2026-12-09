@@ -1,9 +1,9 @@
 /**
- * The result of an engine, as an iterator — and the interface an engine answers.
+ * The result of a provider, as an iterator — and the interface a provider answers.
  *
- * Every engine answers with the same thing: a stream of values whose last item is
- * marked `done`. A unary engine is a stream of one, a generator a stream of many,
- * a progressive engine a stream whose later values supersede earlier ones, a
+ * Every provider answers with the same thing: a stream of values whose last item is
+ * marked `done`. A unary provider is a stream of one, a generator a stream of many,
+ * a progressive provider a stream whose later values supersede earlier ones, a
  * measurer a stream that never marks `done`. What differs between them is what
  * the values *are* — the modality — not how they arrive.
  *
@@ -14,8 +14,8 @@
  */
 
 import type { ModalityValue } from './artifacts'
-import type { ContractResult, EngineInvokeOptions, EngineLifecycle, GenerateEvent } from './lifecycle'
-import type { InferenceEngineManifest } from './manifest'
+import type { ContractResult, GenerateEvent, ProviderInvokeOptions, ProviderLifecycle } from './lifecycle'
+import type { InferenceProviderManifest } from './manifest'
 import type { Modality } from './taxonomy'
 
 import { InferenceContractError, unwrapContractResult } from './lifecycle'
@@ -26,49 +26,49 @@ export interface Progress<M extends Modality, V = ModalityValue[M]> {
   /**
    * Marks the final item.
    *
-   * A unary engine yields exactly one item, with `true`; a continuous stream never
+   * A unary provider yields exactly one item, with `true`; a continuous stream never
    * sets it. Nothing here enforces the pairing — a consumer that reads a
    * measurement decides for itself what an unmarked stream means.
    */
   readonly done: boolean
   /**
    * The session this item answers, when the call named one; echoed from
-   * `EngineInvokeOptions.session` so items of several sessions stay tellable apart.
+   * `ProviderInvokeOptions.session` so items of several sessions stay tellable apart.
    */
   readonly session?: string
 }
 
 /**
- * The iterator an engine returns.
+ * The iterator a provider returns.
  *
- * `break` in `for await` calls `return()`, so the engine's own `finally` releases
+ * `break` in `for await` calls `return()`, so the provider's own `finally` releases
  * the GPU slot: stopping a stream needs no abort signal.
  */
-export type EngineStream<M extends Modality, V = ModalityValue[M]> = AsyncIterableIterator<Progress<M, V>>
+export type ProviderStream<M extends Modality, V = ModalityValue[M]> = AsyncIterableIterator<Progress<M, V>>
 
-/** One model the engine can serve, described without loading it. */
-export interface EngineModelDescriptor {
+/** One model the provider can serve, described without loading it. */
+export interface ProviderModelDescriptor {
   /**
-   * Engine-native id, stable across sessions and safe to persist.
+   * Provider-native id, stable across sessions and safe to persist.
    *
-   * The same id is what an engine that loads weights takes in `activate({ model })`
-   * and what a remote engine expects in the request, so a caller that pulled the
+   * The same id is what a provider that loads weights takes in `activate({ model })`
+   * and what a remote provider expects in the request, so a caller that pulled the
    * catalog never learns a quantization or a service-specific field name.
    */
   id: string
   /** Suggested human label; the UI owns the stored value and its translation. */
   label?: string
-  /** Engine-native facts (quantization, platform, context length). Opaque to the host. */
+  /** Provider-native facts (quantization, platform, context length). Opaque to the host. */
   meta?: Readonly<Record<string, unknown>>
 }
 
 /**
- * One named choice that parameterizes an engine's output: a TTS voice, a motion
+ * One named choice that parameterizes a provider's output: a TTS voice, a motion
  * preset, a recognition language. Naming them lets UI list choices before the
- * engine is loaded; it is an enum of inputs, not of outputs.
+ * provider is loaded; it is an enum of inputs, not of outputs.
  */
-export interface EngineSelectionDescriptor {
-  /** Engine-native id, passed back verbatim to select it. */
+export interface ProviderSelectionDescriptor {
+  /** Provider-native id, passed back verbatim to select it. */
   id: string
   /** Suggested human label; the UI owns the stored value and its translation. */
   label: string
@@ -77,30 +77,30 @@ export interface EngineSelectionDescriptor {
 }
 
 /**
- * What an engine can offer, as it answers it.
+ * What a provider can offer, as it answers it.
  *
- * Pulled when a caller needs it, never declared in advance: a remote engine
+ * Pulled when a caller needs it, never declared in advance: a remote provider
  * cannot name its models before it has asked its service with a credential, and a
  * local one whose catalog ships with its weights can answer without loading them.
  */
-export interface EngineCatalog {
-  models: ReadonlyArray<EngineModelDescriptor>
-  selections?: ReadonlyArray<EngineSelectionDescriptor>
+export interface ProviderCatalog {
+  models: ReadonlyArray<ProviderModelDescriptor>
+  selections?: ReadonlyArray<ProviderSelectionDescriptor>
 }
 
 /**
- * What an engine is: a manifest and one way to run it.
+ * What a provider is: a manifest and one way to run it.
  *
  * `kind` and `shape` stay on the manifest as data — the directory queries by them,
- * and `findEngines` narrows the value type from `writes` — but they no longer pick
+ * and `findProviders` narrows the value type from `writes` — but they no longer pick
  * a method: every kind answers `invoke`.
  *
  * Declared as a function property rather than a method: an interface of properties
- * is what a concrete engine extends, and a redeclared `manifest` narrows without
+ * is what a concrete provider extends, and a redeclared `manifest` narrows without
  * the two declarations having to be identical.
  */
-export interface InferenceEngine<M extends Modality = Modality, In = unknown, V = ModalityValue[M]> extends EngineLifecycle {
-  readonly manifest: InferenceEngineManifest
+export interface InferenceProvider<M extends Modality = Modality, In = unknown, V = ModalityValue[M]> extends ProviderLifecycle {
+  readonly manifest: InferenceProviderManifest
   /**
    * Run one inference.
    *
@@ -108,13 +108,13 @@ export interface InferenceEngine<M extends Modality = Modality, In = unknown, V 
    * code the failure carries (`OOM`, `DEVICE_LOST`) — rather than yielding an
    * item, so there is one failure path for every stage.
    */
-  invoke: (input: In, options?: EngineInvokeOptions) => EngineStream<M, V>
+  invoke: (input: In, options?: ProviderInvokeOptions) => ProviderStream<M, V>
   /**
-   * What the engine can offer right now.
+   * What the provider can offer right now.
    *
-   * Pulled, not declared: a remote engine cannot name its models before it has
+   * Pulled, not declared: a remote provider cannot name its models before it has
    * asked its service with a credential, and a local one whose catalog ships with
-   * its weights can answer without loading them. `meta` is where the engine puts
+   * its weights can answer without loading them. `meta` is where the provider puts
    * facts a caller must not have to know — a quantization locally, a context
    * length remotely.
    *
@@ -125,23 +125,23 @@ export interface InferenceEngine<M extends Modality = Modality, In = unknown, V 
    * and shares `activate`'s failure shape: a refusal carries the behaviour and the
    * cause the caller branches on.
    */
-  catalog?: () => Promise<ContractResult<EngineCatalog>>
+  catalog?: () => Promise<ContractResult<ProviderCatalog>>
 }
 
 /**
- * An engine with its payload and its value erased.
+ * A provider with its payload and its value erased.
  *
  * What the directory loads and holds: a registration is written once, before any
- * engine is chosen, so it cannot name a concrete input. `any` rather than
+ * provider is chosen, so it cannot name a concrete input. `any` rather than
  * `unknown` because the payload sits in a contravariant position — an
- * `InferenceEngine<'audio', KokoroConvertInput>` is assignable to
- * `InferenceEngine<Modality, unknown>` only if the parameter accepts everything,
+ * `InferenceProvider<'audio', KokoroConvertInput>` is assignable to
+ * `InferenceProvider<Modality, unknown>` only if the parameter accepts everything,
  * and the registry never reads a payload through this type.
  */
-export type EngineRuntime = InferenceEngine<Modality, any, any>
+export type ProviderRuntime = InferenceProvider<Modality, any, any>
 
 /** The shape an adapter has: one call in, one stream out. */
-export type Invoker<M extends Modality, In, V> = (input: In, options?: EngineInvokeOptions) => EngineStream<M, V>
+export type Invoker<M extends Modality, In, V> = (input: In, options?: ProviderInvokeOptions) => ProviderStream<M, V>
 
 /**
  * Adapt a call that answers once into a one-item stream.
@@ -151,7 +151,7 @@ export type Invoker<M extends Modality, In, V> = (input: In, options?: EngineInv
  * `unwrapContractResult` is what keeps `CANCELLED` recognizable as `AbortError`.
  */
 export function unary<M extends Modality, In, V>(
-  run: (input: In, options?: EngineInvokeOptions) => Promise<ContractResult<V>>,
+  run: (input: In, options?: ProviderInvokeOptions) => Promise<ContractResult<V>>,
 ): Invoker<M, In, V> {
   return async function* (input, options) {
     yield { value: unwrapContractResult(await run(input, options)), done: true }
@@ -167,7 +167,7 @@ export function unary<M extends Modality, In, V>(
  * carry no text — so they are forwarded to the caller's `onProgress` instead.
  */
 export function fromText<In>(
-  run: (input: In, options?: EngineInvokeOptions) => AsyncIterable<GenerateEvent<string>>,
+  run: (input: In, options?: ProviderInvokeOptions) => AsyncIterable<GenerateEvent<string>>,
 ): Invoker<'text', In, string> {
   return async function* (input, options) {
     for await (const event of run(input, options)) {
@@ -196,7 +196,7 @@ export function fromText<In>(
  * which is what its caller reads anyway.
  */
 export function fromGenerate<M extends Modality, In, T, V = T>(
-  run: (input: In, options?: EngineInvokeOptions) => AsyncIterable<GenerateEvent<T>>,
+  run: (input: In, options?: ProviderInvokeOptions) => AsyncIterable<GenerateEvent<T>>,
   adapt: (result: T) => V = result => result as unknown as V,
 ): Invoker<M, In, V> {
   return async function* (input, options) {

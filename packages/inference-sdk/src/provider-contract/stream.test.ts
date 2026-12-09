@@ -8,7 +8,7 @@ import { settle } from '../consume'
 import { InferenceContractError } from './lifecycle'
 import { fromGenerate, fromText, unary } from './stream'
 
-describe('engine stream', () => {
+describe('provider stream', () => {
   it('adapts a call that answers once into a one-item stream', async () => {
     const invoker = unary<'text', string, string>(async () => ({ ok: true, value: 'answered' }))
 

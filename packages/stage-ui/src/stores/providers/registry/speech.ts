@@ -37,13 +37,13 @@ import {
   isStarterVoiceId,
   STARTER_VOICE_CATALOG,
 } from '../../../constants/voices/starter-voice-catalog'
-import { encodeWav, getKokoroEngine, settle, unwrapContractResult } from '../../../libs/inference'
+import { encodeWav, getKokoroProvider, settle, unwrapContractResult } from '../../../libs/inference'
 import { models as elevenLabsModels } from '../elevenlabs/list-models'
 import { createNativeElevenLabsProvider } from '../elevenlabs/native'
 import { logWarn, toProviderRootBaseUrl, toV1SpeechBaseUrl, validateProviderBaseUrl } from '../helpers'
-import { getMossEngineInstance, preprocessMossReferenceAudio, sanitizeMossInputText } from '../moss-audio-utils'
+import { getMossProvider, preprocessMossReferenceAudio, sanitizeMossInputText } from '../moss-audio-utils'
 import { buildOpenAICompatibleProvider } from '../openai-compatible-builder'
-import { getPocketTtsEngineInstance, preprocessPocketReferenceAudio } from '../pocket-audio-utils'
+import { getPocketTtsProvider, preprocessPocketReferenceAudio } from '../pocket-audio-utils'
 import { hexToBytes, readSSEAudioStream } from '../sse-audio-stream'
 import {
   fetchSpeakers as fetchVoicevoxSpeakers,
@@ -301,7 +301,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
 
       createProvider: async (_config) => {
       // Import the engine
-        const enginePromise = getKokoroEngine()
+        const enginePromise = getKokoroProvider()
 
         const provider: SpeechProvider = {
           speech: () => {
@@ -379,7 +379,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
           }
 
           try {
-            const engine = await getKokoroEngine()
+            const engine = await getKokoroProvider()
             const onProgress = _hooks?.onProgress
               ? (p: any) => {
                   _hooks.onProgress!({
@@ -452,7 +452,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
         voiceCloneMaxTokens: 75,
       }),
       createProvider: async (_config) => {
-        const adapter = await getMossEngineInstance()
+        const adapter = await getMossProvider()
 
         const provider: SpeechProvider = {
           speech: () => {
@@ -575,7 +575,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
           ]
         },
         loadModel: async (_config: Record<string, unknown>, _hooks?: { onProgress?: (progress: ProgressInfo) => Promise<void> | void }) => {
-          const adapter = await getMossEngineInstance()
+          const adapter = await getMossProvider()
           unwrapContractResult(await adapter.activate({
             onProgress: (p: any) => {
               if (_hooks?.onProgress) {
@@ -667,7 +667,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
         cpuThreads: 4,
       }),
       createProvider: async (_config) => {
-        const adapter = await getPocketTtsEngineInstance()
+        const adapter = await getPocketTtsProvider()
 
         const provider: SpeechProvider = {
           speech: () => {
@@ -798,7 +798,7 @@ export function createSpeechMetadata(t: ComposerTranslation): Record<string, Pro
           ]
         },
         loadModel: async (_config: Record<string, unknown>, hooks?: { onProgress?: (progress: ProgressInfo) => Promise<void> | void }) => {
-          const adapter = await getPocketTtsEngineInstance()
+          const adapter = await getPocketTtsProvider()
           unwrapContractResult(await adapter.activate({
             model: (_config.language as string) || 'english',
             onProgress: (p: any) => {

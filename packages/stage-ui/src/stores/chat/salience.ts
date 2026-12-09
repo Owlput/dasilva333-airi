@@ -65,10 +65,10 @@ export const useChatSalienceStore = defineStore('chat-salience', () => {
     return null
 
     // Call the real WebGPU worker over the Eventa bridge (Phase-6 contract).
-    const { getWebRwkvEngine, unwrapContractResult } = await import('../../libs/inference')
+    const { getWebRwkvProvider, unwrapContractResult } = await import('../../libs/inference')
     const { DEFAULT_WEB_RWKV_MODEL } = await import('@proj-airi/inference-sdk/constants')
     const { useProvidersStore } = await import('../providers')
-    const engine = await getWebRwkvEngine()
+    const engine = await getWebRwkvProvider()
 
     if (engine.state === 'idle') {
       const providersStore = useProvidersStore()

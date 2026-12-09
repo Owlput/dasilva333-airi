@@ -10,9 +10,9 @@
  *
  * Two bindings happen here, both because a Node run is a host:
  *
- * 1. **transformers' custom cache**, for the engines that load through it.
+ * 1. **transformers' custom cache**, for the providers that load through it.
  * 2. **The runtime seam's model fetcher** (`@proj-airi/onnx-runner-node`), for the
- *    engines that build their own session from a URL. The Node package cannot
+ *    providers that build their own session from a URL. The Node package cannot
  *    fetch a Hugging Face URL by itself and stay warm, so the host answers that
  *    URL from the same disk tree — which is also what makes a flowmdm or laya
  *    session cost a localhost read instead of a download.

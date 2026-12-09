@@ -3,12 +3,12 @@
  *
  * `./taxonomy` names the representations; this file says what value crosses the
  * seam for each of them, so a result's type follows from the modality that
- * produced it rather than from the engine that produced it.
+ * produced it rather than from the provider that produced it.
  *
  * Three are structural and live here — audio samples, a motion clip and a
  * normalized signal sample. The rest are native (`string`, `ImageData`,
  * `Float32Array`), `label` is the canonical floor a decider refines, and `video`
- * is uninhabited because no engine writes it yet.
+ * is uninhabited because no provider writes it yet.
  */
 
 import type { Modality } from './taxonomy'
@@ -28,7 +28,7 @@ export type Position = UnitInterval | -1
 /**
  * Decoded audio.
  *
- * This is already the wire shape of every audio engine — kokoro, moss and
+ * This is already the wire shape of every audio provider — kokoro, moss and
  * pocket-tts each stream `Float32Array` samples with a rate, and the WAV a caller
  * sees today is encoded by the client afterwards.
  */
@@ -58,19 +58,19 @@ export interface ModalityValue {
   text: string
   audio: AudioClip
   image: ImageData
-  /** No engine writes video: uninhabited, so the map stays total. */
+  /** No provider writes video: uninhabited, so the map stays total. */
   video: never
   vector: Float32Array
   motion: MotionClip
   /**
    * A bounded outcome. What one *is* belongs to the decider — a laya choice, a
    * guard outcome with its evidence — so the erased floor is `unknown` and an
-   * engine narrows it through its own stream parameter.
+   * provider narrows it through its own stream parameter.
    */
   label: unknown
   /**
    * A chat turn. The concrete shape is `ChatOutput` in `../chat`; the erased
-   * floor is `unknown` for the same reason `label` is — the engine names its own
+   * floor is `unknown` for the same reason `label` is — the provider names its own
    * value, and the directory never reads one.
    */
   chat: unknown

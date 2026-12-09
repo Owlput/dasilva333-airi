@@ -1,5 +1,5 @@
 /**
- * Needle 2 engine: a prompt or reasoning snippet in, one short piece of text out.
+ * Needle 2 provider: a prompt or reasoning snippet in, one short piece of text out.
  *
  * A probe is best-effort inside a deadline, so `null` is an answer, not a failure. It runs a
  * 14 MB WASM asset in its own worker rather than `GpuWorkerHost`.
@@ -7,24 +7,24 @@
 
 import type {
   ContractResult,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
   GenerateEvent,
   GenerateManifest,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
-import { fromGenerate, INFERENCE_ENGINE_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { fromGenerate, INFERENCE_PROVIDER_CONTRACT_VERSION, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 
 /** Which probe to run. */
 export type NeedleProbe = 'reaction' | 'pivot'
 
 /**
- * The one asset this engine loads, and the key the host's `needle` model store answers for.
+ * The one asset this provider loads, and the key the host's `needle` model store answers for.
  */
 export const NEEDLE_MODEL_ID = 'needle-2'
 
@@ -42,17 +42,17 @@ export async function isNeedleModelCached(): Promise<boolean> {
 export interface NeedleGenerateInput {
   probe: NeedleProbe
   text: string
-  /** Deadline; the engine answers `null` rather than holding the turn. */
+  /** Deadline; the provider answers `null` rather than holding the turn. */
   budgetMs?: number
 }
 
 /** What Needle declares before any of its code runs. */
-export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
+export const NEEDLE_PROVIDER_MANIFEST: GenerateManifest = {
   id: 'needle',
   kind: 'generate',
   name: 'Needle 2',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'text',
   shape: 'unary',
@@ -63,9 +63,9 @@ export const NEEDLE_ENGINE_MANIFEST: GenerateManifest = {
 }
 
 /** Needle as the app sees it: the contract members plus the asset questions a UI asks. */
-export interface NeedleEngine extends InferenceEngine<'text', NeedleGenerateInput> {
+export interface NeedleProvider extends InferenceProvider<'text', NeedleGenerateInput> {
   /** Prepare the asset; a fallback prepare answers `{ ok: true }` with `details.wasm: false`. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   /** Whether the asset is in CacheStorage, without loading it. */
   isCached: () => Promise<boolean>
   /** Whether a prepare is in flight. */
@@ -82,25 +82,25 @@ function createRequestId(): string {
   return `needle-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export function createNeedleEngine(): NeedleEngine {
+export function createNeedleProvider(): NeedleProvider {
   let isInitialized = false
   let isPreparingInternal = false
   let preparePromise: Promise<boolean> | null = null
   let activeProbes = 0
   let terminated = false
   // Settles an in-flight prepare when the worker itself fails, so pacing falls back
-  // to the rule engine immediately instead of waiting out the 60 s download timeout.
+  // to the rule provider immediately instead of waiting out the 60 s download timeout.
   let onWorkerFailure: (() => void) | null = null
 
   // The residency host, GPU half unused: needle runs WASM in its own worker. It owns
-  // spawn, the single `terminate()`, crash detection and restart backoff; the engine
+  // spawn, the single `terminate()`, crash detection and restart backoff; the provider
   // keeps its own prepare/generate bookkeeping. TTL is off — the 14 MB asset has no
   // unload-weights op here, so evicting an idle worker would only cost a re-download.
   const host = createGpuWorkerHost({
     modelId: 'needle',
     createWorker: () => {
       const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-      // A terminated engine that is asked to work again is a fresh one: the host
+      // A terminated provider that is asked to work again is a fresh one: the host
       // discarded the worker, so the phase is idle again.
       terminated = false
       // A worker whose script fails to load reports only here — no `message` ever
@@ -190,7 +190,7 @@ export function createNeedleEngine(): NeedleEngine {
           resolve(Boolean(data.ok))
         }
         else if (data.type === 'error') {
-          console.warn('[NeedleEngine] Worker prepare error:', data.message)
+          console.warn('[NeedleProvider] Worker prepare error:', data.message)
           // Fallback to ready state so pacing doesn't stall
           isInitialized = true
           cleanup()
@@ -214,7 +214,7 @@ export function createNeedleEngine(): NeedleEngine {
 
       // Safety timeout (e.g. 60s for download)
       timeoutId = setTimeout(() => {
-        console.warn('[NeedleEngine] Prepare timed out, marking fallback ready')
+        console.warn('[NeedleProvider] Prepare timed out, marking fallback ready')
         isInitialized = true
         cleanup()
         resolve(false)
@@ -224,7 +224,7 @@ export function createNeedleEngine(): NeedleEngine {
     return preparePromise
   }
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       throwIfAborted(options?.signal)
       const progress = options?.onProgress
@@ -299,7 +299,7 @@ export function createNeedleEngine(): NeedleEngine {
 
   function generate(
     input: NeedleGenerateInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): AsyncIterable<GenerateEvent<string | null>> {
     return streamFromProducer<string | null>(async () => {
       throwIfAborted(options?.signal)
@@ -337,7 +337,7 @@ export function createNeedleEngine(): NeedleEngine {
   }
 
   return {
-    manifest: NEEDLE_ENGINE_MANIFEST,
+    manifest: NEEDLE_PROVIDER_MANIFEST,
     activate,
     // An abstention has no text, and the modality value is a string: the erased
     // boundary reads it as empty, which is why callers do `|| null`.
@@ -357,10 +357,10 @@ export function createNeedleEngine(): NeedleEngine {
   }
 }
 
-let sharedNeedleEngine: NeedleEngine | null = null
+let sharedNeedleProvider: NeedleProvider | null = null
 
-/** The process-wide Needle engine; the worker spawns on first use. */
-export function getNeedleEngine(): NeedleEngine {
-  sharedNeedleEngine ??= createNeedleEngine()
-  return sharedNeedleEngine
+/** The process-wide Needle provider; the worker spawns on first use. */
+export function getNeedleProvider(): NeedleProvider {
+  sharedNeedleProvider ??= createNeedleProvider()
+  return sharedNeedleProvider
 }

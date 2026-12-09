@@ -8,7 +8,7 @@ import {
   downloadLayaModel,
   formatBytes,
   getLayaCacheSize,
-  getLayaEngine,
+  getLayaProvider,
   isLayaDownloaded,
   LAYA_HF_REPO,
   settle,
@@ -143,7 +143,7 @@ async function handleClearCache() {
   try {
     // Drop the worker-side session before the weights: a live session holds the
     // tensors, so clearing the cache alone would leave it running on deleted bytes.
-    const engine = await getLayaEngine()
+    const engine = await getLayaProvider()
     await engine.unload()
     await clearLayaCache()
     await checkCache()
@@ -220,7 +220,7 @@ async function handleRunDiagnostic() {
       throw new Error(`Invalid Questions JSON: ${e.message}`)
     }
 
-    const engine = await getLayaEngine()
+    const engine = await getLayaProvider()
     // The checkpoint is an activation choice; the decision names nothing. The engine
     // treats the same precision as already resident, so this is a no-op when it is.
     unwrapContractResult(await engine.activate({

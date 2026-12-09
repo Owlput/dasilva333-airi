@@ -10,7 +10,7 @@ import { settle } from '@proj-airi/inference-sdk/consume'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
-import { getNeedleEngine } from '../libs/inference'
+import { getNeedleProvider } from '../libs/inference'
 import { createThinkingAudioFingerprintParams } from '../libs/pacing/pacing-cache'
 import { PacingPlaybackBridge, resolveFillerCandidate } from '../libs/pacing/pacing-playback-bridge'
 import { TurnPacingCoordinator } from '../libs/pacing/turn-pacing-coordinator'
@@ -29,7 +29,7 @@ async function probeNeedle(input: NeedleGenerateInput): Promise<string | null> {
   try {
     // Needle's `null` abstention is folded to empty text at the erased boundary, so
     // the miss this function reports is that empty answer.
-    return (await settle(getNeedleEngine().invoke(input))) || null
+    return (await settle(getNeedleProvider().invoke(input))) || null
   }
   catch {
     return null

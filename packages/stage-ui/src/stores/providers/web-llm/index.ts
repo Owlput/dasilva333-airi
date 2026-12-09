@@ -1,9 +1,9 @@
-import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/engines/web-llm'
+import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/web-llm'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import { DEFAULT_WEB_LLM_MODEL } from '@proj-airi/inference-sdk/constants'
 
-import { getWebLlmEngine, settle, unwrapContractResult } from '../../../libs/inference'
+import { getWebLlmProvider, settle, unwrapContractResult } from '../../../libs/inference'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
 export interface WebLlmProviderConfig {
@@ -50,7 +50,7 @@ function messageText(content: unknown): string {
  * - A {@link ChatProvider} whose `chat()` yields an OpenAI-compatible endpoint;
  *   its `fetch` intercepts `/chat/completions`, forwards the OpenAI messages to
  *   the in-browser engine, and streams the model's output as SSE (or a single
- *   JSON body when `stream` is false) — see {@link getWebLlmEngine}.
+ *   JSON body when `stream` is false) — see {@link getWebLlmProvider}.
  *
  * Unlike web-rwkv (which templates messages into an RWKV "World" prompt),
  * WebLLM consumes OpenAI chat messages natively — the MLC engine applies the
@@ -70,7 +70,7 @@ export function createWebLlmChatProvider(config: WebLlmProviderConfig = {}): Cha
         // back to the provider's default curated model.
         const modelId = body.model?.trim() || defaultModelId
 
-        const engine = await getWebLlmEngine()
+        const engine = await getWebLlmProvider()
         // Activate on demand and re-activate when the requested model differs from
         // what's resident (the engine owns one model at a time).
         if (engine.state !== 'ready' || engine.loaded?.model !== modelId) {

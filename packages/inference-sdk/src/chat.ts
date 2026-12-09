@@ -6,19 +6,19 @@
  * than `text` with a wider value.
  *
  * One `invoke` is one generation and carries its history in `ChatRequest.messages`,
- * so a chat engine keeps nothing between calls. The end is the item marked `done`,
- * however many provider calls the engine made underneath. Data only: the engine
- * parses its provider's wire, and the SDK never parses or renders a tool call.
+ * so a chat provider keeps nothing between calls. The end is the item marked `done`,
+ * however many requests the service behind it answered. Data only: the provider
+ * parses that service's wire, and the SDK never parses or renders a tool call.
  */
 
-import type { EngineStream, InferenceEngine } from './engine-contract/stream'
+import type { InferenceProvider, ProviderStream } from './provider-contract/stream'
 
 import { settle } from './consume'
-import { InferenceContractError } from './engine-contract/lifecycle'
+import { InferenceContractError } from './provider-contract/lifecycle'
 
 /** One call the model asked the caller to run. */
 export interface ChatToolCall {
-  /** Provider id, or one the engine synthesized when the provider has none. */
+  /** Provider id, or one the provider synthesized when the provider has none. */
   id: string
   name: string
   /** JSON-encoded arguments, exactly as the model produced them. */
@@ -36,9 +36,9 @@ export interface ChatTool {
 /**
  * One piece of a message, tagged by the modality it carries.
  *
- * The image is a URL, a data URL or base64 — the value the local vision engines
+ * The image is a URL, a data URL or base64 — the value the local vision providers
  * take (`BlipConvertInput.imageUrl`), so nothing is decoded at the seam. A
- * modality gets a part when an engine can read it.
+ * modality gets a part when a provider can read it.
  */
 export type ChatContentPart
   = | { type: 'text', text: string }
@@ -49,7 +49,7 @@ export type ChatContentPart
  *
  * The same shape goes in and comes out: an assistant message that called tools is
  * appended to the next request's `messages`, and the tool results answer it by
- * `toolCallId`. The transcript is therefore the whole of a chat engine's memory.
+ * `toolCallId`. The transcript is therefore the whole of a chat provider's memory.
  */
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
@@ -104,8 +104,8 @@ export type ChatOutput
 /**
  * One generation's input: the model, and the conversation it reads.
  *
- * `model` is the static id the engine was registered for, not a setting — a
- * caller that passes another id is asserting something the engine does not honour.
+ * `model` is the static id the provider was registered for, not a setting — a
+ * caller that passes another id is asserting something the provider does not honour.
  */
 export interface ChatRequest {
   model: string
@@ -117,13 +117,13 @@ export interface ChatRequest {
 }
 
 /**
- * A chat engine: `writes: 'chat'`, one turn per invoke.
+ * A chat provider: `writes: 'chat'`, one turn per invoke.
  *
  * `In` and `V` are named here rather than left to `ModalityValue`, whose floor
- * for `chat` is `unknown` — the engine owns the concrete artifact, exactly like
+ * for `chat` is `unknown` — the provider owns the concrete artifact, exactly like
  * a decider owns its `label`.
  */
-export type ChatEngine = InferenceEngine<'chat', ChatRequest, ChatOutput>
+export type ChatProvider = InferenceProvider<'chat', ChatRequest, ChatOutput>
 
 /**
  * Drain a chat stream to the assistant message.
@@ -134,7 +134,7 @@ export type ChatEngine = InferenceEngine<'chat', ChatRequest, ChatOutput>
  * the stream still gets every tool call and the finish reason.
  */
 export async function settleChat(
-  stream: EngineStream<'chat', ChatOutput>,
+  stream: ProviderStream<'chat', ChatOutput>,
 ): Promise<ChatAssistantMessage> {
   const answer = await settle(stream)
 

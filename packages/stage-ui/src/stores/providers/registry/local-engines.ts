@@ -5,7 +5,7 @@ import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage
 import { detectWebGPU, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 import { computed } from 'vue'
 
-import { DEFAULT_LOCAL_VISION_MODEL, getLocalVisionEngine, LOCAL_VISION_MODELS, settle, unwrapContractResult } from '../../../libs/inference'
+import { DEFAULT_LOCAL_VISION_MODEL, getLocalVisionProvider, LOCAL_VISION_MODELS, settle, unwrapContractResult } from '../../../libs/inference'
 import { NativeAI } from '../../../libs/native-ai'
 import { createAppleCoreAIChatProvider, DEFAULT_APPLE_CORE_AI_MODEL } from '../apple-core-ai'
 import { createMoondreamChatProvider } from '../moondream'
@@ -192,7 +192,7 @@ export const localEngineMetadata: Record<string, ProviderMetadata> = {
     createProvider: async (config) => {
       // The engine is owned by the directory, not per provider: one instance
       // means one worker, and `terminate` below is a host respawn, not a leak.
-      const engine = getLocalVisionEngine()
+      const engine = getLocalVisionProvider()
       return {
         captionImage: async (url: string, opts?: any) => settle(engine.invoke(
           {

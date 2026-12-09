@@ -78,7 +78,7 @@ describe('status sinks', () => {
   it('is a no-op, not a throw, when the host has no sinks', async () => {
     const { removeInferenceStatus, updateInferenceStatus } = await loadRuntime()
 
-    // A host that configured nothing still runs the engines: the adapters call
+    // A host that configured nothing still runs the providers: the adapters call
     // these unconditionally and must not have to guard.
     expect(() => updateInferenceStatus('whisper', { state: 'ready' })).not.toThrow()
     expect(() => removeInferenceStatus('whisper')).not.toThrow()

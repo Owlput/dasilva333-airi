@@ -1,5 +1,5 @@
 /**
- * Attention Ecology Guard engine: one captured frame in, one `BASELINE` | `IGNORE` | `NOTE` |
+ * Attention Ecology Guard provider: one captured frame in, one `BASELINE` | `IGNORE` | `NOTE` |
  * `PROMOTE` out, with the evidence the decision was made on — hash, CLIP, OCR and caption are
  * internals of this decider, and `statefulness: 'session'` compares each frame with the previous.
  */
@@ -8,26 +8,26 @@ import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contr
 import type {
   ContractResult,
   DecideManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { attentionGuardLoadEvent, attentionGuardProcessEvent, attentionGuardUnloadEvent, consumeLoadStream, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
 /** What activation may select: `enableVlm` primes the caption stage; the cascade itself is fixed. */
-export interface AttentionGuardActivationOptions extends EngineActivationOptions {
+export interface AttentionGuardActivationOptions extends ProviderActivationOptions {
   /** Prime Moondream2 so a promoted tick can be captioned. */
   enableVlm?: boolean
 }
@@ -54,12 +54,12 @@ export interface AttentionGuardLoadedModel {
 }
 
 /** What the guard declares: one cascade, one model id, and `sampled` — a promoted tick is captioned. */
-export const ATTENTION_GUARD_ENGINE_MANIFEST: DecideManifest = {
+export const ATTENTION_GUARD_PROVIDER_MANIFEST: DecideManifest = {
   id: 'attention-guard',
   kind: 'decide',
   name: 'Attention Ecology Guard',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['image'],
   writes: 'label',
   shape: 'unary',
@@ -73,16 +73,16 @@ const LOAD_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_LOAD
 const PROCESS_TIMEOUT = TIMEOUTS.ATTENTION_GUARD_PROCESS
 
 /** The guard as the app sees it: the contract members plus its lifecycle state. */
-export interface AttentionGuardEngine extends InferenceEngine<'label', AttentionGuardDecideInput, AttentionGuardProcessResult> {
+export interface AttentionGuardProvider extends InferenceProvider<'label', AttentionGuardDecideInput, AttentionGuardProcessResult> {
   /** Load the cascade. `enableVlm` primes the caption stage; there is no model id. */
-  activate: (options?: AttentionGuardActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: AttentionGuardActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   /** Drop the worker-side sessions, keeping the client for a later activation. */
   unload: () => Promise<ContractResult<void>>
-  /** The load this engine settled on, or null before the first successful activation. */
+  /** The load this provider settled on, or null before the first successful activation. */
   readonly loaded: AttentionGuardLoadedModel | null
   /** Lifecycle phase; a decision in flight is `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
@@ -97,7 +97,7 @@ function createAttentionGuardRpc(worker: Worker) {
 
 type AttentionGuardRpc = ReturnType<typeof createAttentionGuardRpc>
 
-export function createAttentionGuardEngine(): AttentionGuardEngine {
+export function createAttentionGuardProvider(): AttentionGuardProvider {
   let loaded: AttentionGuardLoadedModel | null = null
   // The last successful activation, replayed by decide() when a crash/restart
   // left the worker bare.
@@ -114,7 +114,7 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
   })
 
   /** The activation itself, throwing; `activate` reports the failure instead. */
-  async function activateOrThrow(options?: AttentionGuardActivationOptions): Promise<EngineActivationReport> {
+  async function activateOrThrow(options?: AttentionGuardActivationOptions): Promise<ProviderActivationReport> {
     // The catalog publishes the one cascade under its own id. That id is the
     // default by another name; any *other* id would be asking for a model the
     // guard does not have.
@@ -175,7 +175,7 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
     })
   }
 
-  async function activate(options?: AttentionGuardActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: AttentionGuardActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       return { ok: true, value: await activateOrThrow(options) }
     }
@@ -189,7 +189,7 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
 
   async function decide(
     input: AttentionGuardDecideInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<AttentionGuardProcessResult>> {
     try {
       throwIfAborted(options?.signal)
@@ -281,7 +281,7 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
   }
 
   return {
-    manifest: ATTENTION_GUARD_ENGINE_MANIFEST,
+    manifest: ATTENTION_GUARD_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'label', AttentionGuardDecideInput, AttentionGuardProcessResult>(decide),
     unload,
@@ -292,10 +292,10 @@ export function createAttentionGuardEngine(): AttentionGuardEngine {
   }
 }
 
-let sharedEngine: AttentionGuardEngine | null = null
+let sharedProvider: AttentionGuardProvider | null = null
 
-/** The process-wide attention guard engine; the worker spawns on first use. */
-export function getAttentionGuardEngine(): AttentionGuardEngine {
-  sharedEngine ??= createAttentionGuardEngine()
-  return sharedEngine
+/** The process-wide attention guard provider; the worker spawns on first use. */
+export function getAttentionGuardProvider(): AttentionGuardProvider {
+  sharedProvider ??= createAttentionGuardProvider()
+  return sharedProvider
 }

@@ -86,7 +86,7 @@ defineStreamInvokeHandler(context, pocketTtsLoadEvent, toStreamHandler<LoadModel
   const sessions = await getOrLoadPocketSessions(activeLanguage)
 
   isLoaded = true
-  console.info('[Pocket Worker] Pocket TTS engine successfully initialized & ready.')
+  console.info('[Pocket Worker] Pocket TTS provider successfully initialized & ready.')
 
   emit({
     kind: 'ready',

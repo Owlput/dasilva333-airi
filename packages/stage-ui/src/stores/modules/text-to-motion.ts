@@ -2,7 +2,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { VRMAMotionSpec } from '../../utils/vrmaSchema'
 
-import { DEFAULT_FLOWMDM_STEPS, exportFlowMDMToVRMA, getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { DEFAULT_FLOWMDM_STEPS, exportFlowMDMToVRMA, getFlowMdmProvider } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
@@ -91,7 +91,7 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
       // why a generation can no longer wedge the UI thread mid-diffusion. The
       // stage log arrives through `onProgress`: a `progress` event carries no
       // artifact, so it is not one of the stream's items.
-      const features = (await settle(getFlowMdmEngine().invoke({ prompt, seqLen, numSteps }, {
+      const features = (await settle(getFlowMdmProvider().invoke({ prompt, seqLen, numSteps }, {
         onProgress: (progress) => {
           // The engine normalizes the worker's log lines and DDIM steps into one
           // progress stream: a log line is a message with no percentage.

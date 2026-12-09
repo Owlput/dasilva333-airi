@@ -26,16 +26,16 @@
  * the round trip.
  */
 
-import { getKokoroEngine } from '@proj-airi/inference-kokoro'
+import { getKokoroProvider } from '@proj-airi/inference-kokoro'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
-import { getWhisperEngine } from '@proj-airi/inference-transformers/whisper/client'
+import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
+import { getWhisperProvider } from '@proj-airi/inference-transformers/whisper/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText, preserveWav } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
 import { decodeWav, peak, resample } from './support/fixtures'
 import { gpuFacts } from './support/gpu'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -50,28 +50,28 @@ if (!gpu.available) {
   // this graph. Pinned so the fix (or an ORT upgrade) announces itself.
   describe('whisper on the wasm execution provider', () => {
     it.fails('creates a session for the merged decoder', async () => {
-      const engine = await getWhisperEngine()
-      expectOk(await engine.activate({ model: 'onnx-community/whisper-tiny' }), 'activate whisper-tiny')
+      const provider = await getWhisperProvider()
+      expectOk(await provider.activate({ model: 'onnx-community/whisper-tiny' }), 'activate whisper-tiny')
     })
   })
 }
 else {
   describe('the kokoro -> whisper round trip', () => {
-    let whisper: Awaited<ReturnType<typeof getWhisperEngine>>
-    let kokoro: Awaited<ReturnType<typeof getKokoroEngine>>
+    let whisper: Awaited<ReturnType<typeof getWhisperProvider>>
+    let kokoro: Awaited<ReturnType<typeof getKokoroProvider>>
     let transcript = ''
     let pcm: Float32Array
 
     beforeAll(async () => {
       const startedAt = Date.now()
 
-      whisper = await getWhisperEngine()
+      whisper = await getWhisperProvider()
       const whisperActivation = expectOk(
         await whisper.activate({ model: 'onnx-community/whisper-tiny' }),
         'activate whisper-tiny',
       )
 
-      kokoro = await getKokoroEngine()
+      kokoro = await getKokoroProvider()
       const kokoroActivation = expectOk(await kokoro.activate({ model: 'q8' }), 'activate kokoro')
       const speechBuffer = encodeWav(await settle(kokoro.invoke({ text: SENTENCE, voice: 'af_heart' })))
       const speech = decodeWav(speechBuffer)
@@ -105,7 +105,7 @@ else {
       expect(peak(pcm)).toBeGreaterThan(0.01)
     })
 
-    it('leaves both engines resident and ready', () => {
+    it('leaves both providers resident and ready', () => {
       expect(whisper.state).toBe('ready')
       expect(kokoro.state).toBe('ready')
     })

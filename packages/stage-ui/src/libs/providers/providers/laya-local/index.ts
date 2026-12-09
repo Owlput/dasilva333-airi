@@ -2,7 +2,7 @@ import type { System1Response } from '../../types'
 
 import { z } from 'zod'
 
-import { downloadLayaModel, getLayaEngine, settle, unwrapContractResult } from '../../../inference'
+import { downloadLayaModel, getLayaProvider, settle, unwrapContractResult } from '../../../inference'
 import { defineProvider } from '../registry'
 
 const layaLocalConfigSchema = z.object({
@@ -33,7 +33,7 @@ export const providerLayaLocal = defineProvider<LayaLocalConfig>({
   createProvider(config) {
     return {
       systemOne: async (state: string | object, questions: Record<string, any>, model?: string): Promise<System1Response> => {
-        const engine = await getLayaEngine()
+        const engine = await getLayaProvider()
         // The checkpoint is an activation choice, not an invoke option: ask for it,
         // and the engine reloads only when it differs from what is resident (it
         // treats the same precision as a no-op). The decision itself names nothing.

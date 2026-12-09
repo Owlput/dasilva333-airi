@@ -1,7 +1,7 @@
 /**
  * Background removal (MODNet), end to end.
  *
- * The smallest real model in the repository (25.9 MB) and the only engine whose
+ * The smallest real model in the repository (25.9 MB) and the only provider whose
  * input and output are both pixels, which makes it the one place where the
  * promise of the `convert` kind can be checked directly: the same information,
  * in another representation. What has to hold is narrow and checkable —the
@@ -14,27 +14,27 @@
  */
 
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { createBackgroundRemovalEngine } from '@proj-airi/inference-transformers/background-removal/client'
+import { createBackgroundRemovalProvider } from '@proj-airi/inference-transformers/background-removal/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveImageData } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
 import { subjectCanvas, toImageData } from './support/fixtures'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
-const engine = createBackgroundRemovalEngine()
+const provider = createBackgroundRemovalProvider()
 
 let input: ImageData
 let output: ImageData
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await engine.activate(), 'activate modnet')
+  const activation = expectOk(await provider.activate(), 'activate modnet')
   stamp(`modnet ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   input = toImageData(subjectCanvas(256, 256))
-  output = await settle(engine.invoke(input))
+  output = await settle(provider.invoke(input))
   stamp('matte produced', startedAt)
   await preserveImageData('background-removal', 'subject', output)
 })
@@ -48,7 +48,7 @@ describe('modnet', () => {
   })
 
   it('passes the colour through and replaces only the alpha', () => {
-    // The engine's contract is "the same image, matted": a converter that
+    // The provider's contract is "the same image, matted": a converter that
     // re-encoded or resampled the colour would break compositing downstream.
     for (let index = 0; index < 4 * 97; index++) {
       const pixel = index * 37 % (input.data.length / 4)
@@ -83,7 +83,7 @@ describe('modnet', () => {
     // The client copies the buffer before transferring it, so a second call sees
     // the same input; if it transferred the caller's array the next read would
     // return zeros.
-    const again = await settle(engine.invoke(input))
+    const again = await settle(provider.invoke(input))
 
     expect(input.data[0]).toBe(output.data[0])
     expect(again.data.length).toBe(output.data.length)

@@ -39,7 +39,7 @@ export function describeNodeDevice(): string {
  * `NODE_DEVICE_OPTIONS` is transformers' vocabulary (`device: 'dml'`); the Node
  * entry of `@proj-airi/onnx-runner` takes `{ name, deviceId }`. Both values come
  * from the one `resolveExecutionProviders()` call above, so the transformers half
- * of the lane and the engines that build sessions themselves cannot end up
+ * of the lane and the providers that build sessions themselves cannot end up
  * naming different adapters.
  */
 export const NODE_ACCELERATED_PROVIDER = resolved.sessionOptions?.executionProviders[0] ?? null

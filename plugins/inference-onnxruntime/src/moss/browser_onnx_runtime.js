@@ -1437,7 +1437,7 @@ const BrowserOnnxTtsRuntime = class {
   async ensureOrtConfigured() {
     // Artifacts, SIMD and proxy come from the shared runner so the wasm matches
     // the runtime. The thread count stays MOSS's own: it is derived from this
-    // engine's configuration, not from the host's core count.
+    // provider's configuration, not from the host's core count.
     ort.configureOrt()
     ort.env.wasm.numThreads = this.getEffectiveThreadCount()
   }

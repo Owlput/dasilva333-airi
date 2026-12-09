@@ -8,12 +8,12 @@
  * - **A secure context.** Cache Storage, OPFS and WebGPU all require one; the dev
  *   server binds `127.0.0.1`, which counts. WebLLM caches weights in Cache
  *   Storage, Web-RWKV keeps its `.prefab` in OPFS, and without a secure context
- *   those engines fail in ways that look like model bugs.
+ *   those providers fail in ways that look like model bugs.
  * - **`navigator.gpu`, with or without an adapter.** The object exists in both
  *   browser builds; the adapter only in the full Chromium one. Which of the two
- *   this run has decides whether the WebGPU-only engines run or skip, so it is
+ *   this run has decides whether the WebGPU-only providers run or skip, so it is
  *   reported loudly and asserted as a fact rather than inferred later from a
- *   confusing engine error.
+ *   confusing provider error.
  */
 
 import { RawImage } from '@huggingface/transformers'
@@ -26,7 +26,7 @@ import { gpuFacts } from './support/gpu'
 const gpu = gpuFacts()
 
 describe('the test browser', () => {
-  it('is a secure context with the storage engines keep weights in', async () => {
+  it('is a secure context with the storage providers keep weights in', async () => {
     expect(globalThis.isSecureContext).toBe(true)
     expect(typeof caches).toBe('object')
 
@@ -36,7 +36,7 @@ describe('the test browser', () => {
 
   it('exposes WebGPU, and says whether it has an adapter', () => {
     // Both halves are load-bearing: the object is always there, the adapter is
-    // what the engine suites gate on.
+    // what the provider suites gate on.
     expect((navigator as unknown as { gpu?: unknown }).gpu).toBeDefined()
 
     console.info(
@@ -46,11 +46,11 @@ describe('the test browser', () => {
     )
   })
 
-  it('reports the adapter through the SDK probe that engines read, not a second copy', async () => {
+  it('reports the adapter through the SDK probe that providers read, not a second copy', async () => {
     // Every decision above the probe — WebLLM's q4f16 ids, Kokoro's
     // `fp16-webgpu` default — reads this report rather than re-asking
     // `navigator.gpu`, so a disagreement with the raw probe would silently change
-    // which weights an engine requests.
+    // which weights a provider requests.
     const capabilities = await probeDeviceCapabilities()
 
     expect(capabilities.webgpu).toBe(gpu.available)
@@ -68,7 +68,7 @@ describe('the test browser', () => {
   it('can store a model-sized blob in Cache Storage', async () => {
     // Laya stores its 414 MB ONNX file in `laya-cache`, WebLLM its weight shards,
     // and transformers every artefact it downloads. If the origin's quota is
-    // smaller than one model, those engines fail at `cache.put` with "Unexpected
+    // smaller than one model, those providers fail at `cache.put` with "Unexpected
     // internal error" —which looks like a broken model, so it is worth asserting
     // the capability directly.
     const estimate = await navigator.storage.estimate()
@@ -85,7 +85,7 @@ describe('the test browser', () => {
       expect(stored).toBeDefined()
       expect((await stored!.arrayBuffer()).byteLength).toBe(size)
 
-      // Where the ceiling actually is decides which engines can cache at all:
+      // Where the ceiling actually is decides which providers can cache at all:
       // Laya writes one 414 MB entry, and MLC shards are deliberately under
       // 128 MB each.
       for (const megabytes of [128, 200, 414]) {
@@ -108,7 +108,7 @@ describe('the test browser', () => {
 
   it('decodes a PNG into pixels', () => {
     // The primitives every image path depends on, asserted directly so a broken
-    // canvas or `createImageBitmap` is never mistaken for a broken engine.
+    // canvas or `createImageBitmap` is never mistaken for a broken provider.
     const fromCanvas = RawImage.fromCanvas(subjectCanvas(512, 512))
     expect(fromCanvas.width).toBe(512)
     expect(fromCanvas.height).toBe(512)
@@ -117,9 +117,9 @@ describe('the test browser', () => {
   })
 
   it('decodes a PNG *URL* into a RawImage the same size', async () => {
-    // The two engines that read an image from a URL (`blip`, `moondream`) call
+    // The two providers that read an image from a URL (`blip`, `moondream`) call
     // `RawImage.fromURL`, and this used to return a RawImage of 0x0: the pixels
-    // were decoded (1,048,576 bytes) but the dimensions were lost, so the engine
+    // were decoded (1,048,576 bytes) but the dimensions were lost, so the provider
     // built a zero-sized `ImageData` and threw
     // `IndexSizeError: The source width is zero`. The cause was ours, not the
     // library's: `patches/@huggingface__transformers.patch` closed the

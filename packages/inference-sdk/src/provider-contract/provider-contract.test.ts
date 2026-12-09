@@ -1,6 +1,6 @@
 import type { AudioClip } from './artifacts'
 import type { ConvertManifest } from './manifest'
-import type { InferenceEngine } from './stream'
+import type { InferenceProvider } from './stream'
 
 import { describe, expect, it } from 'vitest'
 
@@ -11,7 +11,7 @@ import {
   toContractFailure,
   unwrapContractResult,
 } from './lifecycle'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, isCompatibleEngineManifest } from './manifest'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, isCompatibleProviderManifest } from './manifest'
 import { unary } from './stream'
 
 const requirements = { worker: true }
@@ -21,8 +21,8 @@ function stubManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest
     id: 'stub-tts',
     kind: 'convert',
     name: 'Stub TTS',
-    engineVersion: '0.0.0',
-    contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+    providerVersion: '0.0.0',
+    contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
     reads: ['text'],
     writes: 'audio',
     shape: 'unary',
@@ -35,13 +35,13 @@ function stubManifest(overrides: Partial<ConvertManifest> = {}): ConvertManifest
 }
 
 /**
- * An engine that answers one clip, without a worker of its own.
+ * A provider that answers one clip, without a worker of its own.
  *
- * The kind is only a manifest field now, so an `InferenceEngine` needs nothing
+ * The kind is only a manifest field now, so an `InferenceProvider` needs nothing
  * kind-shaped to be one: `invoke` is the whole surface, and `unary` is how an
- * engine whose answer is one value gets there.
+ * provider whose answer is one value gets there.
  */
-function stubEngine(overrides: Partial<ConvertManifest> = {}): InferenceEngine<'audio', string> {
+function stubProvider(overrides: Partial<ConvertManifest> = {}): InferenceProvider<'audio', string> {
   return {
     manifest: stubManifest(overrides),
     activate: async (options) => {
@@ -57,18 +57,18 @@ function stubEngine(overrides: Partial<ConvertManifest> = {}): InferenceEngine<'
   }
 }
 
-describe('engine contract', () => {
+describe('provider contract', () => {
   it('refuses a manifest built against another contract minor', () => {
     const manifest = stubManifest()
 
-    expect(isCompatibleEngineManifest(manifest)).toBe(true)
-    expect(isCompatibleEngineManifest({ ...manifest, contractVersion: { major: 0, minor: 2, patch: 0 } })).toBe(false)
-    expect(isCompatibleEngineManifest({ ...manifest, contractVersion: { major: 1, minor: 0, patch: 0 } })).toBe(false)
+    expect(isCompatibleProviderManifest(manifest)).toBe(true)
+    expect(isCompatibleProviderManifest({ ...manifest, contractVersion: { major: 0, minor: 2, patch: 0 } })).toBe(false)
+    expect(isCompatibleProviderManifest({ ...manifest, contractVersion: { major: 1, minor: 0, patch: 0 } })).toBe(false)
   })
 
   it('activates against a catalog model id and reports what is resident', async () => {
-    const activated = await stubEngine().activate!({ model: 'fp16-webgpu' })
-    const refused = await stubEngine().activate!({ model: 'missing' })
+    const activated = await stubProvider().activate!({ model: 'fp16-webgpu' })
+    const refused = await stubProvider().activate!({ model: 'missing' })
 
     expect(activated).toEqual({ ok: true, value: { model: 'fp16-webgpu' } })
     expect(refused.ok).toBe(false)
@@ -85,7 +85,7 @@ describe('engine contract', () => {
     expect(toContractFailure(new Error('inference: stream idle timeout')).code).toBe('TIMEOUT')
     expect(toContractFailure(new Error('Unsupported model type: moondream1'), 'load').code).toBe('LOAD_FAILED')
     expect(toContractFailure(new Error('cannot transcribe'), 'inference').code).toBe('INFERENCE_FAILED')
-    // The default phase is inference: an engine that could not answer a call.
+    // The default phase is inference: a provider that could not answer a call.
     expect(toContractFailure(new Error('something odd'))).toEqual({
       behavior: 'stop',
       code: 'INFERENCE_FAILED',

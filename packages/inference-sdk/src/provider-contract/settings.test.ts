@@ -1,29 +1,29 @@
-import type { EngineSettingsDeclaration } from './settings'
+import type { ProviderSettingsDeclaration } from './settings'
 
 import { describe, expect, it } from 'vitest'
 
 import { readConfigValues } from './settings'
 
-/** The shape a remote chat engine's knobs actually take. */
-const declaration: EngineSettingsDeclaration = {
+/** The shape a remote chat provider's knobs actually take. */
+const declaration: ProviderSettingsDeclaration = {
   fields: [
     {
       id: 'reasoningEffort',
-      label: 'settings.engine.reasoningEffort',
+      label: 'settings.provider.reasoningEffort',
       kind: 'select',
       options: [
-        { value: 'low', label: 'settings.engine.reasoningEffort.low' },
-        { value: 'high', label: 'settings.engine.reasoningEffort.high' },
+        { value: 'low', label: 'settings.provider.reasoningEffort.low' },
+        { value: 'high', label: 'settings.provider.reasoningEffort.high' },
       ],
       default: 'low',
     },
-    { id: 'numCtx', label: 'settings.engine.numCtx', kind: 'number', integer: true, min: 512, max: 131072, default: 8192 },
-    { id: 'beta', label: 'settings.engine.beta', kind: 'boolean', default: false },
-    { id: 'prefix', label: 'settings.engine.prefix', kind: 'string', pattern: '^[a-z]+$', maxLength: 8 },
+    { id: 'numCtx', label: 'settings.provider.numCtx', kind: 'number', integer: true, min: 512, max: 131072, default: 8192 },
+    { id: 'beta', label: 'settings.provider.beta', kind: 'boolean', default: false },
+    { id: 'prefix', label: 'settings.provider.prefix', kind: 'string', pattern: '^[a-z]+$', maxLength: 8 },
   ],
 }
 
-describe('engine settings', () => {
+describe('provider settings', () => {
   it('fills defaults and coerces what a form produced', () => {
     const { values, issues } = readConfigValues(declaration, { numCtx: '4096', beta: 'on', prefix: 'abc' })
 
@@ -40,8 +40,8 @@ describe('engine settings', () => {
   })
 
   it('requires what a field says is required', () => {
-    const required: EngineSettingsDeclaration = {
-      fields: [{ id: 'apiBase', label: 'settings.engine.apiBase', kind: 'string', required: true }],
+    const required: ProviderSettingsDeclaration = {
+      fields: [{ id: 'apiBase', label: 'settings.provider.apiBase', kind: 'string', required: true }],
     }
 
     const { values, issues } = readConfigValues(required, {})
@@ -76,17 +76,17 @@ describe('engine settings', () => {
 
   it('validates a default like a supplied value', () => {
     const { issues } = readConfigValues({
-      fields: [{ id: 'numCtx', label: 'settings.engine.numCtx', kind: 'number', min: 512, default: 100 }],
+      fields: [{ id: 'numCtx', label: 'settings.provider.numCtx', kind: 'number', min: 512, default: 100 }],
     }, {})
 
     expect(issues).toMatchObject([{ field: 'numCtx', code: 'BELOW_MIN' }])
   })
 
   it('does not throw while drawing a form when the declaration itself is broken', () => {
-    // The engine's own malformed pattern is its bug, not the host's: a form must
-    // still render. The engine's suite is where that declaration should fail.
+    // The provider's own malformed pattern is its bug, not the host's: a form must
+    // still render. The provider's suite is where that declaration should fail.
     const { issues } = readConfigValues({
-      fields: [{ id: 'prefix', label: 'settings.engine.prefix', kind: 'string', pattern: '(' }],
+      fields: [{ id: 'prefix', label: 'settings.provider.prefix', kind: 'string', pattern: '(' }],
     }, { prefix: 'abc' })
 
     expect(issues).toEqual([])

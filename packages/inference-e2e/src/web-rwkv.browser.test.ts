@@ -1,7 +1,7 @@
 /**
  * Web-RWKV, end to end.
  *
- * RWKV-7 is an RNN rather than a transformer, and this engine talks to it through
+ * RWKV-7 is an RNN rather than a transformer, and this provider talks to it through
  * `@cryscan/web-rwkv-wasm` with weights in a custom `.prefab` container kept in
  * OPFS. Two things make it worth its own suite:
  *
@@ -14,12 +14,12 @@
  *   of range requests.
  */
 
-import { createWebRwkvEngine, WEB_RWKV_ENGINE_MANIFEST } from '@proj-airi/inference-web-rwkv/web-rwkv/client'
+import { createWebRwkvProvider, WEB_RWKV_PROVIDER_MANIFEST } from '@proj-airi/inference-web-rwkv/web-rwkv/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveText } from './support/artifacts'
-import { collectStream, expectOk, stamp } from './support/engine'
 import { gpuFacts, gpuSkipReason } from './support/gpu'
+import { collectStream, expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -30,11 +30,11 @@ const skip = gpuSkipReason(gpu, 'adapter')
 const MODEL_ID = 'https://huggingface.co/DanielClough/rwkv7-g1-safetensors/resolve/main/rwkv7-g1d-0.4b-20260210-ctx8192.safetensors'
 
 describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, () => {
-  const engine = createWebRwkvEngine()
+  const provider = createWebRwkvProvider()
   let run: Awaited<ReturnType<typeof collect>>
 
   async function collect() {
-    return collectStream(onProgress => engine.invoke({
+    return collectStream(onProgress => provider.invoke({
       prompt: 'User: Say hello in one short sentence.\n\nAssistant:',
       maxTokens: 24,
       temperature: 0.8,
@@ -48,7 +48,7 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
   beforeAll(async () => {
     const startedAt = Date.now()
     const activation = expectOk(
-      await engine.activate({ model: MODEL_ID, quantization: 'nf4' }),
+      await provider.activate({ model: MODEL_ID, quantization: 'nf4' }),
       'activate rwkv 0.4b nf4',
     )
     stamp(`web-rwkv ready: ${JSON.stringify(activation.details)}`, startedAt)
@@ -59,14 +59,14 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
   }, 2_400_000)
 
   it('declares itself a generator that needs WebGPU and OPFS', () => {
-    expect(WEB_RWKV_ENGINE_MANIFEST.kind).toBe('generate')
-    expect(WEB_RWKV_ENGINE_MANIFEST.requirements.webgpu).toBe(true)
-    expect(WEB_RWKV_ENGINE_MANIFEST.requirements.opfs).toBe(true)
+    expect(WEB_RWKV_PROVIDER_MANIFEST.kind).toBe('generate')
+    expect(WEB_RWKV_PROVIDER_MANIFEST.requirements.webgpu).toBe(true)
+    expect(WEB_RWKV_PROVIDER_MANIFEST.requirements.opfs).toBe(true)
   })
 
   it('resolved the catalog id to a prefab and kept the quantisation it asked for', () => {
-    expect(engine.loaded?.quantization).toBe('nf4')
-    expect(engine.loaded?.source).toMatch(/\.prefab$/)
+    expect(provider.loaded?.quantization).toBe('nf4')
+    expect(provider.loaded?.source).toMatch(/\.prefab$/)
   })
 
   it('streams tokens and reports the joined answer', () => {
@@ -86,7 +86,7 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
   it('re-loads from its own OPFS cache without downloading again', async () => {
     // A second activation of the same model is a no-op that reuses the cached
     // prefab; it must not re-fetch, and it must not corrupt the resident session.
-    const second = expectOk(await engine.activate({ model: MODEL_ID, quantization: 'nf4' }), 're-activate from cache')
+    const second = expectOk(await provider.activate({ model: MODEL_ID, quantization: 'nf4' }), 're-activate from cache')
     expect(second.model).toBe(MODEL_ID)
 
     const again = await collect()

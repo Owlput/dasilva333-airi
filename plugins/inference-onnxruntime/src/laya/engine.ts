@@ -1,13 +1,13 @@
 /**
  * Laya (System-1) cache utilities.
  *
- * The engine itself lives in `./client` (`getLayaEngine()`, an
- * `InferenceEngine<'label'>`: `activate` + `invoke`). What stays here is what
+ * The provider itself lives in `./client` (`getLayaProvider()`, an
+ * `InferenceProvider<'label'>`: `activate` + `invoke`). What stays here is what
  * belongs to the app rather than
- * to the engine: the CacheStorage download, the cache probes and the file names
+ * to the provider: the CacheStorage download, the cache probes and the file names
  * a settings page shows. The historical session shims (`loadLayaSession`,
  * `runLayaSystemOne`, `resetLayaSession`, `terminateLayaWorker`, the no-op ORT
- * configurator) are gone — every caller uses the engine now, and none of them
+ * configurator) are gone — every caller uses the provider now, and none of them
  * needs a second path to the same worker.
  *
  * The bytes go through the host's `laya` model store rather than through
@@ -128,7 +128,7 @@ export async function downloadLayaModel(options?: {
       if (fileName.endsWith('.onnx')) {
         const size = await responseSize(cached)
         if (size < LAYA_MODEL_MIN_BYTES) {
-          console.warn(`[LayaEngine] Existing cache entry for ${fileName} is truncated (${size} bytes). Evicting...`)
+          console.warn(`[LayaProvider] Existing cache entry for ${fileName} is truncated (${size} bytes). Evicting...`)
           await target.clear(fileUrl)
         }
         else {

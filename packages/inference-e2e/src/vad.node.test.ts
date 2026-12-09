@@ -21,9 +21,9 @@ import type { PreTrainedModel } from '@huggingface/transformers'
 import { AutoModel, Tensor } from '@huggingface/transformers'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { stamp } from './support/engine'
 import { frames, peak, silence, speechLikeSignal } from './support/fixtures'
 import { NODE_DEVICE_OPTIONS } from './support/node-device'
+import { stamp } from './support/provider'
 
 const MODEL_ID = 'onnx-community/silero-vad'
 const SAMPLE_RATE = 16_000

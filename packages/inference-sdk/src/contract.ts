@@ -25,8 +25,8 @@
 
 import type { GenerateOptions } from 'kokoro-js'
 
-import type { WebLlmGenerateChunk, WebLlmGenerateRequest, WebLlmLoadRequest } from './engines/web-llm'
 import type { ProgressPayload } from './protocol'
+import type { WebLlmGenerateChunk, WebLlmGenerateRequest, WebLlmLoadRequest } from './providers/web-llm'
 
 import { defineInvokeEventa } from '@moeru/eventa'
 
@@ -78,7 +78,7 @@ export type LoadStreamItem
   = | { kind: 'progress', payload: ProgressPayload }
     | { kind: 'ready', info: ModelReadyInfo }
 
-// Polyfill ReadableStream.prototype[Symbol.asyncIterator] for mobile WebKit engines
+// Polyfill ReadableStream.prototype[Symbol.asyncIterator] for mobile WebKit providers
 if (typeof ReadableStream !== 'undefined' && !(Symbol.asyncIterator in ReadableStream.prototype)) {
   (ReadableStream.prototype as any)[Symbol.asyncIterator] = function (this: any) {
     const reader = this.getReader()

@@ -9,11 +9,11 @@ import { stripMarkers, stripPacingEnvelopes } from '../../../../../../composable
 import { useLocalVoiceClone } from '../../../../../../composables/use-local-voice-clone'
 import { getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroEngine, unwrapContractResult } from '../../../../../../libs/inference'
+import { getKokoroProvider, unwrapContractResult } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
-import { getMossEngineInstance } from '../../../../../../stores/providers/moss-audio-utils'
-import { getPocketTtsEngineInstance } from '../../../../../../stores/providers/pocket-audio-utils'
+import { getMossProvider } from '../../../../../../stores/providers/moss-audio-utils'
+import { getPocketTtsProvider } from '../../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -644,15 +644,15 @@ async function checkEngineReadiness() {
   const normId = normalizeProviderId(selectedProvider.value)
   try {
     if (normId === 'pocket-tts-local') {
-      const adapter = await getPocketTtsEngineInstance()
+      const adapter = await getPocketTtsProvider()
       isEngineReady.value = adapter.state === 'ready'
     }
     else if (normId === 'kokoro-local') {
-      const engine = await getKokoroEngine()
+      const engine = await getKokoroProvider()
       isEngineReady.value = engine.state === 'ready'
     }
     else if (normId === 'moss-nano-local') {
-      const adapter = await getMossEngineInstance()
+      const adapter = await getMossProvider()
       isEngineReady.value = adapter.state === 'ready'
     }
     else {
@@ -677,7 +677,7 @@ async function activateAndDownloadEngine() {
     const normId = normalizeProviderId(selectedProvider.value)
 
     if (normId === 'pocket-tts-local') {
-      const adapter = await getPocketTtsEngineInstance()
+      const adapter = await getPocketTtsProvider()
       unwrapContractResult(await adapter.activate({
         model: selectedModel.value || 'english_2026-04',
         onProgress: (p: any) => {
@@ -687,7 +687,7 @@ async function activateAndDownloadEngine() {
       }))
     }
     else if (normId === 'kokoro-local') {
-      const engine = await getKokoroEngine()
+      const engine = await getKokoroProvider()
       const modelDef = KOKORO_MODELS.find(m => m.id === selectedModel.value) || KOKORO_MODELS.find(m => m.id === 'q4') || KOKORO_MODELS[0]
       unwrapContractResult(await engine.activate({
         model: modelDef.id,
@@ -698,7 +698,7 @@ async function activateAndDownloadEngine() {
       }))
     }
     else if (normId === 'moss-nano-local') {
-      const adapter = await getMossEngineInstance()
+      const adapter = await getMossProvider()
       unwrapContractResult(await adapter.activate({
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))

@@ -1,18 +1,18 @@
 /**
- * What an engine may be configured with, and how a host checks it.
+ * What a provider may be configured with, and how a host checks it.
  *
  * Provider-specific knobs are configuration of one instance, not request data:
- * `ChatRequest` stays the portable subset and the engine merges the values into
- * every body it builds. The engine package exports the declaration because a host
+ * `ChatRequest` stays the portable subset and the provider merges the values into
+ * every body it builds. The provider package exports the declaration because a host
  * must draw the form before an instance exists.
  *
  * The field list is what a form needs; the rules it cannot express are the
- * engine's `validate`; `readConfigValues` is where a stored value gets its declared
+ * provider's `validate`; `readConfigValues` is where a stored value gets its declared
  * type, once.
  */
 
-/** One value an engine accepts from its host, and how to draw it. */
-export interface EngineConfigField {
+/** One value a provider accepts from its host, and how to draw it. */
+export interface ProviderConfigField {
   /** Stable id; the key the value is stored under and the name it is merged by. */
   id: string
   /** Human label; an i18n key the host resolves before falling back to the raw value. */
@@ -37,7 +37,7 @@ export interface EngineConfigField {
 }
 
 /** One reason a configuration is not usable. */
-export interface EngineConfigIssue {
+export interface ProviderConfigIssue {
   /** The field it belongs to; absent is an issue with the form as a whole. */
   field?: string
   /** Free-form cause, the same rule as a failure's `code`: data, not an enum. */
@@ -46,14 +46,14 @@ export interface EngineConfigIssue {
   message: string
 }
 
-/** What an engine package exports so a host can configure one instance. */
-export interface EngineSettingsDeclaration {
-  fields: ReadonlyArray<EngineConfigField>
+/** What a provider package exports so a host can configure one instance. */
+export interface ProviderSettingsDeclaration {
+  fields: ReadonlyArray<ProviderConfigField>
   /**
    * The rules the fields cannot express, run after the declarative checks pass and
    * before the host registers the instance. May be async.
    */
-  validate?: (values: Readonly<Record<string, unknown>>) => EngineConfigIssue[] | Promise<EngineConfigIssue[]>
+  validate?: (values: Readonly<Record<string, unknown>>) => ProviderConfigIssue[] | Promise<ProviderConfigIssue[]>
 }
 
 /**
@@ -61,14 +61,14 @@ export interface EngineSettingsDeclaration {
  *
  * Form strings are coerced by kind, defaults fill absent fields first, and keys no
  * field declares are dropped. A host runs the declarative checks here and the
- * engine's `validate` after them, showing one list of issues.
+ * provider's `validate` after them, showing one list of issues.
  */
 export function readConfigValues(
-  declaration: EngineSettingsDeclaration,
+  declaration: ProviderSettingsDeclaration,
   stored: Readonly<Record<string, unknown>>,
-): { values: Record<string, unknown>, issues: EngineConfigIssue[] } {
+): { values: Record<string, unknown>, issues: ProviderConfigIssue[] } {
   const values: Record<string, unknown> = {}
-  const issues: EngineConfigIssue[] = []
+  const issues: ProviderConfigIssue[] = []
 
   for (const field of declaration.fields) {
     const raw = stored[field.id] ?? field.default
@@ -97,7 +97,7 @@ export function readConfigValues(
 }
 
 /** The one place a stored value becomes the type its field declares. */
-function coerce(field: EngineConfigField, raw: unknown): unknown {
+function coerce(field: ProviderConfigField, raw: unknown): unknown {
   switch (field.kind) {
     case 'string':
     case 'select':
@@ -128,8 +128,8 @@ function coerce(field: EngineConfigField, raw: unknown): unknown {
 }
 
 /** The declarative rules: everything a field can say about its own value. */
-function check(field: EngineConfigField, value: unknown): EngineConfigIssue[] {
-  const issues: EngineConfigIssue[] = []
+function check(field: ProviderConfigField, value: unknown): ProviderConfigIssue[] {
+  const issues: ProviderConfigIssue[] = []
   const at = (code: string, message: string) => issues.push({ field: field.id, code, message })
 
   if (field.kind === 'number') {
@@ -156,8 +156,8 @@ function check(field: EngineConfigField, value: unknown): EngineConfigIssue[] {
   return issues
 }
 
-// NOTICE: a malformed pattern is the engine's bug, but this runs while a host is
-// drawing a form and must not throw there. The engine's suite is where it fails.
+// NOTICE: a malformed pattern is the provider's bug, but this runs while a host is
+// drawing a form and must not throw there. The provider's suite is where it fails.
 function matches(pattern: string, text: string): boolean {
   try {
     return new RegExp(pattern).test(text)

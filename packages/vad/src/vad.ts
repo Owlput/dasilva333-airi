@@ -1,17 +1,17 @@
 import type { BaseVAD, BaseVADConfig, VADEventCallback, VADEvents } from './audio-vad'
-import type { VadEngine } from './client'
+import type { VadProvider } from './client'
 
 import { latest } from '@proj-airi/inference-sdk/consume'
-import { unwrapContractResult } from '@proj-airi/inference-sdk/engine-contract'
+import { unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 
-import { createVADEngine } from './client'
+import { createVADProvider } from './client'
 
 /**
  * Voice Activity Detection processor
  */
 export class VAD implements BaseVAD {
   private config: BaseVADConfig
-  private engine: VadEngine
+  private provider: VadProvider
   private buffer: Float32Array
   private bufferPointer: number = 0
   private isRecording: boolean = false
@@ -34,7 +34,7 @@ export class VAD implements BaseVAD {
     }
 
     this.config = { ...defaultConfig, ...userConfig }
-    this.engine = createVADEngine()
+    this.provider = createVADProvider()
 
     this.buffer = new Float32Array(this.config.maxBufferDuration * this.config.sampleRate)
   }
@@ -46,7 +46,7 @@ export class VAD implements BaseVAD {
     try {
       this.emit('status', { type: 'info', message: 'Loading VAD model...' })
 
-      unwrapContractResult(await this.engine.activate({
+      unwrapContractResult(await this.provider.activate({
         onProgress: (p) => {
           this.emit('status', {
             type: 'info',
@@ -186,7 +186,7 @@ export class VAD implements BaseVAD {
       // One frame in, one reading out. A measure stream never marks `done`, so the
       // last reading is the answer and `latest` answers exactly that; a frame that
       // produced none throws instead of reporting a fake silence.
-      const speechProb = (await latest(this.engine.invoke({ buffer, sampleRate: this.config.sampleRate }))).value
+      const speechProb = (await latest(this.provider.invoke({ buffer, sampleRate: this.config.sampleRate }))).value
 
       this.emit('debug', { message: 'VAD score', data: { probability: speechProb } })
 

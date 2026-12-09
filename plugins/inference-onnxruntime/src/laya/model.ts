@@ -113,7 +113,7 @@ async function downloadFile(fileName: string, onProgress?: (loaded: number, tota
   // NOTICE: a single Cache Storage entry this large (414 MB) is refused by
   // Chromium under a restricted profile with "Unexpected internal error", even
   // with `--unlimited-storage` and a quota several times the file. A *caching*
-  // failure must not become an engine outage, so the caller builds the session
+  // failure must not become a provider outage, so the caller builds the session
   // from these bytes; only the next run pays for the download again.
   try {
     await cache?.put(fileUrl, new Response(bytes, {

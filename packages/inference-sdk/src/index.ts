@@ -1,9 +1,9 @@
 /**
  * Local inference SDK.
  *
- * Everything an on-device inference engine needs on the main thread: the Eventa
+ * Everything an on-device inference provider needs on the main thread: the Eventa
  * wire contract, failure classification, the GPU arbitration gate, the VRAM
- * ledger, the worker residency host — and the engine contract that every
+ * ledger, the worker residency host — and the provider contract that every
  * `plugins/inference-*` package implements.
  *
  * What this package does *not* own is the host application's side of the seam:
@@ -20,10 +20,6 @@ export * from './constants'
 export * from './consume'
 export * from './contract'
 export * from './coordinator'
-export * from './engine-contract'
-export * from './engine-host'
-export * from './engines/vad'
-export * from './engines/web-llm'
 export * from './gpu-executor'
 export * from './gpu-resource-coordinator'
 export * from './gpu-worker-host'
@@ -51,6 +47,10 @@ export type {
   ProgressPayload,
   ProgressPhase,
 } from './protocol'
+export * from './provider-contract'
+export * from './provider-host'
+export * from './providers/vad'
+export * from './providers/web-llm'
 export * from './runtime'
 export * from './session'
 export * from './status'

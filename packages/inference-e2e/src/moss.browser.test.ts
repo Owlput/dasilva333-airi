@@ -1,45 +1,45 @@
 /**
  * MOSS TTS (Nano), end to end.
  *
- * The heaviest text-to-speech engine in the repository: 763 MB of ONNX weights
+ * The heaviest text-to-speech provider in the repository: 763 MB of ONNX weights
  * that live in OPFS and are driven by a vendored runtime rather than by
- * transformers. It is also the one engine whose request carries scheduling
+ * transformers. It is also the one provider whose request carries scheduling
  * parameters, and one of them matters: `cpuThreads` has to match what the load
  * used, or the runtime drops every session and re-reads the whole model.
  *
  * `Junhao` is the voice preset the published manifest actually contains. The
  * provider's default list (`Trump`, `LJS`) is not in it, so naming one of those
- * is a reliable way to make this engine fail with "Voice preset not found".
+ * is a reliable way to make this provider fail with "Voice preset not found".
  */
 
-import { createMossEngine, MOSS_ENGINE_MANIFEST, MOSS_MODEL_ID } from '@proj-airi/inference-onnxruntime/moss/client'
+import { createMossProvider, MOSS_MODEL_ID, MOSS_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/moss/client'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/engine-contract'
+import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
-import { expectOk, stamp } from './support/engine'
 import { decodeWav, peak } from './support/fixtures'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
 /** The worker loads with a fixed thread budget; a different value reloads everything. */
 const CPU_THREADS = 4
 
-const engine = createMossEngine()
+const provider = createMossProvider()
 
 let audio: ReturnType<typeof decodeWav>
 let activationDetails: Record<string, unknown> | undefined
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await engine.activate({ model: MOSS_MODEL_ID }), 'activate moss tts')
+  const activation = expectOk(await provider.activate({ model: MOSS_MODEL_ID }), 'activate moss tts')
   activationDetails = activation.details
   stamp(`moss ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // The contract answers decoded audio; `encodeWav` is the container a player
   // consumes, and the assertions below decode exactly that.
-  const buffer = encodeWav(await settle(engine.invoke({
+  const buffer = encodeWav(await settle(provider.invoke({
     text: 'The quick brown fox jumps over the lazy dog.',
     voiceId: 'Junhao',
     cpuThreads: CPU_THREADS,
@@ -54,8 +54,8 @@ beforeAll(async () => {
 
 describe('moss tts', () => {
   it('declares itself a converter of text into audio', () => {
-    expect(MOSS_ENGINE_MANIFEST.kind).toBe('convert')
-    expect(MOSS_ENGINE_MANIFEST.writes).toBe('audio')
+    expect(MOSS_PROVIDER_MANIFEST.kind).toBe('convert')
+    expect(MOSS_PROVIDER_MANIFEST.writes).toBe('audio')
   })
 
   it('reports the codec it will produce', () => {
@@ -79,7 +79,7 @@ describe('moss tts', () => {
   })
 
   it('refuses a voice the model does not have, instead of synthesising garbage', async () => {
-    const refused = settle(engine.invoke({
+    const refused = settle(provider.invoke({
       text: 'This voice does not exist.',
       voiceId: 'no-such-voice',
       cpuThreads: CPU_THREADS,

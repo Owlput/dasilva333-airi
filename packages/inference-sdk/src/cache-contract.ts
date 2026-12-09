@@ -3,7 +3,7 @@
  *
  * This module imports nothing on purpose. A store is the *only* thing that knows
  * a platform's storage — Cache Storage, OPFS, a directory, a native plugin — and
- * the only thing that knows which engine's models it holds. The SDK asks three
+ * the only thing that knows which provider's models it holds. The SDK asks three
  * questions and never learns the answer's shape:
  *
  * - `owns(modelId)` — is this model yours? This is the generic replacement for
@@ -16,9 +16,9 @@
  * `match` and `put` are the byte-level pair, optional because a read-only or
  * single-slot store does not need them. They are deliberately Web-Cache shaped:
  * both a browser `Cache` and a directory of files can answer them, which is what
- * lets an engine download through its store without learning where the store is.
+ * lets a provider download through its store without learning where the store is.
  *
- * Registrations come from downstream — a host application, an engine, a test
+ * Registrations come from downstream — a host application, a provider, a test
  * lane — through `./cache-registry`. The SDK holds neither a name nor a layout.
  */
 

@@ -1,16 +1,16 @@
-import type { EngineStream } from '@proj-airi/inference-sdk/engine-contract'
+import type { ProviderStream } from '@proj-airi/inference-sdk/provider-contract'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSingleOwnerWebLlmEngine, isMainWindow } from './channel'
+import { createSingleOwnerWebLlmProvider, isMainWindow } from './channel'
 
 // Leader election reads `window.location.hash`, so stand in a `window` object
 // under the Node test environment (the app's own vitest setup does the same).
 if (typeof window === 'undefined')
   (globalThis as any).window = globalThis
 
-// Mock the local engine the leader hosts.
+// Mock the local provider the leader hosts.
 const mockActivate = vi.fn(async (options?: any) => {
   options?.onProgress?.({ phase: 'download', percent: 50, message: 'Downloading...' })
   options?.onProgress?.({ phase: 'download', percent: 100, message: 'Loaded' })
@@ -24,8 +24,8 @@ let mockState = 'idle'
 let mockLoaded: { model: string, custom: boolean } | null = null
 
 vi.mock('./client', () => ({
-  WEB_LLM_ENGINE_MANIFEST: { id: 'web-llm', kind: 'generate' },
-  createWebLlmEngine: () => ({
+  WEB_LLM_PROVIDER_MANIFEST: { id: 'web-llm', kind: 'generate' },
+  createWebLlmProvider: () => ({
     manifest: { id: 'web-llm', kind: 'generate' },
     activate: async (options?: any) => {
       mockState = 'loading'
@@ -53,7 +53,7 @@ vi.mock('./client', () => ({
 }))
 
 /** Drain a stream of generated text into the deltas a chat consumer renders. */
-async function collect(stream: EngineStream<'text'>) {
+async function collect(stream: ProviderStream<'text'>) {
   const deltas: string[] = []
   for await (const item of stream) {
     if (!item.done)
@@ -104,15 +104,15 @@ describe('isMainWindow', () => {
   })
 })
 
-describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
+describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockState = 'idle'
     mockLoaded = null
   })
 
-  it('leader activates and generates on its own engine directly', async () => {
-    const leader = await createSingleOwnerWebLlmEngine({ forceLeader: true })
+  it('leader activates and generates on its own provider directly', async () => {
+    const leader = await createSingleOwnerWebLlmProvider({ forceLeader: true })
     expect(leader.state).toBe('idle')
 
     const progressLogs: number[] = []
@@ -136,7 +136,7 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
 
   it('client window proxies activation and generation to the leader across BroadcastChannel', async () => {
     // 1. Start leader
-    const leader = await createSingleOwnerWebLlmEngine({ forceLeader: true })
+    const leader = await createSingleOwnerWebLlmProvider({ forceLeader: true })
 
     // 2. Start client in secondary window
     Object.defineProperty(window, 'location', {
@@ -144,7 +144,7 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
       writable: true,
     })
 
-    const client = await createSingleOwnerWebLlmEngine()
+    const client = await createSingleOwnerWebLlmProvider()
     expect(client).toBeDefined()
 
     // 3. Client activates through the leader
@@ -173,12 +173,12 @@ describe('singleOwnerWebLlmEngine (Leader / Client coordination)', () => {
   })
 
   it('a follower reports the leader stream as one terminal result when drained', async () => {
-    const leader = await createSingleOwnerWebLlmEngine({ forceLeader: true })
+    const leader = await createSingleOwnerWebLlmProvider({ forceLeader: true })
     Object.defineProperty(window, 'location', {
       value: { hash: '#/chat' },
       writable: true,
     })
-    const client = await createSingleOwnerWebLlmEngine()
+    const client = await createSingleOwnerWebLlmProvider()
 
     expect(await settle(client.invoke({ modelId: 'qwen-proxy', messages: [] }))).toEqual('Hello world')
 

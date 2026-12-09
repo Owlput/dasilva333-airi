@@ -1,12 +1,12 @@
 # @proj-airi/inference-sdk
 
 The machinery every on-device inference worker sits on: one wire contract, one
-engine contract, one failure vocabulary, one GPU arbitration gate, one VRAM
+provider contract, one failure vocabulary, one GPU arbitration gate, one VRAM
 ledger, one residency host.
 
-It names the interfaces; it does not implement engines. A worker entry, its
+It names the interfaces; it does not implement providers. A worker entry, its
 main-thread client and its model/voice catalog live together in the
-`plugins/inference-*` package that owns the engine — the same split as
+`plugins/inference-*` package that owns the provider — the same split as
 `@proj-airi/stage-renderer-sdk` and the model drivers.
 
 > **Status: `0.1.0`, private and source-only.** The package has no build step —
@@ -25,16 +25,16 @@ main-thread client and its model/voice catalog live together in the
 | `./contract` | The Eventa wire contract: per-engine load / generate / transcribe / process / decide / unload events, `LoadStreamItem`, `consumeLoadStream`, `signalWithTimeout`, `createIdleTimeout` |
 | `./runtime` | The injection surface: `configureInferenceRuntime({ updateStatus, removeStatus, nativeModelCache })`, `updateInferenceStatus`, `removeInferenceStatus`, `getNativeModelCache()` |
 | `./status` | `InferenceModelStatus` / `InferenceModelState`, the shape the host's reactive store holds |
-| `./engine-contract` | What an engine is: `EngineKind` (`convert` / `generate` / `decide` / `measure`) as manifest data, `InferenceEngineManifest`, the one interface every `plugins/inference-*` package implements — `InferenceEngine<M, In, V>` with `invoke` → `EngineStream<M, V>` of `Progress<M, V>` = `{ value, done }` — `EngineRuntime` (that interface with the payload erased, what the directory loads), the `unary` / `fromText` / `fromGenerate` adapters that keep an engine's implementation one line, and `encodeWav` for the container an audio player asks for. `findEngines({ writes })` narrows that stream's value type from the query. It says how an engine answers, not how a caller reads it |
-| `./consume` | How a caller reads a stream: `settle(stream)` requires the item marked `done` and rejects `INFERENCE_FAILED` without one; `latest(stream)` is last-write-wins and answers the most recent value, which is what a `continuous` engine means. Neither is a member of `InferenceEngine` |
-| `./chat` | The chat artifact, and the only place the SDK names tools: `ChatRequest` (model, messages, tools), `ChatOutput` (text deltas, `tool-call` items, the closing `message`), `ChatEngine` = `InferenceEngine<'chat', ChatRequest, ChatOutput>`, and `settleChat` to drain a turn. Data only — the engine parses its provider's wire, the caller owns the loop |
-| `./cache-contract` | `ModelStore` — what the SDK needs from wherever a host keeps model bytes (`owns`, `measure`, `has`, `clear`, optional `match`/`put`). No imports, no storage API, no engine name |
-| `./cache-registry` | The directory a host or engine registers its stores in: `registerModelStore`, `getModelStore`, `listModelStores`, `unregisterModelStore` |
-| `./cache-stores` | The implementations, parameterised: `createCacheStorageStore`, `createOpfsStore`, `createWebRwkvStore`, `createWebLlmStore`, `createNativeStore`. Every name and directory is an option, so the module still knows no engine |
+| `./provider-contract` | What a provider is: `ProviderKind` (`convert` / `generate` / `decide` / `measure`) as manifest data, `InferenceProviderManifest`, the one interface every `plugins/inference-*` package implements — `InferenceProvider<M, In, V>` with `invoke` → `ProviderStream<M, V>` of `Progress<M, V>` = `{ value, done }` — `ProviderRuntime` (that interface with the payload erased, what the directory loads), the `unary` / `fromText` / `fromGenerate` adapters that keep a provider's implementation one line, and `encodeWav` for the container an audio player asks for. `findProviders({ writes })` narrows that stream's value type from the query. It says how a provider answers, not how a caller reads it |
+| `./consume` | How a caller reads a stream: `settle(stream)` requires the item marked `done` and rejects `INFERENCE_FAILED` without one; `latest(stream)` is last-write-wins and answers the most recent value, which is what a `continuous` provider means. Neither is a member of `InferenceProvider` |
+| `./chat` | The chat artifact, and the only place the SDK names tools: `ChatRequest` (model, messages, tools), `ChatOutput` (text deltas, `tool-call` items, the closing `message`), `ChatProvider` = `InferenceProvider<'chat', ChatRequest, ChatOutput>`, and `settleChat` to drain a turn. Data only — the provider parses the service's wire, the caller owns the loop |
+| `./cache-contract` | `ModelStore` — what the SDK needs from wherever a host keeps model bytes (`owns`, `measure`, `has`, `clear`, optional `match`/`put`). No imports, no storage API, no provider name |
+| `./cache-registry` | The directory a host or provider registers its stores in: `registerModelStore`, `getModelStore`, `listModelStores`, `unregisterModelStore` |
+| `./cache-stores` | The implementations, parameterised: `createCacheStorageStore`, `createOpfsStore`, `createWebRwkvStore`, `createWebLlmStore`, `createNativeStore`. Every name and directory is an option, so the module still knows no provider |
 | `./cache-utils` | The cache questions, answered over the registered stores: `isModelCached`, `getModelCacheSize`, `clearModelCache`, `clearSingleModelCache`, `formatBytes` |
 | `./cache-key` | The SHA-256 model-URL cache key helper |
-| `./engines/vad` | Silero VAD input/output shapes (`VADInput`, `VADOutput`) |
-| `./engines/web-llm` | WebLLM payload types (kept separate so the contract does not have to be one file per engine) |
+| `./providers/vad` | Silero VAD input/output shapes (`VADInput`, `VADOutput`) |
+| `./providers/web-llm` | WebLLM payload types (kept separate so the contract does not have to be one file per provider) |
 | `./protocol` | Error classification, abort and timeout errors, request ids, worker error sanitization |
 | `./constants` | Model ids, model names, model catalogs, timeouts, restart bounds |
 | `./gpu-executor` | The gate: priority, aging, cooperative yield, abort, concurrency 1 |
@@ -55,12 +55,12 @@ own them, and are injected through `./runtime` instead:
    empty.
 
 A third stayed here until 2026-12-06 and is now deliberately gone: **worker
-scripts.** Each engine spawns its own entry (`new Worker(new URL('./worker.ts',
+scripts.** Each provider spawns its own entry (`new Worker(new URL('./worker.ts',
 import.meta.url), { type: 'module' })`), so neither the app nor this package maps
-an engine kind to a URL, and the SDK enumerates no engines at all.
+a provider kind to a URL, and the SDK enumerates no providers at all.
 
 In AIRI the binding is `packages/stage-ui/src/libs/inference/runtime.ts`; the
-worker scripts themselves live in `plugins/inference-*/src/<engine>/worker.ts`,
+worker scripts themselves live in `plugins/inference-*/src/<provider>/worker.ts`,
 beside their clients.
 
 ## Notes
@@ -78,6 +78,6 @@ pnpm -F @proj-airi/inference-sdk test
 ```
 
 The suites run in a Node environment with workers mocked, so they establish gate
-ordering, ledger arithmetic and host lifecycle — not real GPU inference. Engine
-clients and their suites live in the engine's own plugin
+ordering, ledger arithmetic and host lifecycle — not real GPU inference. Provider
+clients and their suites live in the provider's own plugin
 (`pnpm -F @proj-airi/inference-<framework> test`).

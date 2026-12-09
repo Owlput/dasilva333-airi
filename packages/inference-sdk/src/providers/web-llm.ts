@@ -59,7 +59,7 @@ export interface WebLlmLoadRequest {
   hfToken?: string
 }
 
-/** One OpenAI-style chat message forwarded to the engine. */
+/** One OpenAI-style chat message forwarded to the provider. */
 export interface WebLlmChatMessage {
   role: 'system' | 'user' | 'assistant' | string
   content: string
@@ -69,7 +69,7 @@ export interface WebLlmChatMessage {
 export interface WebLlmGenerateRequest {
   /** Model to run; must match the currently loaded model or the worker reloads. */
   modelId: string
-  /** Full chat history (OpenAI semantics — the engine resets per request). */
+  /** Full chat history (OpenAI semantics — the provider resets per request). */
   messages: WebLlmChatMessage[]
   temperature?: number
   topP?: number

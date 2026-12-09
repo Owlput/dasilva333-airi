@@ -1,6 +1,6 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import { getMoondreamEngine, settle, unwrapContractResult } from '../../../libs/inference'
+import { getMoondreamProvider, settle, unwrapContractResult } from '../../../libs/inference'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
 export interface MoondreamProviderConfig {
@@ -56,7 +56,7 @@ export function createMoondreamChatProvider(config: MoondreamProviderConfig = {}
   terminate: () => void
 } {
   const defaultModelId = config.model || 'Xenova/moondream2'
-  const engine = getMoondreamEngine()
+  const engine = getMoondreamProvider()
 
   /** Drain one answer out of the engine's stream, throwing the failure. */
   async function answer(imageUrl: string, prompt: string, signal?: AbortSignal): Promise<string> {

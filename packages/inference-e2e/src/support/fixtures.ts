@@ -1,5 +1,5 @@
 /**
- * Synthetic inputs for the engine suites.
+ * Synthetic inputs for the provider suites.
  *
  * Everything here is generated inside the page instead of checked in as a binary
  * fixture: an audio clip or a PNG in the repository goes stale, nobody can read
@@ -8,7 +8,7 @@
  * the bytes themselves.
  */
 
-/** A WAV file as the engines return it, read back into numbers. */
+/** A WAV file as the providers return it, read back into numbers. */
 export interface DecodedWav {
   channels: number
   sampleRate: number
@@ -19,10 +19,10 @@ export interface DecodedWav {
 }
 
 /**
- * Parse the PCM WAV every audio engine in this repo returns.
+ * Parse the PCM WAV every audio provider in this repo returns.
  *
  * Deliberately strict: it fails on anything that is not 16-bit PCM, because that
- * is the shape the engines promise and a lenient parser would hide a regression
+ * is the shape the providers promise and a lenient parser would hide a regression
  * in `encodeWav`.
  */
 export function decodeWav(buffer: ArrayBuffer): DecodedWav {
@@ -94,7 +94,7 @@ export function peak(samples: Float32Array): number {
 /**
  * Resample by linear interpolation.
  *
- * Good enough for feeding one engine's output to another: the test is asking
+ * Good enough for feeding one provider's output to another: the test is asking
  * whether speech survives the round trip, not whether the resampler is
  * studio-grade.
  */
@@ -151,7 +151,7 @@ export function silence(sampleRate: number, seconds: number): Float32Array {
   return new Float32Array(Math.floor(sampleRate * seconds))
 }
 
-/** Slice a signal into fixed frames, which is how the VAD engine is driven. */
+/** Slice a signal into fixed frames, which is how the VAD provider is driven. */
 export function frames(signal: Float32Array, size: number): Float32Array[] {
   const output: Float32Array[] = []
   for (let offset = 0; offset + size <= signal.length; offset += size)
@@ -194,7 +194,7 @@ export function textCanvas(lines: string[], width = 1280, height = 800): HTMLCan
   return canvas
 }
 
-/** The `ImageData` an engine that takes pixels wants. */
+/** The `ImageData` a provider that takes pixels wants. */
 export function toImageData(canvas: HTMLCanvasElement): ImageData {
   const context = canvas.getContext('2d')!
   return context.getImageData(0, 0, canvas.width, canvas.height)

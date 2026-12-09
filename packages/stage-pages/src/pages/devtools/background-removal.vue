@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { getBackgroundRemovalEngine, settle } from '@proj-airi/stage-ui/libs/inference'
+import { getBackgroundRemovalProvider, settle } from '@proj-airi/stage-ui/libs/inference'
 import { Button, Checkbox, InputFile } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
 // NOTICE: this page used to load MODNet itself — `AutoModel.from_pretrained(id, { device: 'webgpu' })`
 // on the main thread, with no ORT configuration and no device negotiation — which made it a second
-// copy of the engine in `plugins/inference-transformers`. It now drives the resident engine from the
+// copy of the provider in `plugins/inference-transformers`. It now drives the resident provider from the
 // registry: one model download per process, the shared GPU slot, and the same WebGPU → WASM promotion
 // the rest of the app gets.
-const engine = getBackgroundRemovalEngine()
+const provider = getBackgroundRemovalProvider()
 const error = ref<string>()
 const loading = ref(true)
 const loadPercent = ref(-1)
@@ -63,7 +63,7 @@ watch(autoProcess, (enabled) => {
 })
 
 onMounted(async () => {
-  const activated = await engine.activate({
+  const activated = await provider.activate({
     onProgress: (progress) => {
       loadPercent.value = progress.percent
     },
@@ -80,7 +80,7 @@ async function processImage(item: ImageItem, index: number): Promise<void> {
     item.status = 'processing'
     currentProcessingIndex.value = index
 
-    // The engine takes and returns `ImageData`; the alpha matte is already
+    // The provider takes and returns `ImageData`; the alpha matte is already
     // composited into the returned pixels, so this page only turns the file into
     // pixels and the pixels back into a data URL.
     const bitmap = await createImageBitmap(item.file)
@@ -96,7 +96,7 @@ async function processImage(item: ImageItem, index: number): Promise<void> {
 
     // The stream's one item is the composited image; a failure rejects, which the
     // catch below turns into this item's error status.
-    const result = await settle(engine.invoke(ctx.getImageData(0, 0, canvas.width, canvas.height)))
+    const result = await settle(provider.invoke(ctx.getImageData(0, 0, canvas.width, canvas.height)))
 
     ctx.putImageData(result, 0, 0)
     item.processedUrl = canvas.toDataURL('image/png')

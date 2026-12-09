@@ -1,23 +1,23 @@
 /**
  * Silero VAD, end to end: a real worker, the real 2 MB ONNX model, real frames.
  *
- * This is the cheapest engine in the repository and the one most worth pinning
+ * This is the cheapest provider in the repository and the one most worth pinning
  * down, because everything downstream of it is a policy: `packages/vad/src/vad.ts`
  * turns probabilities into `speech-start` / `speech-end`, and a silent regression
  * in the model would show up as "the assistant never hears you".
  *
  * The assertion is a *comparison*, not a threshold on one clip: a voiced,
  * speech-shaped signal has to score clearly above digital silence on the same
- * engine, in the same session, in that order. That is what the model is for, and
+ * provider, in the same session, in that order. That is what the model is for, and
  * it cannot be satisfied by a stub that returns a constant.
  */
 
 import { latest } from '@proj-airi/inference-sdk/consume'
-import { getVADEngine, VAD_MODEL_ID } from '@proj-airi/vad/client'
+import { getVADProvider, VAD_MODEL_ID } from '@proj-airi/vad/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { expectOk, stamp } from './support/engine'
 import { frames, peak, silence, speechLikeSignal } from './support/fixtures'
+import { expectOk, stamp } from './support/provider'
 
 import './support/runtime'
 
@@ -25,7 +25,7 @@ const SAMPLE_RATE = 16_000
 /** Silero v4's window; the AudioWorklet in `packages/vad` delivers exactly this. */
 const FRAME_SIZE = 512
 
-const engine = getVADEngine()
+const provider = getVADProvider()
 
 /**
  * One frame in, one reading out.
@@ -34,7 +34,7 @@ const engine = getVADEngine()
  * so `latest` answers its last reading, which is exactly what the app's VAD does.
  */
 async function probability(frame: Float32Array): Promise<number> {
-  return (await latest(engine.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }))).value
+  return (await latest(provider.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }))).value
 }
 
 let silentMax = 0
@@ -43,7 +43,7 @@ let activation: { details?: Record<string, unknown> } | undefined
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  activation = expectOk(await engine.activate({ model: VAD_MODEL_ID }), 'activate silero-vad')
+  activation = expectOk(await provider.activate({ model: VAD_MODEL_ID }), 'activate silero-vad')
   stamp(`vad ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // Silence first: the LSTM state is per-session, so order matters and the
@@ -61,7 +61,7 @@ beforeAll(async () => {
 describe('silero vad', () => {
   it('loads on wasm, because nothing about it needs a GPU', () => {
     expect(activation?.details?.device).toBe('wasm')
-    expect(engine.loaded?.model).toBe(VAD_MODEL_ID)
+    expect(provider.loaded?.model).toBe(VAD_MODEL_ID)
   })
 
   it('reports a probability for every frame, never a decision', async () => {

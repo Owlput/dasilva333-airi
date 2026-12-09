@@ -9,7 +9,7 @@ import {
   ProviderSettingsLayout,
   TranscriptionPlayground,
 } from '@proj-airi/stage-ui/components'
-import { DEFAULT_WHISPER_MODEL, getWhisperEngine, unwrapContractResult, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference'
+import { DEFAULT_WHISPER_MODEL, getWhisperProvider, unwrapContractResult, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button, FieldSelect, Progress } from '@proj-airi/ui'
@@ -62,7 +62,7 @@ const isModelResident = ref(false)
 
 async function checkModelStatus() {
   try {
-    const engine = await getWhisperEngine()
+    const engine = await getWhisperProvider()
     if (engine.state === 'ready' && engine.loaded?.model === model.value) {
       isModelResident.value = true
     }
@@ -87,7 +87,7 @@ async function downloadModel(modelId: string, force = false) {
   const expectedTotalBytes = (WHISPER_MODELS.find(m => m.id === modelId)?.downloadBytes) || selectedModelInfo.value?.downloadBytes || (800 * 1024 * 1024)
 
   try {
-    const engine = await getWhisperEngine()
+    const engine = await getWhisperProvider()
     unwrapContractResult(await engine.activate({
       model: modelId,
       force,

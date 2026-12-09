@@ -1,5 +1,5 @@
 /**
- * Kokoro TTS engine: text plus a voice in, one decoded `AudioClip` out.
+ * Kokoro TTS provider: text plus a voice in, one decoded `AudioClip` out.
  *
  * `invoke` accumulates the worker's streamed segments into the one artifact; worker lifecycle,
  * GPU slot and status sink are the host's (`createGpuWorkerHost`, `gpu-executor`, `runtime.ts`).
@@ -9,12 +9,12 @@ import type {
   AudioClip,
   ContractResult,
   ConvertManifest,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineCatalog,
-  EngineInvokeOptions,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderCatalog,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import type { KokoroVoiceKey, KokoroVoices } from './voices'
 
@@ -23,10 +23,10 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, kokoroGenerateEvent, kokoroLoadEvent, signalWithTimeout } from '@proj-airi/inference-sdk/contract'
 import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
-import { INFERENCE_ENGINE_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
@@ -42,7 +42,7 @@ export interface KokoroConvertInput {
   voice: KokoroVoiceKey
 }
 
-/** The load this engine settled on, after device fallback and WASM promotion. */
+/** The load this provider settled on, after device fallback and WASM promotion. */
 export interface KokoroLoadedModel {
   /** The catalog id that was asked for (`KOKORO_MODELS[number].id`). */
   model: string
@@ -53,30 +53,30 @@ export interface KokoroLoadedModel {
 }
 
 /** Kokoro as the app sees it: the contract members plus the loaded voices, phase and device losses. */
-export interface KokoroEngine extends InferenceEngine<'audio', KokoroConvertInput> {
+export interface KokoroProvider extends InferenceProvider<'audio', KokoroConvertInput> {
   /** Load (or replace) the resident model. `model` is a catalog id. */
-  activate: (options?: EngineActivationOptions) => Promise<ContractResult<EngineActivationReport>>
+  activate: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   /** Models and voices, answered from the package without a load. */
-  catalog: () => Promise<ContractResult<EngineCatalog>>
+  catalog: () => Promise<ContractResult<ProviderCatalog>>
   /** Voices of the loaded model, or the static catalog before any load. */
   getVoices: () => KokoroVoices
-  /** The load this engine settled on, or null before the first successful one. */
+  /** The load this provider settled on, or null before the first successful one. */
   readonly loaded: KokoroLoadedModel | null
   /** Lifecycle phase; `busy` is reported as `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
   /** Release weights, keeping the worker for a later re-activation. */
   unload: () => Promise<ContractResult<void>>
 }
 
 /** What Kokoro declares: `unary`, a static catalog, and no models in the manifest. */
-export const KOKORO_ENGINE_MANIFEST: ConvertManifest = {
+export const KOKORO_PROVIDER_MANIFEST: ConvertManifest = {
   id: 'kokoro',
   kind: 'convert',
   name: 'Kokoro TTS',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'audio',
   shape: 'unary',
@@ -107,7 +107,7 @@ function concatFloat32(parts: Float32Array[]): Float32Array {
   return out
 }
 
-/** The catalog entry asked for, or the engine's default for this device. */
+/** The catalog entry asked for, or the provider's default for this device. */
 function resolveModel(modelId: string | undefined) {
   if (modelId)
     return KOKORO_MODELS.find(model => model.id === modelId)
@@ -126,11 +126,11 @@ function createKokoroRpc(worker: Worker) {
 
 type KokoroRpc = ReturnType<typeof createKokoroRpc>
 
-export function createKokoroEngine(): KokoroEngine {
+export function createKokoroProvider(): KokoroProvider {
   let voices: KokoroVoices | null = null
   let currentModelStatusId: string | null = null
-  // Records the load this engine settled on, after fallback / WASM promotion.
-  // Engine-owned; the host has no notion of Kokoro's manifest shape.
+  // Records the load this provider settled on, after fallback / WASM promotion.
+  // Provider-owned; the host has no notion of Kokoro's manifest shape.
   let loaded: KokoroLoadedModel | null = null
   // The last successful activation, replayed by invoke()'s load-on-demand guard
   // after a crash/wedge restart left the worker bare. Holds the catalog id, not
@@ -149,7 +149,7 @@ export function createKokoroEngine(): KokoroEngine {
     },
   })
 
-  async function activate(options?: EngineActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: ProviderActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     const definition = resolveModel(options?.model)
     if (!definition) {
       return {
@@ -162,7 +162,7 @@ export function createKokoroEngine(): KokoroEngine {
       }
     }
 
-    // NOTICE: Proactive WASM promotion. If this engine has suffered repeated
+    // NOTICE: Proactive WASM promotion. If this provider has suffered repeated
     // WebGPU device-loss events, webgpu is unreliable on this device and we
     // should not keep retrying. The worker's per-load dtype/device fallback
     // chain handles transient failures; this guard handles persistent ones.
@@ -183,7 +183,7 @@ export function createKokoroEngine(): KokoroEngine {
         updateInferenceStatus(modelStatusId, { state: 'downloading', device: effectiveDevice as any })
 
         // Spawn the worker before entering the GPU slot (eager, matching the
-        // pre-host engine): device-loss telemetry must work for a load that is
+        // pre-host provider): device-loss telemetry must work for a load that is
         // merely queued in the executor, before its work callback ever runs.
         const rpc = host.ensure()
 
@@ -247,7 +247,7 @@ export function createKokoroEngine(): KokoroEngine {
 
   async function convertClip(
     input: KokoroConvertInput,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<AudioClip>> {
     const { text, voice } = input
 
@@ -371,7 +371,7 @@ export function createKokoroEngine(): KokoroEngine {
   }
 
   /** Models and voices, answered from the package without a load. */
-  function catalog(): Promise<ContractResult<EngineCatalog>> {
+  function catalog(): Promise<ContractResult<ProviderCatalog>> {
     return Promise.resolve({
       ok: true,
       value: {
@@ -390,7 +390,7 @@ export function createKokoroEngine(): KokoroEngine {
   }
 
   return {
-    manifest: KOKORO_ENGINE_MANIFEST,
+    manifest: KOKORO_PROVIDER_MANIFEST,
     activate,
     invoke: unary<'audio', KokoroConvertInput, AudioClip>(convertClip),
     catalog,
@@ -403,25 +403,25 @@ export function createKokoroEngine(): KokoroEngine {
   }
 }
 
-let globalEngine: KokoroEngine | null = null
+let globalProvider: KokoroProvider | null = null
 const singletonMutex = new Mutex()
 
 /**
- * The global Kokoro engine, created on first call and re-created after a terminal state.
+ * The global Kokoro provider, created on first call and re-created after a terminal state.
  */
-export async function getKokoroEngine(): Promise<KokoroEngine> {
+export async function getKokoroProvider(): Promise<KokoroProvider> {
   return singletonMutex.runExclusive(async () => {
     if (
-      !globalEngine
-      || globalEngine.state === 'terminated'
-      || globalEngine.state === 'error'
+      !globalProvider
+      || globalProvider.state === 'terminated'
+      || globalProvider.state === 'error'
     ) {
       // Dispose the dead instance before replacing it: terminate() cancels any
-      // pending restart timer so the discarded engine can't spawn an orphan
+      // pending restart timer so the discarded provider can't spawn an orphan
       // worker after we drop our reference to it.
-      globalEngine?.terminate()
-      globalEngine = createKokoroEngine()
+      globalProvider?.terminate()
+      globalProvider = createKokoroProvider()
     }
-    return globalEngine
+    return globalProvider
   })
 }

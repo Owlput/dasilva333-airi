@@ -1,7 +1,7 @@
 /**
  * Moondream2 on Node's execution provider, mirroring `moondream.browser.test.ts`.
  *
- * The browser suite proves the engine: a worker, an image URL, a generated answer
+ * The browser suite proves the provider: a worker, an image URL, a generated answer
  * on whichever device the activation reports. This suite proves the model half —
  * the same 1.57 GB dtype mix (`embed_tokens` fp32, `vision_encoder` q8,
  * `decoder_model_merged` q4), the same `<image>` token expansion, the same prompt
@@ -17,14 +17,14 @@
  * disc, not a photograph.
  *
  * What it cannot prove: the worker's prompt-echo stripping and its
- * `disposeTensors` cleanup are engine code, asserted in the browser suite.
+ * `disposeTensors` cleanup are provider code, asserted in the browser suite.
  */
 
 import { AutoProcessor, AutoTokenizer, Moondream1ForConditionalGeneration, RawImage } from '@huggingface/transformers'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { stamp } from './support/engine'
 import { NODE_DEVICE_OPTIONS } from './support/node-device'
+import { stamp } from './support/provider'
 
 const MODEL_ID = 'Xenova/moondream2'
 const SIZE = 512

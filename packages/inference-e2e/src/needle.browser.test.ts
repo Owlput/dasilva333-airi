@@ -1,55 +1,55 @@
 /**
  * Needle, end to end.
  *
- * This is the one engine in the repository whose answer is *rule-derived*: the
+ * This is the one provider in the repository whose answer is *rule-derived*: the
  * worker downloads a 334 kB wasm bundle, compiles it, and then both probes call
  * the JavaScript extractors instead. That is worth a suite precisely because the
  * degradation is invisible —the interface, the stream and the answers look the
  * same either way. What this suite can prove is the part that actually runs: the
  * worker spawns across a package boundary, the prepare handshake completes, its
  * cache is populated, and the probe answers are the deterministic ones the rule
- * engine is documented to produce.
+ * provider is documented to produce.
  *
  * The reaction answers come from `hashString(prompt) % 4`, so the same prompt
  * must produce the same answer twice in a row. That is a real property, and it
- * is the honest upper bound of what this engine can be held to today.
+ * is the honest upper bound of what this provider can be held to today.
  */
 
-import { getNeedleEngine, NEEDLE_ENGINE_MANIFEST } from '@proj-airi/inference-needle/needle/client'
+import { getNeedleProvider, NEEDLE_PROVIDER_MANIFEST } from '@proj-airi/inference-needle/needle/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { collectStream, stamp } from './support/engine'
+import { collectStream, stamp } from './support/provider'
 
 import './support/runtime'
 
-const engine = getNeedleEngine()
+const provider = getNeedleProvider()
 
-/** Prompts that the rule engine recognises, and ones it must decline. */
+/** Prompts that the rule provider recognises, and ones it must decline. */
 const MATH_PROMPT = 'Can you calculate the sum of these numbers for me?'
 const IDLE_PROMPT = 'good morning'
 
-async function probe(input: Parameters<typeof engine.invoke>[0]) {
-  return collectStream(onProgress => engine.invoke(input, { onProgress }))
+async function probe(input: Parameters<typeof provider.invoke>[0]) {
+  return collectStream(onProgress => provider.invoke(input, { onProgress }))
 }
 
-let activation: Awaited<ReturnType<typeof engine.activate>>
+let activation: Awaited<ReturnType<typeof provider.activate>>
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  activation = await engine.activate?.({})
+  activation = await provider.activate?.({})
   stamp(`needle prepared: ${JSON.stringify(activation && 'value' in activation ? activation.value.details : activation)}`, startedAt)
 })
 
 describe('needle', () => {
   it('prepares through the worker handshake and reports a cache', async () => {
     expect(activation?.ok).toBe(true)
-    await expect(engine.isCached()).resolves.toBe(true)
+    await expect(provider.isCached()).resolves.toBe(true)
   })
 
   it('declares itself a generator of text', () => {
-    expect(NEEDLE_ENGINE_MANIFEST.kind).toBe('generate')
-    expect(NEEDLE_ENGINE_MANIFEST.reads).toContain('text')
-    expect(NEEDLE_ENGINE_MANIFEST.writes).toBe('text')
+    expect(NEEDLE_PROVIDER_MANIFEST.kind).toBe('generate')
+    expect(NEEDLE_PROVIDER_MANIFEST.reads).toContain('text')
+    expect(NEEDLE_PROVIDER_MANIFEST.writes).toBe('text')
   })
 
   it('answers a reaction probe with one of the documented openers', async () => {
@@ -73,9 +73,9 @@ describe('needle', () => {
     const run = await probe({ probe: 'reaction', text: IDLE_PROMPT, budgetMs: 5000 })
 
     // The reaction probe answers with a filler whichever prompt it gets —the
-    // rule engine has no notion of "this turn does not need one". Recording that
+    // rule provider has no notion of "this turn does not need one". Recording that
     // here means a future change to the real probe has to update the suite rather
-    // than silently keeping an assertion that no longer describes the engine.
+    // than silently keeping an assertion that no longer describes the provider.
     expect(typeof run.value).toBe('string')
   })
 
@@ -92,7 +92,7 @@ describe('needle', () => {
   it('refuses a pivot window that is too short to be reasoning', async () => {
     const run = await probe({ probe: 'pivot', text: 'too short', budgetMs: 5000 })
 
-    // An abstention is empty text on this engine's stream, not `null`: the
+    // An abstention is empty text on this provider's stream, not `null`: the
     // contract's text modality has no null, and a caller reads `|| null`.
     expect(run.value).toBe('')
   })

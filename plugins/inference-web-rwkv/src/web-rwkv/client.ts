@@ -1,5 +1,5 @@
 /**
- * web-rwkv (WebGPU RWKV) text engine: one templated prompt in, decoded deltas out.
+ * web-rwkv (WebGPU RWKV) text provider: one templated prompt in, decoded deltas out.
  *
  * WebGPU-only — no WASM backend — so a device loss restarts the worker and retries on WebGPU.
  * `stateDelta` is the salience probe on the same worker; the rest is the host's.
@@ -8,22 +8,22 @@
 import type { WebRwkvGenerateRequest, WebRwkvStateDeltaRequest, WebRwkvStateDeltaResult } from '@proj-airi/inference-sdk/contract'
 import type {
   ContractResult,
-  EngineActivationOptions,
-  EngineActivationReport,
-  EngineInvokeOptions,
   GenerateEvent,
   GenerateManifest,
-  InferenceEngine,
-} from '@proj-airi/inference-sdk/engine-contract'
+  InferenceProvider,
+  ProviderActivationOptions,
+  ProviderActivationReport,
+  ProviderInvokeOptions,
+} from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, TIMEOUTS, WEB_RWKV_MODELS } from '@proj-airi/inference-sdk/constants'
 import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webRwkvGenerateEvent, webRwkvLoadEvent, webRwkvStateDeltaEvent } from '@proj-airi/inference-sdk/contract'
-import { fromText, INFERENCE_ENGINE_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/engine-contract'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
+import { fromText, INFERENCE_PROVIDER_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
@@ -33,14 +33,14 @@ export type WebRwkvQuantization = 'none' | 'nf4' | 'int8'
 /**
  * What activation may select: the weights (`model`), the vocab, and the precision.
  */
-export interface WebRwkvActivationOptions extends EngineActivationOptions {
+export interface WebRwkvActivationOptions extends ProviderActivationOptions {
   /** Tokenizer vocab URL. Omit for the worker's bundled RWKV World vocab. */
   vocab?: string
   /** Requested precision; a catalog entry without a prefab resolves to `none` (see {@link resolveWebRwkvQuantization}). */
   quantization?: WebRwkvQuantization
 }
 
-/** The load this engine settled on, after catalog resolution. */
+/** The load this provider settled on, after catalog resolution. */
 export interface WebRwkvLoadedModel {
   /** The model URL (or catalog id) that was asked for. */
   model: string
@@ -53,26 +53,26 @@ export interface WebRwkvLoadedModel {
 }
 
 /** web-rwkv as the app sees it: the contract members plus the salience probe and the load state. */
-export interface WebRwkvEngine extends InferenceEngine<'text', WebRwkvGenerateRequest> {
+export interface WebRwkvProvider extends InferenceProvider<'text', WebRwkvGenerateRequest> {
   /** Load (or replace) the resident model from a catalog id or a custom URL. */
-  activate: (options?: WebRwkvActivationOptions) => Promise<ContractResult<EngineActivationReport>>
-  /** The salience probe: text in, per-layer cosine deltas out — an engine extra, not a kind call. */
-  stateDelta: (request: WebRwkvStateDeltaRequest, options?: EngineInvokeOptions) => Promise<ContractResult<WebRwkvStateDeltaResult>>
-  /** The load this engine settled on, or null before the first successful activation. */
+  activate: (options?: WebRwkvActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  /** The salience probe: text in, per-layer cosine deltas out — a provider extra, not a kind call. */
+  stateDelta: (request: WebRwkvStateDeltaRequest, options?: ProviderInvokeOptions) => Promise<ContractResult<WebRwkvStateDeltaResult>>
+  /** The load this provider settled on, or null before the first successful activation. */
   readonly loaded: WebRwkvLoadedModel | null
   /** Lifecycle phase; `busy` is reported as `running`. */
   readonly state: 'idle' | 'loading' | 'ready' | 'running' | 'error' | 'terminated'
-  /** WebGPU device-loss events observed by this engine. */
+  /** WebGPU device-loss events observed by this provider. */
   readonly deviceLossCount: number
 }
 
 /** What web-rwkv declares: `streaming`, `resident`, and an open catalog (a custom URL is an id). */
-export const WEB_RWKV_ENGINE_MANIFEST: GenerateManifest = {
+export const WEB_RWKV_PROVIDER_MANIFEST: GenerateManifest = {
   id: 'web-rwkv',
   kind: 'generate',
   name: 'Web-RWKV',
-  engineVersion: '0.1.0',
-  contractVersion: INFERENCE_ENGINE_CONTRACT_VERSION,
+  providerVersion: '0.1.0',
+  contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
   reads: ['text'],
   writes: 'text',
   shape: 'streaming',
@@ -125,7 +125,7 @@ export function resolveWebRwkvQuantization(model: string, requested?: WebRwkvQua
   return requested ?? 'none'
 }
 
-export function createWebRwkvEngine(): WebRwkvEngine {
+export function createWebRwkvProvider(): WebRwkvProvider {
   let loaded: WebRwkvLoadedModel | null = null
   // The last successful activation, replayed by generate()'s load-on-demand
   // guard after a crash/restart left the worker bare.
@@ -142,7 +142,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
   })
 
   /** The activation itself, throwing; `activate` reports the failure instead. */
-  async function activateOrThrow(options?: WebRwkvActivationOptions): Promise<EngineActivationReport> {
+  async function activateOrThrow(options?: WebRwkvActivationOptions): Promise<ProviderActivationReport> {
     const model = options?.model
     if (!model)
       throw new Error('web-rwkv activation needs a model URL (a catalog id or a custom .safetensors URL)')
@@ -201,7 +201,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
     }), { quantization: effectiveQuantization })
   }
 
-  async function activate(options?: WebRwkvActivationOptions): Promise<ContractResult<EngineActivationReport>> {
+  async function activate(options?: WebRwkvActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
     try {
       return { ok: true, value: await activateOrThrow(options) }
     }
@@ -215,7 +215,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
 
   function generate(
     request: WebRwkvGenerateRequest,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): AsyncIterable<GenerateEvent<string>> {
     return streamFromProducer<string>(async (emit) => {
       throwIfAborted(options?.signal)
@@ -300,7 +300,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
 
   async function stateDelta(
     request: WebRwkvStateDeltaRequest,
-    options?: EngineInvokeOptions,
+    options?: ProviderInvokeOptions,
   ): Promise<ContractResult<WebRwkvStateDeltaResult>> {
     const notReadyError = new Error('web-rwkv: model not loaded. Call activate() first.')
 
@@ -321,7 +321,7 @@ export function createWebRwkvEngine(): WebRwkvEngine {
   }
 
   return {
-    manifest: WEB_RWKV_ENGINE_MANIFEST,
+    manifest: WEB_RWKV_PROVIDER_MANIFEST,
     activate,
     invoke: fromText(generate),
     stateDelta,
@@ -332,20 +332,20 @@ export function createWebRwkvEngine(): WebRwkvEngine {
   }
 }
 
-let globalEngine: WebRwkvEngine | null = null
+let globalProvider: WebRwkvProvider | null = null
 const singletonMutex = new Mutex()
 
-/** The global web-rwkv engine, created on first use and re-created after a terminal state. */
-export async function getWebRwkvEngine(): Promise<WebRwkvEngine> {
+/** The global web-rwkv provider, created on first use and re-created after a terminal state. */
+export async function getWebRwkvProvider(): Promise<WebRwkvProvider> {
   return singletonMutex.runExclusive(async () => {
     if (
-      !globalEngine
-      || globalEngine.state === 'terminated'
-      || globalEngine.state === 'error'
+      !globalProvider
+      || globalProvider.state === 'terminated'
+      || globalProvider.state === 'error'
     ) {
-      globalEngine?.terminate()
-      globalEngine = createWebRwkvEngine()
+      globalProvider?.terminate()
+      globalProvider = createWebRwkvProvider()
     }
-    return globalEngine
+    return globalProvider
   })
 }

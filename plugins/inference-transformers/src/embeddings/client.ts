@@ -1,16 +1,16 @@
 /**
- * Main-thread client for the local embedding engine.
+ * Main-thread client for the local embedding provider.
  *
- * Unlike the engine adapters in `@proj-airi/inference-sdk`, this worker has no
+ * Unlike the provider adapters in `@proj-airi/inference-sdk`, this worker has no
  * provider contract to satisfy — it backs semantic memory search, so its only
  * callers are `layered-memory.ts` and the memory indexer. That is why the
  * client sits beside the worker instead of in the SDK: it owns the
  * `bge-small-en` load gate and its GPU executor slot, which are properties of
- * this engine and not of the provider surface.
+ * this provider and not of the provider surface.
  *
  * The worker entry is spawned here with `new Worker(new URL('./worker.ts',
  * import.meta.url))` rather than through an app-supplied `?worker&url`, so the
- * app never has to know where an engine package keeps its scripts. The status
+ * app never has to know where a provider package keeps its scripts. The status
  * sink is injected, because UI state belongs to the app.
  */
 
@@ -33,7 +33,7 @@ export type EmbeddingStatusSink = (modelId: string, update: EmbeddingStatusUpdat
 let statusSink: EmbeddingStatusSink | null = null
 
 /**
- * Hand this engine the app's inference status store. Optional: without a sink
+ * Hand this provider the app's inference status store. Optional: without a sink
  * the client still works, it just reports nothing to the UI.
  */
 export function configureEmbeddingStatusSink(sink: EmbeddingStatusSink | null): void {

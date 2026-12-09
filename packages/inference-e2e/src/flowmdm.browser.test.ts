@@ -1,12 +1,12 @@
 /**
  * FlowMDM text-to-motion, end to end.
  *
- * The only engine built on `@proj-airi/worker-sdk` rather than `GpuWorkerHost`,
+ * The only provider built on `@proj-airi/worker-sdk` rather than `GpuWorkerHost`,
  * and the only one whose artifact is animation: denoising steps that turn a
  * prompt into HumanML3D features, which `vrmaExporter` turns into a VRMA clip on
  * the main thread.
  *
- * It is also the engine that can lie most convincingly. `getDenoisingSession`
+ * It is also the provider that can lie most convincingly. `getDenoisingSession`
  * catches every failure, logs `[WARN]`, and returns `null`; the loop then skips
  * the model and returns the initial noise, which has exactly the right shape. A
  * test that only checks `features.length` would pass against a broken model. The
@@ -15,13 +15,13 @@
  * real session exists, plus the absence of any `[WARN]`.
  */
 
-import { getFlowMdmEngine } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { getFlowMdmProvider } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'
-import { collectStream, stamp } from './support/engine'
+import { collectStream, stamp } from './support/provider'
 
-const flowmdm = getFlowMdmEngine()
+const flowmdm = getFlowMdmProvider()
 
 /** HumanML3D features are 263-wide, which is the only structural guarantee. */
 const FEATURE_WIDTH = 263
@@ -57,7 +57,7 @@ beforeAll(async () => {
 
 describe('flowmdm', () => {
   it('has no activation step: the first generate builds the session', () => {
-    // `activate` is optional in the contract and this engine deliberately omits it.
+    // `activate` is optional in the contract and this provider deliberately omits it.
     expect(flowmdm.activate).toBeUndefined()
   })
 

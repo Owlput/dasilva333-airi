@@ -4,7 +4,7 @@
  * Owns the CLIP encoder, the ONNX denoising session and the DDIM loop, so the
  * main thread never drives GPU work for text-to-motion. It is an ordinary
  * `worker-sdk` runtime served through the SDK's southbound seam: `./contract` is
- * the only thing it shares with the client, and `serveInferenceEngine` supplies
+ * the only thing it shares with the client, and `serveInferenceProvider` supplies
  * the connection, so nothing here knows it is reached over Eventa.
  *
  * Cancellation arrives as `context.signal` — the transport aborts it when the
@@ -17,7 +17,7 @@ import type { OpContext } from '@proj-airi/worker-sdk/contract'
 
 import type { FlowMdmEvent, FlowMdmGenerateRequest } from './contract'
 
-import { serveInferenceEngine } from '@proj-airi/inference-sdk/engine-host'
+import { serveInferenceProvider } from '@proj-airi/inference-sdk/provider-host'
 
 import { getClipEmbedding } from './clipEncoder'
 import { flowMdmContract } from './contract'
@@ -71,4 +71,4 @@ async function* generate(
   }
 }
 
-serveInferenceEngine(flowMdmContract, { generate })
+serveInferenceProvider(flowMdmContract, { generate })

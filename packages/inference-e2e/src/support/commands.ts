@@ -2,10 +2,10 @@
  * The disk cache, installed into the browser's network stack.
  *
  * A model file is fetched by a *worker*, sometimes by a third-party loader, and
- * every engine formats its URLs its own way. Rather than teach each engine where
+ * every provider formats its URLs its own way. Rather than teach each provider where
  * a cache is — or seed five different cache APIs — this intercepts the browser's
  * own requests for `huggingface.co` (and its CDN, and the two other hosts two
- * engines use) and *redirects them* onto `model-cache/`, which the dev server
+ * providers use) and *redirects them* onto `model-cache/`, which the dev server
  * serves from disk:
  *
  * - a file the cache already has is served immediately;
@@ -16,13 +16,13 @@
  * important choice. A fulfilled body crosses the CDP connection inside a single
  * message, and Chromium's pipe has a 100 MB budget: at ~90 MB the browser closes
  * the connection mid-load (`Too large read data is pending … max_buffer_size=
- * 104857600`), which reaches the test as a dead page and no engine error at all —
+ * 104857600`), which reaches the test as a dead page and no provider error at all —
  * indistinguishable from a broken model. A redirect keeps the bytes in the
  * browser's own HTTP stack, where they stream.
  *
- * The router therefore *learns* the file list from the engine instead of
+ * The router therefore *learns* the file list from the provider instead of
  * duplicating it. A cache that carries its own list of files drifts from the
- * engine, and the drift is silent: the engine simply stops hitting the cache.
+ * provider, and the drift is silent: the provider simply stops hitting the cache.
  *
  * Playwright intercepts at the browser context, so worker requests are covered,
  * which `page.route` alone does not guarantee for every request type.
@@ -41,7 +41,7 @@ import { defineBrowserCommand } from '@vitest/browser-playwright'
 import { describeDownloadTransport, downloadModelFile } from './disk-model-cache'
 import { cachePathFor, isModelUrl } from './model-cache'
 
-/** Where preserved engine output lands: `packages/inference-e2e/artifacts/`, gitignored. */
+/** Where preserved provider output lands: `packages/inference-e2e/artifacts/`, gitignored. */
 const ARTIFACTS_DIR = resolve(import.meta.dirname, '..', '..', 'artifacts')
 
 export interface CacheReport {
@@ -56,7 +56,7 @@ export interface CacheReport {
 /**
  * Downloads in flight, keyed by cache path.
  *
- * Several engines ask for the same shard from more than one pipeline stage at
+ * Several providers ask for the same shard from more than one pipeline stage at
  * once. Two downloads for the same path write the same `.part` file and one of
  * them renames a truncated result into place — which then fails as an ONNX graph
  * error, looking exactly like a broken model.
@@ -99,9 +99,9 @@ export const installModelCache = defineBrowserCommand(async (context: BrowserCom
    *
    * Two headers are load-bearing. `location` is the redirect itself; the
    * dev server serves the file (see `publicDir`). `access-control-allow-origin`
-   * is required *on the redirect*: the engine's `fetch` is a cross-origin CORS
+   * is required *on the redirect*: the provider's `fetch` is a cross-origin CORS
    * request, and Chromium refuses to follow a cross-origin redirect that does
-   * not carry it — the engine then reports a bare "Failed to fetch" and the
+   * not carry it — the provider then reports a bare "Failed to fetch" and the
    * cache looks broken.
    */
   const redirectToCache = (url: URL) => ({

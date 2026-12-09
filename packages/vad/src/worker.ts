@@ -6,7 +6,6 @@
  */
 
 import type { PreTrainedModel } from '@huggingface/transformers'
-import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/engines/vad'
 import type {
   ErrorResponse,
   InferenceResultResponse,
@@ -16,6 +15,7 @@ import type {
   RunInferenceRequest,
   WorkerInboundMessage,
 } from '@proj-airi/inference-sdk/protocol'
+import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/providers/vad'
 
 import { AutoModel, env, Tensor } from '@huggingface/transformers'
 import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
@@ -31,7 +31,7 @@ configureOrt()
 // ---------------------------------------------------------------------------
 
 // Shapes shared with the main-thread adapter; the declaration lives in the SDK.
-export type { VADInput, VADOutput } from '@proj-airi/inference-sdk/engines/vad'
+export type { VADInput, VADOutput } from '@proj-airi/inference-sdk/providers/vad'
 
 // ---------------------------------------------------------------------------
 // Model and State singletons
