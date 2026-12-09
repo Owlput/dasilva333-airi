@@ -1,19 +1,21 @@
 /**
  * The chat artifact: a turn, not a string.
  *
- * A turn answers the text, the tool calls the model asked the caller to run, why
- * it stopped and what it cost, so chat is a modality (`writes: 'chat'`) rather
- * than `text` with a wider value.
+ * A turn is what one generation produced — its text, its reasoning, the tool calls
+ * the caller has to run — so chat is a modality (`writes: 'chat'`) rather than
+ * `text` with a wider value.
  *
  * One `invoke` is one generation and carries its history in `ChatRequest.messages`,
- * so a chat provider keeps nothing between calls. The end is the item marked `done`,
- * however many requests the service behind it answered. Data only: the provider
- * parses that service's wire, and the SDK never parses or renders a tool call.
+ * so a chat provider keeps nothing between calls. The end is the `finish` item
+ * marked `done`; a generation that stopped on a tool call ends there too, and the
+ * caller runs the calls and invokes again with them and their results appended.
+ *
+ * The provider parses its service's wire and its model's own template, so nothing
+ * here is recovered from text: reasoning and tool calls arrive as their own items.
  */
 
 import type { InferenceProvider, ProviderStream } from './provider-contract/stream'
 
-import { settle } from './consume'
 import { InferenceContractError } from './provider-contract/lifecycle'
 
 /** One call the model asked the caller to run. */
@@ -63,43 +65,34 @@ export interface ChatMessage {
   name?: string
 }
 
-/** What the provider reported for the turn, when it reports anything. */
-export interface ChatUsage {
-  inputTokens: number
-  outputTokens: number
-  totalTokens: number
-}
-
-/** Why the turn ended; `tool-calls` is the model asking the caller to run a tool and invoke again. */
-export type ChatFinishReason = 'stop' | 'length' | 'tool-calls' | 'content-filter' | 'error' | 'unknown'
-
-/**
- * The turn, assembled: the item marked `done`.
- *
- * What a caller can act on: the answer, the calls that must be run, why it
- * stopped, what it cost. Nothing cosmetic — reasoning and formatting are not here.
- */
-export interface ChatAssistantMessage {
-  role: 'assistant'
-  content: string
-  toolCalls: ChatToolCall[]
-  finishReason: ChatFinishReason
-  usage?: ChatUsage
-}
-
 /**
  * One item of a chat stream.
  *
- * Deltas are items while the turn is produced; the final `message` repeats the
- * text and every tool call, so a caller that only wants the turn never reassembles
- * it. Reasoning arrives as `<think>…</think>`-tagged `text` — cosmetic like
- * markdown, absent from the closing message — while a tool call is functional, so
- * it is an item *and* a field on the message.
+ * Deltas are items while the turn is produced, a `tool-call` is a call the model
+ * made, and `finish` closes the stream on the item marked `done`. The union grows
+ * by addition: a consumer that does not know an item ignores it.
  */
 export type ChatOutput
-  = | { type: 'text', text: string }
+  = | { type: 'text-delta', text: string }
+    | { type: 'reasoning-delta', text: string }
     | { type: 'tool-call', call: ChatToolCall }
-    | { type: 'message', message: ChatAssistantMessage }
+    | { type: 'finish' }
+
+/**
+ * The turn, accumulated.
+ *
+ * What a caller that only wants the result reads, so it never reassembles the
+ * stream itself. The calls are in the order the model made them, ready to be run
+ * and appended back with their results.
+ */
+export interface ChatTurn {
+  /** The text, joined in arrival order. */
+  content: string
+  /** The reasoning the provider reported or its template parsed, or `''`. */
+  reasoning: string
+  /** Every call the model made. */
+  toolCalls: ChatToolCall[]
+}
 
 /**
  * One generation's input: the model, and the conversation it reads.
@@ -117,7 +110,7 @@ export interface ChatRequest {
 }
 
 /**
- * A chat provider: `writes: 'chat'`, one turn per invoke.
+ * A chat provider: `writes: 'chat'`, one generation per invoke.
  *
  * `In` and `V` are named here rather than left to `ModalityValue`, whose floor
  * for `chat` is `unknown` — the provider owns the concrete artifact, exactly like
@@ -126,25 +119,46 @@ export interface ChatRequest {
 export type ChatProvider = InferenceProvider<'chat', ChatRequest, ChatOutput>
 
 /**
- * Drain a chat stream to the assistant message.
+ * Drain a chat stream to the turn.
  *
- * The `done` item of a chat stream is the `message`; a stream that ends without
- * one produced no turn, and that is a failure rather than a partial answer. The
- * deltas are for display only — this ignores them, so a caller that never paints
- * the stream still gets every tool call and the finish reason.
+ * The `done` item is `finish`: a stream that ends without one produced no turn, and
+ * one that marks any other item ended mid-turn — both are failures rather than
+ * partial answers. The deltas are joined here, so a caller that never painted the
+ * stream still gets the whole turn.
  */
 export async function settleChat(
   stream: ProviderStream<'chat', ChatOutput>,
-): Promise<ChatAssistantMessage> {
-  const answer = await settle(stream)
+): Promise<ChatTurn> {
+  let content = ''
+  let reasoning = ''
+  const toolCalls: ChatToolCall[] = []
 
-  if (answer.type !== 'message') {
-    throw new InferenceContractError({
-      behavior: 'stop',
-      code: 'INFERENCE_FAILED',
-      message: 'chat stream ended without a message item',
-    })
+  for await (const { value, done } of stream) {
+    if (value.type === 'finish') {
+      if (done)
+        return { content, reasoning, toolCalls }
+      continue
+    }
+
+    if (value.type === 'text-delta')
+      content += value.text
+    else if (value.type === 'reasoning-delta')
+      reasoning += value.text
+    else
+      toolCalls.push(value.call)
+
+    if (done) {
+      throw new InferenceContractError({
+        behavior: 'stop',
+        code: 'INFERENCE_FAILED',
+        message: `chat stream marked a ${value.type} item done instead of finishing`,
+      })
+    }
   }
 
-  return answer.message
+  throw new InferenceContractError({
+    behavior: 'stop',
+    code: 'INFERENCE_FAILED',
+    message: 'chat stream ended without a done item',
+  })
 }

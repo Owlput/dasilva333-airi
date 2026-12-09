@@ -1,4 +1,4 @@
-import type { ChatAssistantMessage, ChatMessage, ChatOutput, ChatProvider, ChatRequest } from './chat'
+import type { ChatMessage, ChatOutput, ChatProvider, ChatRequest, ChatTurn } from './chat'
 import type { InferenceProvider, Progress, ProviderStream } from './provider-contract/stream'
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
@@ -13,78 +13,71 @@ function items(...progress: Array<Progress<'chat', ChatOutput>>): ProviderStream
   })()
 }
 
-const answer: ChatAssistantMessage = {
-  role: 'assistant',
-  content: 'hi',
-  toolCalls: [],
-  finishReason: 'stop',
-}
+const turn: ChatTurn = { content: 'hi', reasoning: '', toolCalls: [] }
 
 describe('chat artifact', () => {
-  it('answers the assistant message carried by the done item', async () => {
+  it('joins the deltas into the turn the finish item closes', async () => {
     const stream = items(
-      { value: { type: 'text', text: 'h' }, done: false },
-      { value: { type: 'text', text: 'i' }, done: false },
-      { value: { type: 'message', message: answer }, done: true },
+      { value: { type: 'text-delta', text: 'h' }, done: false },
+      { value: { type: 'text-delta', text: 'i' }, done: false },
+      { value: { type: 'finish' }, done: true },
     )
 
-    await expect(settleChat(stream)).resolves.toEqual(answer)
+    await expect(settleChat(stream)).resolves.toEqual(turn)
   })
 
-  it('refuses a stream whose done item is not the message', async () => {
+  it('keeps reasoning on its own channel', async () => {
+    const settled = await settleChat(items(
+      { value: { type: 'reasoning-delta', text: 'thin' }, done: false },
+      { value: { type: 'reasoning-delta', text: 'king' }, done: false },
+      { value: { type: 'text-delta', text: 'hi' }, done: false },
+      { value: { type: 'finish' }, done: true },
+    ))
+
+    expect(settled.reasoning).toBe('thinking')
+    expect(settled.content).toBe('hi')
+  })
+
+  it('collects the tool calls in the order the model made them', async () => {
+    const settled = await settleChat(items(
+      { value: { type: 'tool-call', call: { id: 'call-1', name: 'search', arguments: '{"q":"airi"}' } }, done: false },
+      { value: { type: 'tool-call', call: { id: 'call-2', name: 'journal', arguments: '{"q":"birthday"}' } }, done: false },
+      { value: { type: 'finish' }, done: true },
+    ))
+
+    expect(settled.toolCalls.map(call => call.id)).toEqual(['call-1', 'call-2'])
+    expect(settled.content).toBe('')
+  })
+
+  it('refuses a stream that marks a delta done instead of finishing', async () => {
     const failure = await settleChat(
-      items({ value: { type: 'text', text: 'h' }, done: true }),
+      items({ value: { type: 'text-delta', text: 'h' }, done: true }),
     ).catch(error => error)
 
     expect(failure).toBeInstanceOf(InferenceContractError)
     expect(failure.code).toBe('INFERENCE_FAILED')
-    expect(failure.message).toMatch(/without a message item/)
+    expect(failure.message).toMatch(/instead of finishing/)
   })
 
   it('refuses a stream that ends without a done item', async () => {
     const failure = await settleChat(
-      items({ value: { type: 'text', text: 'h' }, done: false }),
+      items({ value: { type: 'text-delta', text: 'h' }, done: false }),
     ).catch(error => error)
 
     expect(failure).toBeInstanceOf(InferenceContractError)
     expect(failure.code).toBe('INFERENCE_FAILED')
-  })
-
-  it('keeps the tool call, finish reason and usage on the answer', async () => {
-    const withCall: ChatAssistantMessage = {
-      role: 'assistant',
-      content: '',
-      toolCalls: [{ id: 'call-1', name: 'search', arguments: '{"q":"airi"}' }],
-      finishReason: 'tool-calls',
-      usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
-    }
-
-    const settled = await settleChat(items(
-      { value: { type: 'tool-call', call: withCall.toolCalls[0] }, done: false },
-      { value: { type: 'message', message: withCall }, done: true },
-    ))
-
-    expect(settled).toEqual(withCall)
-    expect(settled.finishReason).toBe('tool-calls')
   })
 
   it('is a provider whose artifact is the turn', () => {
     expectTypeOf<ChatProvider>().toEqualTypeOf<InferenceProvider<'chat', ChatRequest, ChatOutput>>()
   })
 
-  it('carries reasoning as tagged text, not as a second channel', async () => {
-    // Reasoning is formatting like markdown: the provider wraps each delta and the
-    // consumer's markup handling does the rest. Asserting the union has no such
-    // member is the decision; the tagged text is ordinary `text` items.
-    expectTypeOf<Extract<ChatOutput, { type: 'reasoning' }>>().toEqualTypeOf<never>()
-
-    const tagged = items(
-      { value: { type: 'text', text: '<think>thinking</think>' }, done: false },
-      { value: { type: 'text', text: 'h' }, done: false },
-      { value: { type: 'message', message: answer }, done: true },
-    )
-
-    await expect(settleChat(tagged)).resolves.toEqual(answer)
+  it('carries text, reasoning, a call and a close as four items', () => {
+    // Reasoning and a call are each their own item, so a consumer never recovers
+    // either from text, and the closing item carries nothing but the boundary.
+    expectTypeOf<ChatOutput['type']>().toEqualTypeOf<'text-delta' | 'reasoning-delta' | 'tool-call' | 'finish'>()
+    expectTypeOf<Extract<ChatOutput, { type: 'message' }>>().toEqualTypeOf<never>()
+    expectTypeOf<Extract<ChatOutput, { type: 'text' }>>().toEqualTypeOf<never>()
   })
 
   it('takes a message as text or as tagged modality parts', () => {
