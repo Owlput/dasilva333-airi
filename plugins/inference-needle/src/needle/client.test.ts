@@ -1,4 +1,5 @@
 import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createNeedleProvider, NEEDLE_PROVIDER_MANIFEST } from './client'
@@ -10,7 +11,7 @@ async function probe(
 ) {
   // An abstention crosses the erased boundary as the empty string, so the pacing
   // loop's `|| null` is what makes a miss readable as one.
-  return (await settle(provider.invoke(input))) || null
+  return (await settle(provider.invoke(input, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))) || null
 }
 
 describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
@@ -27,7 +28,7 @@ describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
     const provider = createNeedleProvider()
     const progressSpy = vi.fn()
 
-    const activated = await provider.activate({ onProgress: progressSpy })
+    const activated = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, onProgress: progressSpy })
 
     // Node has no Worker, so activation takes the degraded path — and that is
     // still success: pacing must not stall on a missing asset.
@@ -44,7 +45,7 @@ describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
     // an active turn.
     expect(await probe(provider, { probe: 'reaction', text: 'Can you solve this algorithm challenge for me?' })).toBeNull()
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
 
     // Prepared, but there is no Worker under Node: the probe abstains instead of
     // inventing a filler the provider cannot actually produce.
@@ -55,7 +56,7 @@ describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
 
   it('probes the CoT pivot (Task 3) on a reasoning snippet', async () => {
     const provider = createNeedleProvider()
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
 
     // The worker lives in a browser; here the probe answers null rather than
     // throwing, which is the same thing the caller does on a budget miss.
@@ -66,14 +67,14 @@ describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
 
   it('refuses an aborted probe as cancelled, not as a miss', async () => {
     const provider = createNeedleProvider()
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
 
     const controller = new AbortController()
     controller.abort()
 
     // The abort is a rejection, not a miss: `CANCELLED` is what the pacing loop
     // must see instead of an empty filler.
-    await expect(settle(provider.invoke({ probe: 'reaction', text: 'hello' }, { signal: controller.signal })))
+    await expect(settle(provider.invoke({ probe: 'reaction', text: 'hello' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })))
       .rejects
       .toMatchObject({ code: 'CANCELLED' })
   })
@@ -100,7 +101,7 @@ describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
 
     try {
       const provider = createNeedleProvider()
-      const activation = provider.activate()
+      const activation = provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
 
       const outcome = await Promise.race([
         activation,

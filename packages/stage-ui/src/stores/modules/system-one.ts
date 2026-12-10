@@ -1,4 +1,4 @@
-import type { System1Provider, System1Response } from '../../libs/providers/types'
+import type { System1Provider, System1Response } from '../providers/definition'
 
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'

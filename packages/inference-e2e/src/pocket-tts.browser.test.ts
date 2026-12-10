@@ -17,7 +17,7 @@ import {
   POCKET_TTS_PROVIDER_MANIFEST,
 } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
@@ -36,7 +36,7 @@ let activationDetails: Record<string, unknown> | undefined
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await provider.activate({ model: POCKET_TTS_DEFAULT_MODEL }), 'activate pocket tts')
+  const activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: POCKET_TTS_DEFAULT_MODEL }), 'activate pocket tts')
   activationDetails = activation.details
   stamp(`pocket tts ready: ${JSON.stringify(activation.details)}`, startedAt)
 
@@ -46,7 +46,7 @@ beforeAll(async () => {
     text: 'The quick brown fox jumps over the lazy dog.',
     voiceId: 'e2e-reference',
     promptAudioWaveform: speechLikeSignal(REFERENCE_RATE, 1),
-  })))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
   await preserveWav('pocket-tts', 'fox-sentence', buffer)
@@ -84,7 +84,7 @@ describe('pocket tts', () => {
       text: 'A second sentence.',
       voiceId: 'e2e-reference',
       promptAudioWaveform: speechLikeSignal(REFERENCE_RATE, 1),
-    })))
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
 
     expect(decodeWav(second).durationSeconds).toBeGreaterThan(0.2)
   })

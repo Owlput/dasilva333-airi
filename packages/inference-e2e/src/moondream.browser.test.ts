@@ -12,6 +12,7 @@
  * an assumption.
  */
 
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { createLocalMoondreamProvider, MOONDREAM_MODEL_ID, MOONDREAM_PROVIDER_MANIFEST } from '@proj-airi/inference-transformers/moondream/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -30,13 +31,13 @@ async function collect() {
   return collectStream(onProgress => provider.invoke({
     imageUrl: subjectCanvas(512, 512).toDataURL('image/png'),
     prompt: 'What single object is in this image?',
-  }, { onProgress }))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, onProgress }))
 }
 
 describe('moondream2', () => {
   beforeAll(async () => {
     const startedAt = Date.now()
-    const activation = expectOk(await provider.activate({ model: MOONDREAM_MODEL_ID }), 'activate moondream2')
+    const activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: MOONDREAM_MODEL_ID }), 'activate moondream2')
     device = activation.details?.device
     stamp(`moondream ready on ${String(device)}`, startedAt)
 

@@ -32,6 +32,33 @@ describe('providers converters', () => {
     })
   })
 
+  it('maps a speech definition to speech metadata with its declared synthesis capabilities', () => {
+    const definition = {
+      id: 'speech-provider',
+      tasks: ['text-to-speech'],
+      name: 'Speech Provider',
+      nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
+      description: 'test',
+      descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
+      createProviderConfig: () => z.object({
+        apiKey: z.string().optional(),
+      }),
+      createProvider: () => ({}) as any,
+      capabilities: {
+        speech: {
+          supportsSSML: true,
+          supportsPitch: true,
+        },
+      },
+    } as any
+
+    const metadata = convertProviderDefinitionToMetadata(definition, ((key: string) => key) as any)
+
+    expect(metadata.category).toBe('speech')
+    expect(metadata.capabilities.supportsSSML).toBe(true)
+    expect(metadata.capabilities.supportsPitch).toBe(true)
+  })
+
   it('provides generic model listing fallback for model providers', async () => {
     const definition = {
       id: 'test-provider',

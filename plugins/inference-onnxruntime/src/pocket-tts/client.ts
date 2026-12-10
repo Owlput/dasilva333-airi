@@ -21,7 +21,7 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { consumeLoadStream, pocketTtsGenerateEvent, pocketTtsLoadEvent } from '@proj-airi/inference-sdk/contract'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
-import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
@@ -196,7 +196,7 @@ export function createPocketTtsProvider(): PocketTtsProvider {
           // Load-on-demand, preserving this provider's pre-existing behaviour: a
           // call that arrives before any activate() loads the bundle it needs.
           if (state !== 'ready' || loadedLanguage !== language)
-            await doLoadModel(language, { signal: options?.signal })
+            await doLoadModel(language, { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, signal: options?.signal })
 
           state = 'running'
           updateInferenceStatus(POCKET_STATUS_ID, { state: 'running' })

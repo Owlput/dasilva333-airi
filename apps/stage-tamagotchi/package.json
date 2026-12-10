@@ -54,6 +54,8 @@
     "@proj-airi/motion-driver-magic": "workspace:^",
     "@proj-airi/plugin-sdk": "workspace:^",
     "@proj-airi/server-sdk": "workspace:*",
+    "@proj-airi/provider-local": "workspace:^",
+    "@proj-airi/provider-online": "workspace:^",
     "@proj-airi/stage-layouts": "workspace:^",
     "@proj-airi/stage-pages": "workspace:^",
     "@proj-airi/stage-ui": "workspace:^",

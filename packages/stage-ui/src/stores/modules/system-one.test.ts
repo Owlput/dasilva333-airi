@@ -1,7 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getDefinedProvider, listProviders } from '../../libs/providers'
 import { useProvidersStore } from '../providers'
 import {
   JEV_AFFECT_SCHEMA,
@@ -48,76 +47,12 @@ describe('system 1 coprocessor architecture', () => {
     })
   })
 
-  describe('provider registrations', () => {
-    it('registers openrouter-ai with system1 task capability', () => {
-      const provider = getDefinedProvider('openrouter-ai')
-      expect(provider).toBeDefined()
-      expect(provider?.tasks).toContain('system1')
-    })
-
-    it('registers typesafe-ai as dedicated system1 cloud provider', () => {
-      const provider = getDefinedProvider('typesafe-ai')
-      expect(provider).toBeDefined()
-      expect(provider?.tasks).toContain('system1')
-      expect(provider?.id).toBe('typesafe-ai')
-    })
-
-    it('registers laya-local as on-device system1 provider', () => {
-      const provider = getDefinedProvider('laya-local')
-      expect(provider).toBeDefined()
-      expect(provider?.tasks).toContain('system1')
-      expect(provider?.id).toBe('laya-local')
-    })
-
-    it('lists all three system1 providers in defined providers catalog', () => {
-      const all = listProviders()
-      const s1 = all.filter(p => p.tasks.includes('system1'))
-      const ids = s1.map(p => p.id)
-      expect(ids).toContain('openrouter-ai')
-      expect(ids).toContain('typesafe-ai')
-      expect(ids).toContain('laya-local')
-    })
-  })
-
-  describe('openrouter decisions model isolation boundary', () => {
-    it('enforces strict typesafe/jev model prefix in openrouter systemOne call', async () => {
-      const provider = getDefinedProvider('openrouter-ai')
-      expect(provider).toBeDefined()
-
-      // Create instance with mock fetch
-      const instance = provider!.createProvider({ apiKey: 'test-key', baseUrl: 'https://openrouter.ai/api/v1/' }) as any
-      expect(typeof instance.systemOne).toBe('function')
-
-      // Mock global fetch to verify payload model boundary
-      const originalFetch = globalThis.fetch
-      const fetchSpy = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ answers: { test: { choice: 'ok' } } }),
-      })
-      globalThis.fetch = fetchSpy
-
-      try {
-        // Attempting to pass a general LLM model name like 'gpt-4o' must be overridden to typesafe/jev-1.13
-        await instance.systemOne('test state', { test: { type: 'choice' } }, 'gpt-4o')
-
-        expect(fetchSpy).toHaveBeenCalledTimes(1)
-        const [url, options] = fetchSpy.mock.calls[0]
-        expect(url).toBe('https://openrouter.ai/api/alpha/decisions')
-        const body = JSON.parse(options.body)
-        expect(body.model).toBe('typesafe/jev-1.13') // Forced fallback from disallowed LLM model!
-
-        // Passing a legitimate Jev model is preserved
-        await instance.systemOne('test state', { test: { type: 'choice' } }, 'typesafe/jev-latest')
-        const [, options2] = fetchSpy.mock.calls[1]
-        const body2 = JSON.parse(options2.body)
-        expect(body2.model).toBe('typesafe/jev-latest')
-      }
-      finally {
-        globalThis.fetch = originalFetch
-      }
-    })
-  })
-
+  // NOTICE: catalogue assertions for openrouter-ai/typesafe-ai/laya-local moved to
+  // the provider packages; a `packages/` suite may not import their definitions.  // which of `openrouter-ai`, `typesafe-ai` and `laya-local` declares `system1`,
+  // and how `openrouter-ai`'s instance forces its Jev model prefix. Those
+  // definitions belong to `plugins/provider-online` and `plugins/provider-local`,
+  // and a `packages/` suite may not import them, so the assertions moved with the
+  // definitions. What stays here is the store's own arithmetic and bookkeeping.
   describe('rerank score fusion arithmetic', () => {
     it('computes 70/30 fused score with 0..3 Jev normalization', () => {
       const rawJevScore = 3.0 // Perfect candidate

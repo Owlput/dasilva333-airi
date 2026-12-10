@@ -5,22 +5,35 @@ import type { TriageDecision } from './query-analyzer'
 import indexedDbDriver from 'unstorage/drivers/indexedb'
 import memoryDriver from 'unstorage/drivers/memory'
 
-import { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference-transformers/embeddings'
 import { createStorage } from 'unstorage'
 
 import { updateInferenceStatus } from '../../composables/use-inference-status'
 import { shouldDegradeBackgroundWork } from '../../utils/memory-sentinel'
+import { getInferenceHostCapabilities, requireInferenceHostCapability } from '../inference/host'
 import {
   defaultScorerConfig,
   scoreHybridResults,
 } from './hybrid-scorer'
 import { analyzeQuery, decomposeQuery, heuristicTriage } from './query-analyzer'
 
-// The embedding engine owns its worker entry, but its model state is this app's
-// UI state. Wired here, at the only consumer, rather than in the shared
-// inference barrel — so importing `libs/inference` does not drag an engine
-// package (and its worker chunk) into every caller's graph.
-configureEmbeddingStatusSink(updateInferenceStatus)
+// The embedding worker and the status sink come from `libs/inference/host`, which the
+// composition root fills in. This module imports no engine package.
+let embeddingStatusSinkInstalled = false
+
+/** Install the app's status sink into the embedding engine, once, on first use. */
+function ensureEmbeddingStatusSink(): void {
+  if (embeddingStatusSinkInstalled)
+    return
+  const { configureEmbeddingStatusSink } = getInferenceHostCapabilities()
+  configureEmbeddingStatusSink?.(updateInferenceStatus)
+  embeddingStatusSinkInstalled = true
+}
+
+/** The embedding worker the index runs through; supplied by the composition root. */
+function searchWorker() {
+  ensureEmbeddingStatusSink()
+  return requireInferenceHostCapability('embeddingSearchWorker')
+}
 
 const indexStorage = createStorage({
   driver: typeof indexedDB !== 'undefined' ? indexedDbDriver({ base: 'airi-search-index' }) : memoryDriver(),
@@ -103,7 +116,7 @@ export const layeredMemory = {
 
   async init() {
     const snapshot = await indexStorage.getItem('snapshot')
-    await searchWorker.init(snapshot)
+    await searchWorker().init(snapshot)
   },
 
   async persist() {
@@ -116,8 +129,8 @@ export const layeredMemory = {
       return
     isPersisting = true
     try {
-      const snapshot = await searchWorker.persist()
-      await indexStorage.setItem('snapshot', snapshot)
+      const snapshot = await searchWorker().persist()
+      await indexStorage.setItem('snapshot', snapshot as any)
       lastPersistAt = Date.now()
     }
     finally {
@@ -143,8 +156,7 @@ export const layeredMemory = {
     }
     else if (options?.systemOneStore?.configured) {
       try {
-        // NOTICE: under memory pressure skip the Jev triage call entirely —
-        // heuristic triage is the safe degraded path and saves a classifier run.
+        // NOTICE: under memory pressure skip the Jev triage call entirely 鈥?        // heuristic triage is the safe degraded path and saves a classifier run.
         if (shouldDegradeBackgroundWork()) {
           triage = heuristicTriage(query)
           mode = 'baseline'
@@ -307,7 +319,7 @@ export const layeredMemory = {
     }
 
     // 5. Candidate Retrieval from Search Web Worker (Vector + BM25)
-    // NOTICE: cap sub-query fan-out — each sub-query is a full bge ONNX
+    // NOTICE: cap sub-query fan-out 鈥?each sub-query is a full bge ONNX
     // embedding + hybrid score; unbounded decomposition multiplies WebGPU
     // work per chat turn and was a direct swap-pressure multiplier.
     const subQueries = decomposeQuery(query, triage).slice(0, MAX_SUB_QUERIES)
@@ -320,7 +332,7 @@ export const layeredMemory = {
       options?.signal?.throwIfAborted?.()
 
       // 1. Run primary query first to compute the base vector
-      const primaryRes = await searchWorker.search(
+      const primaryRes = await searchWorker().search(
         analysis.expandedQuery,
         workerLimit,
         characterId,
@@ -333,7 +345,7 @@ export const layeredMemory = {
       const secondaryResults = await Promise.all(
         subQueries.slice(1).map(async (sq) => {
           const subAnalysis = analyzeQuery(sq, { anaphoraEnabled: false })
-          const res = await searchWorker.search(
+          const res = await searchWorker().search(
             subAnalysis.expandedQuery,
             workerLimit,
             characterId,
@@ -441,7 +453,7 @@ export const layeredMemory = {
     else {
       // Standard Single-Pass Retrieval
       options?.signal?.throwIfAborted?.()
-      const rawResults = await searchWorker.search(
+      const rawResults = await searchWorker().search(
         analysis.expandedQuery,
         workerLimit,
         characterId,
@@ -495,7 +507,7 @@ export const layeredMemory = {
     }
 
     // 8. Level-1 Cross-Encoder Reranker Booster (if System 1 is configured)
-    // NOTICE: skipped under memory pressure — RRF ordering stands on its own.
+    // NOTICE: skipped under memory pressure 鈥?RRF ordering stands on its own.
     let finalHits = mergedHits
     if (options?.systemOneStore?.configured && mergedHits.length > 0 && !shouldDegradeBackgroundWork()) {
       try {
@@ -533,7 +545,7 @@ export const layeredMemory = {
       return
     isIndexing = true
     try {
-      await searchWorker.index(documents)
+      await searchWorker().index(documents)
       await this.persist()
     }
     finally {
@@ -542,7 +554,7 @@ export const layeredMemory = {
   },
 
   async removeDocument(id: string) {
-    await searchWorker.remove(id)
+    await searchWorker().remove(id)
     await this.persist()
   },
 }

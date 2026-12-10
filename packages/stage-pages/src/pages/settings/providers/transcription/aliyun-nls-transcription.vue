@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HearingTranscriptionResult } from '@proj-airi/stage-ui/stores/modules/hearing'
-import type { ServerEvent, ServerEvents } from '@proj-airi/stage-ui/stores/providers/aliyun'
+import type { ServerEvent, ServerEvents } from '@proj-airi/provider-online/providers/aliyun-nls-transcription'
 import type { RemovableRef } from '@vueuse/core'
 import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 

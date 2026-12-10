@@ -14,6 +14,7 @@
  *   of range requests.
  */
 
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { createWebRwkvProvider, WEB_RWKV_PROVIDER_MANIFEST } from '@proj-airi/inference-web-rwkv/web-rwkv/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -42,13 +43,13 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
       presencePenalty: 0.3,
       countPenalty: 0.3,
       penaltyDecay: 0.996,
-    }, { onProgress }))
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, onProgress }))
   }
 
   beforeAll(async () => {
     const startedAt = Date.now()
     const activation = expectOk(
-      await provider.activate({ model: MODEL_ID, quantization: 'nf4' }),
+      await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: MODEL_ID, quantization: 'nf4' }),
       'activate rwkv 0.4b nf4',
     )
     stamp(`web-rwkv ready: ${JSON.stringify(activation.details)}`, startedAt)
@@ -86,7 +87,7 @@ describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, 
   it('re-loads from its own OPFS cache without downloading again', async () => {
     // A second activation of the same model is a no-op that reuses the cached
     // prefab; it must not re-fetch, and it must not corrupt the resident session.
-    const second = expectOk(await provider.activate({ model: MODEL_ID, quantization: 'nf4' }), 're-activate from cache')
+    const second = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: MODEL_ID, quantization: 'nf4' }), 're-activate from cache')
     expect(second.model).toBe(MODEL_ID)
 
     const again = await collect()

@@ -1522,6 +1522,28 @@ pages:
       title: Model Cache
       subtitle: On-device neural weights
       manage: Manage
+    inference:
+      title: Inference Profiles
+      description: Create and choose the configuration profile each local inference
+        provider runs with.
+      groups:
+        convert: Convert
+        generate: Generate
+        decide: Decide
+        measure: Measure
+      no_configuration: No settings to configure.
+      default_profile: Default profile
+      display_name: Display name
+      secret_unchanged: Unchanged
+      issue_fallback: This value was rejected.
+      actions:
+        new_profile: New profile
+        edit: Edit
+        delete: Delete
+        use_profile: Use this profile
+        save: Save
+        cancel: Cancel
+      cannot_store: This provider declares settings but cannot store profiles yet.
   connection:
     description: Configure server endpoints, local channel gateway, and model
       download credentials (e.g. Hugging Face)
@@ -1830,5 +1852,5 @@ remote:
   managed:
     badge: Managed by remote
     title: Managed by remote
-    description: Your desktop host owns these settings. Change them on the desktop and this
-      screen follows.
+    description: Your desktop host owns these settings. Change them on the desktop
+      and this screen follows.

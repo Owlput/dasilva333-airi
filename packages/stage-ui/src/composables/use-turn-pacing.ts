@@ -1,4 +1,3 @@
-import type { NeedleGenerateInput } from '@proj-airi/inference-needle/needle/client'
 import type { PlaybackItem } from '@proj-airi/pipelines-audio'
 import type { Ref } from 'vue'
 
@@ -7,16 +6,24 @@ import type { ChatStreamEventContext } from '../types/chat'
 import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types/pacing'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
-import { getNeedleProvider } from '../libs/inference'
+import { resolveProvider } from '../libs/inference'
 import { createThinkingAudioFingerprintParams } from '../libs/pacing/pacing-cache'
 import { PacingPlaybackBridge, resolveFillerCandidate } from '../libs/pacing/pacing-playback-bridge'
 import { TurnPacingCoordinator } from '../libs/pacing/turn-pacing-coordinator'
 import { useAudioContext } from '../stores/audio'
 import { useConsciousnessStore } from '../stores/modules/consciousness'
 import { useSpeechStore } from '../stores/modules/speech'
+
+/** The object this module builds for a pacing probe. */
+interface NeedleProbeInput {
+  probe: 'reaction' | 'pivot'
+  text: string
+  budgetMs: number
+}
 
 /**
  * Ask Needle for a filler or a pivot, as a value.
@@ -25,11 +32,12 @@ import { useSpeechStore } from '../stores/modules/speech'
  * error); pacing wants the artifact, so it settles. Nothing here rejects — a turn
  * must not fail because a decorative probe found nothing.
  */
-async function probeNeedle(input: NeedleGenerateInput): Promise<string | null> {
+async function probeNeedle(input: NeedleProbeInput): Promise<string | null> {
   try {
     // Needle's `null` abstention is folded to empty text at the erased boundary, so
     // the miss this function reports is that empty answer.
-    return (await settle(getNeedleProvider().invoke(input))) || null
+    const needle = await resolveProvider('needle')
+    return (await settle(needle.invoke(input, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))) || null
   }
   catch {
     return null

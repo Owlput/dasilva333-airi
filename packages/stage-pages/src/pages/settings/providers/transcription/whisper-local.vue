@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import type { ContractResult, ProviderActivationOptions, ProviderActivationReport, ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
 import type { RemovableRef } from '@vueuse/core'
 import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
+import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
+import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 import {
   Alert,
   ProviderBasicSettings,
@@ -9,7 +12,6 @@ import {
   ProviderSettingsLayout,
   TranscriptionPlayground,
 } from '@proj-airi/stage-ui/components'
-import { DEFAULT_WHISPER_MODEL, getWhisperProvider, unwrapContractResult, WHISPER_MODELS } from '@proj-airi/stage-ui/libs/inference'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button, FieldSelect, Progress } from '@proj-airi/ui'
@@ -18,6 +20,22 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
+
+/**
+ * NOTICE: `force` is Whisper's own activation field (re-download a resident model);
+ * `loaded` and `state` are its residence report. None of the three is part of the
+ * erased SDK runtime, and `activate` is optional there though Whisper always
+ * implements it.
+ */
+interface WhisperActivationOptions extends ProviderActivationOptions {
+  force?: boolean
+}
+
+interface WhisperEngine extends ProviderRuntime {
+  activate: (options?: WhisperActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  readonly loaded: { model?: string } | null
+  readonly state: string
+}
 
 const providerId = 'whisper-local'
 const { t } = useI18n()
@@ -62,7 +80,7 @@ const isModelResident = ref(false)
 
 async function checkModelStatus() {
   try {
-    const engine = await getWhisperProvider()
+    const engine = await resolveProvider('whisper') as WhisperEngine
     if (engine.state === 'ready' && engine.loaded?.model === model.value) {
       isModelResident.value = true
     }
@@ -87,8 +105,9 @@ async function downloadModel(modelId: string, force = false) {
   const expectedTotalBytes = (WHISPER_MODELS.find(m => m.id === modelId)?.downloadBytes) || selectedModelInfo.value?.downloadBytes || (800 * 1024 * 1024)
 
   try {
-    const engine = await getWhisperProvider()
+    const engine = await resolveProvider('whisper') as WhisperEngine
     unwrapContractResult(await engine.activate({
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: modelId,
       force,
       onProgress: (p) => {

@@ -1,0 +1,272 @@
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
+import type { ModelInfo, VoiceInfo } from '../../types'
+
+import { z } from 'zod'
+
+import { defineProvider } from '../registry'
+import { isUrl, normalizeProviderBaseUrl, toProviderRootBaseUrl, toV1SpeechBaseUrl } from './helpers'
+
+const defaultBaseUrl = 'http://127.0.0.1:8095/v1/'
+
+interface AudioServerVoice {
+  id?: string
+  voice_id?: string
+  name?: string
+  type?: string
+  preview_url?: string
+  preview_audio_url?: string
+  gender?: string
+  labels?: { gender?: string }
+}
+
+interface AudioServerModel {
+  id: string
+  name?: string
+  display_name?: string
+  description?: string
+  context_length?: number
+}
+
+/**
+ * What the bundled server can run, returned whenever `/v1/models` cannot answer. The
+ * settings page is usually opened before the local engine has finished booting.
+ */
+const bundledModels: ModelInfo[] = [
+  {
+    id: 'omnivoice-tts',
+    name: 'OmniVoice Q8_0 (Recommended)',
+    provider: 'airi-audio-server',
+    description: 'Zero-shot voice cloning & expression tags',
+    contextLength: 0,
+    deprecated: false,
+  },
+  {
+    id: 'higgs-audio-tts',
+    name: 'Higgs Audio v3 TTS Q8_0',
+    provider: 'airi-audio-server',
+    description: '46 Native paralinguistic emotion tags',
+    contextLength: 0,
+    deprecated: false,
+  },
+  {
+    id: 'fish-audio-tts',
+    name: 'Fish Audio S2 Pro Q8_0',
+    provider: 'airi-audio-server',
+    description: 'Fast streaming synthesis & cloning',
+    contextLength: 0,
+    deprecated: false,
+  },
+  {
+    id: 'chatterbox-tts',
+    name: 'Chatterbox TTS Q8_0',
+    provider: 'airi-audio-server',
+    description: 'High-fidelity expressive speech',
+    contextLength: 0,
+    deprecated: false,
+  },
+  {
+    id: 'moss-tts',
+    name: 'MOSS TTS Local v1.5 Q8_0',
+    provider: 'airi-audio-server',
+    description: 'Multilingual neural speech',
+    contextLength: 0,
+    deprecated: false,
+  },
+]
+
+// The server is the user's own box: no key is required, and the base URL is the only
+// thing a user ever edits.
+const airiAudioServerConfigSchema = z.object({
+  apiKey: z
+    .string('API Key')
+    .optional(),
+  baseUrl: z
+    .string('Base URL')
+    .optional()
+    .default(defaultBaseUrl),
+})
+
+type AiriAudioServerConfig = z.input<typeof airiAudioServerConfigSchema>
+
+export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
+  id: 'airi-audio-server',
+  name: 'AIRI Audio Server',
+  nameLocalize: ({ t }) => t('settings.pages.providers.provider.airi-audio-server.title'),
+  description: 'High-Performance Neural Audio Server - Local C++ inference with zero-shot voice cloning and paralinguistic expression tags',
+  descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.airi-audio-server.description'),
+  tasks: ['text-to-speech'],
+  icon: 'i-solar:server-square-bold-duotone',
+  business: () => ({
+    pricing: 'free',
+    deployment: 'local',
+    beginnerRecommended: true,
+  }),
+
+  createProviderConfig: ({ t }) => airiAudioServerConfigSchema.extend({
+    apiKey: airiAudioServerConfigSchema.shape.apiKey.meta({
+      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
+      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
+      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
+      type: 'password',
+    }),
+    baseUrl: airiAudioServerConfigSchema.shape.baseUrl.meta({
+      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
+      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
+      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
+    }),
+  }),
+
+  // Synthesis keeps the prefix the user configured — the server's OpenAI-shaped route is
+  // `/audio/speech`, appended by xsai — while the discovery probes below need the
+  // explicit `/v1/` root. That split is what the app-shaped provider did.
+  createProvider(config) {
+    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const baseURL = normalizeProviderBaseUrl(config.baseUrl) || defaultBaseUrl
+
+    const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
+      speech: model => ({
+        apiKey,
+        baseURL,
+        model,
+      }),
+    }
+
+    return provider
+  },
+
+  extraMethods: {
+    listVoices: async (config): Promise<VoiceInfo[]> => {
+      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+      const apiBaseUrl = toV1SpeechBaseUrl(config.baseUrl)
+      if (!apiBaseUrl)
+        return []
+
+      try {
+        const response = await fetch(`${apiBaseUrl}voices`, {
+          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+        })
+        if (!response.ok)
+          return []
+
+        const data = await response.json() as { voices?: AudioServerVoice[] }
+        const voices = Array.isArray(data?.voices) ? data.voices : []
+        return voices.map(voice => ({
+          id: voice.voice_id || voice.id || voice.name || '',
+          name: voice.name || voice.voice_id || voice.id || '',
+          provider: 'airi-audio-server',
+          description: voice.type === 'cloned' ? 'Cloned reference voice' : (voice.type === 'virtual' ? 'Preset voice' : 'Native voice'),
+          previewURL: voice.preview_url || voice.preview_audio_url,
+          languages: [{ code: 'en', title: 'English' }],
+          gender: voice.gender || voice.labels?.gender,
+        }) satisfies VoiceInfo)
+      }
+      catch {
+        return []
+      }
+    },
+    listModels: async (config): Promise<ModelInfo[]> => {
+      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+      const apiBaseUrl = toV1SpeechBaseUrl(config.baseUrl)
+      if (!apiBaseUrl)
+        return bundledModels
+
+      try {
+        const response = await fetch(`${apiBaseUrl}models`, {
+          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+        })
+        if (!response.ok)
+          throw new Error(`HTTP ${response.status}`)
+
+        const data = await response.json() as { data?: AudioServerModel[] }
+        const models = Array.isArray(data?.data) ? data.data : []
+        if (models.length > 0) {
+          return models.map(model => ({
+            id: model.id,
+            name: model.name || model.display_name || model.id,
+            provider: 'airi-audio-server',
+            description: model.description || 'AIRI Audio Server speech generation',
+            contextLength: model.context_length || 0,
+            deprecated: false,
+          }) satisfies ModelInfo)
+        }
+      }
+      catch {
+        // The engine may still be starting; the bundled catalog is the honest answer.
+      }
+
+      return bundledModels
+    },
+  },
+
+  // Always validated: a local server has no credential whose absence could make the
+  // probe moot, and the probe is the only way to tell the user it is not running.
+  validationRequiredWhen: () => true,
+  validators: {
+    validateConfig: [({ t }) => ({
+      id: 'airi-audio-server:check-config',
+      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+      validator: async (config) => {
+        const resolved = config as AiriAudioServerConfig
+        const errors: Array<{ error: unknown }> = []
+        const baseUrl = toV1SpeechBaseUrl(resolved.baseUrl)
+        const rootBaseUrl = toProviderRootBaseUrl(resolved.baseUrl)
+        const apiKey = typeof resolved.apiKey === 'string' ? resolved.apiKey.trim() : ''
+
+        if (!baseUrl) {
+          errors.push({ error: new Error('Base URL is required') })
+        }
+        else if (!isUrl(baseUrl)) {
+          errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
+        }
+
+        if (errors.length > 0) {
+          return {
+            errors,
+            reason: errors.map(item => (item.error as Error).message).join(', '),
+            reasonKey: '',
+            valid: false,
+          }
+        }
+
+        // The server predates the `/v1/` prefix on some builds: any one of these answers
+        // means it is reachable.
+        const probeEndpoints = [
+          rootBaseUrl ? `${rootBaseUrl}health` : null,
+          baseUrl ? `${baseUrl}models` : null,
+          baseUrl ? `${baseUrl}capabilities` : null,
+          rootBaseUrl ? `${rootBaseUrl}chatterbox/capabilities` : null,
+        ].filter((endpoint): endpoint is string => endpoint !== null)
+
+        let lastError: Error | null = null
+        for (const endpoint of probeEndpoints) {
+          try {
+            const response = await fetch(endpoint, {
+              headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+            })
+            if (response.ok) {
+              return {
+                errors: [],
+                reason: '',
+                reasonKey: '',
+                valid: true,
+              }
+            }
+            lastError = new Error(`HTTP ${response.status} from ${endpoint}`)
+          }
+          catch (error) {
+            lastError = error instanceof Error ? error : new Error(String(error))
+          }
+        }
+
+        const reason = `Connectivity check failed: ${lastError?.message || 'Server unreachable'}`
+        return {
+          errors: [{ error: new Error(reason) }],
+          reason,
+          reasonKey: '',
+          valid: false,
+        }
+      },
+    })],
+  },
+})

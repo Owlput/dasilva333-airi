@@ -1,6 +1,7 @@
 import type { ProviderStream } from '@proj-airi/inference-sdk/provider-contract'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSingleOwnerWebLlmProvider, isMainWindow } from './channel'
@@ -117,6 +118,7 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
 
     const progressLogs: number[] = []
     const activated = await leader.activate({
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: 'test-qwen',
       onProgress: p => progressLogs.push(p.percent),
     })
@@ -127,7 +129,7 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
     expect(leader.state).toBe('ready')
     expect(leader.loaded).toEqual({ model: 'test-qwen', custom: false })
 
-    expect(await collect(leader.invoke({ modelId: 'test-qwen', messages: [] }))).toEqual(['Hello', ' world'])
+    expect(await collect(leader.invoke({ modelId: 'test-qwen', messages: [] }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).toEqual(['Hello', ' world'])
     expect(mockState).toBe('ready')
 
     leader.terminate()
@@ -150,6 +152,7 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
     // 3. Client activates through the leader
     const clientProgress: number[] = []
     const activated = await client.activate({
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: 'qwen-proxy',
       onProgress: p => clientProgress.push(p.percent),
     })
@@ -161,11 +164,11 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
     expect(client.loaded).toEqual({ model: 'qwen-proxy', custom: false })
 
     // 4. Client streams deltas the leader decoded
-    expect(await collect(client.invoke({ modelId: 'qwen-proxy', messages: [] }))).toEqual(['Hello', ' world'])
+    expect(await collect(client.invoke({ modelId: 'qwen-proxy', messages: [] }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).toEqual(['Hello', ' world'])
 
     // 5. The leader's failure code survives the channel rather than being
     //    re-classified by message on the client side.
-    const refused = await client.activate({ model: 'missing' })
+    const refused = await client.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'missing' })
     expect(refused).toEqual({ ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } })
 
     client.terminate()
@@ -180,7 +183,7 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
     })
     const client = await createSingleOwnerWebLlmProvider()
 
-    expect(await settle(client.invoke({ modelId: 'qwen-proxy', messages: [] }))).toEqual('Hello world')
+    expect(await settle(client.invoke({ modelId: 'qwen-proxy', messages: [] }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).toEqual('Hello world')
 
     client.terminate()
     leader.terminate()

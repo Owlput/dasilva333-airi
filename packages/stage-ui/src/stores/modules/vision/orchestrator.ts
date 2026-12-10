@@ -14,15 +14,25 @@
 
 import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
 
-import type { AttentionGuardProvider } from '../../../libs/inference'
+import type { ContractResult, ProviderActivationOptions, ProviderActivationReport } from '@proj-airi/inference-sdk/provider-contract'
+import type { LocalEngine } from '../../../libs/inference'
 import type { SentinelQuestionConfig } from '../airi-card'
 
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import { ATTENTION_GUARD_WORKLOAD_ID } from '../../../composables/vision/use-vision-workloads'
-import { getAttentionGuardProvider, settle, unwrapContractResult } from '../../../libs/inference'
+import { resolveEngine, settle, unwrapContractResult } from '../../../libs/inference'
+
+/** Attention guard plus its own fields: `loaded.enableVlm` and an `enableVlm` activation switch. */
+interface AttentionGuardEngine extends LocalEngine {
+  readonly loaded?: { enableVlm?: boolean }
+  activate?: (
+    options?: ProviderActivationOptions & { enableVlm?: boolean },
+  ) => Promise<ContractResult<ProviderActivationReport>>
+}
 import { shouldDegradeBackgroundWork } from '../../../utils/memory-sentinel'
 import { useChatOrchestratorStore } from '../../chat'
 import { useEntityLedgerStore } from '../../entity-ledger'
@@ -182,11 +192,11 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
   const isVlmReady = ref(false)
 
   // Guard engine (lazy)
-  let guardEngine: AttentionGuardProvider | null = null
+  let guardEngine: AttentionGuardEngine | null = null
   let guardLoadPromise: Promise<void> | null = null
 
-  function ensureGuardEngine(): AttentionGuardProvider {
-    guardEngine ??= getAttentionGuardProvider()
+  async function ensureGuardEngine(): Promise<AttentionGuardEngine> {
+    guardEngine ??= await resolveEngine('attention-guard') as AttentionGuardEngine
     return guardEngine
   }
 
@@ -195,8 +205,8 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
     forceReload?: boolean
     onProgress?: (p: any) => void
     signal?: AbortSignal
-  }): Promise<AttentionGuardProvider> {
-    const engine = ensureGuardEngine()
+  }): Promise<AttentionGuardEngine> {
+    const engine = await ensureGuardEngine()
     const needsReload = Boolean(options?.forceReload)
       || (Boolean(options?.enableVlm) && !engine.loaded?.enableVlm)
 
@@ -214,7 +224,10 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
     if (!guardLoadPromise || engine.state === 'idle' || engine.state === 'error' || engine.state === 'terminated' || needsReload) {
       guardLoadPromise = (async () => {
         try {
+          if (!engine.activate)
+            throw new Error('[vision] The attention-guard engine declares no activation step.')
           unwrapContractResult(await engine.activate({
+            profileId: DEFAULT_PROVIDER_PROFILE_ID,
             enableVlm: options?.enableVlm,
             signal: options?.signal,
             onProgress: (p) => {
@@ -362,6 +375,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
             pngBytes,
             degraded,
           },
+          { profileId: DEFAULT_PROVIDER_PROFILE_ID },
         ))
 
         lastResultAt.value = Date.now()

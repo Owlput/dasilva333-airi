@@ -1,8 +1,15 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { providerOpenAICompatible } from '../libs/providers/providers/openai-compatible'
+import { setProviderDefinitionSource, resetProviderDefinitionSource } from './providers/catalog'
 import { useProviderCatalogStore } from './provider-catalog'
+
+/** A definition fixture; a `packages/` suite may not import the real one. */
+const fixtureDefinition = {
+  id: 'openai-compatible',
+  name: 'OpenAI Compatible',
+  tasks: ['chat'],
+} as any
 
 vi.mock('../database/repos/providers.repo', () => ({
   providersRepo: {
@@ -30,6 +37,8 @@ vi.mock('../composables/api', () => ({
 
 describe('store provider-catalog', () => {
   beforeEach(() => {
+    resetProviderDefinitionSource()
+    setProviderDefinitionSource(() => [fixtureDefinition])
     // creates a fresh pinia and makes it active
     // so it's automatically picked up by any useStore() call
     // without having to pass it to it: `useStore(pinia)`
@@ -38,18 +47,18 @@ describe('store provider-catalog', () => {
 
   it('add', () => {
     const store = useProviderCatalogStore()
-    store.addProvider(providerOpenAICompatible.id)
+    store.addProvider(fixtureDefinition.id)
 
     expect(Object.values(store.configs)).toHaveLength(1)
     expect(Object.values(store.configs)[0].id).toBeDefined()
-    expect(Object.values(store.configs)[0].definitionId).toBe(providerOpenAICompatible.id)
-    expect(Object.values(store.configs)[0].name).toBe('OpenAI Compatible')
+    expect(Object.values(store.configs)[0].definitionId).toBe(fixtureDefinition.id)
+    expect(Object.values(store.configs)[0].name).toBe(fixtureDefinition.name)
     expect(Object.values(store.configs)[0].config).toStrictEqual({})
   })
 
   it('remove', () => {
     const store = useProviderCatalogStore()
-    store.addProvider(providerOpenAICompatible.id)
+    store.addProvider(fixtureDefinition.id)
 
     const providerId = Object.keys(store.configs)[0]
     store.removeProvider(providerId)

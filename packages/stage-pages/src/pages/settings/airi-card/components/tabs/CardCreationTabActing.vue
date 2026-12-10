@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import type { ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
 import type { PrewarmProgressEvent } from '@proj-airi/stage-ui/libs/pacing'
 import type { SpeechCapabilitiesInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { CharacterCueAllowlist } from '@proj-airi/stage-ui/types/card.schema'
 import type { PacingProfileId, ThinkingCategory, ThinkingFillerPhrase } from '@proj-airi/stage-ui/types/pacing'
 
+import { isModelCached } from '@proj-airi/inference-sdk/cache-utils'
+import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
 import { extractTokensFromPrompt } from '@proj-airi/stage-ui/composables'
 import { DEFAULT_THINK_ALOUD_PROMPT } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
-import { getNeedleProvider, isNeedleModelCached } from '@proj-airi/stage-ui/libs/inference'
 import {
   clearThinkingAudioCache,
   getThinkingAudio,
@@ -468,13 +470,28 @@ async function handleClearCache() {
 }
 
 // Needle 2 Subconscious Runtime (Tier 2 Semantic Extractor)
+//
+// NOTICE: the asset id is the engine's (`NEEDLE_MODEL_ID` in
+// `@proj-airi/inference-needle`). Restated here because a package may not import the
+// plugin; the host's `needle` model store answers for the whole Cache Storage
+// scope, so any cached needle asset means the checkpoint is ready.
+const NEEDLE_MODEL_ID = 'needle-2'
+
+/**
+ * NOTICE: `activate` is optional on the SDK's erased runtime; Needle always
+ * implements it, and this page prepares the asset through it.
+ */
+interface NeedleEngine extends ProviderRuntime {
+  activate: NonNullable<ProviderRuntime['activate']>
+}
+
 const isNeedlePrepared = ref(false)
 const isNeedleDownloading = ref(false)
 const needleDownloadProgress = ref(0)
 
 async function checkNeedleStatus() {
   try {
-    isNeedlePrepared.value = await isNeedleModelCached()
+    isNeedlePrepared.value = await isModelCached(NEEDLE_MODEL_ID)
   }
   catch {
     isNeedlePrepared.value = false
@@ -487,14 +504,16 @@ async function downloadAndPrepareNeedle() {
   isNeedleDownloading.value = true
   needleDownloadProgress.value = 0
   try {
-    const activated = await getNeedleProvider().activate({
+    const engine = await resolveProvider('needle') as NeedleEngine
+    const activated = await engine.activate({
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       onProgress: (progress) => {
         needleDownloadProgress.value = Math.round(progress.percent)
       },
     })
     // A degraded activation (`wasm: false`) means the worker fell back to its
     // rule engine — prepared enough to speak, but not the neural path.
-    isNeedlePrepared.value = (activated.ok && activated.value.details?.wasm === true) || await isNeedleModelCached()
+    isNeedlePrepared.value = (activated.ok && activated.value.details?.wasm === true) || await isModelCached(NEEDLE_MODEL_ID)
   }
   catch (err) {
     console.warn('[ActingTab] Failed to prepare Needle 2:', err)

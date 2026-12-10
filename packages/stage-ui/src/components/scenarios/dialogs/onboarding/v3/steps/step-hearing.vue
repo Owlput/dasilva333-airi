@@ -20,7 +20,7 @@ import RadioCardDetail from '../../../../../menu/radio-card-detail.vue'
 import RadioCardSimple from '../../../../../menu/radio-card-simple.vue'
 import StepProviderConfiguration from '../../step-provider-configuration.vue'
 
-import { getWhisperProvider } from '../../../../../../libs/inference'
+import { resolveResidentEngine } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'
@@ -217,7 +217,7 @@ watch(selectedWhisperModel, async (newModel) => {
   if (isWhisperSelected.value) {
     draft.setHearing({ provider: 'whisper-local', model: newModel })
     try {
-      const engine = await getWhisperProvider()
+      const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready' && engine.loaded?.model === newModel) {
         whisperDownloadState.value = 'ready'
         whisperProgress.value = 100
@@ -482,7 +482,7 @@ onBeforeUnmount(async () => {
 onMounted(() => {
   void (async () => {
     try {
-      const engine = await getWhisperProvider()
+      const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready') {
         const resident = engine.loaded?.model
         if (resident) {

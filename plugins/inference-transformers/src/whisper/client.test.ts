@@ -5,6 +5,7 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, RESTART_DELAY_MS, TIMEOUTS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { whisperLoadEvent, whisperTranscribeEvent } from '@proj-airi/inference-sdk/contract'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
@@ -129,7 +130,7 @@ describe('whisper provider - lifecycle', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    await expect(settle(provider.invoke({ audioFloat32: new Float32Array(), language: 'en' })))
+    await expect(settle(provider.invoke({ audioFloat32: new Float32Array(), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
     expect(provider.state).toBe('idle')
@@ -173,7 +174,7 @@ describe('whisper provider - device loss resilience', () => {
     const controller = new AbortController()
     controller.abort('cancel preload')
 
-    const result = await provider.activate({ signal: controller.signal })
+    const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })
 
     expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
   })
@@ -183,7 +184,7 @@ describe('whisper provider - device loss resilience', () => {
     const provider = createWhisperProvider(WORKER_URL)
     const controller = new AbortController()
 
-    const loading = provider.activate({ signal: controller.signal })
+    const loading = provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })
 
     await vi.waitFor(() => expect(runMock).toHaveBeenCalled())
 
@@ -209,7 +210,7 @@ describe('whisper provider - device loss resilience', () => {
     // Default enqueue runs the loader, which lazily creates the worker and opens
     // the (never-answered) load stream; emitting an 'error' then exercises the
     // provider's device-loss telemetry while the load is still pending.
-    const loading = provider.activate()
+    const loading = provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
 
     await vi.waitFor(() => expect(MockWorker.instances.length).toBeGreaterThan(0))
 
@@ -278,7 +279,7 @@ describe('whisper provider - transcribe stream completion', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    const activated = await provider.activate()
+    const activated = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(activated.ok).toBe(true)
     expect(provider.state).toBe('ready')
     expect(provider.loaded?.device).toBe('webgpu')
@@ -289,7 +290,7 @@ describe('whisper provider - transcribe stream completion', () => {
         results.push(...event.output.text)
     })
 
-    const result = await settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
+    const result = await settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     expect(result).toBe('hello world')
     // The UI stream still fires the terminal event the contract does not carry.
     expect(results).toEqual(['hello world'])
@@ -328,7 +329,7 @@ describe('whisper provider - transcribe stream completion', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
 
     const errors: Array<{ code: string, message: string }> = []
@@ -337,7 +338,7 @@ describe('whisper provider - transcribe stream completion', () => {
         errors.push(event.payload)
     })
 
-    await expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })))
+    await expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ code: 'INFERENCE_FAILED', message: expect.stringContaining('whisper transcribe stream ended without a result') })
     expect(provider.state).toBe('error')
@@ -384,7 +385,7 @@ describe('whisper provider - transcribe worker crash', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
 
     const errors: Array<{ code: string, message: string }> = []
@@ -393,7 +394,7 @@ describe('whisper provider - transcribe worker crash', () => {
         errors.push(event.payload)
     })
 
-    const converting = settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
+    const converting = settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     // Wait until the progress chunk has drained and the stream is genuinely
     // parked awaiting the (never-arriving) result before the crash lands.
@@ -446,7 +447,7 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
     const worker = MockWorker.instances.at(-1)!
 
@@ -459,7 +460,7 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     // The expectation is attached before the clock moves: the deadline rejects the
     // invoke inside `advanceTimersByTimeAsync`, and a rejection observed only
     // afterwards is reported as an unhandled one.
-    const timedOut = expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })))
+    const timedOut = expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ code: 'TIMEOUT' })
 
@@ -503,11 +504,11 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
 
-    const timedOut = expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' })))
+    const timedOut = expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ code: 'TIMEOUT' })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK)
@@ -521,7 +522,7 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     expect(provider.state).toBe('idle')
 
     // The next transcribe re-acquires the model on demand, then transcribes.
-    const result = await settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }))
+    const result = await settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     expect(result).toBe('recovered')
     expect(provider.state).toBe('ready')
 

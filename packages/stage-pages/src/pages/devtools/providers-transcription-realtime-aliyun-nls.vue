@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { ServerEvent, ServerEvents } from '@proj-airi/stage-ui/stores/providers/aliyun'
+import type { ServerEvent, ServerEvents } from '@proj-airi/provider-online/providers/aliyun-nls-transcription'
 
 import vadWorkletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
-import { createAliyunNLSProvider, streamAliyunTranscription } from '@proj-airi/stage-ui/stores/providers/aliyun/stream-transcription'
+import { createAliyunNLSProvider, streamAliyunTranscription } from '@proj-airi/provider-online/providers/aliyun-nls-transcription'
 import { Button, FieldInput, FieldSelect } from '@proj-airi/ui'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 

@@ -2880,6 +2880,9 @@ importers:
       '@proj-airi/pipelines-audio':
         specifier: workspace:^
         version: link:../pipelines-audio
+      '@proj-airi/provider-online':
+        specifier: workspace:^
+        version: link:../../plugins/provider-online
       '@proj-airi/server-sdk':
         specifier: workspace:^
         version: link:../server-sdk
@@ -3893,6 +3896,67 @@ importers:
       async-mutex:
         specifier: 'catalog:'
         version: 0.5.0
+    devDependencies:
+      vite:
+        specifier: ~6.2.5
+        version: 6.2.7(@types/node@24.10.14)(jiti@2.6.1)(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+      vitest:
+        specifier: catalog:vitest
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@24.10.14)(@vitest/browser-playwright@4.0.18)(jiti@2.6.1)(jsdom@30.0.1(@noble/hashes@2.0.1)(canvas@3.2.1))(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+
+  plugins/provider-online:
+    dependencies:
+      '@moeru/std':
+        specifier: 'catalog:'
+        version: 0.1.0-beta.17
+      '@proj-airi/inference-onnxruntime':
+        specifier: workspace:^
+        version: link:../inference-onnxruntime
+      '@proj-airi/inference-sdk':
+        specifier: workspace:^
+        version: link:../../packages/inference-sdk
+      '@proj-airi/stage-shared':
+        specifier: workspace:^
+        version: link:../../packages/stage-shared
+      '@xsai-ext/providers':
+        specifier: 'catalog:'
+        version: 0.4.3
+      '@xsai-transformers/shared':
+        specifier: ^0.0.11
+        version: 0.0.11(electron@45.5.0)(h3@2.0.1-rc.14(crossws@0.4.4(srvx@0.11.8(patch_hash=c761d25a70e22a0925c88fe91a9dd1c3153dd341d8fd4f260166678156c4df2d))))
+      '@xsai/generate-text':
+        specifier: 'catalog:'
+        version: 0.4.3
+      '@xsai/model':
+        specifier: 'catalog:'
+        version: 0.4.3
+      '@xsai/shared-chat':
+        specifier: 'catalog:'
+        version: 0.4.0-beta.13
+      '@xsai/utils-chat':
+        specifier: 'catalog:'
+        version: 0.4.0-beta.13
+      aws4fetch:
+        specifier: 'catalog:'
+        version: 1.0.20
+      clustr:
+        specifier: ^1.0.2
+        version: 1.0.2
+      es-toolkit:
+        specifier: 'catalog:'
+        version: 1.43.0
+      is-network-error:
+        specifier: 'catalog:'
+        version: 1.3.0
+      nanoid:
+        specifier: 'catalog:'
+        version: 5.1.6
+      unspeech:
+        specifier: catalog:xsai
+        version: 0.1.11
+      zod:
+        specifier: 'catalog:'
+        version: 4.3.6
     devDependencies:
       vite:
         specifier: ~6.2.5

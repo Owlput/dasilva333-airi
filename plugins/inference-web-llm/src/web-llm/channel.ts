@@ -24,7 +24,7 @@ import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/w
 import type { WebLlmActivationOptions, WebLlmLoadedModel, WebLlmProvider } from './client'
 
 import { createRequestId, InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
-import { fromText, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, fromText, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 
 import { createWebLlmProvider, WEB_LLM_PROVIDER_MANIFEST } from './client'
 
@@ -53,7 +53,7 @@ export type WebLlmChannelMessage
     | { type: 'activate-progress', requestId: string, payload: ProgressPayload }
     | { type: 'activate-done', requestId: string, report: ProviderActivationReport }
     | { type: 'activate-failed', requestId: string, error: ContractFailure }
-    | { type: 'generate', requestId: string, senderId: string, request: WebLlmGenerateRequest }
+    | { type: 'generate', requestId: string, senderId: string, request: WebLlmGenerateRequest, profileId?: string }
     | { type: 'generate-delta', requestId: string, text: string }
     | { type: 'generate-progress', requestId: string, payload: ProgressPayload }
     | { type: 'generate-done', requestId: string, text: string }
@@ -163,6 +163,8 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
         try {
           const result = await localProvider.activate({
             ...msg.request,
+            // The client's profile wins; a client that names none asks for the default.
+            profileId: msg.request.profileId ?? DEFAULT_PROVIDER_PROFILE_ID,
             signal: abortController.signal,
             onProgress: (progress) => {
               channel.postMessage({ type: 'activate-progress', requestId: msg.requestId, payload: progress })
@@ -193,6 +195,7 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
         let failure: ContractFailure | null = null
         try {
           for await (const item of localProvider.invoke(msg.request, {
+            profileId: msg.profileId ?? DEFAULT_PROVIDER_PROFILE_ID,
             signal: abortController.signal,
             // Progress is not an item, so it crosses as its own wire message.
             onProgress: (progress) => {
@@ -266,7 +269,7 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
   })
 
   function activate(options?: WebLlmActivationOptions): Promise<ContractResult<ProviderActivationReport>> {
-    const { signal, onProgress, ...request } = options ?? {}
+    const { signal, onProgress, ...request } = options ?? { profileId: DEFAULT_PROVIDER_PROFILE_ID }
     const requestId = createRequestId()
     leaderState = 'loading'
 
@@ -324,7 +327,7 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
 
   function generate(
     request: WebLlmGenerateRequest,
-    invocation?: { signal?: AbortSignal },
+    invocation?: { profileId?: string, signal?: AbortSignal },
   ): AsyncIterable<GenerateEvent<string>> {
     // NOTICE: the leader's deltas arrive as channel messages, so this side is a
     // push producer bridged into the contract's stream.
@@ -382,7 +385,7 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
         }
 
         channel.addEventListener('message', handleMessage)
-        channel.postMessage({ type: 'generate', requestId, senderId: localId, request })
+        channel.postMessage({ type: 'generate', requestId, senderId: localId, request, profileId: invocation?.profileId })
       })
     })
   }

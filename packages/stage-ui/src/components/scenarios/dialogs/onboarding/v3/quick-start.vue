@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
 import { WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { isApplePlatform } from '@proj-airi/stage-shared'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -8,13 +8,10 @@ import { toast } from 'vue-sonner'
 
 import { getStarterCharacter } from '../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroProvider, unwrapContractResult } from '../../../../../libs/inference'
+import { activateEngine, resolveResidentEngine } from '../../../../../libs/inference'
 import { NativeAI } from '../../../../../libs/native-ai'
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
-import { DEFAULT_APPLE_CORE_AI_MODEL } from '../../../../../stores/providers/apple-core-ai'
-import { getMossProvider } from '../../../../../stores/providers/moss-audio-utils'
-import { getPocketTtsProvider } from '../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsAudioDevice } from '../../../../../stores/settings'
 import { ensureWhisperLoaded } from '../v2/whisper-loader'
 import { useStarterCardCommit } from './composables/useStarterCardCommit'
@@ -236,7 +233,7 @@ const llmModel = computed({
     if (draftStore.state.llmModel)
       return draftStore.state.llmModel
     if (llmProvider.value === 'apple-core-ai')
-      return DEFAULT_APPLE_CORE_AI_MODEL
+      return providersStore.getDefaultModelForProvider('apple-core-ai')
     if (availableLlmModels.value.length > 0 && availableLlmModels.value[0]?.id)
       return availableLlmModels.value[0].id
     if (llmProvider.value === 'openai')
@@ -699,12 +696,17 @@ async function handleStartChatting() {
     if (llmProvider.value === 'web-llm') {
       prepSteps.value[0].desc = 'Checking on-device WebLLM model cache...'
       try {
-        const { getWebLlmProvider, unwrapContractResult } = await import('../../../../../libs/inference')
-        const engine = await getWebLlmProvider()
+        // `loaded` is WebLLM's own progress bookkeeping, not part of the provider
+        // contract: the engine handle is widened here, at the one call site that
+        // asks "is the model I want already resident?".
+        const engine = await resolveResidentEngine('web-llm')
         if (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value) {
           prepSteps.value[0].desc = 'Downloading WebLLM model weights...'
           const curated = WEB_LLM_MODELS.find(m => m.id === llmModel.value)
-          unwrapContractResult(await engine.activate({
+          // NOTICE: WebLLM's activation takes the VRAM budget its own catalogue
+          // declares as an extra field; the contract carries it as opaque.
+          await activateEngine('web-llm', {
+            profileId: DEFAULT_PROVIDER_PROFILE_ID,
             model: llmModel.value,
             vramMB: curated?.vramMB,
             onProgress: (p: any) => {
@@ -714,7 +716,7 @@ async function handleStartChatting() {
               prepSteps.value[0].desc = `Downloading WebLLM (${Math.round(percent)}%)...`
               preparationProgress.value = Math.max(5, Math.min(24, Math.round(5 + (percent * 0.2))))
             },
-          }))
+          } as Parameters<typeof activateEngine>[1] & { vramMB?: number })
         }
       }
       catch (err) {
@@ -783,16 +785,19 @@ async function handleStartChatting() {
       if (normSpeechId === 'kokoro-local') {
         prepSteps.value[2].desc = 'Synthesizing Kokoro 82M voice weights...'
         try {
-          const engine = await getKokoroProvider()
-          const modelDef = KOKORO_MODELS.find(m => m.id === ttsModel.value) || KOKORO_MODELS.find(m => m.id === 'q4') || KOKORO_MODELS[0]
-          unwrapContractResult(await engine.activate({
-            model: modelDef.id,
+          // The definition owns the device-appropriate default.
+          const modelId = ttsModel.value
+            || providersStore.getDefaultModelForProvider('kokoro-local')
+            || ''
+          await activateEngine('kokoro', {
+            profileId: DEFAULT_PROVIDER_PROFILE_ID,
+            model: modelId,
             onProgress: (p: any) => {
               const percent = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
               prepSteps.value[2].desc = `Loading Kokoro weights (${percent}%)...`
               preparationProgress.value = Math.max(50, Math.min(74, Math.round(50 + (percent * 0.24))))
             },
-          }))
+          })
           prepSteps.value[2].desc = `Kokoro 82M ready with voice "${charRawVoice}"`
         }
         catch (err) {
@@ -802,8 +807,7 @@ async function handleStartChatting() {
       else if (normSpeechId === 'pocket-tts-local') {
         prepSteps.value[2].desc = 'Loading Pocket-TTS weights...'
         try {
-          const adapter = await getPocketTtsProvider()
-          unwrapContractResult(await adapter.activate({ model: ttsModel.value || 'english_2026-04' }))
+          await activateEngine('pocket-tts', { profileId: DEFAULT_PROVIDER_PROFILE_ID, model: ttsModel.value || 'english_2026-04' })
         }
         catch (err) {
           console.warn('[QuickStart] Pocket-TTS notice:', err)
@@ -811,8 +815,7 @@ async function handleStartChatting() {
       }
       else if (normSpeechId === 'moss-nano-local') {
         try {
-          const adapter = await getMossProvider()
-          unwrapContractResult(await adapter.activate())
+          await activateEngine('moss', { profileId: DEFAULT_PROVIDER_PROFILE_ID })
         }
         catch (err) {
           console.warn('[QuickStart] Moss notice:', err)

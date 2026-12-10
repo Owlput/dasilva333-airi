@@ -90,6 +90,47 @@ A miss degrades: where the service only needs the field present, send it empty; 
 | a model family's own template (`think`, `tool_call`, Python tags) | the package that ships that family |
 | ACT, DELAY, `think_aloud`, `call_tool` markers | the app |
 
+## Profiles: one configured instance per call
+
+A provider is an implementation; a *profile* is one configured instance of it — the
+endpoint, the credential, the knobs — and every `invoke` and `activate` names one.
+The id is an opaque string (`ProviderProfileId`), minted by the application and never
+parsed by the SDK or by a provider.
+
+The split is the model drivers' one, one package over: the provider owns its profile
+content, schema and validation (`listProfiles` / `saveProfile` / `removeProfile` on
+`ProviderLifecycle`, `ProviderSettingsDeclaration` beside the registration), and the
+application owns identity, storage and the *active* binding. That is why the SDK
+exports `ProviderProfileDescriptor` — an id and a label — and nothing that carries
+values: a credential never travels back out through a listing.
+
+Two rules the contract enforces rather than documents:
+
+- `profileId` is required, including on a provider with nothing to configure.
+  Its declaration has no fields, so it has exactly one legal configuration and one
+  fixed id (`DEFAULT_PROVIDER_PROFILE_ID`); a call that omitted the id would be the
+  only place the rule did not hold.
+- A profile is an instance of a schema. `readConfigValues` plus the declaration's own
+  `validate` run before a value is written, so a stored profile is one the schema
+  accepted, and a missing one fails at the call with `PROFILE_UNKNOWN` / `stop`
+  rather than running against whatever was loaded last.
+
+Where it lives today: the provider owns its profiles end to end — it validates them
+against its declaration and keeps them in the `ProviderStorage` its host handed it,
+already scoped, so it cannot see another provider's keys and no other layer can see
+its values. `createProfileStore(storage, declaration)` (SDK) is the primitive a
+provider builds those four members with; the key layout inside its namespace is its
+own. AIRI's entire half is two things: `createProviderStorage(providerId)` (the
+isolated key space, `settings/provider-store/<providerId>/`) and the active binding
+(`settings/inference/active-profile/v1`), which is the caller's choice and not
+provider state. `packages/stage-ui/src/libs/inference/profiles.ts` is the thin
+delegation between them, and
+`packages/stage-pages/src/pages/settings/providers/inference/index.vue` is the panel,
+which asks a provider for its profiles rather than reading a table. No shipped
+provider declares fields yet, so every local provider shows its default profile and
+the panel is write-enabled only for a provider that declares a form and implements
+the members.
+
 ## What to test when it lands
 
 A fake `fetch` with a scripted SSE body: text only; reasoning in a field; one tool call answered by the executor with a real result, asserting two requests and that the second carries the result as a `tool` message; the raw `arguments` string surviving onto the item; an executor that rejects, asserting no second request and a rejected turn; a turn cut off at the step bound, where the stream still closes with `finish`; tools offered without an executor, refused before any request; abort mid-stream; the status mapping for 401, 429 and 500.
@@ -97,5 +138,13 @@ A fake `fetch` with a scripted SSE body: text only; reasoning in a field; one to
 ## Still open
 
 - Credentials: their own SDK; the provider takes an authorized provider, never a key.
+  Today a `secret` field is stored in the same blob as every other value.
 - `unregisterProvider`: one change with per-instance registration — otherwise deleting an instance leaves a live, authorized provider callable by id.
-- Speech and transcription wrappers: `convert` providers, per call.
+- A provider that keeps its own profiles needs a `readProfile` to be *editable*: a
+  descriptor deliberately omits values, so a settings form can list and overwrite a
+  provider-owned profile but cannot pre-fill one.
+- Speech and transcription wrappers: `convert` providers, per call. A vendor's
+  *declaration* is a separate thing and already crosses over — `providers/elevenlabs/`
+  is a speech definition in the package, with its own `capabilities.speech` — while the
+  `convert` wrapper that would answer the provider contract is still unwritten and the
+  remaining speech/transcription vendors are still declared inside the app's registry.

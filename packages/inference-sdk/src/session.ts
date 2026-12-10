@@ -14,14 +14,14 @@ import type { Modality } from './provider-contract/taxonomy'
  * Run a stream of inputs as one session.
  *
  * `session` is the key the provider groups the calls by, the caller's to choose and
- * keep stable. Other options reach every call unchanged; `break` returns both the
- * open call and the source.
+ * keep stable. Other options reach every call unchanged — including `profileId`,
+ * which every call needs — and `break` returns both the open call and the source.
  */
 export async function* invokeSession<M extends Modality, In, V>(
   provider: InferenceProvider<M, In, V>,
   session: string,
   inputs: AsyncIterable<In>,
-  options?: ProviderInvokeOptions,
+  options: ProviderInvokeOptions,
 ): ProviderStream<M, V> {
   for await (const input of inputs) {
     yield* provider.invoke(input, { ...options, session })

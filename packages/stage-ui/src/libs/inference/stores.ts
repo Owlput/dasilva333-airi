@@ -1,23 +1,15 @@
 /**
- * The model stores this host has: which scopes exist, what they are called, and
- * which model ids each one answers for.
+ * Model cache stores this host has, registered with the SDK cache registry.
  *
- * The SDK owns the machinery — `ModelStore`, the registry, and the generic
- * implementations in `@proj-airi/inference-sdk/cache-stores` — because a test
- * lane needs the same code. What is left here is the one thing only a deployment
- * knows: the names. A store id is a spawn-slot-like fact about this host, the
- * same way the engine directory in `engines.ts` is.
+ * A store id is a spawn-slot fact about the host, so the names live here. Where an
+ * engine names its own scope the constant is imported; where the writer is a worker
+ * module that cannot be pulled into this bundle, the name is repeated with a NOTICE
+ * naming the writer. `transformers-cache` is shared by seven engines and is accounted
+ * for once, here.
  *
- * Where an engine already names its own scope (`laya`) the constant is imported,
- * not restated; where the writer is a worker module that cannot be pulled into
- * this bundle (`needle`, `web-llm`, `web-rwkv`, MOSS's vendored reader) the name
- * is repeated with a NOTICE naming the writer.
- *
- * `transformers-cache` is the one scope no engine owns: seven of them share it,
- * so the host is the only side that can account for it once.
+ * Registered at module scope by the barrel import (`./index.ts`).
  */
 
-import { LAYA_CACHE_NAME } from '@proj-airi/inference-onnxruntime/laya/engine'
 import { registerModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import {
   createCacheStorageStore,
@@ -29,6 +21,8 @@ import {
 
 /** transformers.js / ONNX Runtime's own scope, shared by every transformers engine. */
 const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
+/** NOTICE: same value as `plugins/inference-onnxruntime/src/laya/engine.ts`, which owns it. */
+const LAYA_CACHE_NAME = 'laya-cache'
 /**
  * The Web-RWKV worker's single-checkpoint OPFS slot.
  *

@@ -20,6 +20,7 @@
  */
 
 import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { createLocalVisionProvider, LOCAL_VISION_PROVIDER_MANIFEST } from '@proj-airi/inference-transformers/blip/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -45,7 +46,7 @@ if (!gpu.available) {
 
     it('refuses to load, and names WebGPU as the reason', async () => {
       const provider = createLocalVisionProvider()
-      const result = await provider.activate({ model: 'SmilingWolf/wd-convnext-tagger-v3' })
+      const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'SmilingWolf/wd-convnext-tagger-v3' })
 
       expect(result.ok).toBe(false)
       if (!result.ok) {
@@ -67,7 +68,7 @@ else {
       beforeAll(async () => {
         const startedAt = Date.now()
         const activation = expectOk(
-          await provider.activate({ model: 'SmilingWolf/wd-convnext-tagger-v3' }),
+          await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'SmilingWolf/wd-convnext-tagger-v3' }),
           'activate the wd tagger',
         )
         stamp(`tagger ready: ${JSON.stringify(activation.details)}`, startedAt)
@@ -77,7 +78,7 @@ else {
           throw new Error('canvas.toBlob returned null')
         const imageUrl = URL.createObjectURL(png)
 
-        tags = await settle(provider.invoke({ imageUrl }))
+        tags = await settle(provider.invoke({ imageUrl }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
         URL.revokeObjectURL(imageUrl)
         stamp(`tags: ${tags.slice(0, 120)}`, startedAt)
         await preserveText('blip', 'tags', tags)

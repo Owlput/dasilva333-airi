@@ -1,0 +1,61 @@
+{
+  "name": "@proj-airi/provider-online",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Online provider definitions: one directory per vendor, its config schema, client factory and validators",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "plugins/provider-online"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./providers": "./src/providers/index.ts",
+    "./providers/*": "./src/providers/*/index.ts",
+    "./runtime": "./src/runtime.ts",
+    "./types": "./src/types.ts",
+    "./validators": "./src/validators/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@date-fns/utc": "^2.1.1",
+    "@moeru/std": "catalog:",
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/inference-onnxruntime": "workspace:^",
+    "@proj-airi/stage-shared": "workspace:^",
+    "@xsai-ext/providers": "catalog:",
+    "@xsai/generate-text": "catalog:",
+    "@xsai/model": "catalog:",
+    "@xsai/shared": "catalog:",
+    "@xsai/shared-chat": "catalog:",
+    "@xsai/stream-transcription": "0.4.0-beta.8",
+    "@xsai/utils-chat": "catalog:",
+    "@xsai-transformers/shared": "^0.0.11",
+    "aws4fetch": "catalog:",
+    "clustr": "^1.0.2",
+    "date-fns": "^4.1.0",
+    "es-toolkit": "catalog:",
+    "is-network-error": "catalog:",
+    "nanoid": "catalog:",
+    "ofetch": "catalog:",
+    "uncrypto": "catalog:",
+    "unspeech": "catalog:xsai",
+    "uuid": "^13.0.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

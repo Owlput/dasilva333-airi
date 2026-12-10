@@ -15,6 +15,9 @@ import App from './App.vue'
 
 import { i18n } from './modules/i18n'
 
+// The composition root: registers which provider packages this app ships.
+import './providers'
+
 import '@unocss/reset/tailwind.css'
 import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'

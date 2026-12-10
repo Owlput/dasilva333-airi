@@ -1,5 +1,7 @@
 import type { AudioClip } from './artifacts'
 import type { ConvertManifest } from './manifest'
+import type { ProviderProfileValues } from './profile'
+import type { ProviderSettingsDeclaration } from './settings'
 import type { InferenceProvider } from './stream'
 
 import { describe, expect, it } from 'vitest'
@@ -12,6 +14,8 @@ import {
   unwrapContractResult,
 } from './lifecycle'
 import { INFERENCE_PROVIDER_CONTRACT_VERSION, isCompatibleProviderManifest } from './manifest'
+import { DEFAULT_PROVIDER_PROFILE_ID } from './profile'
+import { readConfigValues } from './settings'
 import { unary } from './stream'
 
 const requirements = { worker: true }
@@ -67,8 +71,8 @@ describe('provider contract', () => {
   })
 
   it('activates against a catalog model id and reports what is resident', async () => {
-    const activated = await stubProvider().activate!({ model: 'fp16-webgpu' })
-    const refused = await stubProvider().activate!({ model: 'missing' })
+    const activated = await stubProvider().activate!({ profileId: 'profile_stub', model: 'fp16-webgpu' })
+    const refused = await stubProvider().activate!({ profileId: 'profile_stub', model: 'missing' })
 
     expect(activated).toEqual({ ok: true, value: { model: 'fp16-webgpu' } })
     expect(refused.ok).toBe(false)
@@ -153,3 +157,134 @@ describe('provider contract', () => {
     expect(seen).toEqual(['delta', 'error'])
   })
 })
+
+describe('provider profiles', () => {
+  /** A declaration with a rule the fields cannot express, the way a credential check is. */
+  const declaration: ProviderSettingsDeclaration = {
+    fields: [
+      { id: 'baseUrl', label: 'Base URL', kind: 'string', required: true, pattern: '^https://' },
+      { id: 'apiKey', label: 'API key', kind: 'string', required: true, secret: true },
+      { id: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 2, default: 1 },
+    ],
+    validate: values => values.apiKey === 'expired'
+      ? [{ field: 'apiKey', code: 'AUTH', message: 'the key is no longer accepted' }]
+      : [],
+  }
+
+  /** The provider's own half: validate against the declaration, then keep what the schema accepted. */
+  function profileProvider(): { provider: InferenceProvider<'audio', string>, stored: Map<string, ProviderProfileValues> } {
+    const stored = new Map<string, ProviderProfileValues>()
+
+    const provider: InferenceProvider<'audio', string> = {
+      manifest: stubManifest(),
+      terminate: () => {},
+      invoke: unary<'audio', string, AudioClip>(async () => ({
+        ok: true,
+        value: { samples: new Float32Array(1), sampleRate: 24000, channels: 1 },
+      })),
+      listProfiles: async () => ({
+        ok: true,
+        value: [...stored.keys()].map(id => ({ id })),
+      }),
+      saveProfile: async (id, values) => {
+        const { values: read, issues } = readConfigValues(declaration, values)
+        const rejected = [...issues, ...await (declaration.validate?.(read) ?? [])]
+        if (rejected.length > 0) {
+          return {
+            ok: false,
+            error: {
+              behavior: 'stop',
+              code: 'PROFILE_INVALID',
+              message: 'the profile was not stored',
+              details: { issues: rejected },
+            },
+          }
+        }
+        stored.set(id, read)
+        // A descriptor never echoes a secret: the form re-reads it from the store.
+        return { ok: true, value: { id, displayName: typeof read.baseUrl === 'string' ? read.baseUrl : undefined } }
+      },
+      removeProfile: async (id) => {
+        stored.delete(id)
+        return { ok: true, value: undefined }
+      },
+    }
+
+    return { provider, stored }
+  }
+
+  it('stores only values its declaration accepted, coercing them by kind', async () => {
+    const { provider, stored } = profileProvider()
+
+    const saved = await provider.saveProfile!('profile_openai', {
+      baseUrl: 'https://api.example/v1',
+      apiKey: 'sk-live',
+      temperature: '0.4',
+    })
+
+    expect(saved.ok).toBe(true)
+    // The default filled the absent field first, then the string became a number.
+    expect(stored.get('profile_openai')).toEqual({
+      baseUrl: 'https://api.example/v1',
+      apiKey: 'sk-live',
+      temperature: 0.4,
+    })
+  })
+
+  it('refuses a profile the declaration rejects rather than storing a broken one', async () => {
+    const { provider, stored } = profileProvider()
+
+    const saved = await provider.saveProfile!('profile_bad', { baseUrl: 'http://insecure', apiKey: '' })
+
+    expect(saved.ok).toBe(false)
+    const issues = saved.ok === false ? saved.error.details?.issues : undefined
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: 'baseUrl', code: 'INVALID_PATTERN' }),
+      expect.objectContaining({ field: 'apiKey', code: 'REQUIRED' }),
+    ]))
+    expect(stored.size).toBe(0)
+  })
+
+  it('runs the provider\'s own rule after the declarative ones', async () => {
+    const { provider } = profileProvider()
+
+    const saved = await provider.saveProfile!('profile_expired', {
+      baseUrl: 'https://api.example/v1',
+      apiKey: 'expired',
+    })
+
+    expect(saved.ok).toBe(false)
+    expect(saved.ok === false && saved.error.details?.issues).toEqual([
+      { field: 'apiKey', code: 'AUTH', message: 'the key is no longer accepted' },
+    ])
+  })
+
+  it('lists what it stored and drops one by id', async () => {
+    const { provider } = profileProvider()
+    await provider.saveProfile!('profile_one', { baseUrl: 'https://a.example', apiKey: 'k' })
+
+    expect(await provider.listProfiles!()).toEqual({ ok: true, value: [{ id: 'profile_one' }] })
+
+    await provider.removeProfile!('profile_one')
+    expect(await provider.listProfiles!()).toEqual({ ok: true, value: [] })
+  })
+
+  it('gives a provider with nothing to configure one fixed id', () => {
+    // The default is a literal, not a minted id: an empty declaration has exactly one
+    // legal configuration, and every caller of a no-configuration provider passes it.
+    expect(DEFAULT_PROVIDER_PROFILE_ID).toBe('default')
+    expect(providerWithNothingToConfigure().saveProfile).toBeUndefined()
+  })
+})
+
+/** A provider whose registration carries no declaration, which is what "nothing to configure" means. */
+function providerWithNothingToConfigure(): InferenceProvider<'audio', string> {
+  return {
+    manifest: stubManifest(),
+    invoke: unary<'audio', string, AudioClip>(async () => ({
+      ok: true,
+      value: { samples: new Float32Array(0), sampleRate: 24000, channels: 1 },
+    })),
+    terminate: () => {},
+  }
+}

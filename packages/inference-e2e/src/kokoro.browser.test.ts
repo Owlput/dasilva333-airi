@@ -16,7 +16,7 @@ import type { KokoroProvider } from '@proj-airi/inference-kokoro'
 
 import { getKokoroProvider, KOKORO_PROVIDER_MANIFEST } from '@proj-airi/inference-kokoro'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
@@ -35,7 +35,7 @@ let shortAudio: ReturnType<typeof decodeWav>
 beforeAll(async () => {
   provider = await getKokoroProvider()
   const startedAt = Date.now()
-  const activation = expectOk(await provider.activate({ model: 'q8' }), 'activate kokoro q8')
+  const activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q8' }), 'activate kokoro q8')
   stamp(`kokoro ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // The contract answers decoded audio, and the WAV is the SDK's container around
@@ -43,12 +43,12 @@ beforeAll(async () => {
   const buffer = encodeWav(await settle(provider.invoke({
     text: 'Hello from the end-to-end test suite.',
     voice: 'af_heart',
-  })))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
   await preserveWav('kokoro', 'hello-sentence', buffer)
 
-  const short = encodeWav(await settle(provider.invoke({ text: 'Hi.', voice: 'af_heart' })))
+  const short = encodeWav(await settle(provider.invoke({ text: 'Hi.', voice: 'af_heart' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
   shortAudio = decodeWav(short)
 })
 

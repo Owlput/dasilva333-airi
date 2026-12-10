@@ -15,9 +15,17 @@
  * surface) and reads the same grounding-extension flag added in airi-card.ts.
  */
 
+import type { ContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import type { ResidentEngine } from '../../libs/inference'
+
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
+/** Web-RWKV's hidden-layer sampler. Not a modality, so not in the provider contract. */
+interface RwkvSalienceEngine extends ResidentEngine {
+  activate?: (options?: Parameters<NonNullable<ResidentEngine['activate']>>[0] & { vocab?: string }) => ReturnType<NonNullable<ResidentEngine['activate']>>
+  stateDelta: (input: { turnText: string, reset: boolean }) => Promise<ContractResult<{ numLayer: number, perLayerCosine: number[] }>>
+}
 interface SalienceTurnMetrics {
   /** L9/L10/L11 per-layer cosine deltas (state split 12 × slice if tiny fallback handled upstream). */
   lateLayerDeltas: [number, number, number]
@@ -65,10 +73,11 @@ export const useChatSalienceStore = defineStore('chat-salience', () => {
     return null
 
     // Call the real WebGPU worker over the Eventa bridge (Phase-6 contract).
-    const { getWebRwkvProvider, unwrapContractResult } = await import('../../libs/inference')
+    const { resolveResidentEngine, unwrapContractResult } = await import('../../libs/inference')
     const { DEFAULT_WEB_RWKV_MODEL } = await import('@proj-airi/inference-sdk/constants')
+    const { DEFAULT_PROVIDER_PROFILE_ID } = await import('@proj-airi/inference-sdk/provider-contract')
     const { useProvidersStore } = await import('../providers')
-    const engine = await getWebRwkvProvider()
+    const engine = await resolveResidentEngine('web-rwkv') as RwkvSalienceEngine
 
     if (engine.state === 'idle') {
       const providersStore = useProvidersStore()
@@ -77,10 +86,11 @@ export const useChatSalienceStore = defineStore('chat-salience', () => {
       const vocab = (config?.vocab as string) || undefined
 
       console.info('[SalienceGate] RWKV engine is idle. Triggering official web-rwkv provider activation...')
-      void engine.activate({ model: modelUrl, vocab }).then((result) => {
-        if (!result.ok)
-          console.error('[SalienceGate] Error loading web-rwkv model via provider engine:', result.error.message)
-      })
+      void engine.activate?.({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: modelUrl, vocab })
+        ?.then((result) => {
+          if (!result.ok)
+            console.error('[SalienceGate] Error loading web-rwkv model via provider engine:', result.error.message)
+        })
     }
 
     if (engine.state !== 'ready') {

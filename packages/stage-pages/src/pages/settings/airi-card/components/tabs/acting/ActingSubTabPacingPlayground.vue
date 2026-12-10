@@ -2,7 +2,7 @@
 import type { Message } from '@xsai/shared-chat'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { getNeedleProvider } from '@proj-airi/stage-ui/libs/inference'
+import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
 import { BoundedCategoryClassifier } from '@proj-airi/stage-ui/libs/pacing/category-classifier'
 import { getThinkingAudio } from '@proj-airi/stage-ui/libs/pacing/pacing-cache'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
@@ -465,11 +465,12 @@ async function evaluateCurrentStride(isFinal = false) {
     let extractionSource: 'Needle 2 (Tier 2)' | 'Curated Pacing Filler' = 'Needle 2 (Tier 2)'
 
     try {
-      const probed = await settle(getNeedleProvider().invoke({
+      const engine = await resolveProvider('needle')
+      const probed = await settle(engine.invoke({
         probe: 'pivot',
         text: strideSnippet,
         budgetMs: 1500,
-      }))
+      }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
       // Needle's `null` abstention is folded to empty text at the erased boundary.
       pivotSpanText = probed || null
     }
@@ -727,7 +728,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   // Activation answers a result; a degraded one is still ready, so there is no
   // failure to swallow here.
-  void getNeedleProvider().activate()
+  void resolveProvider('needle').then(engine => engine.activate?.())
 })
 </script>
 

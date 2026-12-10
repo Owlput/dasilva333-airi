@@ -9,8 +9,8 @@ import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
+import { requireInferenceHostCapability } from '../../libs/inference'
 import { useProvidersStore } from '../providers'
-import { streamWebSpeechAPITranscription } from '../providers/web-speech-api'
 import { useHearingStore } from './hearing-store'
 import { useLiveSessionStore } from './live-session'
 
@@ -433,7 +433,10 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
           }
         }
 
-        const result = streamWebSpeechAPITranscription(stream, {
+        // Streaming transcription is a host capability, not an engine import: the
+        // browser engine that pushes partial transcripts on its own callbacks is
+        // supplied by the composition root (`libs/inference/host.ts`).
+        const result = requireInferenceHostCapability('streamInputTranscription')(stream, {
           language,
           continuous: (options?.providerOptions?.continuous as boolean) ?? (providerConfig.continuous as boolean) ?? true,
           interimResults: (options?.providerOptions?.interimResults as boolean) ?? (providerConfig.interimResults as boolean) ?? true,
@@ -488,11 +491,13 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
         // Initial idle timer (only if enabled)
         bumpIdle()
 
-        // Stream out text deltas
-        if (result.textStream) {
+        // Stream out text deltas. Named first: the closure would otherwise lose the
+        // narrowing on an optional property of an open handle type.
+        const textStream = result.textStream
+        if (textStream) {
           void (async () => {
             try {
-              const reader = result.textStream.getReader()
+              const reader = textStream.getReader()
 
               while (true) {
                 const { done } = await reader.read()

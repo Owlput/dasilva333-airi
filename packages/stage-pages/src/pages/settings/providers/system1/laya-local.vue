@@ -1,18 +1,22 @@
 <script setup lang="ts">
+import type { ContractResult, ProviderActivationOptions, ProviderActivationReport, ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
+
+import { formatBytes } from '@proj-airi/inference-sdk/cache-utils'
+import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 import {
   ProviderSettingsContainer,
   ProviderSettingsLayout,
 } from '@proj-airi/stage-ui/components'
+// BLOCKED: the Laya cache surface is app-side code that still lives in the engine
+// plugin (`@proj-airi/inference-onnxruntime/laya/engine`), so this page keeps
+// reaching it through the app barrel until that module crosses a package boundary.
 import {
   clearLayaCache,
   downloadLayaModel,
-  formatBytes,
   getLayaCacheSize,
-  getLayaProvider,
   isLayaDownloaded,
   LAYA_HF_REPO,
-  settle,
-  unwrapContractResult,
 } from '@proj-airi/stage-ui/libs/inference'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -20,6 +24,24 @@ import { Button, FieldCheckbox, Progress, Select } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+
+/**
+ * NOTICE: whether to execute on WebGPU is Laya's own activation field, on top of
+ * the shared contract; the erased runtime no longer names it.
+ */
+interface LayaActivationOptions extends ProviderActivationOptions {
+  useWebGpu?: boolean
+}
+
+/**
+ * NOTICE: `activate` and `unload` are optional members of the SDK lifecycle; the
+ * Laya provider implements both, and the erased runtime has already dropped which
+ * ones a given provider fills in.
+ */
+interface LayaEngine extends ProviderRuntime {
+  activate: (options?: LayaActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+  unload: () => Promise<ContractResult<void>>
+}
 
 const providerId = 'laya-local'
 const providersStore = useProvidersStore()
@@ -143,7 +165,7 @@ async function handleClearCache() {
   try {
     // Drop the worker-side session before the weights: a live session holds the
     // tensors, so clearing the cache alone would leave it running on deleted bytes.
-    const engine = await getLayaProvider()
+    const engine = await resolveProvider('laya') as LayaEngine
     await engine.unload()
     await clearLayaCache()
     await checkCache()
@@ -220,14 +242,15 @@ async function handleRunDiagnostic() {
       throw new Error(`Invalid Questions JSON: ${e.message}`)
     }
 
-    const engine = await getLayaProvider()
+    const engine = await resolveProvider('laya') as LayaEngine
     // The checkpoint is an activation choice; the decision names nothing. The engine
     // treats the same precision as already resident, so this is a no-op when it is.
     unwrapContractResult(await engine.activate({
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: model.value,
       useWebGpu: enableWebGpu.value,
     }))
-    const res = await settle(engine.invoke({ state: parsedState, questions: parsedQuestions }))
+    const res = await settle(engine.invoke({ state: parsedState, questions: parsedQuestions }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     diagnosticResult.value = res
     diagnosticLatency.value = res.latency_ms
     await checkCache()

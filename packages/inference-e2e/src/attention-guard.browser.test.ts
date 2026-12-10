@@ -16,6 +16,7 @@
  */
 
 import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { createAttentionGuardProvider } from '@proj-airi/inference-transformers/attention-guard/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -48,7 +49,7 @@ let promoted: Decision
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await provider.activate({ enableVlm: false }), 'activate the attention guard')
+  const activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, enableVlm: false }), 'activate the attention guard')
   stamp(`attention guard ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // A plain frame: nothing to read, nothing to compare against.
@@ -59,7 +60,7 @@ beforeAll(async () => {
     width: WIDTH,
     height: HEIGHT,
     interestTags: [],
-  }))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
   // The same bytes, so stage 0 has nothing to report.
   repeated = await settle(provider.invoke({
@@ -68,7 +69,7 @@ beforeAll(async () => {
     width: WIDTH,
     height: HEIGHT,
     interestTags: [],
-  }))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
   // Something to read, and visibly different from the first frame. The frame size
   // has to match the previous one exactly: the delta bounding box is only computed
@@ -83,7 +84,7 @@ beforeAll(async () => {
     width: WIDTH,
     height: HEIGHT,
     interestTags: [],
-  }))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
   stamp(`cascade: ${baseline.decision} -> ${repeated.decision} -> ${promoted.decision}`, startedAt)
   await preserveJson('attention-guard', 'cascade', { baseline, repeated, promoted })

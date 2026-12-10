@@ -3,9 +3,12 @@
  *
  * A concrete provider answers `invoke` (`./stream`); this file is the rest of the
  * contract: how a failure is carried instead of thrown, which options a call
- * accepts, and the two lifecycle members that load and release weights. The kind
+ * accepts, and the lifecycle members that load, release and configure it. The kind
  * a provider declares (`manifest.kind`) survives as data — the directory queries
  * by it — but it no longer picks a second method for a consumer to learn.
+ *
+ * Configuration is here too: every call names a profile (`./profile`), and a
+ * provider that offers more than one implements the three profile members below.
  *
  * The host owns everything else (`GpuWorkerHost` for lifecycle and resilience,
  * `runtime.ts` for worker URLs and status). A provider implements this and
@@ -13,6 +16,7 @@
  */
 
 import type { ErrorBehavior, ErrorPayload, ProgressPayload } from '../protocol'
+import type { ProviderProfileDescriptor, ProviderProfileId, ProviderProfileValues } from './profile'
 
 import { errorMessageFrom } from '@moeru/std'
 
@@ -148,6 +152,14 @@ export interface ProviderToolCall {
 /** Shared options on every provider call. */
 export interface ProviderInvokeOptions {
   /**
+   * Which configured instance this call runs against.
+   *
+   * Required — see `./profile`. The provider resolves it against the profiles it
+   * holds; an id it does not know fails the call with `PROFILE_UNKNOWN` before any
+   * work starts, rather than running against whatever it happened to have last.
+   */
+  profileId: ProviderProfileId
+  /**
    * Cancels the call. An aborted `invoke` ends its stream — or rejects, when the
    * provider had not yielded yet — and it does not throw a failure the caller must
    * classify: the stream's own rejection says `CANCELLED`. The provider releases its
@@ -188,6 +200,13 @@ export interface ProviderInvokeOptions {
  * quantization or a device string.
  */
 export interface ProviderActivationOptions {
+  /**
+   * Which configured instance is being loaded.
+   *
+   * Same rule as `invoke`: a load reads the same profile an invoke will, so a
+   * provider whose device, dtype or model comes from configuration has one source.
+   */
+  profileId: ProviderProfileId
   /** `ProviderModelDescriptor.id`; absent asks for the provider's default model. */
   model?: string
   /** Cancels the load. A cancelled load resolves `{ ok: false }` with `CANCELLED`. */
@@ -210,7 +229,7 @@ export interface ProviderActivationReport {
   details?: Readonly<Record<string, unknown>>
 }
 
-/** The two members every provider has, regardless of what it does. */
+/** The members every provider has, regardless of what it does. */
 export interface ProviderLifecycle {
   /** Release the worker and its GPU allocation. Idempotent. */
   terminate: () => void
@@ -233,6 +252,51 @@ export interface ProviderLifecycle {
   activate?: (options?: ProviderActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
   /** Release weights without destroying the client; absent when `residency` is `perCall`. */
   unload?: () => Promise<ContractResult<void>>
+  /**
+   * The configured instances this provider holds.
+   *
+   * Absent means one: a provider with nothing to configure answers a single default
+   * profile without implementing this, and its caller passes
+   * `DEFAULT_PROVIDER_PROFILE_ID`. A provider that declares settings (`./settings`)
+   * implements the three members below it, so a settings surface can list, write and
+   * drop profiles without knowing storage.
+   *
+   * The values a profile holds are the provider's. This package hands them over on
+   * `saveProfile` and never reads them back: `ProviderProfileDescriptor` is what a
+   * list returns, so a credential never travels through a listing.
+   */
+  listProfiles?: () => Promise<ContractResult<ProviderProfileDescriptor[]>>
+  /**
+   * Store these values as the profile with this id.
+   *
+   * The caller mints the id and passes it, so the same minter that issues model and
+   * profile ids elsewhere is the one source of identity; the provider treats it as an
+   * opaque key and refuses a duplicate only when its own rules say so. The provider
+   * validates against its declaration first — the values written are the values its
+   * schema accepted, which is what makes a profile an instance of a schema.
+   *
+   * Where they are written is the provider's business: it was handed a
+   * `ProviderStorage` (`./storage`) scoped to itself, and no other layer sees them.
+   *
+   * `displayName` is a label the schema does not have to describe; the provider keeps
+   * it beside the values and reports it on the descriptor.
+   */
+  saveProfile?: (
+    id: ProviderProfileId,
+    values: ProviderProfileValues,
+    options?: { displayName?: string },
+  ) => Promise<ContractResult<ProviderProfileDescriptor>>
+  /**
+   * The values a form may pre-fill, for the profile with this id.
+   *
+   * The provider omits whatever its declaration marks `secret`, so a credential it
+   * already holds is written blind: the form shows the other fields and sends the
+   * secret back only when the user types a new one. A profile with nothing stored
+   * under it — or an id the provider never wrote — is a failure, not an empty value.
+   */
+  readProfile?: (id: ProviderProfileId) => Promise<ContractResult<ProviderProfileValues>>
+  /** Drop one profile; a profile an in-flight call still uses is the provider's call. */
+  removeProfile?: (id: ProviderProfileId) => Promise<ContractResult<void>>
 }
 
 /**

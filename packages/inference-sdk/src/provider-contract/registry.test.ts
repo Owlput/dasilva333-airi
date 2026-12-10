@@ -6,10 +6,12 @@ import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import { settle } from '../consume'
 import { INFERENCE_PROVIDER_CONTRACT_VERSION } from './manifest'
+import { DEFAULT_PROVIDER_PROFILE_ID } from './profile'
 import {
   findProviderManifests,
   findProviders,
   getProviderManifest,
+  getProviderSettings,
   hasProvider,
   listProviderManifests,
   registerProvider,
@@ -169,7 +171,7 @@ describe('provider registry', () => {
 
     expectTypeOf(found).toEqualTypeOf<InferenceProvider<'audio'>[]>()
     expect(found.map(provider => provider.manifest.id)).toEqual(['stub-tts'])
-    await expect(settle(found[0].invoke('hello'))).resolves.toEqual(clip)
+    await expect(settle(found[0].invoke('hello', { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).resolves.toEqual(clip)
   })
 
   it('answers the erased floor for a label, which the caller narrows itself', async () => {
@@ -189,7 +191,7 @@ describe('provider registry', () => {
     registerProvider({ manifest, load: () => streamable })
 
     const [decider] = await findProviders({ writes: 'label' })
-    const outcome = await settle(decider.invoke({ state: 'frame', questions: {} }))
+    const outcome = await settle(decider.invoke({ state: 'frame', questions: {} }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     expectTypeOf(outcome).toEqualTypeOf<unknown>()
     // The narrowing the consumer writes — and the reason the artifact type exists:
@@ -281,5 +283,32 @@ describe('provider registry', () => {
 
     expect(listProviderManifests()).toEqual([])
     expect(hasProvider('stub-tts')).toBe(false)
+  })
+
+  it('answers the form a provider\'s profiles are drawn with, without resolving it', () => {
+    const manifest = convertManifest()
+    let loads = 0
+    registerProvider({
+      manifest,
+      load: () => {
+        loads++
+        return convertProvider(manifest)
+      },
+      settings: { fields: [{ id: 'baseUrl', label: 'Base URL', kind: 'string', required: true }] },
+    })
+
+    // The declaration is what a settings surface draws and validates against before an
+    // instance exists — a remote provider would otherwise have to be constructed
+    // before its first credential could be typed.
+    expect(getProviderSettings('stub-tts')?.fields.map(field => field.id)).toEqual(['baseUrl'])
+    expect(loads).toBe(0)
+  })
+
+  it('answers no form for a provider with nothing to configure', () => {
+    const manifest = convertManifest()
+    registerProvider({ manifest, load: () => convertProvider(manifest) })
+
+    expect(getProviderSettings('stub-tts')).toBeUndefined()
+    expect(getProviderSettings('nope')).toBeUndefined()
   })
 })

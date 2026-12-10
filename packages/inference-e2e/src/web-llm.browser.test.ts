@@ -15,6 +15,7 @@
  * behaviour for an application with several windows and pure overhead for a test.
  */
 
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { createWebLlmProvider, WEB_LLM_PROVIDER_MANIFEST } from '@proj-airi/inference-web-llm/web-llm/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -43,12 +44,12 @@ describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, (
       maxTokens: 16,
       temperature: 0,
       topP: 1,
-    }, { onProgress }))
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, onProgress }))
   }
 
   beforeAll(async () => {
     const startedAt = Date.now()
-    const activation = expectOk(await provider.activate({ model: MODEL_ID }), `activate ${MODEL_ID}`)
+    const activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: MODEL_ID }), `activate ${MODEL_ID}`)
     stamp(`web-llm ready: ${JSON.stringify(activation.details)}`, startedAt)
 
     run = await collect()

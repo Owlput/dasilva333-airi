@@ -48,13 +48,10 @@ export const useProvidersStore = defineStore('providers', () => {
     void detectWebGPU().catch(() => {})
   }
 
-  // Centralized provider metadata with provider factory functions
-  // Phase 2: all hand-written definitions moved out of this orchestrator into
-  // `registry/*` (speech, transcription, local-engines, chat-local) and into
-  // `libs/providers` for the standard cloud chat catalog.
-  const providerDefinitions: Record<string, ProviderMetadata> = {}
-
-  const providerMetadata = createProviderRegistry(t, providerDefinitions)
+  // Centralized provider metadata with provider factory functions.
+  // Every definition lives in `@proj-airi/provider-online` or `@proj-airi/provider-local`;
+  // `createProviderRegistry` only converts their table into the metadata the stores read.
+  const providerMetadata = createProviderRegistry(t)
 
   // const validatedCredentials = ref<Record<string, string>>({})
   const providerRuntimeState = useLocalStorage<Record<string, ProviderRuntimeState>>('settings/providers/runtime', {})
@@ -162,6 +159,21 @@ export const useProvidersStore = defineStore('providers', () => {
   function getModelsForProvider(providerKey: string): ModelInfo[] {
     const baseId = providerKey.includes(':') ? providerKey.split(':')[0] : providerKey
     return providerRuntimeState.value[baseId]?.models || []
+  }
+
+  /**
+   * The model a provider's definition declares as its default.
+   *
+   * The definition owns the choice — which quantization suits WebGPU, which CoreML
+   * build ships — so a caller that needs "the model this device should get" asks
+   * the catalogue rather than restating one. `undefined` when the provider has no
+   * model field at all.
+   */
+  function getDefaultModelForProvider(providerKey: string): string | undefined {
+    const baseId = providerKey.includes(':') ? providerKey.split(':')[0] : providerKey
+    const defaults = providerMetadata[baseId]?.defaultOptions?.() as Record<string, unknown> | undefined
+    const model = defaults?.model
+    return typeof model === 'string' && model.trim().length > 0 ? model : undefined
   }
 
   // Get all available models across all configured providers
@@ -447,6 +459,7 @@ export const useProvidersStore = defineStore('providers', () => {
     modelLoadError,
     fetchModelsForProvider,
     getModelsForProvider,
+    getDefaultModelForProvider,
     allAvailableModels,
     loadModelsForConfiguredProviders,
     getProviderInstance,

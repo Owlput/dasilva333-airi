@@ -1,10 +1,14 @@
 /**
- * What a provider may be configured with, and how a host checks it.
+ * What a provider may be configured with, and how a caller checks it.
  *
  * Provider-specific knobs are configuration of one instance, not request data:
  * `ChatRequest` stays the portable subset and the provider merges the values into
  * every body it builds. The provider package exports the declaration because a host
  * must draw the form before an instance exists.
+ *
+ * This declaration is the schema a profile (`./profile`) is an instance of: the
+ * provider validates against it when a profile is saved, so a stored profile is
+ * always one the schema accepted.
  *
  * The field list is what a form needs; the rules it cannot express are the
  * provider's `validate`; `readConfigValues` is where a stored value gets its declared
@@ -20,6 +24,16 @@ export interface ProviderConfigField {
   /** Optional explanation; same i18n convention as `label`. */
   description?: string
   kind: 'string' | 'number' | 'boolean' | 'select'
+  /**
+   * The value must not be echoed back once stored: a credential, a token, a
+   * private endpoint's key.
+   *
+   * A marker, not a policy: the form masks it, a listing never returns it, and a
+   * store that has somewhere safer than the settings blob sends it there. This
+   * package neither stores nor redacts anything — it only says which fields a
+   * caller must not show twice.
+   */
+  secret?: boolean
   /** Absent is legal and means optional. */
   required?: boolean
   /** What an absent field takes; validated like a supplied value. */
@@ -51,7 +65,8 @@ export interface ProviderSettingsDeclaration {
   fields: ReadonlyArray<ProviderConfigField>
   /**
    * The rules the fields cannot express, run after the declarative checks pass and
-   * before the host registers the instance. May be async.
+   * before a profile is stored. May be async — a rule that has to ask the service
+   * whether a key works belongs here.
    */
   validate?: (values: Readonly<Record<string, unknown>>) => ProviderConfigIssue[] | Promise<ProviderConfigIssue[]>
 }
@@ -60,8 +75,10 @@ export interface ProviderSettingsDeclaration {
  * Read stored values as their fields say they are typed, answering what is wrong.
  *
  * Form strings are coerced by kind, defaults fill absent fields first, and keys no
- * field declares are dropped. A host runs the declarative checks here and the
- * provider's `validate` after them, showing one list of issues.
+ * field declares are dropped. A provider runs the declarative checks here and its
+ * own `validate` after them, showing one list of issues — which is what makes the
+ * values it then stores an instance of the declaration rather than a bag of strings
+ * a form happened to send.
  */
 export function readConfigValues(
   declaration: ProviderSettingsDeclaration,

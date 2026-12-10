@@ -5,6 +5,7 @@ import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { Capacitor } from '@capacitor/core'
 import { DEFAULT_WEB_LLM_FP32_MODEL, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 import { Button } from '@proj-airi/ui'
@@ -17,7 +18,6 @@ import ProviderPickerGrid from '../components/provider-picker-grid.vue'
 
 import { NativeAI } from '../../../../../../libs/native-ai'
 import { useProvidersStore } from '../../../../../../stores/providers'
-import { DEFAULT_APPLE_CORE_AI_MODEL } from '../../../../../../stores/providers/apple-core-ai'
 import { BrainModelPicker } from '../../../../chat'
 import { useOnboardingV2Draft } from '../draft-store'
 import { onboardingV2GateKey } from '../gate'
@@ -41,6 +41,11 @@ const emit = defineEmits<{
 
 // --- Stores ---
 const providersStore = useProvidersStore()
+
+/** The default model the `apple-core-ai` definition declares. */
+function defaultAppleCoreAIModel(): string {
+  return providersStore.getDefaultModelForProvider('apple-core-ai') || ''
+}
 const draft = useOnboardingV2Draft()
 
 // Principle 6: selection is local + transient draft only. The persisted
@@ -112,7 +117,7 @@ async function checkCoreAiResident() {
   if (!isIOSNative.value)
     return
   try {
-    const isCached = await NativeAI.isModelCached(DEFAULT_APPLE_CORE_AI_MODEL)
+    const isCached = await NativeAI.isModelCached(defaultAppleCoreAIModel())
     if (isCached) {
       coreAiState.value = 'ready'
       coreAiProgress.value = 100
@@ -129,7 +134,7 @@ async function checkCoreAiResident() {
 
 function selectCoreAiModel() {
   selectedProviderId.value = 'apple-core-ai'
-  selectedModelId.value = DEFAULT_APPLE_CORE_AI_MODEL
+  selectedModelId.value = defaultAppleCoreAIModel()
   recordDraft()
   void checkCoreAiResident()
 }
@@ -142,8 +147,8 @@ async function startCoreAiDownload() {
   try {
     await NativeAI.downloadModel(
       {
-        modelId: DEFAULT_APPLE_CORE_AI_MODEL,
-        repo: DEFAULT_APPLE_CORE_AI_MODEL,
+        modelId: defaultAppleCoreAIModel(),
+        repo: defaultAppleCoreAIModel(),
       },
       (p) => {
         coreAiProgress.value = p.percentage || 0
@@ -183,8 +188,8 @@ async function checkModelResident() {
   if (!isWebLlmSelected.value)
     return
   try {
-    const { getWebLlmProvider } = await import('../../../../../../libs/inference')
-    const engine = await getWebLlmProvider()
+    const { resolveEngine } = await import('../../../../../../libs/inference')
+    const engine = await resolveEngine('web-llm') as Awaited<ReturnType<typeof resolveEngine>> & { loaded?: { model?: string } }
     if (engine.state === 'ready' && engine.loaded?.model === selectedLlmModel.value) {
       downloadState.value = 'ready'
       downloadProgress.value = 100
@@ -227,12 +232,11 @@ async function startWebLlmDownload() {
   downloadStatusText.value = 'Preparing model…'
   downloadErrorMessage.value = ''
   try {
-    const { getWebLlmProvider, unwrapContractResult } = await import('../../../../../../libs/inference')
-    const engine = await getWebLlmProvider()
-
+    const { activateEngine } = await import('../../../../../../libs/inference')
     const curated = WEB_LLM_MODELS.find(m => m.id === selectedLlmModel.value)
 
-    unwrapContractResult(await engine.activate({
+    await activateEngine('web-llm', {
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: selectedLlmModel.value,
       vramMB: curated?.vramMB,
       signal: controller.signal,
@@ -243,7 +247,7 @@ async function startWebLlmDownload() {
         downloadProgress.value = Math.min(100, Math.max(0, percent))
         downloadStatusText.value = (p as any)?.status || (p as any)?.file || 'Downloading weight shards…'
       },
-    }))
+    } as Parameters<typeof activateEngine>[1] & { vramMB?: number })
     if (!controller.signal.aborted) {
       downloadState.value = 'ready'
       downloadProgress.value = 100

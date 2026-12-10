@@ -1,3 +1,4 @@
+import type { System1Provider } from './definition'
 import type {
   ChatProvider,
   ChatProviderWithExtraOptions,
@@ -9,8 +10,6 @@ import type {
   TranscriptionProviderWithExtraOptions,
 } from '@xsai-ext/providers/utils'
 import type { ProgressInfo } from '@xsai-transformers/shared/types'
-
-import type { System1Provider } from '../../libs/providers/types'
 
 export interface ProviderValidationResult {
   errors: unknown[]

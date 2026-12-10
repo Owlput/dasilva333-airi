@@ -17,7 +17,7 @@ import LockKeyPicker from '../components/lock-key-picker.vue'
 import SttProviderPicker from '../components/provider-picker-grid.vue'
 import SttTestBox from '../components/stt-test-box.vue'
 
-import { getWhisperProvider } from '../../../../../../libs/inference'
+import { resolveResidentEngine } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline, useHearingStore } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'
@@ -233,7 +233,7 @@ watch(selectedWhisperModel, async (newModel) => {
     hearingStore.activeTranscriptionModel = newModel
     draft.setHearing({ provider: 'whisper-local', model: newModel })
     try {
-      const engine = await getWhisperProvider()
+      const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready' && engine.loaded?.model === newModel) {
         whisperDownloadState.value = 'ready'
         whisperProgress.value = 100
@@ -307,7 +307,7 @@ watch(selectedWhisperModel, async (m) => {
     hearingStore.activeTranscriptionModel = m
     draft.setHearing({ provider: activeTranscriptionProvider.value, model: m })
     try {
-      const engine = await getWhisperProvider()
+      const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready' && engine.loaded?.model === m) {
         whisperDownloadState.value = 'ready'
         whisperProgress.value = 100
@@ -474,7 +474,7 @@ onBeforeUnmount(async () => {
 onMounted(() => {
   void (async () => {
     try {
-      const engine = await getWhisperProvider()
+      const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready') {
         const resident = engine.loaded?.model
         if (resident) {

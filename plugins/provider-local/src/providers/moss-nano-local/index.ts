@@ -1,0 +1,264 @@
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
+import type { ModelInfo, VoiceInfo } from '../../types'
+
+import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import { z } from 'zod'
+
+import { getMossProvider, preprocessMossReferenceAudio, sanitizeMossInputText } from '../../audio/moss'
+import { getStarterVoiceArrayBuffer, isStarterVoiceId, STARTER_VOICE_CATALOG } from '../../audio/starter-voices'
+import { defineProvider } from '../registry'
+
+/** The one checkpoint this engine ships; the worker also reports under it. */
+const defaultModel = 'moss-tts-nano-100m'
+
+/** Voices the engine builds in, selectable without any uploaded reference clip. */
+const builtinVoiceIds = ['Trump', 'LJS']
+
+/**
+ * What a MOSS synthesis needs beyond its text: the decoder settings and, for cloning,
+ * one of the two reference-audio representations (a channel-planar waveform or codes
+ * the worker already encoded from an earlier call).
+ */
+const mossNanoLocalConfigSchema = z.object({
+  model: z
+    .string('Model')
+    .optional()
+    .default(defaultModel),
+  voiceId: z
+    .string('Voice')
+    .optional()
+    .default(''),
+  cpuThreads: z
+    .number('CPU Threads')
+    .optional()
+    .default(4),
+  attentionBackend: z
+    .string('Attention Backend')
+    .optional()
+    .default('sdpa'),
+  samplingMode: z
+    .string('Sampling Mode')
+    .optional()
+    .default('fixed'),
+  voiceCloneMaxTokens: z
+    .number('Voice Clone Max Tokens')
+    .optional()
+    .default(75),
+})
+
+type MossNanoLocalConfig = z.input<typeof mossNanoLocalConfigSchema>
+
+export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
+  id: 'moss-nano-local',
+  name: 'Moss TTS (Nano)',
+  nameLocalize: ({ t }) => t('settings.pages.providers.provider.moss-nano-local.title'),
+  description: 'Native AI - Local text-to-speech with voice cloning (0.1B Nano)',
+  descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.moss-nano-local.description'),
+  tasks: ['text-to-speech'],
+  icon: 'i-solar:speaker-bold-duotone',
+  requiresCredentials: false,
+
+  // No field carries `.meta()`: the settings page renders these controls with labels of
+  // its own and the locale files hold no keys for them.
+  createProviderConfig: () => mossNanoLocalConfigSchema,
+
+  async createProvider(config) {
+    const adapter = await getMossProvider()
+
+    const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
+      speech: () => ({
+        baseURL: 'http://moss-nano-local/v1/',
+        model: defaultModel,
+        fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+          if (!init?.body || typeof init.body !== 'string') {
+            throw new Error('Invalid request body')
+          }
+
+          const body = JSON.parse(init.body) as { input?: string, voice?: string }
+          const text = sanitizeMossInputText(body.input ?? '')
+          const voiceId = body.voice
+
+          // Nothing to say (or only acting markers): answer with an empty clip rather
+          // than paying for a generation that would produce silence anyway.
+          if (!text) {
+            return new Response(new ArrayBuffer(0), {
+              status: 200,
+              headers: { 'Content-Type': 'audio/wav' },
+            })
+          }
+
+          if (!voiceId) {
+            throw new Error('Voice parameter is required')
+          }
+
+          // Load model on demand if not ready
+          if (adapter.state !== 'ready')
+            unwrapContractResult(await adapter.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID }))
+
+          // Fetch custom voice from IndexedDB if needed.
+          // Phase B: prefer cached prompt_audio_codes; else decode/condition on the main
+          // thread (AudioContext is main-thread only) then send a channel-planar waveform
+          // the worker feeds directly to the codec.
+          let promptAudioWaveform: Float32Array | undefined
+          let promptAudioChannels: number | undefined
+          let promptAudioCodes: number[][] | undefined
+
+          if (isStarterVoiceId(voiceId)) {
+            const rawBuf = await getStarterVoiceArrayBuffer(voiceId)
+            if (rawBuf) {
+              const codec = adapter.codecConfig ?? { sample_rate: 16000, channels: 1 }
+              promptAudioChannels = codec.channels
+              promptAudioWaveform = await preprocessMossReferenceAudio(
+                rawBuf,
+                codec.sample_rate,
+                codec.channels,
+              )
+            }
+          }
+          else if (!builtinVoiceIds.includes(voiceId)) {
+            const { default: localforage } = await import('localforage')
+            const voiceProfileBlobsStore = localforage.createInstance({
+              name: 'voice-profile-blobs',
+            })
+            const voiceProfilesStore = localforage.createInstance({
+              name: 'moss-voice-profiles-metadata',
+            })
+
+            const metadata = await voiceProfilesStore.getItem<{ promptAudioCodes?: number[][] }>(voiceId)
+            promptAudioCodes = metadata?.promptAudioCodes
+
+            if (!promptAudioCodes) {
+              const audioBlob = await voiceProfileBlobsStore.getItem<Blob>(voiceId)
+              if (audioBlob) {
+                const buffer = await audioBlob.arrayBuffer()
+                const codec = adapter.codecConfig ?? { sample_rate: 16000, channels: 1 }
+                promptAudioChannels = codec.channels
+                promptAudioWaveform = await preprocessMossReferenceAudio(
+                  buffer,
+                  codec.sample_rate,
+                  codec.channels,
+                )
+              }
+            }
+          }
+
+          const options = {
+            cpuThreads: Number(config.cpuThreads ?? 4),
+            attentionBackend: config.attentionBackend ?? 'sdpa',
+            samplingMode: config.samplingMode ?? 'fixed',
+            voiceCloneMaxTokens: Number(config.voiceCloneMaxTokens ?? 75),
+            promptAudioWaveform,
+            promptAudioChannels,
+            promptAudioCodes,
+          }
+
+          const wavBuffer = encodeWav(await settle(adapter.invoke(
+            { text, voiceId, ...options },
+            { profileId: DEFAULT_PROVIDER_PROFILE_ID },
+          )))
+
+          return new Response(wavBuffer, {
+            status: 200,
+            headers: {
+              'Content-Type': 'audio/wav',
+            },
+          })
+        },
+      }),
+    }
+
+    return provider
+  },
+
+  extraMethods: {
+    listModels: async (): Promise<ModelInfo[]> => [
+      {
+        id: defaultModel,
+        name: 'MOSS TTS Nano (100M)',
+        provider: 'moss-nano-local',
+        contextLength: 4096,
+      },
+    ],
+
+    // Download hook: the settings page drives this before the playground, and the
+    // engine answers with percent/file/bytes for its progress bar.
+    async loadModel(_config, _provider, hooks) {
+      const adapter = await getMossProvider()
+      unwrapContractResult(await adapter.activate({
+        profileId: DEFAULT_PROVIDER_PROFILE_ID,
+        onProgress: (progress: ProgressPayload) => {
+          hooks?.onProgress?.({
+            status: 'progress',
+            file: progress.file || 'moss_tts_prefill.onnx',
+            name: progress.file || 'moss_tts_prefill.onnx',
+            progress: progress.percent,
+            loaded: progress.loaded ?? 0,
+            total: progress.total ?? 0,
+          })
+        },
+      }))
+    },
+
+    // The bundled starter voices, the engine's own two, then whatever the user cloned
+    // into this provider's IndexedDB stores.
+    listVoices: async (): Promise<VoiceInfo[]> => {
+      const starterVoices: VoiceInfo[] = STARTER_VOICE_CATALOG.map(v => ({
+        id: v.id,
+        name: `★ ${v.name}`,
+        provider: 'moss-nano-local',
+        languages: [{ code: v.languageCode, title: v.languageTitle }],
+        gender: v.gender,
+        description: v.description,
+      }))
+
+      const builtin: VoiceInfo[] = [
+        {
+          id: 'Trump',
+          name: 'EN Trump',
+          provider: 'moss-nano-local',
+          languages: [{ code: 'en-US', title: 'English (US)' }],
+          gender: 'male',
+        },
+        {
+          id: 'LJS',
+          name: 'EN LJS',
+          provider: 'moss-nano-local',
+          languages: [{ code: 'en-US', title: 'English (US)' }],
+          gender: 'female',
+        },
+      ]
+
+      try {
+        const { default: localforage } = await import('localforage')
+        const voiceProfilesStore = localforage.createInstance({
+          name: 'moss-voice-profiles-metadata',
+        })
+        const customProfiles: VoiceInfo[] = []
+        await voiceProfilesStore.iterate<{ id: string, name: string }, void>((val) => {
+          customProfiles.push({
+            id: val.id,
+            name: val.name,
+            provider: 'moss-nano-local',
+            languages: [{ code: 'en-US', title: 'English (US)' }],
+            gender: 'unknown',
+          })
+        })
+
+        return [...starterVoices, ...builtin, ...customProfiles]
+      }
+      catch {
+        return [...starterVoices, ...builtin]
+      }
+    },
+  },
+
+  capabilities: {
+    speech: {
+      supportsSSML: false,
+      supportsPitch: false,
+    },
+  },
+})

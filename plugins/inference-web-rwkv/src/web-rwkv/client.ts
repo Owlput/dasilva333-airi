@@ -23,7 +23,7 @@ import { consumeLoadStream, createIdleTimeout, signalWithTimeout, webRwkvGenerat
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { fromText, INFERENCE_PROVIDER_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, fromText, INFERENCE_PROVIDER_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
@@ -189,7 +189,7 @@ export function createWebRwkvProvider(): WebRwkvProvider {
 
         host.allocate(MODEL_NAMES.WEB_RWKV, vramMB * 1024 * 1024)
         loaded = { model, source: actualModelUrl, vocab: options?.vocab ?? '', quantization: effectiveQuantization }
-        lastActivation = { ...options, model }
+        lastActivation = { ...options, profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model }
 
         host.setPhase('ready')
         console.info('[web-rwkv] model loaded', { model, vocab: options?.vocab, vramMB, quantization: effectiveQuantization })

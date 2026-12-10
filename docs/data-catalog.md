@@ -1171,6 +1171,12 @@ Persisted Three.js scene state — camera rig, model transform, lighting, and sk
 | `settings/credentials/providers` | `Record<string, Record<string, unknown>>` | `stores/providers.ts` |
 | `settings/providers/added` | `Record<string, boolean>` | `stores/providers.ts` |
 | `settings/providers/runtime` | `Record<string, ProviderRuntimeState>` | `stores/providers.ts` |
+| `settings/inference/active-profile/v1` | `Record<providerId, profileId>` | `libs/inference/profiles.ts` |
+| `settings/provider-store/<providerId>/<key>` | provider-owned (today: `profile.<profileId>` → `{ displayName?, values }`) | `libs/inference/provider-storage.ts` |
+
+`settings/provider-store/<providerId>/` is the namespace AIRI hands one provider so it can keep its own state — today its profiles. The prefix is applied by the host and never handed out, so one provider cannot read, list or delete another's keys; the layout *inside* the namespace is the provider's. A field its declaration marks `secret` is stored here in plain JSON like any other value; there is no keychain path yet.
+
+`settings/inference/active-profile/v1` is the caller's choice of profile per provider — a binding, not provider content, so it lives outside the namespace the provider owns.
 
 ### 4.19 Onboarding
 

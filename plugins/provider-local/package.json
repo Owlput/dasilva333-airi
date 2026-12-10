@@ -1,0 +1,51 @@
+{
+  "name": "@proj-airi/provider-local",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "On-device provider definitions: one directory per engine, its config schema, factory and validators",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "plugins/provider-local"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./audio/*": "./src/audio/*.ts",
+    "./inference": "./src/inference.ts",
+    "./providers": "./src/providers/index.ts",
+    "./providers/*": "./src/providers/*/index.ts",
+    "./types": "./src/types.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/inference-kokoro": "workspace:^",
+    "@proj-airi/inference-onnxruntime": "workspace:^",
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/inference-transformers": "workspace:^",
+    "@proj-airi/inference-web-llm": "workspace:^",
+    "@proj-airi/inference-web-rwkv": "workspace:^",
+    "@proj-airi/provider-online": "workspace:^",
+    "@proj-airi/stage-shared": "workspace:^",
+    "@proj-airi/vad": "workspace:^",
+    "@xsai-ext/providers": "catalog:",
+    "@xsai/stream-transcription": "0.4.0-beta.8",
+    "@xsai-transformers/shared": "^0.0.11",
+    "es-toolkit": "catalog:",
+    "localforage": "^1.10.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

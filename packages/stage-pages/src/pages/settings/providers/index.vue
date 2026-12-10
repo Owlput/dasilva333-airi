@@ -450,6 +450,31 @@ const providerBlocks = computed(() => {
       </button>
     </div>
 
+    <RouterLink
+      to="/settings/providers/inference"
+      :class="[
+        'px-4 py-3 rounded-2xl border',
+        'flex items-center gap-3',
+        'bg-white/70 dark:bg-neutral-900/60',
+        'border-neutral-200/80 dark:border-neutral-800/80',
+        'hover:border-primary-500/40 dark:hover:border-primary-400/40',
+        'hover:bg-primary-500/5 transition-colors duration-200',
+      ]"
+    >
+      <div class="rounded-xl bg-primary-500/10 p-2 text-primary-500">
+        <div class="i-solar:cpu-bolt-bold-duotone text-base" />
+      </div>
+      <div class="min-w-0 flex flex-col">
+        <span class="text-sm text-neutral-800 font-semibold dark:text-neutral-100">
+          {{ $t('settings.pages.providers.inference.title') }}
+        </span>
+        <span class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ $t('settings.pages.providers.inference.description') }}
+        </span>
+      </div>
+      <div class="i-solar:arrow-right-linear ml-auto shrink-0 text-neutral-400" />
+    </RouterLink>
+
     <div flex="~ row items-center gap-4 wrap" pb-2 text-sm>
       <div flex="~ row items-center gap-2">
         <span text="neutral-400 dark:neutral-500" font-medium>{{ $t('settings.pages.providers.filters.pricing') }}:</span>

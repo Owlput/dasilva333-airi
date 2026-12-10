@@ -5,6 +5,7 @@ import { createContext } from '@moeru/eventa/adapters/webworkers'
 import { MODEL_NAMES, RESTART_DELAY_MS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { backgroundRemovalLoadEvent, backgroundRemovalProcessEvent } from '@proj-airi/inference-sdk/contract'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
@@ -122,7 +123,7 @@ describe('background removal provider - lifecycle', () => {
     const { createBackgroundRemovalProvider } = await import('./client')
     const provider = createBackgroundRemovalProvider()
 
-    const result = await provider.activate({ model: 'someone/else' })
+    const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'someone/else' })
 
     expect(result).toMatchObject({ ok: false, error: { code: 'LOAD_FAILED' } })
   })
@@ -139,7 +140,7 @@ describe('background removal provider - lifecycle', () => {
     // mask application) handling needs coverage.
     const fakeImage = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData
 
-    await expect(settle(provider.invoke(fakeImage)))
+    await expect(settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
     expect(provider.state).toBe('idle')
@@ -151,7 +152,7 @@ describe('background removal provider - lifecycle', () => {
     const controller = new AbortController()
     controller.abort('cancel preload')
 
-    const result = await provider.activate({ signal: controller.signal })
+    const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })
     expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
   })
 
@@ -160,7 +161,7 @@ describe('background removal provider - lifecycle', () => {
     const provider = createBackgroundRemovalProvider()
     const controller = new AbortController()
 
-    const loading = provider.activate({ signal: controller.signal })
+    const loading = provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })
 
     await vi.waitFor(() => expect(runMock).toHaveBeenCalled())
 
@@ -248,7 +249,7 @@ describe('background removal provider - worker error during processing', () => {
     const { createBackgroundRemovalProvider } = await import('./client')
     const provider = createBackgroundRemovalProvider()
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
 
     // NOTICE:
@@ -258,7 +259,7 @@ describe('background removal provider - worker error during processing', () => {
     // mode. Removal condition: move to a *.browser.test.ts if real ImageData
     // (alpha mask application) handling needs coverage.
     const fakeImage = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData
-    const processing = settle(provider.invoke(fakeImage))
+    const processing = settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     // Wait until the invoke has reached the (gated) worker handler so the
     // provider has committed to state === 'processing'.
@@ -279,7 +280,7 @@ describe('background removal provider - worker error during processing', () => {
 
     // A later call must fail the ready-state guard instead of dispatching to the
     // dead worker.
-    await expect(settle(provider.invoke(fakeImage)))
+    await expect(settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
 
@@ -305,7 +306,7 @@ describe('background removal provider - worker error during processing', () => {
     const { createBackgroundRemovalProvider } = await import('./client')
     const provider = createBackgroundRemovalProvider()
 
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
     const crashed = MockWorker.instances.at(-1)!
@@ -322,7 +323,7 @@ describe('background removal provider - worker error during processing', () => {
     expect(provider.state).toBe('idle')
 
     // A fresh activate() recovers to ready on the new worker.
-    await provider.activate()
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
 
     provider.terminate()

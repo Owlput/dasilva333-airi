@@ -13,6 +13,7 @@
  */
 
 import { latest } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { getVADProvider, VAD_MODEL_ID } from '@proj-airi/vad/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -34,7 +35,7 @@ const provider = getVADProvider()
  * so `latest` answers its last reading, which is exactly what the app's VAD does.
  */
 async function probability(frame: Float32Array): Promise<number> {
-  return (await latest(provider.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }))).value
+  return (await latest(provider.invoke({ buffer: frame, sampleRate: SAMPLE_RATE }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).value
 }
 
 let silentMax = 0
@@ -43,7 +44,7 @@ let activation: { details?: Record<string, unknown> } | undefined
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  activation = expectOk(await provider.activate({ model: VAD_MODEL_ID }), 'activate silero-vad')
+  activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: VAD_MODEL_ID }), 'activate silero-vad')
   stamp(`vad ready: ${JSON.stringify(activation.details)}`, startedAt)
 
   // Silence first: the LSTM state is per-session, so order matters and the

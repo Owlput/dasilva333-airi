@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import type { WebRwkvModelInfo } from '@proj-airi/stage-ui/libs/inference'
+import type { ContractResult, ProviderActivationOptions, ProviderActivationReport, ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
 import type { RemovableRef } from '@vueuse/core'
 
+import { formatBytes, isModelCached } from '@proj-airi/inference-sdk/cache-utils'
+import { DEFAULT_WEB_RWKV_MODEL, WEB_RWKV_MODELS } from '@proj-airi/inference-sdk/constants'
+import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import { buildRwkvPrompt, createThinkPrefixStripper } from '@proj-airi/provider-local/providers/web-rwkv'
 import {
   Alert,
   ProviderAdvancedSettings,
@@ -9,21 +13,52 @@ import {
   ProviderSettingsContainer,
   ProviderSettingsLayout,
 } from '@proj-airi/stage-ui/components'
-import {
-  DEFAULT_WEB_RWKV_MODEL,
-  formatBytes,
-  getWebRwkvProvider,
-  isModelCached,
-  unwrapContractResult,
-  WEB_RWKV_MODELS,
-} from '@proj-airi/stage-ui/libs/inference'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { buildRwkvPrompt, createThinkPrefixStripper } from '@proj-airi/stage-ui/stores/providers/web-rwkv'
 import { Button, FieldCheckbox, FieldInput } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+
+/**
+ * The fields this page reads from a web-rwkv catalogue entry.
+ *
+ * Declared locally because the list's type belongs to the engine's package, which a
+ * page may not import: `WEB_RWKV_MODELS` comes from the SDK constants, and this is
+ * the page's view of one of its rows.
+ */
+interface WebRwkvModelInfo {
+  id: string
+  name: string
+  badge: string
+  params: string
+  description: string
+  downloadBytes: number
+  vramMB: number
+  layers: number
+  quantUrls?: {
+    nf4?: string
+    int8?: string
+  }
+}
+
+/**
+ * NOTICE: a vocab file and a quantization are Web-RWKV's own activation fields,
+ * on top of the shared contract; the erased runtime no longer names them.
+ */
+interface WebRwkvActivationOptions extends ProviderActivationOptions {
+  vocab?: string
+  quantization?: 'none' | 'nf4' | 'int8'
+}
+
+/**
+ * NOTICE: `activate` is optional on the SDK's erased runtime and takes the
+ * provider's own activation options. Web-RWKV always implements it, and this page
+ * loads the checkpoint through it.
+ */
+interface WebRwkvEngine extends ProviderRuntime {
+  activate: (options?: WebRwkvActivationOptions) => Promise<ContractResult<ProviderActivationReport>>
+}
 
 const providerId = 'web-rwkv'
 const { t } = useI18n()
@@ -242,10 +277,11 @@ async function runBenchmark() {
   let tokensEmitted = 0
 
   try {
-    const engine = await getWebRwkvProvider()
+    const engine = await resolveProvider('web-rwkv') as WebRwkvEngine
 
     testStatusMessage.value = 'Loading model weights...'
     unwrapContractResult(await engine.activate({
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: model.value,
       vocab: vocab.value || undefined,
       quantization: quantization.value,
@@ -277,7 +313,7 @@ async function runBenchmark() {
       presencePenalty: 0.4,
       countPenalty: 0.4,
       penaltyDecay: 0.996,
-    }, { signal })) {
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, signal })) {
       // Every item but the last is a delta; the closing item carries the whole
       // answer, which this benchmark has already counted token by token.
       if (!item.done) {

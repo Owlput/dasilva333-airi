@@ -10,7 +10,7 @@ import { computed, ref, watch } from 'vue'
 
 import { useOnboardingStore } from '../onboarding'
 import { useProvidersStore } from '../providers'
-import { streamAliyunTranscription } from '../providers/aliyun/stream-transcription'
+import { getInferenceHostCapabilities } from '../../libs/inference/host'
 
 export interface StreamTranscriptionFileInputOptions extends Omit<XSAIStreamTranscriptionOptions, 'file' | 'fileName'> {
   file: Blob
@@ -37,9 +37,12 @@ interface HearingTranscriptionInvokeOptions {
   providerOptions?: Record<string, unknown>
 }
 
-const STREAM_TRANSCRIPTION_EXECUTORS: Record<string, StreamTranscription> = {
-  'aliyun-nls-transcription': streamAliyunTranscription,
-  // Web Speech API is handled specially in transcribeForMediaStream since it works directly with MediaStream
+/**
+ * Streaming transports for providers that hold their own socket, keyed by provider
+ * id. Supplied by the composition root (`libs/inference/host.ts`). Web Speech API is
+ * absent: it is handled in `transcribeForMediaStream`, whose input is a MediaStream.
+ */function streamTranscriptionExecutors(): Record<string, StreamTranscription> {
+  return (getInferenceHostCapabilities().streamTranscriptionExecutors ?? {}) as Record<string, StreamTranscription>
 }
 
 export const useHearingStore = defineStore('hearing-store', () => {
@@ -149,7 +152,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
       hasStream: !!normalizedInput.inputAudioStream,
     })
     const features = providersStore.getTranscriptionFeatures(providerId)
-    const streamExecutor = STREAM_TRANSCRIPTION_EXECUTORS[providerId]
+    const streamExecutor = streamTranscriptionExecutors()[providerId]
 
     if (features.supportsStreamOutput && streamExecutor) {
       // TODO: integrate VAD-driven silence detection to stop and restart realtime sessions based on silence thresholds.

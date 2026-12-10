@@ -2,6 +2,7 @@ import type { SearchCandidate, SearchDocumentMeta } from '../hybrid-scorer'
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { configureInferenceHost } from '../../inference/host'
 import { EntityLedger } from '../entity-ledger'
 import {
   defaultScorerConfig,
@@ -10,11 +11,10 @@ import {
 } from '../hybrid-scorer'
 import { layeredMemory } from '../layered-memory'
 
-vi.mock('@proj-airi/inference-transformers/embeddings', () => ({
-  // The memory layer wires the app's status store into the engine at import
-  // time; the mock has to offer the seam or the module throws on load.
+// Satisfy the inference host seam instead of mocking an engine package.
+configureInferenceHost({
   configureEmbeddingStatusSink: vi.fn(),
-  searchWorker: {
+  embeddingSearchWorker: {
     init: vi.fn(async () => {}),
     search: vi.fn(async () => ({
       documents: [
@@ -33,7 +33,7 @@ vi.mock('@proj-airi/inference-transformers/embeddings', () => ({
     persist: vi.fn(async () => ({})),
     remove: vi.fn(async () => {}),
   },
-}))
+})
 
 describe('semantic Search & Memory Refinements', () => {
   describe('query Profile Detection', () => {

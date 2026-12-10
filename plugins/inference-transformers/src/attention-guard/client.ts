@@ -22,7 +22,7 @@ import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 
@@ -164,7 +164,7 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
           host.allocate(MODEL_NAMES.ATTENTION_GUARD, MODEL_VRAM_ESTIMATES['attention-guard-vlm'] ?? 700 * 1024 * 1024)
 
         loaded = { enableVlm, device: info.device }
-        lastActivation = { enableVlm }
+        lastActivation = { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, enableVlm }
 
         host.setPhase('ready')
         updateInferenceStatus(MODEL_NAMES.ATTENTION_GUARD, { state: 'ready', device: info.device as any })
@@ -197,7 +197,7 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
       // Load-on-demand: a bare worker (after a restart) or a first tick activates
       // with the configuration that was last settled on.
       if (host.phase !== 'ready' || !host.rpc) {
-        const activated = await activate({ ...lastActivation, signal: options?.signal })
+        const activated = await activate({ ...lastActivation, profileId: lastActivation?.profileId ?? options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, signal: options?.signal })
         if (!activated.ok)
           return activated
       }

@@ -8,6 +8,7 @@ import { settleChat } from './chat'
 import { throwIfAborted } from './protocol'
 import { InferenceContractError } from './provider-contract/lifecycle'
 import { INFERENCE_PROVIDER_CONTRACT_VERSION } from './provider-contract/manifest'
+import { DEFAULT_PROVIDER_PROFILE_ID } from './provider-contract/profile'
 
 /** A stream of literal items, for the turn cases. */
 function items(...progress: Array<Progress<'chat', ChatOutput>>): ProviderStream<'chat', ChatOutput> {
@@ -17,6 +18,9 @@ function items(...progress: Array<Progress<'chat', ChatOutput>>): ProviderStream
 }
 
 const turn: ChatTurn = { content: 'hi', reasoning: '', toolCalls: [] }
+
+/** Every call names a profile; the fixture has nothing to configure, so it is the default. */
+const callOptions: ProviderInvokeOptions = { profileId: DEFAULT_PROVIDER_PROFILE_ID }
 
 /** One call a service reports, in the shape it reports them. */
 interface ScriptedCall {
@@ -301,7 +305,7 @@ describe('a remote chat provider over a scripted service', () => {
   it('answers a turn from one request', async () => {
     const { provider, sent } = onlineChatProvider([sse({ choices: [{ delta: { content: 'hi' } }] })])
 
-    const settled = await settleChat(provider.invoke(request))
+    const settled = await settleChat(provider.invoke(request, callOptions))
 
     expect(settled).toEqual(turn)
     expect(sent).toHaveLength(1)
@@ -314,7 +318,7 @@ describe('a remote chat provider over a scripted service', () => {
       { choices: [{ delta: { reasoning_content: 'thin' } }] },
     )])
 
-    const settled = await settleChat(provider.invoke(request))
+    const settled = await settleChat(provider.invoke(request, callOptions))
 
     expect(settled.content).toBe('hi')
     expect(settled.reasoning).toBe('thin')
@@ -328,6 +332,7 @@ describe('a remote chat provider over a scripted service', () => {
     const asked: ProviderToolCall[] = []
 
     const settled = await settleChat(provider.invoke(request, {
+      ...callOptions,
       executeTool: async (toolCall) => {
         asked.push(toolCall)
         return 'result: airi'
@@ -348,6 +353,7 @@ describe('a remote chat provider over a scripted service', () => {
     const { provider, sent } = onlineChatProvider([callFrame])
 
     const failure = await settleChat(provider.invoke(request, {
+      ...callOptions,
       executeTool: async () => {
         throw new Error('the tool exploded')
       },
@@ -364,7 +370,7 @@ describe('a remote chat provider over a scripted service', () => {
     const failure = await settleChat(provider.invoke({
       ...request,
       tools: [{ name: 'search', parameters: { type: 'object', properties: {} } }],
-    })).catch(error => error)
+    }, callOptions)).catch(error => error)
 
     expect(failure).toBeInstanceOf(InferenceContractError)
     expect(failure.message).toMatch(/no executor/)
@@ -383,6 +389,7 @@ describe('a remote chat provider over a scripted service', () => {
     const asked: string[] = []
 
     const settled = await settleChat(provider.invoke(request, {
+      ...callOptions,
       executeTool: async (toolCall) => {
         asked.push(toolCall.name)
         return `result: ${toolCall.name}`
@@ -407,7 +414,7 @@ describe('a remote chat provider over a scripted service', () => {
     ])
     const kinds: string[] = []
 
-    for await (const item of provider.invoke(request, { executeTool: async () => 'ok' }))
+    for await (const item of provider.invoke(request, { ...callOptions, executeTool: async () => 'ok' }))
       kinds.push(item.value.type)
 
     expect(kinds).toEqual(['text-delta', 'tool-call', 'text-delta', 'finish'])
@@ -419,7 +426,7 @@ describe('a remote chat provider over a scripted service', () => {
       sse({ choices: [{ delta: { content: 'done' } }] }),
     ])
 
-    const settled = await settleChat(provider.invoke(request, { executeTool: async () => 'ok' }))
+    const settled = await settleChat(provider.invoke(request, { ...callOptions, executeTool: async () => 'ok' }))
 
     expect(settled.toolCalls[0].id).toBe('call-0')
     expect(settled.toolCalls[0].arguments).toBe('{}')
@@ -430,6 +437,7 @@ describe('a remote chat provider over a scripted service', () => {
     const asked: string[] = []
 
     const settled = await settleChat(provider.invoke(request, {
+      ...callOptions,
       executeTool: async (toolCall) => {
         asked.push(toolCall.id)
         return 'ok'
@@ -446,7 +454,7 @@ describe('a remote chat provider over a scripted service', () => {
       { choices: [{ delta: { content: 'b' } }] },
     )])
     const controller = new AbortController()
-    const stream = provider.invoke(request, { signal: controller.signal })
+    const stream = provider.invoke(request, { ...callOptions, signal: controller.signal })
 
     const first = await stream.next()
     expect(first.value?.value).toEqual({ type: 'text-delta', text: 'a' })
@@ -462,7 +470,7 @@ describe('a remote chat provider over a scripted service', () => {
   it('maps a refusal to the contract vocabulary instead of a bare error', async () => {
     const { provider } = onlineChatProvider([{ status: 429, body: '' }])
 
-    const failure = await settleChat(provider.invoke(request)).catch(error => error)
+    const failure = await settleChat(provider.invoke(request, callOptions)).catch(error => error)
 
     expect(failure).toBeInstanceOf(InferenceContractError)
     expect(failure.code).toBe('HTTP_429')

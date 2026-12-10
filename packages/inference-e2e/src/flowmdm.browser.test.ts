@@ -16,6 +16,7 @@
  */
 
 import { getFlowMdmProvider } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveJson } from './support/artifacts'
@@ -36,7 +37,7 @@ async function collect() {
     prompt: 'a person waves hello and then walks forward.',
     seqLen: SEQ_LEN,
     numSteps: NUM_STEPS,
-  }, { onProgress }))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, onProgress }))
 }
 
 beforeAll(async () => {

@@ -16,6 +16,7 @@
  */
 
 import { getNeedleProvider, NEEDLE_PROVIDER_MANIFEST } from '@proj-airi/inference-needle/needle/client'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { collectStream, stamp } from './support/provider'
@@ -29,14 +30,14 @@ const MATH_PROMPT = 'Can you calculate the sum of these numbers for me?'
 const IDLE_PROMPT = 'good morning'
 
 async function probe(input: Parameters<typeof provider.invoke>[0]) {
-  return collectStream(onProgress => provider.invoke(input, { onProgress }))
+  return collectStream(onProgress => provider.invoke(input, { profileId: DEFAULT_PROVIDER_PROFILE_ID, onProgress }))
 }
 
 let activation: Awaited<ReturnType<typeof provider.activate>>
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  activation = await provider.activate?.({})
+  activation = await provider.activate?.({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
   stamp(`needle prepared: ${JSON.stringify(activation && 'value' in activation ? activation.value.details : activation)}`, startedAt)
 })
 

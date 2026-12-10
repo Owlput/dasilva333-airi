@@ -25,7 +25,7 @@ import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { fromText, INFERENCE_PROVIDER_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, fromText, INFERENCE_PROVIDER_CONTRACT_VERSION, InferenceContractError, streamFromProducer, toContractFailure } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
@@ -183,7 +183,7 @@ export function createWebLlmProvider(): WebLlmProvider {
         const bytes = Math.round((options?.vramMB ?? (MODEL_VRAM_ESTIMATES[MODEL_NAMES.WEB_LLM] / 1024 / 1024)) * 1024 * 1024)
         host.allocate(MODEL_NAMES.WEB_LLM, bytes)
         loaded = { model: modelId, custom }
-        lastActivation = { ...options, model: modelId }
+        lastActivation = { ...options, profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: modelId }
 
         host.setPhase('ready')
         console.info('[web-llm] model loaded', { modelId })

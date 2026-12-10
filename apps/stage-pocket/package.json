@@ -44,6 +44,8 @@
     "@proj-airi/i18n": "workspace:^",
     "@proj-airi/pipelines-audio": "workspace:^",
     "@proj-airi/server-sdk": "workspace:^",
+    "@proj-airi/provider-local": "workspace:^",
+    "@proj-airi/provider-online": "workspace:^",
     "@proj-airi/stage-layouts": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/stage-ui": "workspace:^",

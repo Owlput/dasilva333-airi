@@ -1,5 +1,6 @@
 import type { ProviderCatalogProvider } from '../database/repos/providers.repo'
 
+import { getProviderDefinition, listProviderDefinitions } from './providers/catalog'
 import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -7,10 +8,9 @@ import { computed, ref } from 'vue'
 import { client } from '../composables/api'
 import { useLocalFirstRequest } from '../composables/use-local-first'
 import { providersRepo } from '../database/repos/providers.repo'
-import { getDefinedProvider, listProviders } from '../libs/providers/providers'
 
 export const useProviderCatalogStore = defineStore('provider-catalog', () => {
-  const defs = computed(() => listProviders())
+  const defs = computed(() => listProviderDefinitions())
   const configs = ref<Record<string, ProviderCatalogProvider>>({})
 
   async function fetchList() {
@@ -46,7 +46,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
   }
 
   async function addProvider(definitionId: string, initialConfig: Record<string, any> = {}) {
-    const definition = getDefinedProvider(definitionId)
+    const definition = getProviderDefinition(definitionId)
     if (!definition) {
       throw new Error(`Provider definition with id "${definitionId}" not found.`)
     }
@@ -160,7 +160,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
   return {
     configs,
     defs,
-    getDefinedProvider,
+    getDefinedProvider: getProviderDefinition,
 
     fetchList,
     addProvider,

@@ -2,7 +2,7 @@ import type { BaseVAD, BaseVADConfig, VADEventCallback, VADEvents } from './audi
 import type { VadProvider } from './client'
 
 import { latest } from '@proj-airi/inference-sdk/consume'
-import { unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 
 import { createVADProvider } from './client'
 
@@ -47,6 +47,7 @@ export class VAD implements BaseVAD {
       this.emit('status', { type: 'info', message: 'Loading VAD model...' })
 
       unwrapContractResult(await this.provider.activate({
+        profileId: DEFAULT_PROVIDER_PROFILE_ID,
         onProgress: (p) => {
           this.emit('status', {
             type: 'info',
@@ -186,7 +187,7 @@ export class VAD implements BaseVAD {
       // One frame in, one reading out. A measure stream never marks `done`, so the
       // last reading is the answer and `latest` answers exactly that; a frame that
       // produced none throws instead of reporting a fake silence.
-      const speechProb = (await latest(this.provider.invoke({ buffer, sampleRate: this.config.sampleRate }))).value
+      const speechProb = (await latest(this.provider.invoke({ buffer, sampleRate: this.config.sampleRate }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).value
 
       this.emit('debug', { message: 'VAD score', data: { probability: speechProb } })
 

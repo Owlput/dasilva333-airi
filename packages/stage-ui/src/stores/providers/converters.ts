@@ -1,14 +1,26 @@
 import type { ComposerTranslation } from 'vue-i18n'
 
-import type { ProviderDefinition } from '../../libs/providers/types'
-import type { ProviderValidationPlan } from '../../libs/providers/validators/run'
+import type { ProviderDefinition } from './definition'
 import type { ProviderMetadata } from './types'
+import type { ProviderValidationPlan } from './validation-plan'
 
 import { merge } from '@moeru/std'
 import { listModels } from '@xsai/model'
 
-import { isModelProvider } from '../../libs/providers/types'
-import { getValidatorsOfProvider, validateProvider, validateProviderManual } from '../../libs/providers/validators/run'
+import { getValidatorsOfProvider, validateProvider, validateProviderManual } from './validation-plan'
+
+/**
+ * Whether a constructed provider exposes a model catalog (`provider.model()`).
+ *
+ * Structural, because the app does not import the provider packages: anything that
+ * answers `model()` is a model provider here, whatever it calls itself.
+ */
+function isModelProvider(provider: unknown): provider is { model: () => Parameters<typeof listModels>[0] } {
+  return typeof provider === 'object'
+    && provider !== null
+    && 'model' in provider
+    && typeof (provider as { model?: unknown }).model === 'function'
+}
 
 function getCategoryFromTasks(tasks: string[]): ProviderMetadata['category'] {
   if (tasks.some(task => ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'].includes(task.toLowerCase()))) {
@@ -115,7 +127,7 @@ function mapModelsToMetadataModels(providerId: string, models: any[]) {
     const isVision = hasVisionModality || hasExplicitVisionCapability || matchesVisionPattern
 
     if (typeof localStorage !== 'undefined' && localStorage.getItem('airi:debug') === '1') {
-      console.log(`[VLM Check] ${model.id}: input=[${inputModalities.join(', ')}] output=[${outputModalities.join(', ')}] modality=${model.architecture?.modality} isVision=${isVision}`)
+      console.info(`[VLM Check] ${model.id}: input=[${inputModalities.join(', ')}] output=[${outputModalities.join(', ')}] modality=${model.architecture?.modality} isVision=${isVision}`)
     }
 
     if (isVision && !capabilities.includes('vision')) {
@@ -253,6 +265,10 @@ export function convertProviderDefinitionToMetadata(
           }
         }
         : undefined,
+      // Speech vendors declare what their synthesis accepts; the speech store reads
+      // these two flags to gate the SSML textarea and the pitch slider.
+      supportsSSML: definition.capabilities?.speech?.supportsSSML,
+      supportsPitch: definition.capabilities?.speech?.supportsPitch,
     },
     validators: {
       validateProviderConfig: async (config) => {

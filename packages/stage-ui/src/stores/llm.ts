@@ -1,6 +1,7 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { CommonContentPart, CompletionToolCall, Message, Tool } from '@xsai/shared-chat'
 
+import { sanitizeTools } from '@proj-airi/inference-sdk'
 import { debug } from '@proj-airi/stage-shared'
 import { generateText } from '@xsai/generate-text'
 import { listModels } from '@xsai/model'
@@ -8,7 +9,6 @@ import { streamText } from '@xsai/stream-text'
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
-import { sanitizeTools } from '../libs/providers/tool-schema'
 import { useAiriCardStore } from './modules/airi-card'
 import { useSettingsChat } from './settings/chat'
 

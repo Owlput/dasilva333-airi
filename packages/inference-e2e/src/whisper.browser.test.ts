@@ -28,7 +28,7 @@
 
 import { getKokoroProvider } from '@proj-airi/inference-kokoro'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { getWhisperProvider } from '@proj-airi/inference-transformers/whisper/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -51,7 +51,7 @@ if (!gpu.available) {
   describe('whisper on the wasm execution provider', () => {
     it.fails('creates a session for the merged decoder', async () => {
       const provider = await getWhisperProvider()
-      expectOk(await provider.activate({ model: 'onnx-community/whisper-tiny' }), 'activate whisper-tiny')
+      expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'onnx-community/whisper-tiny' }), 'activate whisper-tiny')
     })
   })
 }
@@ -67,13 +67,13 @@ else {
 
       whisper = await getWhisperProvider()
       const whisperActivation = expectOk(
-        await whisper.activate({ model: 'onnx-community/whisper-tiny' }),
+        await whisper.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'onnx-community/whisper-tiny' }),
         'activate whisper-tiny',
       )
 
       kokoro = await getKokoroProvider()
-      const kokoroActivation = expectOk(await kokoro.activate({ model: 'q8' }), 'activate kokoro')
-      const speechBuffer = encodeWav(await settle(kokoro.invoke({ text: SENTENCE, voice: 'af_heart' })))
+      const kokoroActivation = expectOk(await kokoro.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q8' }), 'activate kokoro')
+      const speechBuffer = encodeWav(await settle(kokoro.invoke({ text: SENTENCE, voice: 'af_heart' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       const speech = decodeWav(speechBuffer)
       pcm = resample(speech.samples, speech.sampleRate, 16_000)
       stamp(`speech ready: ${speech.durationSeconds.toFixed(2)}s at ${speech.sampleRate}Hz -> ${pcm.length} samples at 16kHz`, startedAt)
@@ -81,7 +81,7 @@ else {
       // it heard.
       await preserveWav('whisper', 'spoken-sentence', speechBuffer)
 
-      transcript = await settle(whisper.invoke({ audioFloat32: pcm, language: 'en' }))
+      transcript = await settle(whisper.invoke({ audioFloat32: pcm, language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
       stamp(`whisper on ${JSON.stringify(whisperActivation.details)}, kokoro on ${JSON.stringify(kokoroActivation.details)}, transcript: "${transcript}"`, startedAt)
       await preserveText('whisper', 'transcript', `expected: ${SENTENCE}\nheard:    ${transcript}`)
     })

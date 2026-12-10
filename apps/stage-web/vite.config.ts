@@ -259,6 +259,8 @@ export default defineConfig({
       '@proj-airi/stage-pages': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')),
       '@proj-airi/stage-shared': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')),
       '@proj-airi/inference-sdk': resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')),
+      '@proj-airi/provider-local': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-local', 'src')),
+      '@proj-airi/provider-online': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-online', 'src')),
       '@proj-airi/inference-kokoro': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')),
       '@proj-airi/inference-needle': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')),
       '@proj-airi/inference-onnxruntime': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')),

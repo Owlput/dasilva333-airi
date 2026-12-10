@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
@@ -9,11 +9,9 @@ import { stripMarkers, stripPacingEnvelopes } from '../../../../../../composable
 import { useLocalVoiceClone } from '../../../../../../composables/use-local-voice-clone'
 import { getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
 import { STARTER_VOICE_CATALOG } from '../../../../../../constants/voices/starter-voice-catalog'
-import { getKokoroProvider, unwrapContractResult } from '../../../../../../libs/inference'
+import { activateEngine, isEngineLoaded } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
-import { getMossProvider } from '../../../../../../stores/providers/moss-audio-utils'
-import { getPocketTtsProvider } from '../../../../../../stores/providers/pocket-audio-utils'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -642,26 +640,15 @@ onMounted(() => {
 // 5. Engine Readiness & Weights Download
 async function checkEngineReadiness() {
   const normId = normalizeProviderId(selectedProvider.value)
-  try {
-    if (normId === 'pocket-tts-local') {
-      const adapter = await getPocketTtsProvider()
-      isEngineReady.value = adapter.state === 'ready'
-    }
-    else if (normId === 'kokoro-local') {
-      const engine = await getKokoroProvider()
-      isEngineReady.value = engine.state === 'ready'
-    }
-    else if (normId === 'moss-nano-local') {
-      const adapter = await getMossProvider()
-      isEngineReady.value = adapter.state === 'ready'
-    }
-    else {
-      isEngineReady.value = true
-    }
-  }
-  catch {
-    isEngineReady.value = false
-  }
+  // Engine handle from the SDK directory; the ids below are catalogue data.
+  if (normId === 'pocket-tts-local')
+    isEngineReady.value = await isEngineLoaded('pocket-tts')
+  else if (normId === 'kokoro-local')
+    isEngineReady.value = await isEngineLoaded('kokoro')
+  else if (normId === 'moss-nano-local')
+    isEngineReady.value = await isEngineLoaded('moss')
+  else
+    isEngineReady.value = true
 }
 
 async function activateAndDownloadEngine() {
@@ -677,34 +664,37 @@ async function activateAndDownloadEngine() {
     const normId = normalizeProviderId(selectedProvider.value)
 
     if (normId === 'pocket-tts-local') {
-      const adapter = await getPocketTtsProvider()
-      unwrapContractResult(await adapter.activate({
+      await activateEngine('pocket-tts', {
+        profileId: DEFAULT_PROVIDER_PROFILE_ID,
         model: selectedModel.value || 'english_2026-04',
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
           downloadStatusText.value = p.file || p.name || p.message || 'Downloading Pocket TTS weights...'
         },
-      }))
+      })
     }
     else if (normId === 'kokoro-local') {
-      const engine = await getKokoroProvider()
-      const modelDef = KOKORO_MODELS.find(m => m.id === selectedModel.value) || KOKORO_MODELS.find(m => m.id === 'q4') || KOKORO_MODELS[0]
-      unwrapContractResult(await engine.activate({
-        model: modelDef.id,
+      // The definition owns the device-appropriate default.
+      const modelId = selectedModel.value
+        || providersStore.getDefaultModelForProvider('kokoro-local')
+        || ''
+      await activateEngine('kokoro', {
+        profileId: DEFAULT_PROVIDER_PROFILE_ID,
+        model: modelId,
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
           downloadStatusText.value = p.file || p.name || 'Downloading Kokoro weights...'
         },
-      }))
+      })
     }
     else if (normId === 'moss-nano-local') {
-      const adapter = await getMossProvider()
-      unwrapContractResult(await adapter.activate({
+      await activateEngine('moss', {
+        profileId: DEFAULT_PROVIDER_PROFILE_ID,
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
           downloadStatusText.value = p.file || p.name || 'Downloading MOSS weights...'
         },
-      }))
+      })
     }
 
     isEngineReady.value = true

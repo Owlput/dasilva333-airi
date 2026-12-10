@@ -169,6 +169,9 @@ export const WEB_RWKV_MODELS: readonly WebRwkvModelInfo[] = [
 /** Default web-rwkv model URL. */
 export const DEFAULT_WEB_RWKV_MODEL: string = WEB_RWKV_MODELS[0].id
 
+/** Default DDIM step count for FlowMDM. A caller needs it to size a progress bar. */
+export const DEFAULT_FLOWMDM_STEPS = 50
+
 /**
  * Curated WebLLM (`@mlc-ai/web-llm` ^0.2.84) WebGPU transformer chat models.
  * `id` is the MLC `model_id` resolved against `prebuiltAppConfig.model_list`

@@ -21,8 +21,8 @@ import { flowMdmContract } from './contract'
 /** Model id used for the GPU slot and, later, the VRAM ledger. */
 export const FLOWMDM_MODEL_ID = 'flowmdm'
 
-/** The fifty-step default; `numSteps` is a request field, so this is a caller's default. */
-export const DEFAULT_FLOWMDM_STEPS = 50
+/** Caller default for `numSteps`; re-exported from `@proj-airi/inference-sdk/constants`. */
+export { DEFAULT_FLOWMDM_STEPS } from '@proj-airi/inference-sdk/constants'
 
 /** The artifact: HumanML3D features for `seqLen` frames, plus the frame count. */
 export interface GeneratedMotion {

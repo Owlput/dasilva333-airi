@@ -16,6 +16,7 @@
  */
 
 import type { InferenceProviderManifest } from './manifest'
+import type { ProviderSettingsDeclaration } from './settings'
 import type { InferenceProvider, ProviderRuntime } from './stream'
 import type { Modality, ProviderKind } from './taxonomy'
 
@@ -36,6 +37,20 @@ export interface ProviderRegistration {
   /** Immutable declaration; its `id` is the lookup key. */
   manifest: InferenceProviderManifest
   load: ProviderLoader
+  /**
+   * The fields one profile of this provider may be configured with.
+   *
+   * Here, beside the manifest, because a settings surface must draw a form and
+   * validate a value before it resolves the provider — a remote one would otherwise
+   * have to be constructed before its first credential could be typed. Absent means
+   * nothing to configure: one profile, `DEFAULT_PROVIDER_PROFILE_ID`, no form.
+   *
+   * The declaration is the form's half and the provider is the storage's: a provider
+   * that registers one is expected to implement `listProfiles`, `saveProfile` and
+   * `removeProfile` (`./lifecycle`). The two are separate because a host draws the
+   * form before any instance exists.
+   */
+  settings?: ProviderSettingsDeclaration
 }
 
 /**
@@ -131,6 +146,17 @@ export function findProviderManifests(query: ProviderQuery = {}): InferenceProvi
 /** One provider's declaration, or `undefined` when nothing registered that id. */
 export function getProviderManifest(id: string): InferenceProviderManifest | undefined {
   return registrations.get(id)?.manifest
+}
+
+/**
+ * The form one provider's profiles are drawn with, or `undefined` when it has nothing
+ * to configure.
+ *
+ * Answers the declaration without resolving the provider, which is the whole point:
+ * a settings surface must draw a form and validate a value before an instance exists.
+ */
+export function getProviderSettings(id: string): ProviderSettingsDeclaration | undefined {
+  return registrations.get(id)?.settings
 }
 
 /**

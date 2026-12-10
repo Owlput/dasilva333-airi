@@ -1,4 +1,4 @@
-import { listProviders } from '../libs/providers/providers/registry'
+import { listProviderDefinitions } from '../stores/providers/catalog'
 
 export type NodeKind = 'root' | 'area' | 'category' | 'page' | 'tool'
 
@@ -1051,8 +1051,8 @@ export function getAllCatalogItems(
   if (customProviders) {
     providerList = Array.isArray(customProviders) ? customProviders : Object.values(customProviders)
   }
-  else if (typeof listProviders === 'function') {
-    providerList = listProviders()
+  else if (typeof listProviderDefinitions === 'function') {
+    providerList = listProviderDefinitions()
   }
 
   let index = 1

@@ -23,7 +23,7 @@ import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { Mutex } from 'async-mutex'
 
@@ -196,7 +196,7 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
           loaded = { model: precision === 'fp16' ? LAYA_FP16_MODEL : LAYA_INT8_MODEL, precision, device: info.device }
           // Replay needs only the two choices, not the abort signal or `force`
           // that this particular call happened to carry.
-          lastActivation = { model: loaded.model, useWebGpu }
+          lastActivation = { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: loaded.model, useWebGpu }
           host.setPhase('ready')
           updateInferenceStatus(MODEL_NAMES.LAYA, { state: 'ready', device: info.device as any })
           host.recordSuccess()
@@ -236,13 +236,13 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
       if (host.phase === 'idle') {
         const replayed = await activate(lastActivation
           ? { ...lastActivation, signal: options?.signal }
-          : { model: options?.model, useWebGpu: options?.useWebGpu, signal: options?.signal })
+          : { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: options?.model, useWebGpu: options?.useWebGpu, signal: options?.signal })
         if (!replayed.ok)
           return replayed
       }
       else if (options?.model && loaded && loaded.model !== options.model) {
         // Asking for another checkpoint is a reload, not a silent no-op.
-        const reloaded = await activate({ model: options.model, useWebGpu: options?.useWebGpu, force: true, signal: options?.signal })
+        const reloaded = await activate({ profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: options.model, useWebGpu: options?.useWebGpu, force: true, signal: options?.signal })
         if (!reloaded.ok)
           return reloaded
       }

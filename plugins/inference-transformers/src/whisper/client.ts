@@ -25,7 +25,7 @@ import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { classifyError, InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
@@ -242,7 +242,7 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
     // Replay the model that was loaded so recovery restores the user's selected
     // size, not the default.
     if (host.phase === 'idle' && loaded) {
-      const activated = await activate({ signal: options?.signal, model: loaded.model })
+      const activated = await activate({ profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, signal: options?.signal, model: loaded.model })
       if (!activated.ok)
         return activated
     }

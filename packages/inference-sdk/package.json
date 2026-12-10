@@ -48,6 +48,7 @@
     "@moeru/std": "catalog:",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
+    "@xsai/shared-chat": "catalog:",
     "async-mutex": "catalog:"
   },
   "devDependencies": {

@@ -1,24 +1,16 @@
 /**
- * Inference model preloading composable.
+ * Preloads local inference models in the background after a delay, for providers the
+ * user has configured. Call `triggerPreload()` once after stores are initialized.
  *
- * Reads the user's provider configuration and preloads local inference
- * models (Kokoro TTS, RWKV chat) in the background after a delay.
- * Only preloads models whose providers are configured and added by the user.
- *
- * Which engine *can* be preloaded here is decided by the SDK's engine directory
- * (`findProviderManifests` + each manifest's `requirements`), not by a comment
- * about which backend an engine supports. Which engine the user *wants* is a
- * provider choice, so the ids below stay explicit.
- *
- * Call `triggerPreload()` once during app initialization (e.g. in App.vue
- * onMounted, after stores are initialized).
+ * Whether an engine can be preloaded is decided by its manifest's `requirements` via
+ * `findProviderManifests({ capabilities })`. Model ids and defaults come from the
+ * provider store, not from an engine import.
  */
 
-import { getDefaultKokoroModel, KOKORO_MODELS } from '@proj-airi/inference-kokoro/models'
 import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
-import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 
-import { findProviderManifests, getKokoroProvider, getWebRwkvProvider, probeDeviceCapabilities, unwrapContractResult } from '../libs/inference'
+import { activateEngine, findProviderManifests, probeDeviceCapabilities } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
 import { useModelPreload } from './use-model-preload'
 
@@ -67,16 +59,20 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
     if (providersStore.configuredProviders['kokoro-local'] && availableEngines.has('kokoro')) {
       const config = providersStore.getProviderConfig('kokoro-local')
 
-      // Determine which model to preload
-      const modelId = (config?.model as string) || getDefaultKokoroModel(getCachedWebGPUCapabilities())
-      const modelDef = KOKORO_MODELS.find(m => m.id === modelId)
+      // The definition owns the catalogue and the device-appropriate default;
+      // the store is how the app reads both without importing the engine.
+      await providersStore.fetchModelsForProvider('kokoro-local')
+      const models = providersStore.getModelsForProvider('kokoro-local')
+      const modelId = (config?.model as string)
+        || providersStore.getDefaultModelForProvider('kokoro-local')
+        || ''
+      const modelDef = models.find(model => model.id === modelId)
 
       if (modelDef) {
         tasks.push({
           modelId: `kokoro-${modelDef.id}`,
           loader: async (signal) => {
-            const engine = await getKokoroProvider()
-            unwrapContractResult(await engine.activate({ model: modelDef.id, signal }))
+            await activateEngine('kokoro', { profileId: DEFAULT_PROVIDER_PROFILE_ID, model: modelDef.id, signal })
           },
         })
       }
@@ -97,8 +93,7 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
       tasks.push({
         modelId: `web-rwkv-${modelUrl}`,
         loader: async (signal) => {
-          const engine = await getWebRwkvProvider()
-          unwrapContractResult(await engine.activate({ model: modelUrl, vocab, signal }))
+          await activateEngine('web-rwkv', { profileId: DEFAULT_PROVIDER_PROFILE_ID, model: modelUrl, vocab, signal } as Parameters<typeof activateEngine>[1] & { vocab?: string })
         },
       })
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ProviderValidationStep } from '../../../../libs/providers/validators/run'
+import type { ProviderValidationStep } from '@proj-airi/stage-ui/stores/providers/validation-plan'
 
 import { Button } from '@proj-airi/ui'
 import { useMediaQuery, useResizeObserver, useScreenSafeArea } from '@vueuse/core'

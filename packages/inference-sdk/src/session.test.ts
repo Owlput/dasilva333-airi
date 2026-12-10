@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest'
 
 import { InferenceContractError } from './provider-contract/lifecycle'
 import { INFERENCE_PROVIDER_CONTRACT_VERSION } from './provider-contract/manifest'
+import { DEFAULT_PROVIDER_PROFILE_ID } from './provider-contract/profile'
 import { invokeSession } from './session'
+
+/** Every call names a profile; the echo provider has nothing to configure. */
+const callOptions = { profileId: DEFAULT_PROVIDER_PROFILE_ID }
 
 function stubManifest(): GenerateManifest {
   return {
@@ -47,7 +51,7 @@ describe('session helper', () => {
 
     const items: string[] = []
     const sessions: Array<string | undefined> = []
-    for await (const item of invokeSession(echoProvider(calls), 'conversation-7', source())) {
+    for await (const item of invokeSession(echoProvider(calls), 'conversation-7', source(), callOptions)) {
       items.push(item.value)
       sessions.push(item.session)
     }
@@ -76,7 +80,7 @@ describe('session helper', () => {
       yield { prompt: 'two' }
     }
 
-    for await (const _ of invokeSession(provider, 'conversation-7', source(), { signal: controller.signal })) {
+    for await (const _ of invokeSession(provider, 'conversation-7', source(), { ...callOptions, signal: controller.signal })) {
       // drain the whole session: both calls have to run for the assertion to mean anything
     }
 
@@ -108,7 +112,7 @@ describe('session helper', () => {
       }
     })()
 
-    const session = invokeSession(provider, 'conversation-7', source)
+    const session = invokeSession(provider, 'conversation-7', source, callOptions)
     await session.next()
     // return() is what break does to an iterator: both ends must close.
     await session.return?.()
@@ -139,7 +143,7 @@ describe('session helper', () => {
 
     const failure = await (async () => {
       try {
-        for await (const _ of invokeSession(provider, 'conversation-7', source)) {
+        for await (const _ of invokeSession(provider, 'conversation-7', source, callOptions)) {
           // the first call answers; the second is the failure under test
         }
         return null

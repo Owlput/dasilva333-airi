@@ -6,13 +6,17 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import { settle } from '../consume'
 import { InferenceContractError } from './lifecycle'
+import { DEFAULT_PROVIDER_PROFILE_ID } from './profile'
 import { fromGenerate, fromText, unary } from './stream'
+
+/** Every call names a profile; these adapters have nothing to configure. */
+const callOptions = { profileId: DEFAULT_PROVIDER_PROFILE_ID }
 
 describe('provider stream', () => {
   it('adapts a call that answers once into a one-item stream', async () => {
     const invoker = unary<'text', string, string>(async () => ({ ok: true, value: 'answered' }))
 
-    await expect(settle(invoker('ask'))).resolves.toBe('answered')
+    await expect(settle(invoker('ask', callOptions))).resolves.toBe('answered')
   })
 
   it('adapts a text generator into deltas plus one done item carrying the answer', async () => {
@@ -25,7 +29,7 @@ describe('provider stream', () => {
 
     const seen: Array<Progress<'text'>> = []
     const reported: number[] = []
-    for await (const item of fromText(generate)('ask', { onProgress: p => reported.push(p.percent) }))
+    for await (const item of fromText(generate)('ask', { ...callOptions, onProgress: p => reported.push(p.percent) }))
       seen.push(item)
 
     // Progress carries no text, so it is not an item: it reaches the invoke's
@@ -38,7 +42,7 @@ describe('provider stream', () => {
       { value: 'hello', done: true },
     ])
     expect(reported).toEqual([10])
-    await expect(settle(fromText(generate)('ask'))).resolves.toBe('hello')
+    await expect(settle(fromText(generate)('ask', callOptions))).resolves.toBe('hello')
   })
 
   it('rejects with the failure a generator reports inside its own stream', async () => {
@@ -46,7 +50,7 @@ describe('provider stream', () => {
       yield { type: 'delta', text: 'partial' }
       yield { type: 'error', error: { behavior: 'retry', code: 'TIMEOUT', message: 'worker wedged' } }
     }
-    const failure = await settle(fromText(generate)('ask')).catch(error => error)
+    const failure = await settle(fromText(generate)('ask', callOptions)).catch(error => error)
 
     expect(failure).toBeInstanceOf(InferenceContractError)
     expect(failure.code).toBe('TIMEOUT')
@@ -61,6 +65,7 @@ describe('provider stream', () => {
 
     const reported: number[] = []
     const artifact = await settle(fromGenerate<'motion', string, MotionClip>(generate)('walk', {
+      ...callOptions,
       onProgress: p => reported.push(p.percent),
     }))
 
@@ -78,7 +83,7 @@ describe('provider stream', () => {
     const clip = await settle(fromGenerate<'audio', string, Float32Array, AudioClip>(
       generate,
       samples => ({ samples, sampleRate: 24_000, channels: 1 }),
-    )('speak'))
+    )('speak', callOptions))
 
     expect(clip).toEqual({ samples: new Float32Array([0.5]), sampleRate: 24_000, channels: 1 })
   })

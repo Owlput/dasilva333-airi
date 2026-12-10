@@ -6,7 +6,7 @@ import { MAX_RESTARTS, RESTART_DELAY_MS, TIMEOUTS } from '@proj-airi/inference-s
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { consumeLoadStream, kokoroGenerateEvent, kokoroLoadEvent } from '@proj-airi/inference-sdk/contract'
 import { InferenceAbortError } from '@proj-airi/inference-sdk/protocol'
-import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node. Eventa's webworkers
@@ -163,7 +163,7 @@ describe('kokoro provider - singleton recovery', () => {
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
-    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }))
+    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     await expect(converting).rejects.toThrow('Model not loaded. Call activate() first.')
     expect(provider.state).toBe('idle')
@@ -173,7 +173,7 @@ describe('kokoro provider - singleton recovery', () => {
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
-    const result = await provider.activate({ model: 'no-such-model' })
+    const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'no-such-model' })
 
     expect(result).toMatchObject({ ok: false, error: { code: 'LOAD_FAILED' } })
     expect(provider.state).toBe('idle')
@@ -226,7 +226,7 @@ describe('kokoro provider - device loss resilience', () => {
     const controller = new AbortController()
     controller.abort('cancel preload')
 
-    const result = await provider.activate({ model: 'q4-webgpu', signal: controller.signal })
+    const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu', signal: controller.signal })
 
     expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
   })
@@ -236,7 +236,7 @@ describe('kokoro provider - device loss resilience', () => {
     const provider = createKokoroProvider()
     const controller = new AbortController()
 
-    const loading = provider.activate({ model: 'q4-webgpu', signal: controller.signal })
+    const loading = provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu', signal: controller.signal })
 
     await vi.waitFor(() => expect(runMock).toHaveBeenCalled())
 
@@ -260,7 +260,7 @@ describe('kokoro provider - device loss resilience', () => {
     const provider = createKokoroProvider()
 
     runMock.mockImplementationOnce(() => new Promise(() => {}))
-    const loading = provider.activate({ model: 'q4-webgpu' })
+    const loading = provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
 
     await vi.waitFor(() => expect(MockWorker.instances.length).toBeGreaterThan(0))
 
@@ -307,14 +307,14 @@ describe('kokoro provider - device loss resilience', () => {
       device: 'webgpu',
       metadata: { voices: { af_heart: {} } },
     } as any)
-    await provider.activate({ model: 'q4-webgpu' })
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
 
     const worker = MockWorker.instances.at(-1)!
 
     // Start a real streaming convert; the worker never emits a chunk, so the
     // stream is genuinely in flight when the crash arrives.
-    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }))
+    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled())
 
     // Spy installed AFTER the in-flight invoke is posted, so the convert's
@@ -372,7 +372,7 @@ describe('kokoro provider - device loss resilience', () => {
       device: 'webgpu',
       metadata: { voices: { af_heart: {} } },
     } as any)
-    await provider.activate({ model: 'q4-webgpu' })
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
 
     const worker = MockWorker.instances.at(-1)!
@@ -380,7 +380,7 @@ describe('kokoro provider - device loss resilience', () => {
 
     // Real in-flight unary convert; the worker never answers, so the invoke is
     // genuinely in flight when the caller cancels.
-    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { signal: controller.signal }))
+    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal }))
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled())
 
     controller.abort('user cancelled')
@@ -436,7 +436,7 @@ describe('kokoro provider - restart timer cleanup', () => {
       device: 'webgpu',
       metadata: { voices: { af_heart: {} } },
     } as any)
-    await provider.activate({ model: 'q4-webgpu' })
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
 
     const worker = MockWorker.instances.at(-1)!
@@ -504,11 +504,11 @@ describe('kokoro provider - streaming convert', () => {
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
-    const activated = await provider.activate({ model: 'q4-webgpu' })
+    const activated = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(activated.ok).toBe(true)
     expect(provider.state).toBe('ready')
 
-    const wav = encodeWav(await settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any })))
+    const wav = encodeWav(await settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
 
     // Three streamed PCM samples → 44-byte WAV header + 3 × 2-byte int16 samples.
     expect(wav.byteLength).toBe(44 + 3 * 2)
@@ -548,11 +548,11 @@ describe('kokoro provider - convert inactivity timeout', () => {
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
-    await provider.activate({ model: 'q4-webgpu' })
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
     const worker = MockWorker.instances.at(-1)!
 
-    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }))
+    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     // Attach before advancing: the rejection lands while the timers flush.
     const failed = expect(converting).rejects.toMatchObject({ code: 'TIMEOUT' })
 
@@ -603,12 +603,12 @@ describe('kokoro provider - convert inactivity timeout', () => {
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
-    await provider.activate({ model: 'q4-webgpu' })
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
 
     // Wedge the in-flight convert: the first-output deadline restarts the worker.
-    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }))
+    const converting = settle(provider.invoke({ text: 'hello', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     const failed = expect(converting).rejects.toMatchObject({ code: 'TIMEOUT' })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK)
     await failed
@@ -621,7 +621,7 @@ describe('kokoro provider - convert inactivity timeout', () => {
     expect(provider.state).toBe('idle')
 
     // The next convert re-acquires the model on demand, then synthesizes.
-    const wav = encodeWav(await settle(provider.invoke({ text: 'hello again', voice: 'af_heart' as any })))
+    const wav = encodeWav(await settle(provider.invoke({ text: 'hello again', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
     expect(provider.state).toBe('ready')
     // 44-byte WAV header + one 2-byte int16 sample.
     expect(wav.byteLength).toBe(44 + 2)
@@ -643,10 +643,10 @@ describe('kokoro provider - convert inactivity timeout', () => {
     const provider = createKokoroProvider()
 
     // The WASM catalog id selects the relaxed inter-segment budget.
-    await provider.activate({ model: 'q4' })
+    await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4' })
     expect(provider.state).toBe('ready')
 
-    const converting = settle(provider.invoke({ text: 'hello world', voice: 'af_heart' as any }))
+    const converting = settle(provider.invoke({ text: 'hello world', voice: 'af_heart' as any }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     const failed = expect(converting).rejects.toMatchObject({ code: 'TIMEOUT' })
 
     // Flush microtasks carrying segment 1 (armed for KOKORO_GENERATE_IDLE_WASM = 30_000ms)

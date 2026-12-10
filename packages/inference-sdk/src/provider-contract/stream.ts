@@ -107,8 +107,14 @@ export interface InferenceProvider<M extends Modality = Modality, In = unknown, 
    * Loads on demand. A load failure rejects the stream — `LOAD_FAILED`, or the
    * code the failure carries (`OOM`, `DEVICE_LOST`) — rather than yielding an
    * item, so there is one failure path for every stage.
+   *
+   * `options.profileId` says which configured instance to run, and it is not
+   * optional: a provider with an endpoint and a credential has nothing to call
+   * without one, and a provider with neither still has exactly one profile. A
+   * profile the provider does not hold rejects with `PROFILE_UNKNOWN` before any
+   * work starts.
    */
-  invoke: (input: In, options?: ProviderInvokeOptions) => ProviderStream<M, V>
+  invoke: (input: In, options: ProviderInvokeOptions) => ProviderStream<M, V>
   /**
    * What the provider can offer right now.
    *
@@ -141,7 +147,7 @@ export interface InferenceProvider<M extends Modality = Modality, In = unknown, 
 export type ProviderRuntime = InferenceProvider<Modality, any, any>
 
 /** The shape an adapter has: one call in, one stream out. */
-export type Invoker<M extends Modality, In, V> = (input: In, options?: ProviderInvokeOptions) => ProviderStream<M, V>
+export type Invoker<M extends Modality, In, V> = (input: In, options: ProviderInvokeOptions) => ProviderStream<M, V>
 
 /**
  * Adapt a call that answers once into a one-item stream.

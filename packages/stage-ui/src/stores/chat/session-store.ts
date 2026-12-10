@@ -16,6 +16,7 @@ import { echoChipsRepo } from '../../database/repos/echo-chips.repo'
 import { shortTermMemoryRepo } from '../../database/repos/short-term-memory.repo'
 import { textJournalRepo } from '../../database/repos/text-journal.repo'
 import { storage } from '../../database/storage'
+import { setProviderSessionIdSource } from '../../libs/providers/runtime'
 import { layeredMemory } from '../../libs/search/layered-memory'
 import { useAuthStore } from '../auth'
 import { useBackgroundStore } from '../background'
@@ -77,6 +78,12 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     || (typeof window !== 'undefined' && (window.location.hash === '' || window.location.hash === '#/' || window.location.hash === '#'))
 
   const activeSessionId = ref<string>('')
+
+  // The online provider catalogue stamps requests with the session on screen, and it
+  // cannot import this store: the provider barrel would then drag the chat graph
+  // (repos, memory stores, Vue components) into every consumer. Registered here, the
+  // dependency points chat → catalogue.
+  setProviderSessionIdSource(() => activeSessionId.value || undefined)
   const sessionMessages = ref<Record<string, ChatHistoryItem[]>>({})
   const sessionMetas = ref<Record<string, ChatSessionMeta>>({})
   const sessionGenerations = ref<Record<string, number>>({})

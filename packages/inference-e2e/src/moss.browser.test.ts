@@ -14,7 +14,7 @@
 
 import { createMossProvider, MOSS_MODEL_ID, MOSS_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/moss/client'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { encodeWav } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { preserveWav } from './support/artifacts'
@@ -33,7 +33,7 @@ let activationDetails: Record<string, unknown> | undefined
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  const activation = expectOk(await provider.activate({ model: MOSS_MODEL_ID }), 'activate moss tts')
+  const activation = expectOk(await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: MOSS_MODEL_ID }), 'activate moss tts')
   activationDetails = activation.details
   stamp(`moss ready: ${JSON.stringify(activation.details)}`, startedAt)
 
@@ -46,7 +46,7 @@ beforeAll(async () => {
     attentionBackend: 'sdpa',
     samplingMode: 'fixed',
     voiceCloneMaxTokens: 75,
-  })))
+  }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
   audio = decodeWav(buffer)
   stamp(`synthesised ${audio.durationSeconds.toFixed(2)}s at ${audio.sampleRate}Hz`, startedAt)
   await preserveWav('moss', 'fox-sentence', buffer)
@@ -86,7 +86,7 @@ describe('moss tts', () => {
       attentionBackend: 'sdpa',
       samplingMode: 'fixed',
       voiceCloneMaxTokens: 75,
-    }))
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     await expect(refused).rejects.toThrow(/voice|preset/i)
   })

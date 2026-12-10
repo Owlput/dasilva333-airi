@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import type { WebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
 import type { SpeechProvider } from '@xsai-ext/providers/utils'
 
-import { getDefaultKokoroModel } from '@proj-airi/inference-kokoro/models'
-import { detectWebGPU, getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
 import {
   SpeechPlayground,
   SpeechProviderSettings,
@@ -30,10 +27,14 @@ const providerConfig = computed(() => {
   return providersStore.getProviderConfig(providerId)
 })
 
-// Cached WebGPU capabilities, used to pick the default model and gate which
-// WebGPU quantizations are offered. Populated by the providers store during
-// initialization; read synchronously here (re-read on mount).
-const webgpuCapabilities = ref<WebGPUCapabilities | null>(getCachedWebGPUCapabilities())
+// The provider's own declared default model, read from the catalogue: the
+// definition derives it from the cached WebGPU capabilities, so this page never
+// picks a quantization itself.
+const defaultKokoroModel = computed(() => {
+  // The default config is a schema-shaped record, so the field is untyped here.
+  const defaults = providersStore.getDefaultProviderConfig(providerId) as Record<string, unknown>
+  return defaults.model as string
+})
 
 // Track voices loading state
 const voicesLoading = ref(false)
@@ -60,7 +61,7 @@ const model = computed({
     if (currentValue)
       return currentValue
 
-    return getDefaultKokoroModel(webgpuCapabilities.value)
+    return defaultKokoroModel.value
   },
   set(val: string) {
     const config = providersStore.getProviderConfig(providerId)
@@ -107,9 +108,6 @@ async function handleGenerateSpeech(input: string, voiceId: string, _useSSML: bo
 }
 
 onMounted(async () => {
-  // Check WebGPU support asynchronously to populate capabilities (fp16Supported, etc.)
-  webgpuCapabilities.value = await detectWebGPU()
-
   try {
     voicesLoading.value = true
 
@@ -122,7 +120,7 @@ onMounted(async () => {
     const config = providersStore.getProviderConfig(providerId)
     // Persist the default model if none is saved yet so validation passes on first visit
     if (!config.model) {
-      config.model = getDefaultKokoroModel(webgpuCapabilities.value)
+      config.model = defaultKokoroModel.value
     }
     const metadata = providersStore.getProviderMetadata(providerId)
     const validationResult = await metadata.validators.validateProviderConfig(config)

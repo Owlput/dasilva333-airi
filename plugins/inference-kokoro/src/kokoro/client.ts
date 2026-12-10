@@ -26,7 +26,7 @@ import { MODEL_VRAM_ESTIMATES } from '@proj-airi/inference-sdk/coordinator'
 import { GPU_PRIORITY } from '@proj-airi/inference-sdk/gpu-executor'
 import { createGpuWorkerHost } from '@proj-airi/inference-sdk/gpu-worker-host'
 import { InferenceAbortError, InferenceTimeoutError, throwIfAborted } from '@proj-airi/inference-sdk/protocol'
-import { INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
+import { DEFAULT_PROVIDER_PROFILE_ID, INFERENCE_PROVIDER_CONTRACT_VERSION, toContractFailure, unary } from '@proj-airi/inference-sdk/provider-contract'
 import { removeInferenceStatus, updateInferenceStatus } from '@proj-airi/inference-sdk/runtime'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { Mutex } from 'async-mutex'
@@ -257,7 +257,7 @@ export function createKokoroProvider(): KokoroProvider {
     // replaying the last activation. Done before runExclusive — activate takes
     // the same host mutex, so calling it inside this runExclusive would deadlock.
     if (host.phase === 'idle' && lastActivation) {
-      const activated = await activate({ model: lastActivation.model, signal: options?.signal })
+      const activated = await activate({ profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: lastActivation.model, signal: options?.signal })
       if (!activated.ok)
         return activated
     }

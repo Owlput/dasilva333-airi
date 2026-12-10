@@ -2,12 +2,14 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { VRMAMotionSpec } from '../../utils/vrmaSchema'
 
-import { DEFAULT_FLOWMDM_STEPS, exportFlowMDMToVRMA, getFlowMdmProvider } from '@proj-airi/inference-onnxruntime/flowmdm'
+import { DEFAULT_FLOWMDM_STEPS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
+import { requireInferenceHostCapability, resolveProvider } from '../../libs/inference'
 import { buildVRMA, VRMA_SYSTEM_PROMPT, VRMAMotionSpecSchema } from '../../utils'
 import { useLLM } from '../llm'
 import { useProvidersStore } from '../providers'
@@ -91,7 +93,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
       // why a generation can no longer wedge the UI thread mid-diffusion. The
       // stage log arrives through `onProgress`: a `progress` event carries no
       // artifact, so it is not one of the stream's items.
-      const features = (await settle(getFlowMdmProvider().invoke({ prompt, seqLen, numSteps }, {
+      const features = (await settle((await resolveProvider('flowmdm')).invoke({ prompt, seqLen, numSteps }, {
+        profileId: DEFAULT_PROVIDER_PROFILE_ID,
         onProgress: (progress) => {
           // The engine normalizes the worker's log lines and DDIM steps into one
           // progress stream: a log line is a message with no percentage.
@@ -116,8 +119,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
         isDownloading: true,
       }
 
-      // Export HumanML3D features to binary VRMA container
-      const buffer = exportFlowMDMToVRMA(features, seqLen, log)
+      // HumanML3D features -> VRMA bytes. Supplied by the app; see `libs/inference/host.ts`.
+      const buffer = requireInferenceHostCapability('exportMotionToVRMA')(features, seqLen, log)
 
       downloadProgress.value = {
         percentage: 100,

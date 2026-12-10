@@ -1,14 +1,28 @@
 <script setup lang="ts">
-import { getBackgroundRemovalProvider, settle } from '@proj-airi/stage-ui/libs/inference'
+import type { ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
+
+import { settle } from '@proj-airi/inference-sdk/consume'
+import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
 import { Button, Checkbox, InputFile } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
+
+/**
+ * NOTICE: `activate` is optional on the SDK's erased runtime; background removal
+ * always implements it, and this page loads the matte model through it.
+ */
+interface BackgroundRemovalEngine extends ProviderRuntime {
+  activate: NonNullable<ProviderRuntime['activate']>
+}
 
 // NOTICE: this page used to load MODNet itself — `AutoModel.from_pretrained(id, { device: 'webgpu' })`
 // on the main thread, with no ORT configuration and no device negotiation — which made it a second
 // copy of the provider in `plugins/inference-transformers`. It now drives the resident provider from the
 // registry: one model download per process, the shared GPU slot, and the same WebGPU → WASM promotion
 // the rest of the app gets.
-const provider = getBackgroundRemovalProvider()
+async function getProvider(): Promise<BackgroundRemovalEngine> {
+  return await resolveProvider('background-removal') as BackgroundRemovalEngine
+}
+
 const error = ref<string>()
 const loading = ref(true)
 const loadPercent = ref(-1)
@@ -63,7 +77,9 @@ watch(autoProcess, (enabled) => {
 })
 
 onMounted(async () => {
+  const provider = await getProvider()
   const activated = await provider.activate({
+    profileId: DEFAULT_PROVIDER_PROFILE_ID,
     onProgress: (progress) => {
       loadPercent.value = progress.percent
     },
@@ -96,7 +112,8 @@ async function processImage(item: ImageItem, index: number): Promise<void> {
 
     // The stream's one item is the composited image; a failure rejects, which the
     // catch below turns into this item's error status.
-    const result = await settle(provider.invoke(ctx.getImageData(0, 0, canvas.width, canvas.height)))
+    const provider = await getProvider()
+    const result = await settle(provider.invoke(ctx.getImageData(0, 0, canvas.width, canvas.height), { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     ctx.putImageData(result, 0, 0)
     item.processedUrl = canvas.toDataURL('image/png')
