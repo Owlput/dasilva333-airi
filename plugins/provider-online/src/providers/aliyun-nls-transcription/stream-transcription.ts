@@ -427,9 +427,8 @@ export function streamAliyunTranscription(options: AliyunStreamTranscriptionOpti
     }
   })()
 
-  // REVIEW: We mirrored the streaming orchestration from @xsai/stream-transcription instead of
-  // patching the upstream package because Aliyun uses a custom websocket+fetch bridge (no FormData).
-  // Keeping it local avoids diverging from the published package while we wait for upstream support.
+  // REVIEW: mirrors `@xsai/stream-transcription`'s orchestration; Aliyun needs a
+  // websocket+fetch bridge (no FormData), so the upstream package cannot run it.
   return {
     fullStream,
     text: deferredText.promise,

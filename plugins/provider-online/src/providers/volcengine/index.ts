@@ -1,41 +1,38 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { UnVolcengineOptions, VoiceProviderWithExtraOptions } from 'unspeech'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createUnVolcengine, listVoices } from 'unspeech'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField, providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
 
-// Volcengine is spoken to through the public unspeech proxy, which is why the default
-// endpoint is unspeech's and not ByteDance's own API host.
+// Routed through the public unspeech proxy, so this is unspeech's host, not ByteDance's.
 const defaultBaseUrl = 'https://unspeech.hyp3r.link/v1/'
 
-const volcengineConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-  // The Volcengine app id travels with the request as an extra option rather than as a
-  // credential the proxy needs, so it lives next to the API key in one nested object.
-  app: z
-    .object({
-      appId: z.string('App ID').optional(),
-    })
-    .optional(),
-})
+/**
+ * Volcengine config. `appId` is a flat variable; `createProvider` re-nests it for
+ * unspeech.
+ */
+export interface VolcengineConfig {
+  apiKey?: string
+  baseUrl?: string
+  appId?: string
+}
 
-type VolcengineConfig = z.input<typeof volcengineConfigSchema>
+const volcengineFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+  appId: providerTextField('volcengine', 'appId'),
+} satisfies ProviderFormFields<VolcengineConfig>
 
 function resolveBaseUrl(config: VolcengineConfig): string {
   return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
 }
 
 function resolveAppId(config: VolcengineConfig): string {
-  return typeof config.app?.appId === 'string' ? config.app.appId.trim() : ''
+  return typeof config.appId === 'string' ? config.appId.trim() : ''
 }
 
 export const providerVolcengine = defineProvider<VolcengineConfig>({
@@ -51,22 +48,13 @@ export const providerVolcengine = defineProvider<VolcengineConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => volcengineConfigSchema.extend({
-    apiKey: volcengineConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: volcengineConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: volcengineFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    // `appId` is Volcengine's own routing key for the request body; unspeech's creator
+    // takes only the credential and the endpoint, so it is validated above and left for
+    // the caller's extra options.
     return createUnVolcengine(apiKey, resolveBaseUrl(config))
   },
 

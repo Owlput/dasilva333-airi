@@ -1,29 +1,18 @@
-import type { ProviderDefinition } from '../../types'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerAliyunNlsTranscription } from './index'
-import { ALIYUN_NLS_REGIONS } from './transport'
 
 const mockT = (key: string) => key
 
 /**
- * Mirrors how the app derives `defaultOptions` from a definition: parse every field
- * on its own, so a required credential does not hide the rest of the defaults.
+ * The config form is drawn from the declared field map, so the defaults it carries are
+ * the values the form starts from.
  */
-function schemaDefaults(definition: ProviderDefinition): Record<string, unknown> {
-  const schema = definition.createProviderConfig({ t: mockT }) as unknown as {
-    shape: Record<string, { safeParse: (input: unknown) => { success: boolean, data?: unknown } }>
-  }
-  const defaults: Record<string, unknown> = {}
-
-  for (const [key, field] of Object.entries(schema.shape)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
+function schemaDefaults(definition: { fields?: ProviderFormFields<any> }): Record<string, unknown> {
+  return defaultsFromFields(definition.fields!)
 }
 
 const completeConfig = {
@@ -58,33 +47,32 @@ describe('providerAliyunNlsTranscription', () => {
   it('derives the documented config defaults', () => {
     const defaults = schemaDefaults(providerAliyunNlsTranscription)
 
-    // The three credentials are required and deliberately carry no default.
+    // The three credentials are required and carry no default.
     expect(defaults).toEqual({ region: 'cn-shanghai' })
   })
 
-  it('labels every credential field with the shared api-key copy', () => {
-    const schema = providerAliyunNlsTranscription.createProviderConfig({ t: mockT }) as unknown as {
-      shape: Record<string, { meta: () => Record<string, unknown> }>
-    }
+  it('labels each credential with its own copy', () => {
+    for (const [key, field] of [
+      ['accessKeyId', 'access-key-id'],
+      ['accessKeySecret', 'access-key-secret'],
+      ['appKey', 'app-key'],
+    ] as const) {
+      const spec = providerAliyunNlsTranscription.fields![key]
+      const expectedKey = `settings.pages.providers.provider.aliyun-nls-transcription.fields.field.${field}`
 
-    for (const key of ['accessKeyId', 'accessKeySecret', 'appKey']) {
-      const meta = schema.shape[key].meta()
-
-      expect(meta.type).toBe('password')
-      expect(meta.labelLocalized).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label')
-      expect(meta.descriptionLocalized).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description')
-      expect(meta.placeholderLocalized).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder')
+      expect(spec.control).toBe('password')
+      expect(spec.labelKey).toBe(`${expectedKey}.label`)
+      expect(spec.descriptionKey).toBe(`${expectedKey}.description`)
+      expect(spec.placeholderKey).toBe(`${expectedKey}.placeholder`)
     }
   })
 
-  it('offers every NLS region as a select option', () => {
-    const schema = providerAliyunNlsTranscription.createProviderConfig({ t: mockT }) as unknown as {
-      shape: { region: { meta: () => Record<string, unknown> } }
-    }
-    const meta = schema.shape.region.meta()
+  it('offers the NLS region as an advanced text field defaulting to Shanghai', () => {
+    const spec = providerAliyunNlsTranscription.fields!.region
 
-    expect(meta.type).toBe('select')
-    expect(meta.options).toEqual(ALIYUN_NLS_REGIONS.map(region => ({ label: region, value: region })))
+    expect(spec.control).toBe('text')
+    expect(spec.section).toBe('advanced')
+    expect(spec.default).toBe('cn-shanghai')
   })
 
   it('returns the transcription surface backed by the speech client', () => {

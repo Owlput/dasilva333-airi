@@ -1,22 +1,14 @@
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerAiriAudioServer } from './index'
 
 const mockT = (key: string) => key
 
-// Mirrors how the app derives `defaultOptions`: parse each field on its own, because
-// whole-object parsing fails once `apiKey` is absent.
+// The app derives `defaultOptions` the same way: the declared defaults, read from the
+// field map.
 function readConfigDefaults() {
-  const schema = providerAiriAudioServer.createProviderConfig({ t: mockT }) as any
-  const defaults: Record<string, unknown> = {}
-
-  for (const [key, field] of Object.entries(schema.shape as Record<string, any>)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
+  return defaultsFromFields(providerAiriAudioServer.fields!)
 }
 
 describe('providerAiriAudioServer', () => {

@@ -100,7 +100,6 @@
     "@vueuse/motion": "^3.0.3",
     "@vueuse/shared": "^14.2.1",
     "@xsai-ext/providers": "catalog:",
-    "@xsai-transformers/shared": "^0.0.11",
     "@xsai/generate-speech": "catalog:",
     "@xsai/generate-text": "catalog:",
     "@xsai/generate-transcription": "catalog:",

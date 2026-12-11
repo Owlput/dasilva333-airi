@@ -42,15 +42,14 @@ export const useProvidersStore = defineStore('providers', () => {
   const providerInstanceCache = ref<Record<string, unknown>>({})
   const { t } = useI18n()
 
-  // Proactively kick off WebGPU detection on store creation so capabilities (and shader-f16 support)
-  // are pre-cached before provider settings or local inference workers query them.
+  // Warm the WebGPU capability cache (including shader-f16) at store creation, before
+  // settings or local inference workers query it.
   if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.gpu) {
     void detectWebGPU().catch(() => {})
   }
 
-  // Centralized provider metadata with provider factory functions.
-  // Every definition lives in `@proj-airi/provider-online` or `@proj-airi/provider-local`;
-  // `createProviderRegistry` only converts their table into the metadata the stores read.
+  // `createProviderRegistry` converts the definitions from `@proj-airi/provider-online`
+  // and `@proj-airi/provider-local` into the metadata the stores read.
   const providerMetadata = createProviderRegistry(t)
 
   // const validatedCredentials = ref<Record<string, string>>({})
@@ -162,12 +161,8 @@ export const useProvidersStore = defineStore('providers', () => {
   }
 
   /**
-   * The model a provider's definition declares as its default.
-   *
-   * The definition owns the choice — which quantization suits WebGPU, which CoreML
-   * build ships — so a caller that needs "the model this device should get" asks
-   * the catalogue rather than restating one. `undefined` when the provider has no
-   * model field at all.
+   * The default model the provider's definition declares, or `undefined` when it has
+   * no model field. The definition owns the choice (quantization, CoreML build).
    */
   function getDefaultModelForProvider(providerKey: string): string | undefined {
     const baseId = providerKey.includes(':') ? providerKey.split(':')[0] : providerKey
@@ -440,6 +435,7 @@ export const useProvidersStore = defineStore('providers', () => {
     providers: providerCredentials,
     getProviderConfig,
     getDefaultProviderConfig,
+    isProviderConfigured,
     addedProviders,
     ...providerInstanceStoreApi,
     markProviderAdded,

@@ -1,29 +1,22 @@
 /**
- * The inference capabilities the app must supply, and the interfaces they satisfy.
+ * The inference capabilities a provider plugin installs: streaming transcription, the
+ * embedding status sink and worker, motion export to VRMA.
  *
- * `packages/` modules may not import an engine or provider package, so the ones
- * called directly by app UI — rather than through `invoke` — are declared here and
- * filled in by the composition root.
- *
- * Usage:
- *
- * ```ts
- * // apps/<app>/src/providers.ts
- * configureInferenceHost({
- *   streamInputTranscription: streamWebSpeechAPITranscription,
- *   configureEmbeddingStatusSink,
- *   embeddingSearchWorker: searchWorker,
- *   exportMotionToVRMA: exportFlowMDMToVRMA,
- *   streamTranscriptionExecutors: { 'aliyun-nls-transcription': streamAliyunTranscription },
- * })
- *
- * // any module
- * const { textStream } = requireInferenceHostCapability('streamInputTranscription')(stream, options)
- * ```
- *
- * Accessors are functions, not module-scope reads: the app may configure after this
- * module is first evaluated.
+ * - installer: a plugin's `install(host)` calls `addService`; `configureInferenceHost`
+ *   is the same registry for a caller that is not a plugin (tests)
+ * - reader: `requireInferenceHostCapability('streamInputTranscription')(stream, options)`
  */
+
+import type {
+  ProviderPluginService,
+} from '@proj-airi/inference-sdk/provider-plugin'
+
+import {
+  getProviderPluginService,
+  requireProviderPluginService,
+  resetProviderPluginServices,
+  setProviderPluginService,
+} from '@proj-airi/inference-sdk/provider-plugin'
 
 /** One streaming transcription run over a live microphone stream. */
 export interface StreamingTranscriptionOptions {
@@ -40,19 +33,17 @@ export interface StreamingTranscriptionOptions {
 }
 
 /**
- * The handle a streaming run returns. Kept open because the engine's own
- * recognition object travels with it and is stopped on teardown.
+ * The handle a streaming run returns; `recognition` travels with it and is stopped on
+ * teardown.
  */
 export interface StreamingTranscriptionSession {
   textStream?: ReadableStream<string>
   recognition?: unknown
-  [extra: string]: unknown
 }
 
 /**
- * The embedding worker, as the memory index uses it: persist a snapshot, index
- * documents, search by text, and read back documents plus raw vector/keyword hits.
- * Payload types are `any` because their real types are the engine's.
+ * The embedding worker as the memory index uses it: persist, index, search, and read
+ * back documents plus raw hits. Payloads are `any`; the shapes are the engine's.
  */
 export interface EmbeddingSearchWorker {
   init: (snapshot?: any) => Promise<unknown>
@@ -99,47 +90,44 @@ export interface InferenceHostCapabilities {
     sequenceLength?: number,
     onLog?: (message: string) => void,
   ) => Uint8Array
-
-  /**
-   * Streaming transports for providers that keep their own socket, keyed by
-   * provider id. Checked by the hearing store before the xsai generation path.
-   */
-  streamTranscriptionExecutors?: Readonly<Record<string, (options: any) => any>>
 }
 
-let capabilities: InferenceHostCapabilities = {}
-
 /**
- * Install the capabilities this app supplies. Merges with what is already there;
- * a second call wins on any key it sets.
+ * Install capabilities, merging with existing ones; a later call wins on the keys it
+ * sets.
  */
 export function configureInferenceHost(next: InferenceHostCapabilities): void {
-  capabilities = { ...capabilities, ...next }
+  if (next.streamInputTranscription)
+    setProviderPluginService('streamInputTranscription', next.streamInputTranscription)
+  if (next.configureEmbeddingStatusSink)
+    setProviderPluginService('configureEmbeddingStatusSink', next.configureEmbeddingStatusSink)
+  if (next.embeddingSearchWorker)
+    setProviderPluginService('embeddingSearchWorker', next.embeddingSearchWorker)
+  if (next.exportMotionToVRMA)
+    setProviderPluginService('exportMotionToVRMA', next.exportMotionToVRMA)
 }
 
-/** What the app has supplied so far. Empty before configuration. */
+/** What the plugins have installed so far. Empty before configuration. */
 export function getInferenceHostCapabilities(): Readonly<InferenceHostCapabilities> {
-  return capabilities
+  return {
+    streamInputTranscription: getProviderPluginService<InferenceHostCapabilities['streamInputTranscription']>('streamInputTranscription'),
+    configureEmbeddingStatusSink: getProviderPluginService<InferenceHostCapabilities['configureEmbeddingStatusSink']>('configureEmbeddingStatusSink'),
+    embeddingSearchWorker: getProviderPluginService<InferenceHostCapabilities['embeddingSearchWorker']>('embeddingSearchWorker'),
+    exportMotionToVRMA: getProviderPluginService<InferenceHostCapabilities['exportMotionToVRMA']>('exportMotionToVRMA'),
+  }
 }
 
 /**
- * One capability, guaranteed present. Throws when the app did not configure it,
- * rather than returning `undefined` and letting a caller silently do nothing.
+ * One capability, guaranteed present; throws when no plugin installs it, rather than
+ * returning `undefined`.
  */
 export function requireInferenceHostCapability<K extends keyof InferenceHostCapabilities>(
   key: K,
 ): NonNullable<InferenceHostCapabilities[K]> {
-  const capability = capabilities[key]
-  if (!capability) {
-    throw new Error(
-      `[inference] The app supplied no "${key}" capability. `
-      + 'Configure it in the composition root (`apps/<app>/src/providers.ts`) with `configureInferenceHost`.',
-    )
-  }
-  return capability as NonNullable<InferenceHostCapabilities[K]>
+  return requireProviderPluginService<NonNullable<InferenceHostCapabilities[K]>>(key as ProviderPluginService)
 }
 
 /** Drop every capability. For tests. */
 export function resetInferenceHostCapabilities(): void {
-  capabilities = {}
+  resetProviderPluginServices()
 }

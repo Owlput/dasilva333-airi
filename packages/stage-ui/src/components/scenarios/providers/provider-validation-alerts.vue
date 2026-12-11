@@ -13,7 +13,11 @@ const props = defineProps<{
   manualTestMessage: string
   onRunTest: () => void
   onForceValid: () => void
-  onGoToModelSelection: () => void
+  /**
+   * Where this provider's models are chosen, for the categories with such a screen.
+   * Omitted elsewhere, which hides the shortcut.
+   */
+  onGoToModelSelection?: () => void
 }>()
 
 const { t } = useI18n()
@@ -54,6 +58,7 @@ const { t } = useI18n()
             {{ isManualTesting ? t('settings.dialogs.onboarding.testGenerationRunning') : t('settings.dialogs.onboarding.testGeneration') }}
           </button>
           <button
+            v-if="props.onGoToModelSelection"
             type="button"
             class="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-600 font-medium transition-colors dark:bg-blue-800/30 hover:bg-blue-200 dark:text-blue-300 dark:hover:bg-blue-700/40"
             @click="props.onGoToModelSelection"

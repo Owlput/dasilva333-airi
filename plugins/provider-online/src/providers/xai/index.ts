@@ -1,19 +1,20 @@
-import { createXai } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createXai } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const xaiConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.x.ai/v1/'),
-})
+export interface XAIConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type XAIConfig = z.input<typeof xaiConfigSchema>
+const xaiFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.x.ai/v1/'),
+} satisfies ProviderFormFields<XAIConfig>
 
 export const providerXAI = defineProvider<XAIConfig>({
   id: 'xai',
@@ -29,21 +30,10 @@ export const providerXAI = defineProvider<XAIConfig>({
     consoleUrl: 'https://console.x.ai/',
   }),
 
-  createProviderConfig: ({ t }) => xaiConfigSchema.extend({
-    apiKey: xaiConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: xaiConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: xaiFields,
+
   createProvider(config) {
-    return createXai(config.apiKey, config.baseUrl)
+    return createXai(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

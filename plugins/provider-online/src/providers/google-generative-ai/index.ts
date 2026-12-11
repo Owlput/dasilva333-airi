@@ -1,25 +1,24 @@
-import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const googleGenerativeConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://generativelanguage.googleapis.com/v1beta/openai/'),
-})
+export interface GoogleGenerativeConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type GoogleGenerativeConfig = z.infer<typeof googleGenerativeConfigSchema>
+const googleGenerativeFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://generativelanguage.googleapis.com/v1beta/openai/'),
+} satisfies ProviderFormFields<GoogleGenerativeConfig>
 
 /**
- * Gemini SSE Healer
- * Google's v1beta/openai endpoint returns tool_calls without an index,
- * which causes the @xsai parser to drop them. This fetch wrapper
- * injects the missing index and type properties.
+ * Gemini SSE healer: `v1beta/openai` returns `tool_calls` without an `index`, which makes
+ * the `@xsai` parser drop them; this wrapper injects the missing `index` and `type`.
  */
 const googleFetch: typeof fetch = async (input, init) => {
   if (init?.body && typeof init.body === 'string') {
@@ -128,23 +127,11 @@ export const providerGoogleGenerativeAI = defineProvider<GoogleGenerativeConfig>
   }),
   iconColor: 'i-lobe-icons:gemini-color',
 
-  createProviderConfig: ({ t }) => googleGenerativeConfigSchema.extend({
-    apiKey: googleGenerativeConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: googleGenerativeConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: googleGenerativeFields,
   createProvider(config) {
     const options = {
       apiKey: config.apiKey,
-      baseURL: config.baseUrl,
+      baseURL: config.baseUrl ?? '',
       fetch: googleFetch,
     }
 

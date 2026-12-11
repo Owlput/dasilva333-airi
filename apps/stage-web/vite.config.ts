@@ -261,6 +261,9 @@ export default defineConfig({
       '@proj-airi/inference-sdk': resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')),
       '@proj-airi/provider-local': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-local', 'src')),
       '@proj-airi/provider-online': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-online', 'src')),
+      // NOTICE: the prefix alias below rewrites `…/models` to `src/models`; the file is
+      // `src/kokoro/models.ts`, so the subpath has to be named first.
+      '@proj-airi/inference-kokoro/models': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src', 'kokoro', 'models.ts')),
       '@proj-airi/inference-kokoro': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')),
       '@proj-airi/inference-needle': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')),
       '@proj-airi/inference-onnxruntime': resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')),

@@ -1,8 +1,10 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createPlayer2 } from '@xsai-ext/providers/special/create'
-import { z } from 'zod'
 
+import { baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 
 // Player2 runs on the user's machine next to the game, so the default endpoint is a
@@ -10,14 +12,13 @@ import { defineProvider } from '../registry'
 const defaultBaseUrl = 'http://localhost:4315/v1/'
 const gameKey = 'airi'
 
-const player2ConfigSchema = z.object({
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface Player2Config {
+  baseUrl?: string
+}
 
-type Player2Config = z.input<typeof player2ConfigSchema>
+const player2Fields = {
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<Player2Config>
 
 type Player2Language
   = | 'american_english'
@@ -66,13 +67,7 @@ export const providerPlayer2Speech = defineProvider<Player2Config>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => player2ConfigSchema.extend({
-    baseUrl: player2ConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: player2Fields,
 
   createProvider(config) {
     return createPlayer2(resolveBaseUrl(config), gameKey)

@@ -435,7 +435,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
 
         // Streaming transcription is a host capability, not an engine import: the
         // browser engine that pushes partial transcripts on its own callbacks is
-        // supplied by the composition root (`libs/inference/host.ts`).
+        // supplied by the local provider plugin (`libs/inference/host.ts`).
         const result = requireInferenceHostCapability('streamInputTranscription')(stream, {
           language,
           continuous: (options?.providerOptions?.continuous as boolean) ?? (providerConfig.continuous as boolean) ?? true,

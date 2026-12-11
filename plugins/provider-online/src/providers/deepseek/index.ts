@@ -1,19 +1,20 @@
-import { createDeepSeek } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createDeepSeek } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const deepSeekConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.deepseek.com/'),
-})
+export interface DeepSeekConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type DeepSeekConfig = z.input<typeof deepSeekConfigSchema>
+const deepSeekFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.deepseek.com/'),
+} satisfies ProviderFormFields<DeepSeekConfig>
 
 export const providerDeepSeek = defineProvider<DeepSeekConfig>({
   id: 'deepseek',
@@ -31,21 +32,10 @@ export const providerDeepSeek = defineProvider<DeepSeekConfig>({
   }),
   iconColor: 'i-lobe-icons:deepseek-color',
 
-  createProviderConfig: ({ t }) => deepSeekConfigSchema.extend({
-    apiKey: deepSeekConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: deepSeekConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: deepSeekFields,
+
   createProvider(config) {
-    return createDeepSeek(config.apiKey, config.baseUrl)
+    return createDeepSeek(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

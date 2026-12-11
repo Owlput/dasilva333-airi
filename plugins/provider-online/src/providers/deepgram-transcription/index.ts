@@ -1,23 +1,22 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-// Deepgram exposes an OpenAI-shaped `/audio/transcriptions` compatibility route under
-// its own host, which is why the default endpoint is not `api.openai.com`.
-const deepgramTranscriptionConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.deepgram.com/v1/openai/'),
-})
+export interface DeepgramTranscriptionConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type DeepgramTranscriptionConfig = z.input<typeof deepgramTranscriptionConfigSchema>
+const deepgramTranscriptionFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.deepgram.com/v1/openai/'),
+} satisfies ProviderFormFields<DeepgramTranscriptionConfig>
 
 export const providerDeepgramTranscription = defineProvider<DeepgramTranscriptionConfig>({
   id: 'deepgram-transcription',
@@ -34,21 +33,11 @@ export const providerDeepgramTranscription = defineProvider<DeepgramTranscriptio
     consoleUrl: 'https://console.deepgram.com/',
   }),
 
-  createProviderConfig: ({ t }) => deepgramTranscriptionConfigSchema.extend({
-    apiKey: deepgramTranscriptionConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: deepgramTranscriptionConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  // Deepgram's own host serves the OpenAI-shaped `/audio/transcriptions` route.
+  fields: deepgramTranscriptionFields,
+
   createProvider(config) {
-    return createOpenAI(config.apiKey, config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   extraMethods: {

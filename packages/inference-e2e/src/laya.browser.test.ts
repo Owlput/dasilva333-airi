@@ -1,31 +1,13 @@
 /**
- * Laya, end to end: an LLM whose entire output is a choice.
- *
- * This suite runs, but not with a warm Cache Storage: Laya's weights are one
- * 414 MB entry, and Chromium refuses an entry that large under the throwaway
- * profile Playwright hands vitest. Measured here:
- *
- *   entry    ephemeral profile (what vitest gives us)   persistent profile
- *   200 MB   ok                                         ok
- *   414 MB   "Unexpected internal error"                streamed put ok
- *
- * A persistent profile is not reachable through the vitest provider (`launch()`
- * rejects `--user-data-dir`, and there is no `launchPersistentContext` path), so
- * the worker now treats caching as an optimisation rather than a precondition: a
- * refused `cache.put` costs the bytes nothing, because the download is already in
- * memory and the session is built from it. The suite therefore still proves what
- * it was written for — the harness no longer has to give it a cache.
- *
- * What it proves: the `decide` kind returns a member of the documented set (the
- * answer is one of the criteria the caller offered), the probabilities cover
- * exactly those criteria, and `confidence` is the probability of the choice
- * rather than a number the model invented.
+ * Laya end-to-end: `decide` returns a criterion from the documented set, probabilities
+ * covering exactly that set, and `confidence` as its probability. Seeding the cache is
+ * optional: Chromium rejects a 414 MB entry in Playwright's ephemeral profile.
  */
 
 import type { LayaDecision, LayaProvider } from '@proj-airi/inference-onnxruntime/laya/client'
 
 import { getLayaProvider, LAYA_INT8_MODEL, LAYA_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/laya/client'
-import { LAYA_CACHE_NAME } from '@proj-airi/inference-onnxruntime/laya/engine'
+import { LAYA_CACHE_NAME } from '@proj-airi/inference-onnxruntime/laya/store'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -48,9 +30,8 @@ describe('laya int8', () => {
     const startedAt = Date.now()
     laya = await getLayaProvider()
 
-    // Seeding the cache is a warm-run optimisation, not a precondition: this
-    // profile cannot hold a 414 MB entry, and the worker falls back to the bytes
-    // it just downloaded.
+    // Seeding the cache is optional: this profile cannot hold a 414 MB entry, and the
+    // worker falls back to the bytes it just downloaded.
     const cache = await caches.open(LAYA_CACHE_NAME)
     if (!await cache.match(MODEL_URL)) {
       const response = await fetch(MODEL_URL)
@@ -114,13 +95,9 @@ describe('laya int8', () => {
     expect(answer.confidence).toBeGreaterThanOrEqual(0)
     expect(answer.confidence).toBeLessThanOrEqual(1)
 
-    // The provider's confidence is `1 - H(p) / log(k)` — how far the distribution
-    // is from uniform — not the chosen criterion's probability. That is the number
-    // the app thresholds on (`>= 0.75`, `>= 0.85`), so a two-way near-tie scores
-    // low even when the winner is clear: the model is confident in a *choice* only
-    // when the criteria are separated. Recomputing it from the same rounded
-    // probabilities is what makes this an assertion about the report rather than
-    // about a number copied next to it.
+    // `confidence` is `1 - H(p) / log(k)` (distance from uniform), not the winner's
+    // probability; the app thresholds it at `>= 0.75` / `>= 0.85`. Recomputing from the
+    // rounded probabilities asserts the reported value matches the distribution.
     const probabilities = Object.values(answer.probabilities ?? {})
     const entropy = -probabilities.reduce((sum, p) => sum + p * Math.log(Math.max(p, 1e-12)), 0)
     expect(answer.confidence).toBeCloseTo(1 - entropy / Math.log(probabilities.length), 2)

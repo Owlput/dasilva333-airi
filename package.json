@@ -52,6 +52,7 @@
     "test:nan0": "tsx packages/nan0-runtime/scripts/nan0-cli.ts",
     "test:mcp-registry": "tsx scripts/tests/test-mcp-registry-health.ts",
     "test:catalog:audit": "node scripts/audit-test-catalog.mjs",
+    "audit:provider-agnostic": "node scripts/audit-provider-agnostic.mjs",
     "free-ai:sync-platforms": "tsx scripts/sync-free-ai-platforms.ts",
     "i18n:audit": "node scripts/audit-i18n.mjs",
     "lint": "moeru-lint .",

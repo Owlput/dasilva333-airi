@@ -1,71 +1,100 @@
 import type { KokoroConvertInput, KokoroProvider } from '@proj-airi/inference-kokoro'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { getKokoroProvider } from '@proj-airi/inference-kokoro'
 import { getDefaultKokoroModel, getKokoroVoiceList, KOKORO_MODELS, kokoroModelsToModelInfo } from '@proj-airi/inference-kokoro/models'
+import { MODEL_IDS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 
 /**
- * The `t` the catalogue builds this definition's config schema with.
- *
- * NOTICE: `extraMethods.listModels` is called without a translation function, while
- * every Kokoro model description is an i18n key (`KOKORO_MODELS[].descriptionKey`).
- * The catalogue calls `createProviderConfig({ t })` once, before it ever lists models,
- * so the schema build is where the definition can bind the translator. Before that
- * call it answers the keys themselves — the same thing the engine does with no `t`.
+ * File suffix transformers.js appends per dtype, over the ONNX model name (`fp32` is
+ * unsuffixed). Mirrors `DEFAULT_DTYPE_SUFFIX_MAPPING`, which is not a public export
+ * of `@huggingface/transformers`.
+ */
+const KOKORO_DTYPE_FILE_SUFFIX: Record<string, string> = {
+  fp16: '_fp16',
+  fp32: '',
+  q4: '_q4',
+  q4f16: '_q4f16',
+  q8: '_quantized',
+}
+
+/**
+ * NOTICE: `extraMethods.listModels` gets no translation function while model
+ * descriptions are i18n keys; `nameLocalize({ t })` binds the translator here, and
+ * until then the keys are returned as-is.
  */
 let translate: (key: string) => string = key => key
 
-const kokoroLocalConfigSchema = z.object({
-  model: z
-    .string('Model')
-    .optional(),
-  voiceId: z
-    .string('Voice')
-    .optional()
-    .default(''),
-})
+export interface KokoroLocalConfig {
+  model?: string
+  voiceId?: string
+}
 
-type KokoroLocalConfig = z.input<typeof kokoroLocalConfigSchema>
+const kokoroLocalFields = {
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.kokoro-local.fields.field.model.label',
+    descriptionKey: 'settings.pages.providers.provider.kokoro-local.fields.field.model.description',
+    // Default quantization depends on runtime device detection, which may not have run at import.
+    get default() {
+      return getDefaultKokoroModel(getCachedWebGPUCapabilities())
+    },
+    section: 'advanced',
+  },
+  voiceId: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.kokoro-local.fields.field.voice-id.label',
+    default: '',
+  },
+} satisfies ProviderFormFields<KokoroLocalConfig>
 
 export const providerKokoroLocal = defineProvider<KokoroLocalConfig>({
   id: 'kokoro-local',
   name: 'Kokoro TTS',
-  nameLocalize: ({ t }) => t('settings.pages.providers.provider.kokoro-local.title'),
+  nameLocalize: ({ t }) => {
+    // Settings pages pass the real `t` before reading the model list; bind it here.
+    translate = t
+    return t('settings.pages.providers.provider.kokoro-local.title')
+  },
   description: 'Native AI - Local text-to-speech using Kokoro-82M',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.kokoro-local.description'),
   tasks: ['text-to-speech'],
   icon: 'i-lobe-icons:speaker',
   requiresCredentials: false,
 
-  // The default quantization depends on the device detected at runtime, so it is
-  // resolved when the catalogue builds the schema rather than at module import: a
-  // `shader-f16`-capable GPU gets `fp16-webgpu`, otherwise the WebGPU fp32 path, and a
-  // WebGPU-less host the WASM fallback.
-  createProviderConfig: ({ t }) => {
-    translate = t
+  fields: kokoroLocalFields,
 
-    return kokoroLocalConfigSchema.extend({
-      model: kokoroLocalConfigSchema.shape.model
-        .default(getDefaultKokoroModel(getCachedWebGPUCapabilities()))
-        .meta({
-          labelLocalized: t('settings.pages.providers.provider.kokoro-local.fields.field.model.label'),
-          descriptionLocalized: t('settings.pages.providers.provider.kokoro-local.fields.field.model.description'),
-        }),
-    })
+  /** Factory primary for speech; `voice` is the default `voiceId`. */
+  defaults: {
+    primaryFor: ['speech'],
+    voice: 'af_heart',
+  },
+
+  // Model ids are dtypes (`q8`); the cache holds `model_quantized.onnx` under the
+  // shared transformers repo path, so the key is the repo plus the dtype file suffix.
+  cache: {
+    store: 'transformers',
+    key: (modelId) => {
+      const model = KOKORO_MODELS.find(entry => entry.id === modelId)
+      if (!model)
+        return undefined
+      const suffix = KOKORO_DTYPE_FILE_SUFFIX[model.quantization] ?? ''
+      return `${MODEL_IDS.KOKORO}/resolve/main/onnx/model${suffix}.onnx`
+    },
   },
 
   createProvider(config) {
-    // The engine client is resolved lazily: importing this definition must not spawn
-    // the worker, only the first synthesis does.
+    // Resolved lazily: importing this definition must not spawn the worker; the first
+    // synthesis does.
     const enginePromise = getKokoroProvider()
 
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
@@ -117,13 +146,12 @@ export const providerKokoroLocal = defineProvider<KokoroLocalConfig>({
     listModels: async (): Promise<ModelInfo[]> => {
       return kokoroModelsToModelInfo(getCachedWebGPUCapabilities(), key => translate(key))
     },
-
     listVoices: async (): Promise<VoiceInfo[]> => {
       return getKokoroVoiceList()
     },
 
-    // Loading a quantization is the download hook the settings page drives: the engine
-    // reports percent/file/bytes, which the page renders as a progress bar.
+    // Loading a quantization is the settings page's download hook; engine progress
+    // (percent/file/bytes) drives its progress bar.
     async loadModel(config, _provider, hooks) {
       const modelId = config.model
 

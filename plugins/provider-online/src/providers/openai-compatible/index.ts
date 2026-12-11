@@ -1,20 +1,20 @@
-import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOpenAI } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const openAICompatibleConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.openai.com/v1'),
-})
+export interface OpenAICompatibleConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type OpenAICompatibleConfig = z.input<typeof openAICompatibleConfigSchema>
+const openAICompatibleFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.openai.com/v1'),
+} satisfies ProviderFormFields<OpenAICompatibleConfig>
 
 export const providerOpenAICompatible = defineProvider<OpenAICompatibleConfig>({
   id: 'openai-compatible',
@@ -30,21 +30,9 @@ export const providerOpenAICompatible = defineProvider<OpenAICompatibleConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => openAICompatibleConfigSchema.extend({
-    apiKey: openAICompatibleConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openAICompatibleConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: openAICompatibleFields,
   createProvider(config) {
-    return createOpenAI(config.apiKey as string, config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

@@ -53,10 +53,19 @@ describe('portable provider runtime matrix', () => {
         expect(localizedDesc.length).toBeGreaterThan(0)
       })
 
-      it('produces a valid config schema', () => {
-        const schema = provider.createProviderConfig({ t: mockT })
-        expect(schema).toBeDefined()
-        expect(typeof schema).toBe('object')
+      it('declares its settings form', () => {
+        // Every provider describes its config as a typed field map: one spec per variable,
+        // with its control and i18n keys. It is what the settings page renders, and its
+        // type cannot omit a variable.
+        expect(provider.fields).toBeDefined()
+
+        const entries = Object.entries(provider.fields!)
+        // A provider always has at least one variable: its credential or its endpoint.
+        expect(entries.length).toBeGreaterThan(0)
+        for (const [, spec] of entries) {
+          expect(typeof spec.control).toBe('string')
+          expect(spec.labelKey.length).toBeGreaterThan(0)
+        }
       })
 
       it('handles validationRequiredWhen gracefully if defined', () => {

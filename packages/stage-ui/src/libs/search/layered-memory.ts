@@ -17,7 +17,7 @@ import {
 import { analyzeQuery, decomposeQuery, heuristicTriage } from './query-analyzer'
 
 // The embedding worker and the status sink come from `libs/inference/host`, which the
-// composition root fills in. This module imports no engine package.
+// provider plugin fills in. This module imports no engine package.
 let embeddingStatusSinkInstalled = false
 
 /** Install the app's status sink into the embedding engine, once, on first use. */
@@ -29,7 +29,7 @@ function ensureEmbeddingStatusSink(): void {
   embeddingStatusSinkInstalled = true
 }
 
-/** The embedding worker the index runs through; supplied by the composition root. */
+/** The embedding worker the index runs through; supplied by the local provider plugin. */
 function searchWorker() {
   ensureEmbeddingStatusSink()
   return requireInferenceHostCapability('embeddingSearchWorker')

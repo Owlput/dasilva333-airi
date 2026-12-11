@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { downloadLayaModel, formatBytes, getLayaCacheSize, isLayaDownloaded } from '@proj-airi/stage-ui/libs/inference'
+import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
+import { formatBytes } from '@proj-airi/inference-sdk/cache-utils'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Progress } from '@proj-airi/ui'
 import { Select } from '@proj-airi/ui/components/form'
@@ -9,6 +10,9 @@ const props = defineProps<{
   firstHopModelOptions: Array<{ value: string, label: string }>
   defaultConsciousnessModelPlaceholder: string
 }>()
+
+/** The INT8 checkpoint the reranker runs unless a page selects FP16. */
+const LAYA_INT8_MODEL_ID = 'tozp/laya-onnx'
 
 export type RerankerProviderId = 'laya-local' | 'typesafe-ai' | 'openrouter-ai' | 'laya' | 'typesafe_jev' | 'openrouter'
 
@@ -47,8 +51,9 @@ const activeReranker = computed<'laya-local' | 'typesafe-ai' | 'openrouter-ai'>(
 
 async function checkLayaCache() {
   try {
-    isLayaCached.value = await isLayaDownloaded('int8')
-    layaCacheSize.value = await getLayaCacheSize()
+    const store = getModelStore('laya')
+    isLayaCached.value = await store?.has(LAYA_INT8_MODEL_ID) ?? false
+    layaCacheSize.value = await store?.measure() ?? 0
   }
   catch (e) {
     console.warn('[CognitionSubTabMemory] Cache check error:', e)
@@ -64,8 +69,10 @@ async function handleDownloadLaya() {
   layaDownloadError.value = ''
 
   try {
-    await downloadLayaModel({
-      precision: 'int8',
+    const store = getModelStore('laya')
+    if (!store?.download)
+      throw new TypeError('This host did not register a Laya model store.')
+    await store.download(LAYA_INT8_MODEL_ID, {
       onProgress: (p) => {
         layaProgress.value = p.percentage
       },

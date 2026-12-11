@@ -1,9 +1,10 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo } from '../../types'
 import type { AppleCoreAITokenStreamEvent } from './bridge'
 
-import { z } from 'zod'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 
 import { defineProvider } from '../registry'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
@@ -11,18 +12,30 @@ import { getAppleCoreAIBridge, requireAppleCoreAIBridge } from './bridge'
 
 export const DEFAULT_APPLE_CORE_AI_MODEL = 'okayuji/Gemma-4-E2B-it-coreml-speculative'
 
-const appleCoreAIConfigSchema = z.object({
-  // The CoreML checkpoint the native plugin loads into the ANE.
-  model: z
-    .string()
-    .default(DEFAULT_APPLE_CORE_AI_MODEL),
-  // Compute units to target ('all' | 'cpuAndGPU' | 'cpuOnly').
-  computeUnits: z
-    .enum(['all', 'cpuAndGPU', 'cpuOnly'])
-    .default('all'),
-})
+export interface AppleCoreAIConfig {
+  model?: string
+  computeUnits?: 'all' | 'cpuAndGPU' | 'cpuOnly'
+}
 
-type AppleCoreAIConfig = z.input<typeof appleCoreAIConfigSchema>
+const appleCoreAIFields = {
+  // The CoreML checkpoint the native plugin loads into the ANE.
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.apple-core-ai.fields.field.model.label',
+    default: DEFAULT_APPLE_CORE_AI_MODEL,
+  },
+  // Compute units to target ('all' | 'cpuAndGPU' | 'cpuOnly').
+  computeUnits: {
+    control: 'select',
+    labelKey: 'settings.pages.providers.provider.apple-core-ai.fields.field.compute-units.label',
+    options: [
+      { labelKey: 'settings.pages.providers.provider.apple-core-ai.fields.field.compute-units.options.all', value: 'all' },
+      { labelKey: 'settings.pages.providers.provider.apple-core-ai.fields.field.compute-units.options.cpuAndGPU', value: 'cpuAndGPU' },
+      { labelKey: 'settings.pages.providers.provider.apple-core-ai.fields.field.compute-units.options.cpuOnly', value: 'cpuOnly' },
+    ],
+    default: 'all',
+  },
+} satisfies ProviderFormFields<AppleCoreAIConfig>
 
 interface OpenAIChatBody {
   messages?: Array<{ role: string, content: unknown }>
@@ -71,14 +84,9 @@ function buildGemmaPrompt(messages: Array<{ role: string, content: unknown }>): 
 }
 
 /**
- * Native Apple Silicon Core AI / CoreML Chat Provider.
- *
- * Runs locally on iOS/iPadOS/macOS via the native Swift Capacitor plugin
- * (`NativeAI`), offloading inference to Apple Neural Engine (ANE) and Metal GPU
- * with zero WebKit memory footprint.
- *
- * The native bridge is the host's (`./bridge`): this factory throws a message
- * naming `configureAppleCoreAIBridge` when the host has not installed it.
+ * Apple Silicon Core AI / CoreML chat provider. Runs on iOS/iPadOS/macOS through the
+ * native Swift Capacitor plugin (`NativeAI`) on the ANE/Metal GPU. Throws a message
+ * naming `configureAppleCoreAIBridge` when the host has not installed the bridge.
  */
 export function createAppleCoreAIChatProvider(config: AppleCoreAIConfig = {}): ChatProvider {
   const defaultModelId = config.model || DEFAULT_APPLE_CORE_AI_MODEL
@@ -212,7 +220,13 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
   // Only the host can answer this: the bridge is the app's Capacitor plugin.
   isAvailableBy: () => getAppleCoreAIBridge()?.isNative() ?? false,
 
-  createProviderConfig: () => appleCoreAIConfigSchema,
+  fields: appleCoreAIFields,
+
+  /** Downloaded by the platform bridge; selecting a model prefetches it. */
+  provides: [PROVIDER_SERVICES.nativeModelDownload],
+
+  /** CoreML assets, held by the platform rather than a browser cache. */
+  cache: { store: 'native' },
 
   createProvider(config) {
     return createAppleCoreAIChatProvider(config)

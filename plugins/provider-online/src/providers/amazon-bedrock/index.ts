@@ -1,29 +1,18 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createModelProvider, merge } from '@xsai-ext/providers/utils'
 import { AwsClient } from 'aws4fetch'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 
-const amazonBedrockConfigSchema = z.object({
-  accessKeyId: z
-    .string('AWS Access Key ID')
-    .min(1),
-  secretAccessKey: z
-    .string('AWS Secret Access Key')
-    .min(1),
-  sessionToken: z
-    .string('AWS Session Token (optional)')
-    .optional(),
-  region: z
-    .string('AWS Region')
-    .regex(/^[a-z]{2,3}-[a-z]+-\d+$/, 'Must be a valid AWS region (e.g. us-east-1, ap-southeast-1)')
-    .optional()
-    .default('us-east-1'),
-})
-
-type AmazonBedrockConfig = z.infer<typeof amazonBedrockConfigSchema>
+export interface AmazonBedrockConfig {
+  accessKeyId?: string
+  secretAccessKey?: string
+  sessionToken?: string
+  region?: string
+}
 
 // Helper: merge consecutive messages with the same role (Converse API requires alternating)
 function mergeConsecutiveRoles(messages: Array<{ role: string, content: any[] }>) {
@@ -219,37 +208,40 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => amazonBedrockConfigSchema.extend({
-    accessKeyId: amazonBedrockConfigSchema.shape.accessKeyId.meta({
-      labelLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.access-key-id.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.access-key-id.description'),
-      placeholderLocalized: 'AKIAIOSFODNN7EXAMPLE',
-    }),
-    secretAccessKey: amazonBedrockConfigSchema.shape.secretAccessKey.meta({
-      labelLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.secret-access-key.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.secret-access-key.description'),
-      placeholderLocalized: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-      type: 'password',
-    }),
-    sessionToken: amazonBedrockConfigSchema.shape.sessionToken.meta({
-      labelLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.session-token.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.session-token.description'),
-      placeholderLocalized: '',
-      type: 'password',
-    }),
-    region: amazonBedrockConfigSchema.shape.region.meta({
-      labelLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.region.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.amazon-bedrock.config.region.description'),
-      placeholderLocalized: 'us-east-1',
-    }),
-  }),
+  fields: {
+    accessKeyId: {
+      control: 'password',
+      labelKey: 'settings.pages.providers.provider.amazon-bedrock.config.access-key-id.label',
+      descriptionKey: 'settings.pages.providers.provider.amazon-bedrock.config.access-key-id.description',
+      placeholderKey: 'settings.pages.providers.provider.amazon-bedrock.config.access-key-id.placeholder',
+    },
+    secretAccessKey: {
+      control: 'password',
+      labelKey: 'settings.pages.providers.provider.amazon-bedrock.config.secret-access-key.label',
+      descriptionKey: 'settings.pages.providers.provider.amazon-bedrock.config.secret-access-key.description',
+      placeholderKey: 'settings.pages.providers.provider.amazon-bedrock.config.secret-access-key.placeholder',
+    },
+    sessionToken: {
+      control: 'password',
+      labelKey: 'settings.pages.providers.provider.amazon-bedrock.config.session-token.label',
+      descriptionKey: 'settings.pages.providers.provider.amazon-bedrock.config.session-token.description',
+      section: 'advanced',
+    },
+    region: {
+      control: 'text',
+      labelKey: 'settings.pages.providers.provider.amazon-bedrock.config.region.label',
+      descriptionKey: 'settings.pages.providers.provider.amazon-bedrock.config.region.description',
+      placeholderKey: 'settings.pages.providers.provider.amazon-bedrock.config.region.placeholder',
+      default: 'us-east-1',
+    },
+  } satisfies ProviderFormFields<AmazonBedrockConfig>,
 
   createProvider(config) {
-    const region = config.region
+    const region = config.region ?? 'us-east-1'
     const baseURL = `https://bedrock-runtime.${region}.amazonaws.com/v1/`
     const chatProvider = createBedrockConverseProvider({
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
+      accessKeyId: config.accessKeyId ?? '',
+      secretAccessKey: config.secretAccessKey ?? '',
       sessionToken: config.sessionToken,
       region,
     })

@@ -1,10 +1,10 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
 import { decodeBase64Bytes, pcm16ToWav } from '../../audio/wav'
+import { apiKeyField, baseUrlField } from '../../fields'
 import { getProviderOnlineRuntime } from '../../runtime'
 import { defineProvider } from '../registry'
 
@@ -13,26 +13,18 @@ const defaultModel = 'gemini-2.5-flash-preview-tts'
 const defaultVoice = 'Kore'
 const speechSampleRate = 24_000
 
-/**
- * The chat provider whose key this one may share, because Google AI Studio issues a
- * single key for both APIs.
- */
+/** The chat provider that shares this key: one AI Studio key covers both APIs. */
 const sharedCredentialProviderId = 'google-generative-ai'
 
-// Gemini's TTS is a `generateContent` call with `responseModalities: ['AUDIO']` that
-// answers with base64 PCM16 inside `inlineData`. The provider keeps the OpenAI speech
-// surface and adapts the request and the answer.
-const geminiConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface GeminiSpeechConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type GeminiSpeechConfig = z.input<typeof geminiConfigSchema>
+const geminiFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<GeminiSpeechConfig>
 
 function resolveBaseUrl(config: GeminiSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
@@ -40,13 +32,9 @@ function resolveBaseUrl(config: GeminiSpeechConfig): string {
 }
 
 /**
- * The key this provider runs on: its own when the user pasted one, otherwise the one the
- * app already holds for the chat provider.
- *
- * The app owns credential storage, so the fallback arrives through
- * `sharedCredential` rather than a storage read here — an earlier version read
- * `window.localStorage['settings/credentials/providers']` directly, which pinned this
- * vendor to one host's key layout.
+ * The key this provider runs on: its own when the user pasted one, otherwise the shared
+ * credential the app already holds for the chat provider. The app owns credential
+ * storage, so the fallback arrives through `sharedCredential`.
  */
 async function resolveApiKey(config: GeminiSpeechConfig): Promise<string> {
   const dedicated = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
@@ -57,6 +45,9 @@ async function resolveApiKey(config: GeminiSpeechConfig): Promise<string> {
   return typeof shared === 'string' ? shared.trim() : ''
 }
 
+// Gemini's TTS is a `generateContent` call with `responseModalities: ['AUDIO']` that
+// answers with base64 PCM16 inside `inlineData`. The provider keeps the OpenAI speech
+// surface and adapts the request and the answer.
 export const providerGoogleGeminiAudioSpeech = defineProvider<GeminiSpeechConfig>({
   id: 'google-gemini-audio-speech',
   name: 'Google Gemini',
@@ -71,19 +62,7 @@ export const providerGoogleGeminiAudioSpeech = defineProvider<GeminiSpeechConfig
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => geminiConfigSchema.extend({
-    apiKey: geminiConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: geminiConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: geminiFields,
 
   async createProvider(config) {
     const apiKey = await resolveApiKey(config)

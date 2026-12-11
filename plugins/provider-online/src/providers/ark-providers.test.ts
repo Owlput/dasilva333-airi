@@ -1,11 +1,21 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { parse } from 'zod/v4/core'
 
 import { getDefinedProvider } from './registry'
 
 import './byteplus'
 import './byteplus-coding-plan'
 import './volcengine-coding-plan'
+
+/**
+ * The config the app builds for a provider: its declared defaults, then whatever the
+ * user stored.
+ */
+function configFor(definition: { fields?: ProviderFormFields<any> }, stored: Record<string, unknown>): Record<string, unknown> {
+  return { ...defaultsFromFields(definition.fields!), ...stored }
+}
 
 const { createOpenAIMock } = vi.hoisted(() => ({
   createOpenAIMock: vi.fn((apiKey: string, baseURL: string) => ({
@@ -29,10 +39,7 @@ describe('ark chat provider definitions', () => {
     const provider = getDefinedProvider('volcengine-coding-plan')
     expect(provider).toBeDefined()
 
-    const schema = await provider!.createProviderConfig({ t: input => input })
-    const parsedConfig = parse(schema, {
-      apiKey: 'test-key',
-    })
+    const parsedConfig = configFor(provider!, { apiKey: 'test-key' })
 
     expect(parsedConfig.baseUrl).toBe('https://ark.cn-beijing.volces.com/api/coding/v3')
 
@@ -86,8 +93,8 @@ describe('ark chat provider definitions', () => {
     expect(byteplus).toBeDefined()
     expect(byteplusCodingPlan).toBeDefined()
 
-    const byteplusConfig = parse(await byteplus!.createProviderConfig({ t: input => input }), { apiKey: 'test-key' })
-    const byteplusCodingPlanConfig = parse(await byteplusCodingPlan!.createProviderConfig({ t: input => input }), { apiKey: 'test-key' })
+    const byteplusConfig = configFor(byteplus!, { apiKey: 'test-key' })
+    const byteplusCodingPlanConfig = configFor(byteplusCodingPlan!, { apiKey: 'test-key' })
 
     expect(byteplusConfig.baseUrl).toBe('https://ark.ap-southeast.bytepluses.com/api/v3')
     expect(byteplusCodingPlanConfig.baseUrl).toBe('https://ark.ap-southeast.bytepluses.com/api/coding/v3')

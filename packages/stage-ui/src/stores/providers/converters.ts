@@ -1,3 +1,4 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { ComposerTranslation } from 'vue-i18n'
 
 import type { ProviderDefinition } from './definition'
@@ -5,15 +6,14 @@ import type { ProviderMetadata } from './types'
 import type { ProviderValidationPlan } from './validation-plan'
 
 import { merge } from '@moeru/std'
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { listModels } from '@xsai/model'
 
 import { getValidatorsOfProvider, validateProvider, validateProviderManual } from './validation-plan'
 
 /**
- * Whether a constructed provider exposes a model catalog (`provider.model()`).
- *
- * Structural, because the app does not import the provider packages: anything that
- * answers `model()` is a model provider here, whatever it calls itself.
+ * Whether a constructed provider exposes a model catalog (`provider.model()`), checked
+ * structurally: the app does not import the provider packages.
  */
 function isModelProvider(provider: unknown): provider is { model: () => Parameters<typeof listModels>[0] } {
   return typeof provider === 'object'
@@ -58,33 +58,9 @@ function resolveEffectiveConfig(
   return merged
 }
 
-function extractSchemaDefaults(definition: ProviderDefinition<any>, t: ComposerTranslation) {
-  const defaults: Record<string, unknown> = {}
-
-  try {
-    const schema = definition.createProviderConfig({ t }) as any
-    const shape = schema?.shape
-
-    // Zod object-level parsing fails when required fields (for example apiKey) are missing.
-    // Extract each field default individually to preserve default base URLs.
-    if (shape && typeof shape === 'object') {
-      for (const [key, fieldSchema] of Object.entries(shape)) {
-        const parsedField = (fieldSchema as any)?.safeParse?.(undefined)
-        if (parsedField?.success) {
-          defaults[key] = parsedField.data
-        }
-      }
-    }
-
-    const parsed = schema?.safeParse?.({})
-    if (parsed?.success && typeof parsed.data === 'object' && parsed.data !== null) {
-      Object.assign(defaults, parsed.data as Record<string, unknown>)
-    }
-  }
-  catch {
-  }
-
-  return defaults
+function declaredDefaults(definition: ProviderDefinition<any>) {
+  // Start a new instance from the provider's declared field defaults.
+  return defaultsFromFields(definition.fields as ProviderFormFields<any>)
 }
 
 function buildConfigValidationResult(plan: ProviderValidationPlan) {
@@ -162,7 +138,7 @@ export function convertProviderDefinitionToMetadata(
 ): ProviderMetadata {
   const keyExtractor = (input: string): string => input
   const category = getCategoryFromTasks(definition.tasks)
-  const schemaDefaults = extractSchemaDefaults(definition, t)
+  const schemaDefaults = declaredDefaults(definition)
   const allValidators = (definition.validators?.validateProvider || []).map(creator => creator({ t }))
   const hasManualValidators = allValidators.some(v => v.manualOnly)
 
@@ -279,8 +255,8 @@ export function convertProviderDefinitionToMetadata(
           contextOptions: { t },
         })
 
-        // Run full validation pipeline (config + provider validators) only when required.
-        // This preserves strict config checks while avoiding unnecessary network checks.
+        // Run the config and provider validators only when required, skipping network
+        // checks otherwise.
         if (plan.shouldValidate) {
           await validateProvider(plan, { t })
           const invalidSteps = plan.steps.filter(step => step.status === 'invalid')

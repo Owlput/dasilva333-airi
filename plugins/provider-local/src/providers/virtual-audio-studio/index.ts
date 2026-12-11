@@ -1,18 +1,18 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 
 import { defineProvider } from '../registry'
 
-// "Audio Studio" is a routing entry, not an engine: a virtual voice names another
-// speech provider plus the effects applied to it, and the speech store performs the
-// actual synthesis with that provider. Selecting this provider therefore only adds a
-// model identity (`virtual`) that the store recognizes.
-const virtualAudioStudioConfigSchema = z.object({})
+// A routing entry, not an engine: a virtual voice names another speech provider plus
+// effects, and the speech store synthesizes with that provider. Selecting this provider
+// only adds the `virtual` model identity.
+export interface VirtualAudioStudioConfig {}
 
-type VirtualAudioStudioConfig = z.input<typeof virtualAudioStudioConfigSchema>
+const virtualAudioStudioFields = {} satisfies ProviderFormFields<VirtualAudioStudioConfig>
 
 export const providerVirtualAudioStudio = defineProvider<VirtualAudioStudioConfig>({
   id: 'virtual-audio-studio',
@@ -24,7 +24,9 @@ export const providerVirtualAudioStudio = defineProvider<VirtualAudioStudioConfi
   icon: 'i-solar:music-library-bold-duotone',
   requiresCredentials: false,
 
-  createProviderConfig: () => virtualAudioStudioConfigSchema,
+  fields: virtualAudioStudioFields,
+
+  provides: [PROVIDER_SERVICES.virtualVoiceProfiles],
 
   createProvider() {
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
@@ -42,12 +44,8 @@ export const providerVirtualAudioStudio = defineProvider<VirtualAudioStudioConfi
       { id: 'virtual', name: 'Virtual Engine', provider: 'virtual-audio-studio' },
     ],
 
-    // NOTICE: the voice list is the user's saved virtual voice profiles, which the
-    // application owns (the speech store's `savedVoiceProfiles`, persisted under
-    // `settings/speech/voice-profiles`). A definition may not import the app's store,
-    // so the catalogue is empty here until the host hands those profiles in through a
-    // runtime hook — the same seam `@proj-airi/provider-online` uses for shared
-    // credentials.
+    // NOTICE: the voice list is the app's saved profiles (`settings/speech/voice-profiles`);
+    // a definition may not import the app store, so it is empty until the host injects them.
     listVoices: async (): Promise<VoiceInfo[]> => [],
   },
 

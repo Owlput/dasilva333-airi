@@ -1,9 +1,8 @@
 /**
- * WAV container for the vendors that answer with raw signed 16-bit PCM.
+ * WAV container for vendors that answer with raw signed 16-bit PCM.
  *
- * A browser will not play headerless PCM, so a vendor that streams PCM16 has to wrap it
- * before the speech store can hand the response to an `<audio>` element. Kept here rather
- * than in a vendor directory because more than one vendor needs exactly this.
+ * Wraps headerless PCM16 so the speech store can hand the response to an `<audio>`
+ * element. Shared by every vendor that streams PCM16.
  */
 
 function writeString(dataView: DataView, offset: number, value: string) {

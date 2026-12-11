@@ -1,3 +1,4 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/web-llm'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
@@ -6,41 +7,76 @@ import type { ModelInfo } from '../../types'
 import { DEFAULT_WEB_LLM_MODEL, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { getWebLlmProvider } from '@proj-airi/inference-web-llm/web-llm/client'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { detectWebGPU, isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
-const webLlmConfigSchema = z.object({
-  // Curated MLC `model_id`, or a custom id when `modelUrl` is set.
-  model: z
-    .string()
-    .default(DEFAULT_WEB_LLM_MODEL),
-  // Custom Hugging Face weights URL (empty for curated `model_id`s).
-  modelUrl: z
-    .string()
-    .default(''),
-  // Custom `model_lib` WASM URL; required when `modelUrl` is set.
-  modelLib: z
-    .string()
-    .default(''),
-  // Sampling defaults kept by the settings form; the chat request may override them.
-  temperature: z
-    .number()
-    .default(0.7),
-  topP: z
-    .number()
-    .default(0.9),
-  // Estimated VRAM (MB) for the pre-allocation bookkeeping check.
-  vramMB: z
-    .number()
-    .optional(),
-})
+export interface WebLlmConfig {
+  model?: string
+  modelUrl?: string
+  modelLib?: string
+  temperature?: number
+  topP?: number
+  vramMB?: number
+}
 
-type WebLlmConfig = z.input<typeof webLlmConfigSchema>
+const webLlmFields = {
+  // Curated MLC `model_id`, or a custom id when `modelUrl` is set.
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.web-llm.fields.model.label',
+    descriptionKey: 'settings.pages.providers.provider.web-llm.fields.model.description',
+    default: DEFAULT_WEB_LLM_MODEL,
+  },
+  // Custom Hugging Face weights URL (empty for curated `model_id`s).
+  modelUrl: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.web-llm.fields.customRepo.label',
+    descriptionKey: 'settings.pages.providers.provider.web-llm.fields.customRepo.description',
+    placeholderKey: 'settings.pages.providers.provider.web-llm.fields.customRepo.placeholder',
+    default: '',
+  },
+  // Custom `model_lib` WASM URL; required when `modelUrl` is set.
+  modelLib: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.web-llm.fields.customWasm.label',
+    descriptionKey: 'settings.pages.providers.provider.web-llm.fields.customWasm.description',
+    placeholderKey: 'settings.pages.providers.provider.web-llm.fields.customWasm.placeholder',
+    default: '',
+  },
+  // Sampling defaults kept by the settings form; the chat request may override them.
+  // The WebLLM engine forwards temperature/top_p to the model without clamping, so the
+  // slider spans the ranges the model cards document (temperature 0–2, nucleus 0–1).
+  temperature: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.provider.web-llm.fields.temperature.label',
+    descriptionKey: 'settings.pages.providers.provider.web-llm.fields.temperature.description',
+    min: 0,
+    max: 2,
+    step: 0.05,
+    default: 0.7,
+    section: 'advanced',
+  },
+  topP: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.provider.web-llm.fields.topP.label',
+    descriptionKey: 'settings.pages.providers.provider.web-llm.fields.topP.description',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: 0.9,
+    section: 'advanced',
+  },
+  // Estimated VRAM (MB) for the pre-allocation bookkeeping check.
+  vramMB: {
+    control: 'number',
+    labelKey: 'settings.pages.providers.provider.web-llm.fields.field.vram-mb.label',
+  },
+} satisfies ProviderFormFields<WebLlmConfig>
 
 interface OpenAIChatBody {
   messages?: Array<{ role: string, content: unknown }>
@@ -62,24 +98,11 @@ function messageText(content: unknown): string {
 
 /**
  * Local WebLLM (WebGPU transformer) chat provider.
- *
- * Use when:
- * - Registering an in-browser MLC WebGPU LLM as an OpenAI-compatible `chat`
- *   provider so the existing chat/consciousness flows (`streamText`/
- *   `generateText`) drive it unchanged.
- *
- * Expects:
- * - A WebGPU-capable renderer (WebLLM has no WASM/CPU chat fallback).
- *
- * Returns:
- * - A {@link ChatProvider} whose `chat()` yields an OpenAI-compatible endpoint;
- *   its `fetch` intercepts `/chat/completions`, forwards the OpenAI messages to
- *   the in-browser engine, and streams the model's output as SSE (or a single
- *   JSON body when `stream` is false) — see `getWebLlmProvider`.
- *
- * Unlike web-rwkv (which templates messages into an RWKV "World" prompt),
- * WebLLM consumes OpenAI chat messages natively — the MLC engine applies the
- * model's own chat template — so no prompt templating happens here.
+ * - Registered as an OpenAI-compatible `chat` provider for `streamText`/`generateText`.
+ * - Needs a WebGPU-capable renderer; no WASM/CPU chat fallback.
+ * - `fetch` intercepts `/chat/completions`, forwards the messages to the in-browser
+ *   engine, and streams SSE (single JSON body when `stream` is false).
+ * - Messages are consumed natively: the MLC engine applies the model's own chat template.
  */
 export function createWebLlmChatProvider(config: WebLlmConfig = {}): ChatProvider {
   const defaultModelId = config.model || DEFAULT_WEB_LLM_MODEL
@@ -173,32 +196,16 @@ export const providerWebLlm = defineProvider<WebLlmConfig>({
   // iOS/iPadOS is strictly excluded to prevent WebKit OOM crashes and in favor of native Apple Core AI (ANE).
   isAvailableBy: () => (isStageTamagotchi() || (isStageWeb() && !isApplePlatform())) && isWebGPUSupported(),
 
-  createProviderConfig: ({ t }) => webLlmConfigSchema.extend({
-    model: webLlmConfigSchema.shape.model.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-llm.fields.model.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-llm.fields.model.description'),
-    }),
-    modelUrl: webLlmConfigSchema.shape.modelUrl.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-llm.fields.customRepo.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-llm.fields.customRepo.description'),
-      placeholderLocalized: t('settings.pages.providers.provider.web-llm.fields.customRepo.placeholder'),
-    }),
-    modelLib: webLlmConfigSchema.shape.modelLib.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-llm.fields.customWasm.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-llm.fields.customWasm.description'),
-      placeholderLocalized: t('settings.pages.providers.provider.web-llm.fields.customWasm.placeholder'),
-    }),
-    temperature: webLlmConfigSchema.shape.temperature.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-llm.fields.temperature.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-llm.fields.temperature.description'),
-      section: 'advanced',
-    }),
-    topP: webLlmConfigSchema.shape.topP.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-llm.fields.topP.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-llm.fields.topP.description'),
-      section: 'advanced',
-    }),
-  }),
+  fields: webLlmFields,
+
+  /** The chat layer sends a single system message to this vendor. */
+  provides: [PROVIDER_SERVICES.singleSystemMessage],
+
+  /** Factory fallback for consciousness. */
+  defaults: { fallbackFor: ['consciousness'] },
+
+  /** WebLLM keeps one library set per device, so the scope cannot answer per model. */
+  cache: { store: 'web-llm' },
 
   createProvider(config) {
     return createWebLlmChatProvider(config)

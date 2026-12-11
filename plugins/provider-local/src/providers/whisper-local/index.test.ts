@@ -1,28 +1,14 @@
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerWhisperLocal } from './index'
 
 const mockT = (key: string) => key
 
-// Mirrors how the app derives `defaultOptions`: parse each field on its own, because
-// whole-object parsing fails once a field has no default.
-function readConfigDefaults() {
-  const schema = providerWhisperLocal.createProviderConfig({ t: mockT }) as any
-  const defaults: Record<string, unknown> = {}
-
-  for (const [key, field] of Object.entries(schema.shape as Record<string, any>)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
-}
-
 describe('providerWhisperLocal', () => {
   it('derives the default model and language from the config schema', () => {
-    const defaults = readConfigDefaults()
+    const defaults = defaultsFromFields(providerWhisperLocal.fields!)
 
     expect(defaults.model).toBe(DEFAULT_WHISPER_MODEL)
     expect(defaults.language).toBe('en')

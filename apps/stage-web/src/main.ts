@@ -5,7 +5,9 @@ import Tres from '@tresjs/core'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
+import { installProviderPlugins } from '@proj-airi/inference-sdk/provider-plugin'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
+import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -27,9 +29,6 @@ import App from './App.vue'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
-// The composition root: registers which provider packages this app ships.
-import './providers'
-
 import '@proj-airi/font-cjkfonts-allseto/index.css'
 import '@proj-airi/font-xiaolai/index.css'
 import '@unocss/reset/tailwind.css'
@@ -37,6 +36,13 @@ import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
+
+// Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
+// new provider package needs no change here.
+installProviderPlugins(
+  import.meta.glob('../../../plugins/provider-*/src/plugin.ts', { eager: true }),
+  createInferenceHost(),
+)
 
 // Install transparent Web CORS reverse-proxy interceptor for web clients
 setupWebCorsProxy()

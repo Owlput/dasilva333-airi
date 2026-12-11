@@ -1,7 +1,9 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import { errorMessageFrom } from '@moeru/std'
 import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { baseUrlField, providerFieldKey, providerTextField } from '../../fields'
 import { sanitizeTools } from '../../tool-schema'
 import { defineProvider } from '../registry'
 
@@ -16,20 +18,28 @@ const DEPLOYMENT_MATCH_REGEX = /\/openai\/deployments\/([^/]+)\/chat\/completion
 const CHAT_COMPLETIONS_PATH_REGEX = /\/chat\/completions\/?$/i
 const TRAILING_SLASH_REGEX = /\/$/
 
-const azureOpenAIConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(DEFAULT_AZURE_BASE_URL),
-  completionsApiVersion: z
-    .string('Completions API Version')
-    .optional()
-    .default(DEFAULT_COMPLETIONS_API_VERSION),
-})
+export interface AzureOpenAIConfig {
+  apiKey?: string
+  baseUrl?: string
+  completionsApiVersion?: string
+}
 
-type AzureOpenAIConfig = z.input<typeof azureOpenAIConfigSchema>
+const azureOpenAIFields = {
+  apiKey: {
+    control: 'password',
+    labelKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label',
+    descriptionKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description',
+    placeholderKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder',
+  },
+  baseUrl: {
+    ...baseUrlField(DEFAULT_AZURE_BASE_URL),
+    descriptionKey: `${providerFieldKey('azure-openai', 'base-url')}.description`,
+  },
+  completionsApiVersion: providerTextField('azure-openai', 'completions-api-version', {
+    default: DEFAULT_COMPLETIONS_API_VERSION,
+    section: 'advanced',
+  }),
+} satisfies ProviderFormFields<AzureOpenAIConfig>
 
 interface AzureEndpointHints {
   origin: string
@@ -178,25 +188,7 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
     },
   },
 
-  createProviderConfig: ({ t }) => azureOpenAIConfigSchema.extend({
-    apiKey: azureOpenAIConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: azureOpenAIConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: 'Azure endpoint or full Chat Completions URL. Full URL is recommended.',
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-    completionsApiVersion: azureOpenAIConfigSchema.shape.completionsApiVersion.meta({
-      labelLocalized: 'Completions API Version',
-      descriptionLocalized: 'Used for Azure Chat Completions API requests.',
-      placeholderLocalized: '2024-04-01-preview',
-      section: 'advanced',
-    }),
-  }),
+  fields: azureOpenAIFields,
   createProvider(config) {
     const normalizedBaseUrl = resolveProviderBaseUrl(config.baseUrl || DEFAULT_AZURE_BASE_URL)
     const provider = createOpenAI(config.apiKey || '', normalizedBaseUrl) as any

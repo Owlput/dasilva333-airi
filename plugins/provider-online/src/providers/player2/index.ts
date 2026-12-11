@@ -1,23 +1,23 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createPlayer2 } from '@xsai-ext/providers/special/create'
-import { z } from 'zod'
 
+import { baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 
 /**
- * Player2 is a chat endpoint the user runs locally (`player2.game`), reached on
- * localhost with no credential of its own — the app identifies itself with a static
- * game key instead, which is why this vendor declares `requiresCredentials: false`.
+ * Chat endpoint the user runs locally (`player2.game`) on localhost. It takes a static
+ * game key rather than a credential, so `requiresCredentials: false`.
  */
-const player2ConfigSchema = z.object({
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('http://localhost:4315/v1/'),
-})
+export interface Player2Config {
+  baseUrl?: string
+}
 
-type Player2Config = z.input<typeof player2ConfigSchema>
+const player2Fields = {
+  baseUrl: baseUrlField('http://localhost:4315/v1/'),
+} satisfies ProviderFormFields<Player2Config>
 
 export const providerPlayer2 = defineProvider<Player2Config>({
   id: 'player2',
@@ -33,13 +33,7 @@ export const providerPlayer2 = defineProvider<Player2Config>({
     deployment: 'local',
   }),
 
-  createProviderConfig: ({ t }) => player2ConfigSchema.extend({
-    baseUrl: player2ConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: player2Fields,
 
   createProvider(config) {
     const baseUrl = typeof config.baseUrl === 'string' && config.baseUrl.trim()

@@ -1,19 +1,20 @@
-import { createChatProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createChatProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const cometApiConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.cometapi.com/v1/'),
-})
+export interface CometApiConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type CometApiConfig = z.input<typeof cometApiConfigSchema>
+const cometApiFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.cometapi.com/v1/'),
+} satisfies ProviderFormFields<CometApiConfig>
 
 export const providerCometAPI = defineProvider<CometApiConfig>({
   id: 'comet-api',
@@ -30,23 +31,13 @@ export const providerCometAPI = defineProvider<CometApiConfig>({
     consoleUrl: 'https://cometapi.com',
   }),
 
-  createProviderConfig: ({ t }) => cometApiConfigSchema.extend({
-    apiKey: cometApiConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: cometApiConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: cometApiFields,
+
   createProvider(config) {
+    const apiKey = config.apiKey ?? ''
     return merge(
-      createChatProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),
-      createModelProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),
+      createChatProvider({ apiKey, baseURL: config.baseUrl! }),
+      createModelProvider({ apiKey, baseURL: config.baseUrl! }),
     )
   },
 

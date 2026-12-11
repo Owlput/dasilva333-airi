@@ -1,20 +1,20 @@
-import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const lmStudioConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('http://localhost:1234/v1/'),
-})
+export interface LMStudioConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type LMStudioConfig = z.input<typeof lmStudioConfigSchema>
+const lmStudioFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('http://localhost:1234/v1/'),
+} satisfies ProviderFormFields<LMStudioConfig>
 
 export const providerLmStudio = defineProvider<LMStudioConfig>({
   id: 'lm-studio',
@@ -28,19 +28,7 @@ export const providerLmStudio = defineProvider<LMStudioConfig>({
   icon: 'i-lobe-icons:lmstudio',
   iconColor: 'i-lobe-icons:lmstudio',
 
-  createProviderConfig: ({ t }) => lmStudioConfigSchema.extend({
-    apiKey: lmStudioConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: lmStudioConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: lmStudioFields,
   createProvider(config) {
     return merge(
       createChatProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),

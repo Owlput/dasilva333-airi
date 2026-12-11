@@ -1,21 +1,22 @@
-import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOpenAI } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
 export const ATLASCLOUD_DEFAULT_BASE_URL = 'https://api.atlascloud.ai/v1'
 
-const atlasCloudConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(ATLASCLOUD_DEFAULT_BASE_URL),
-})
+export interface AtlasCloudConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type AtlasCloudConfig = z.input<typeof atlasCloudConfigSchema>
+const atlasCloudFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(ATLASCLOUD_DEFAULT_BASE_URL),
+} satisfies ProviderFormFields<AtlasCloudConfig>
 
 export const providerAtlasCloud = defineProvider<AtlasCloudConfig>({
   id: 'atlascloud',
@@ -32,21 +33,10 @@ export const providerAtlasCloud = defineProvider<AtlasCloudConfig>({
     consoleUrl: 'https://atlascloud.ai',
   }),
 
-  createProviderConfig: ({ t }) => atlasCloudConfigSchema.extend({
-    apiKey: atlasCloudConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: atlasCloudConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: atlasCloudFields,
+
   createProvider(config) {
-    return createOpenAI(config.apiKey, config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

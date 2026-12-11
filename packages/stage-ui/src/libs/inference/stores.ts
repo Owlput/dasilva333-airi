@@ -1,13 +1,11 @@
 /**
- * Model cache stores this host has, registered with the SDK cache registry.
+ * Model cache stores this host registers with the SDK cache registry.
  *
- * A store id is a spawn-slot fact about the host, so the names live here. Where an
- * engine names its own scope the constant is imported; where the writer is a worker
- * module that cannot be pulled into this bundle, the name is repeated with a NOTICE
- * naming the writer. `transformers-cache` is shared by seven engines and is accounted
- * for once, here.
- *
- * Registered at module scope by the barrel import (`./index.ts`).
+ * - a store id is a host fact; a name owned by a worker module is repeated under a NOTICE
+ * - `transformers-cache` is shared by seven engines and registered once
+ * - a provider declares its store via `ProviderDefinition.cache`; no provider ids are here
+ * - Laya registers its own store alongside its download code
+ * - all stores register at module scope from the barrel (`./index.ts`)
  */
 
 import { registerModelStore } from '@proj-airi/inference-sdk/cache-registry'
@@ -21,14 +19,10 @@ import {
 
 /** transformers.js / ONNX Runtime's own scope, shared by every transformers engine. */
 const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
-/** NOTICE: same value as `plugins/inference-onnxruntime/src/laya/engine.ts`, which owns it. */
-const LAYA_CACHE_NAME = 'laya-cache'
 /**
- * The Web-RWKV worker's single-checkpoint OPFS slot.
- *
- * NOTICE: duplicated from `plugins/inference-web-rwkv/src/web-rwkv/cache.ts`,
- * which owns the directory; that module is the worker's OPFS IO and is not
- * importable here without dragging it into the main-thread bundle.
+ * The Web-RWKV worker's single-checkpoint OPFS slot. NOTICE: duplicated from
+ * `plugins/inference-web-rwkv/src/web-rwkv/cache.ts`, which owns the directory and cannot
+ * be imported here without dragging the worker into the main-thread bundle.
  */
 const WEB_RWKV_OPFS_DIR = 'web-rwkv'
 /** NOTICE: named inside MOSS's vendored reader (`moss/browser_model_store.js`). */
@@ -54,11 +48,8 @@ function transformersOwns(modelId: string): boolean {
 }
 
 /**
- * Register every store this host has.
- *
- * Called once at module scope, from the barrel, after `./runtime` has injected
- * the native bridge — the stores read through that bridge lazily, so ordering is
- * a courtesy rather than a requirement.
+ * Register every store this host has. Called once at module scope from the barrel, after
+ * `./runtime` injects the native bridge; the stores read that bridge lazily.
  */
 export function registerHostModelStores(): void {
   registerModelStore(createCacheStorageStore({
@@ -68,25 +59,27 @@ export function registerHostModelStores(): void {
     requiredShards: [{ modelId: 'moondream2', shards: ['decoder_model_merged', 'vision_encoder', 'embed_tokens'] }],
   }))
   registerModelStore(createCacheStorageStore({
-    id: 'laya',
-    cacheName: LAYA_CACHE_NAME,
-    owns: modelId => modelId.includes('laya'),
-    wholeCache: true,
-  }))
-  registerModelStore(createCacheStorageStore({
     id: 'needle',
     cacheName: NEEDLE_CACHE_NAME,
     owns: modelId => modelId.includes('needle'),
     wholeCache: true,
   }))
-  registerModelStore(createWebLlmStore({ cacheNames: WEB_LLM_CACHE_NAMES, modelId: 'web-llm' }))
+  registerModelStore(createWebLlmStore({
+    cacheNames: WEB_LLM_CACHE_NAMES,
+    modelId: 'web-llm',
+  }))
   registerModelStore(createOpfsStore({
     id: 'moss',
     directory: MOSS_OPFS_DIR,
     owns: modelId => modelId === 'moss-tts-nano',
   }))
-  registerModelStore(createWebRwkvStore({ directory: WEB_RWKV_OPFS_DIR, slotModelId: 'web-rwkv' }))
-  registerModelStore(createNativeStore({ markers: NATIVE_MODEL_MARKERS }))
+  registerModelStore(createWebRwkvStore({
+    directory: WEB_RWKV_OPFS_DIR,
+    slotModelId: 'web-rwkv',
+  }))
+  registerModelStore(createNativeStore({
+    markers: NATIVE_MODEL_MARKERS,
+  }))
 }
 
 registerHostModelStores()

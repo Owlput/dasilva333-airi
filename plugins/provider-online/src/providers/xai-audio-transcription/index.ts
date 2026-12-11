@@ -1,21 +1,22 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createModelProvider, createTranscriptionProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const xaiAudioTranscriptionConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.x.ai/v1/'),
-})
+export interface XaiAudioTranscriptionConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type XaiAudioTranscriptionConfig = z.input<typeof xaiAudioTranscriptionConfigSchema>
+const xaiAudioTranscriptionFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.x.ai/v1/'),
+} satisfies ProviderFormFields<XaiAudioTranscriptionConfig>
 
 export const providerXAIAudioTranscription = defineProvider<XaiAudioTranscriptionConfig>({
   id: 'xai-audio-transcription',
@@ -29,19 +30,8 @@ export const providerXAIAudioTranscription = defineProvider<XaiAudioTranscriptio
     consoleUrl: 'https://console.x.ai/',
   }),
 
-  createProviderConfig: ({ t }) => xaiAudioTranscriptionConfigSchema.extend({
-    apiKey: xaiAudioTranscriptionConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: xaiAudioTranscriptionConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: xaiAudioTranscriptionFields,
+
   createProvider(config) {
     return merge(
       createModelProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),

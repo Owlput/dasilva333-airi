@@ -1,18 +1,25 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createAzure } from '@xsai-ext/providers/special/create'
-import { z } from 'zod'
 
+import { apiKeyField, providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
 
-const azureAIFoundryConfigSchema = z.object({
-  apiKey: z.string('API Key'),
-  resourceName: z.string('Resource Name'),
-  modelId: z.string('Model ID'),
-  apiVersion: z.string('API Version').optional(),
-})
+export interface AzureAIFoundryConfig {
+  apiKey?: string
+  resourceName?: string
+  modelId?: string
+  apiVersion?: string
+}
 
-type AzureAIFoundryConfig = z.input<typeof azureAIFoundryConfigSchema>
+const azureAIFoundryFields = {
+  apiKey: apiKeyField,
+  resourceName: providerTextField('azure-ai-foundry', 'resource-name'),
+  modelId: providerTextField('azure-ai-foundry', 'model-id'),
+  apiVersion: providerTextField('azure-ai-foundry', 'api-version', { section: 'advanced' }),
+} satisfies ProviderFormFields<AzureAIFoundryConfig>
 
 export const providerAzureAIFoundry = defineProvider<AzureAIFoundryConfig>({
   id: 'azure-ai-foundry',
@@ -24,48 +31,32 @@ export const providerAzureAIFoundry = defineProvider<AzureAIFoundryConfig>({
   tasks: ['chat', 'vision'],
   icon: 'i-lobe-icons:microsoft',
 
-  createProviderConfig: ({ t }) => azureAIFoundryConfigSchema.extend({
-    apiKey: azureAIFoundryConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    resourceName: azureAIFoundryConfigSchema.shape.resourceName.meta({
-      labelLocalized: 'Resource Name',
-      descriptionLocalized: 'Prefix used in https://<prefix>.services.ai.azure.com',
-      placeholderLocalized: 'my-resource',
-    }),
-    modelId: azureAIFoundryConfigSchema.shape.modelId.meta({
-      labelLocalized: 'Model ID',
-      descriptionLocalized: 'Model ID on Azure AI Foundry',
-      placeholderLocalized: 'gpt-4o',
-    }),
-    apiVersion: azureAIFoundryConfigSchema.shape.apiVersion.meta({
-      labelLocalized: 'API Version',
-      descriptionLocalized: 'API version for snapshot of the models',
-      placeholderLocalized: '2025-04-01-preview',
-      section: 'advanced',
-    }),
-  }),
+  fields: azureAIFoundryFields,
+
   createProvider(config) {
     return createAzure({
-      apiKey: async () => config.apiKey.trim(),
-      resourceName: config.resourceName.trim(),
+      apiKey: async () => (config.apiKey ?? '').trim(),
+      resourceName: (config.resourceName ?? '').trim(),
       apiVersion: config.apiVersion?.trim(),
     }) as any
   },
 
   extraMethods: {
-    listModels: async config =>
-      [{
-        id: config.modelId,
-        name: config.modelId,
+    listModels: async (config) => {
+      // The deployed model is part of the config, not a catalog the service reports.
+      const modelId = config.modelId ?? ''
+      if (!modelId)
+        return []
+
+      return [{
+        id: modelId,
+        name: modelId,
         provider: 'azure-ai-foundry',
         description: '',
         contextLength: 0,
         deprecated: false,
-      } satisfies ModelInfo],
+      } satisfies ModelInfo]
+    },
   },
   validationRequiredWhen(config) {
     return !!config.apiKey?.trim() || !!config.resourceName?.trim() || !!config.modelId?.trim()

@@ -75,7 +75,7 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 
 #### 1.4 `airi-provider-core-registry`
 - **Target Domain**: Provider Architecture, `defineProvider()` Schemas & API Capability Contracts.
-- **Key Paths**: `packages/stage-ui/src/libs/providers/providers/registry.ts`, `packages/stage-ui/src/libs/providers/types.ts`, `docs/provider-catalog.md`, `docs/project-provider-metadata-catalog.md`.
+- **Key Paths**: `plugins/provider-online/src/providers/registry.ts`, `plugins/provider-online/src/types.ts`, `packages/stage-ui/src/stores/providers/catalog.ts`, `packages/stage-ui/src/libs/inference/stores.ts`, `scripts/audit-provider-agnostic.mjs`, `docs/provider-catalog.md`, `docs/project-provider-metadata-catalog.md`.
 - **Content**: Defining new provider backends via `defineProvider()`, implementing `ProviderMetadata` and `SpeechCapabilitiesInfo` contracts, `capabilities` (`listModels`, `listVoices`, `loadModel`), and Zod validation schemas.
 
 #### 1.5 `airi-provider-store-instances`

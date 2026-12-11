@@ -1,25 +1,31 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { System1Response } from '../../types'
 
 import { getLayaProvider } from '@proj-airi/inference-onnxruntime/laya/client'
-import { downloadLayaModel } from '@proj-airi/inference-onnxruntime/laya/engine'
+import { downloadLayaModel } from '@proj-airi/inference-onnxruntime/laya/store'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
-import { z } from 'zod'
 
+import { providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
 
-const layaLocalConfigSchema = z.object({
-  model: z
-    .string('Model')
-    .optional()
-    .default('tozp/laya-onnx'),
-  enableWebGpu: z
-    .boolean()
-    .optional()
-    .default(false),
-})
+const defaultModel = 'tozp/laya-onnx'
 
-type LayaLocalConfig = z.input<typeof layaLocalConfigSchema>
+export interface LayaLocalConfig {
+  model?: string
+  enableWebGpu?: boolean
+}
+
+const layaLocalFields = {
+  model: providerTextField('laya-local', 'model', { default: defaultModel }),
+  enableWebGpu: {
+    control: 'checkbox',
+    labelKey: 'settings.pages.providers.provider.laya-local.fields.field.enable-web-gpu.label',
+    descriptionKey: 'settings.pages.providers.provider.laya-local.fields.field.enable-web-gpu.description',
+    default: false,
+  },
+} satisfies ProviderFormFields<LayaLocalConfig>
 
 export const providerLayaLocal = defineProvider<LayaLocalConfig>({
   id: 'laya-local',
@@ -31,7 +37,10 @@ export const providerLayaLocal = defineProvider<LayaLocalConfig>({
   tasks: ['system1'],
   icon: 'i-solar:laptop-minimalistic-bold-duotone',
 
-  createProviderConfig: () => layaLocalConfigSchema,
+  fields: layaLocalFields,
+
+  /** The two precision builds share one Cache Storage scope, which the store can fetch. */
+  cache: { store: 'laya' },
 
   createProvider(config) {
     return {
@@ -60,9 +69,8 @@ export const providerLayaLocal = defineProvider<LayaLocalConfig>({
 
   extraMethods: {
     async loadModel(config, _provider, hooks) {
-      const precision = config?.model?.includes('fp16') ? 'fp16' : 'int8'
-      await downloadLayaModel({
-        precision,
+      // The model id is the checkpoint: the store maps it to its files and host.
+      await downloadLayaModel(config?.model ?? 'tozp/laya-onnx', {
         onProgress: (p) => {
           hooks?.onProgress?.({
             status: 'progress',

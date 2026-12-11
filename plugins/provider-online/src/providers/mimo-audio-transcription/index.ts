@@ -1,32 +1,26 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
+import { apiKeyField, baseUrlField, providerTextField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
 const defaultBaseUrl = 'https://api.xiaomimimo.com/v1/'
 const defaultModel = 'mimo-v2-omni'
 
-// MiMo has no `/audio/transcriptions` route: audio is transcribed by asking the omni
-// model's chat completion to read a base64 `input_audio` part, so the provider keeps
-// the OpenAI transcription surface and rewrites the multipart upload into that body.
-const mimoConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-  model: z
-    .string('Model')
-    .optional()
-    .default(defaultModel),
-})
+export interface MimoAudioTranscriptionConfig {
+  apiKey?: string
+  baseUrl?: string
+  model?: string
+}
 
-type MimoAudioTranscriptionConfig = z.input<typeof mimoConfigSchema>
+const mimoAudioTranscriptionFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+  model: providerTextField('mimo-audio-transcription', 'model', { default: defaultModel }),
+} satisfies ProviderFormFields<MimoAudioTranscriptionConfig>
 
 export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscriptionConfig>({
   id: 'mimo-audio-transcription',
@@ -37,19 +31,10 @@ export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscript
   tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
   icon: 'i-simple-icons:xiaomi',
 
-  createProviderConfig: ({ t }) => mimoConfigSchema.extend({
-    apiKey: mimoConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: mimoConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  // MiMo has no `/audio/transcriptions` route: audio is transcribed by asking the omni
+  // model's chat completion to read a base64 `input_audio` part, so the provider keeps
+  // the OpenAI transcription surface and rewrites the multipart upload into that body.
+  fields: mimoAudioTranscriptionFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''

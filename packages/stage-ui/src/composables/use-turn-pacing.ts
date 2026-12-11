@@ -7,6 +7,7 @@ import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types
 
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
@@ -17,6 +18,7 @@ import { TurnPacingCoordinator } from '../libs/pacing/turn-pacing-coordinator'
 import { useAudioContext } from '../stores/audio'
 import { useConsciousnessStore } from '../stores/modules/consciousness'
 import { useSpeechStore } from '../stores/modules/speech'
+import { providerProvides } from '../stores/providers/derived'
 
 /** The object this module builds for a pacing probe. */
 interface NeedleProbeInput {
@@ -26,11 +28,8 @@ interface NeedleProbeInput {
 }
 
 /**
- * Ask Needle for a filler or a pivot, as a value.
- *
- * The engine answers a stream (with a 1-3 s budget, a miss is empty text, never an
- * error); pacing wants the artifact, so it settles. Nothing here rejects — a turn
- * must not fail because a decorative probe found nothing.
+ * Ask Needle for a filler or a pivot as a value. The engine streams with a 1-3 s budget
+ * and returns empty text on a miss; this settles the stream and never rejects.
  */
 async function probeNeedle(input: NeedleProbeInput): Promise<string | null> {
   try {
@@ -113,7 +112,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
     }
 
     const provider = speechStore.activeSpeechProvider
-    if (!provider || provider === 'speech-noop') {
+    if (!provider || providerProvides(provider, PROVIDER_SERVICES.silentSpeech)) {
       activeCoordinator = null
       activeBridge = null
       return null
@@ -305,9 +304,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
     return coordinator
   }
 
-  // Retained reasoning window for CoT pivot extraction. The needle probe only
-  // ever reads the trailing 600 chars — retaining the whole turn's thinking
-  // here is pure GC/compressor pressure with no consumer.
+  // The needle probe reads only the trailing 600 chars; the buffer is capped at 4096.
   const MAX_REASONING_BUFFER_CHARS = 4096
 
   function onReasoningChunk(chunk: string) {

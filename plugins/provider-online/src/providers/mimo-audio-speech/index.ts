@@ -1,34 +1,32 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
+import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 
 const defaultBaseUrl = 'https://api.xiaomimimo.com/v1/'
 const defaultModel = 'mimo-v2.5-tts'
 const defaultVoice = 'mimo_default'
 
-// MiMo's TTS is a chat completion whose assistant message carries the audio: the
-// provider keeps the OpenAI speech surface and unwraps the base64 WAV on the way back.
-const mimoConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface MimoSpeechConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type MimoSpeechConfig = z.input<typeof mimoConfigSchema>
+const mimoSpeechFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<MimoSpeechConfig>
 
 function resolveBaseUrl(config: MimoSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
   return raw.endsWith('/') ? raw : `${raw}/`
 }
 
+// MiMo's TTS is a chat completion whose assistant message carries the audio: the
+// provider keeps the OpenAI speech surface and unwraps the base64 WAV on the way back.
 export const providerMimoAudioSpeech = defineProvider<MimoSpeechConfig>({
   id: 'mimo-audio-speech',
   name: 'Xiaomi MiMo',
@@ -42,19 +40,7 @@ export const providerMimoAudioSpeech = defineProvider<MimoSpeechConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => mimoConfigSchema.extend({
-    apiKey: mimoConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: mimoConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: mimoSpeechFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''

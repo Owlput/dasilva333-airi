@@ -1,29 +1,27 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { UnDeepgramOptions, VoiceProviderWithExtraOptions } from 'unspeech'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createUnDeepgram, listVoices } from 'unspeech'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-// Deepgram is spoken to through the public unspeech proxy, which is why the default
-// endpoint is unspeech's and not Deepgram's own API host.
+// Routed through the public unspeech proxy, so this is unspeech's host, not Deepgram's.
 const defaultBaseUrl = 'https://unspeech.hyp3r.link/v1/'
 
-const deepgramConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface DeepgramConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type DeepgramConfig = z.input<typeof deepgramConfigSchema>
+const deepgramFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<DeepgramConfig>
 
 function resolveBaseUrl(config: DeepgramConfig): string {
   return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
@@ -38,19 +36,7 @@ export const providerDeepgramTts = defineProvider<DeepgramConfig>({
   tasks: ['text-to-speech'],
   icon: 'i-simple-icons:deepgram',
 
-  createProviderConfig: ({ t }) => deepgramConfigSchema.extend({
-    apiKey: deepgramConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: deepgramConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: deepgramFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''

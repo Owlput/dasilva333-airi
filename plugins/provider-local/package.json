@@ -19,6 +19,7 @@
     ".": "./src/index.ts",
     "./audio/*": "./src/audio/*.ts",
     "./inference": "./src/inference.ts",
+    "./plugin": "./src/plugin.ts",
     "./providers": "./src/providers/index.ts",
     "./providers/*": "./src/providers/*/index.ts",
     "./types": "./src/types.ts"

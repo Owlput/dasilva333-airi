@@ -889,7 +889,7 @@ interface StoredCustomVrmAnimation {
 
 | Key | Type | Default | File |
 | :--- | :--- | :--- | :--- |
-| `settings/faculties/defaults` | `GlobalFacultyDefaultsState` | `FACTORY_SAFE_DEFAULTS` | `stores/faculty-defaults.ts` |
+| `settings/faculties/defaults` | `GlobalFacultyDefaultsState` | `factorySafeDefaults()` (resolved from `ProviderDefinition.defaults`) | `stores/faculty-defaults.ts` |
 
 ### 4.3 Consciousness (LLM)
 

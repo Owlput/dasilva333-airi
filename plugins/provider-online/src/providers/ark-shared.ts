@@ -1,19 +1,17 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo, ProviderDefinition, ProviderInstance } from '../types'
 
 import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../fields'
 import { createOpenAICompatibleValidators } from '../validators/openai-compatible'
 import { defineProvider } from './registry'
 
-const arkProviderConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL'),
-})
-
-export type ArkProviderConfig = z.input<typeof arkProviderConfigSchema>
+export interface ArkProviderConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
 export interface ArkModelSpec {
   id: string
@@ -72,19 +70,10 @@ export function createArkChatProviderDefinition(options: ArkProviderDefinitionOp
       deployment: 'cloud',
     }),
 
-    createProviderConfig: ({ t }) => arkProviderConfigSchema.extend({
-      apiKey: arkProviderConfigSchema.shape.apiKey.meta({
-        labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-        descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-        placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-        type: 'password',
-      }),
-      baseUrl: arkProviderConfigSchema.shape.baseUrl.default(defaultBaseUrl).meta({
-        labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-        descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-        placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-      }),
-    }),
+    fields: {
+      apiKey: apiKeyField,
+      baseUrl: baseUrlField(defaultBaseUrl),
+    } satisfies ProviderFormFields<ArkProviderConfig>,
     createProvider(config) {
       const provider = createOpenAI(config.apiKey ?? '', config.baseUrl ?? defaultBaseUrl)
       const originalChat = provider.chat.bind(provider)

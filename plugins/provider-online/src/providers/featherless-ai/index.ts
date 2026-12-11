@@ -1,19 +1,20 @@
-import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOpenAI } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const featherlessConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.featherless.ai/v1/'),
-})
+export interface FeatherlessConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type FeatherlessConfig = z.input<typeof featherlessConfigSchema>
+const featherlessFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.featherless.ai/v1/'),
+} satisfies ProviderFormFields<FeatherlessConfig>
 
 export const providerFeatherlessAI = defineProvider<FeatherlessConfig>({
   id: 'featherless-ai',
@@ -29,21 +30,10 @@ export const providerFeatherlessAI = defineProvider<FeatherlessConfig>({
     consoleUrl: 'https://featherless.ai',
   }),
 
-  createProviderConfig: ({ t }) => featherlessConfigSchema.extend({
-    apiKey: featherlessConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: featherlessConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: featherlessFields,
+
   createProvider(config) {
-    return createOpenAI(config.apiKey, config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

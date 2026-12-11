@@ -1,9 +1,9 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
+import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 import { isUrl, normalizeProviderBaseUrl, toProviderRootBaseUrl, toV1SpeechBaseUrl } from './helpers'
 
@@ -75,20 +75,18 @@ const bundledModels: ModelInfo[] = [
   },
 ]
 
+export interface AiriAudioServerConfig {
+  apiKey?: string
+  baseUrl?: string
+}
+
+const airiAudioServerFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<AiriAudioServerConfig>
+
 // The server is the user's own box: no key is required, and the base URL is the only
 // thing a user ever edits.
-const airiAudioServerConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
-
-type AiriAudioServerConfig = z.input<typeof airiAudioServerConfigSchema>
-
 export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
   id: 'airi-audio-server',
   name: 'AIRI Audio Server',
@@ -103,23 +101,10 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
     beginnerRecommended: true,
   }),
 
-  createProviderConfig: ({ t }) => airiAudioServerConfigSchema.extend({
-    apiKey: airiAudioServerConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: airiAudioServerConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: airiAudioServerFields,
 
   // Synthesis keeps the prefix the user configured — the server's OpenAI-shaped route is
-  // `/audio/speech`, appended by xsai — while the discovery probes below need the
-  // explicit `/v1/` root. That split is what the app-shaped provider did.
+  // `/audio/speech`, appended by xsai — while the discovery probes need the explicit `/v1/` root.
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
     const baseURL = normalizeProviderBaseUrl(config.baseUrl) || defaultBaseUrl
@@ -192,7 +177,7 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
         }
       }
       catch {
-        // The engine may still be starting; the bundled catalog is the honest answer.
+        // The engine may still be starting; the bundled catalog is returned instead.
       }
 
       return bundledModels

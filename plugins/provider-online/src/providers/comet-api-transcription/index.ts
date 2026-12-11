@@ -1,19 +1,20 @@
-import { createModelProvider, createTranscriptionProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createModelProvider, createTranscriptionProvider, merge } from '@xsai-ext/providers/utils'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const cometApiTranscriptionConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.cometapi.com/v1/'),
-})
+export interface CometApiTranscriptionConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type CometApiTranscriptionConfig = z.input<typeof cometApiTranscriptionConfigSchema>
+const cometApiTranscriptionFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.cometapi.com/v1/'),
+} satisfies ProviderFormFields<CometApiTranscriptionConfig>
 
 export const providerCometApiTranscription = defineProvider<CometApiTranscriptionConfig>({
   id: 'comet-api-transcription',
@@ -27,19 +28,8 @@ export const providerCometApiTranscription = defineProvider<CometApiTranscriptio
     consoleUrl: 'https://cometapi.com',
   }),
 
-  createProviderConfig: ({ t }) => cometApiTranscriptionConfigSchema.extend({
-    apiKey: cometApiTranscriptionConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: cometApiTranscriptionConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: cometApiTranscriptionFields,
+
   // No static catalog: the vendor's live `/models` listing is the only source, and the
   // merged model provider below answers it without this definition naming models itself.
   createProvider(config) {

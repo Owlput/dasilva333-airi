@@ -1,38 +1,21 @@
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerDeepgramTranscription } from './index'
 
 const mockT = (key: string) => key
 
-interface ConfigField {
-  safeParse: (value: unknown) => { success: boolean, data?: unknown }
-}
-
-interface ConfigSchema {
-  shape: Record<string, ConfigField>
-}
-
-const configSchema = providerDeepgramTranscription.createProviderConfig({ t: mockT }) as unknown as ConfigSchema
-
 /**
- * The config form is drawn from this schema, so the defaults it carries are the values
- * the form starts from. `safeParse(undefined)` reads them back without a form.
+ * The config form is drawn from the declared field map, so the defaults it carries are
+ * the values the form starts from.
  */
-function derivedDefaults(schema: ConfigSchema): Record<string, unknown> {
-  const defaults: Record<string, unknown> = {}
-
-  for (const [field, definition] of Object.entries(schema.shape)) {
-    const result = definition.safeParse(undefined)
-    if (result.success)
-      defaults[field] = result.data
-  }
-
-  return defaults
+function derivedDefaults(): Record<string, unknown> {
+  return defaultsFromFields(providerDeepgramTranscription.fields!)
 }
 
 describe('providerDeepgramTranscription', () => {
   it('defaults the base URL to the Deepgram OpenAI-compatible route', () => {
-    const defaults = derivedDefaults(configSchema)
+    const defaults = derivedDefaults()
 
     expect(defaults.baseUrl).toBe('https://api.deepgram.com/v1/openai/')
     expect(defaults.apiKey).toBeUndefined()

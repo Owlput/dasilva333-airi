@@ -1,3 +1,5 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+import type { ProviderService } from '@proj-airi/inference-sdk/provider-services'
 import type {
   ChatProvider,
   ChatProviderWithExtraOptions,
@@ -12,7 +14,6 @@ import type {
 } from '@xsai-ext/providers/utils'
 import type { ProgressInfo } from '@xsai-transformers/shared/types'
 import type { MaybePromise } from 'clustr'
-import type { $ZodType } from 'zod/v4/core'
 
 /**
  * Generic translation function signature for runtime-neutral provider definitions and validators.
@@ -119,6 +120,12 @@ export interface VoiceInfo {
   gender?: string
   deprecated?: boolean
   previewURL?: string
+  /** Picker section for this voice. Absent draws one flat list. */
+  group?: string
+  /** The vendor's default voice; a picker may sort it first. */
+  featured?: boolean
+  /** Labels a picker may show beside the name. */
+  traits?: string[]
   languages: {
     code: string
     title: string
@@ -148,30 +155,67 @@ export interface ProviderDefinition<TConfig extends any = any> {
   iconImage?: string
 
   /**
-   * Indicates whether the provider is available.
-   * If not specified, the provider is always available.
-   *
-   * May be specified when any of the following criteria is required:
-   *
-   * Platform requirements:
-   *
-   * - app-* providers are only available on desktop, this is responsible for Tauri runtime checks
-   * - web-* providers are only available on web, this means Node.js and Tauri should not be imported or used
-   *
-   * System spec requirements:
-   *
-   * - may requires WebGPU / NVIDIA / other types of GPU,
-   *   on Web, WebGPU will automatically compiled to use targeting GPU hardware
-   * - may requires significant amount of GPU memory to run, especially for
-   *   using of small language models within browser or Tauri app
-   * - may requires significant amount of memory to run, especially for those
-   *   non-WebGPU supported environments.
+   * Whether the provider is available; absent means always available.
+   * `app-*` providers need desktop (Tauri), `web-*` providers need web and must not
+   * import Node.js or Tauri; a provider may also need WebGPU, GPU memory or RAM.
    */
   isAvailableBy?: () => Promise<boolean> | boolean
 
-  createProviderConfig: (contextOptions: { t: ProviderTranslationFn }) => $ZodType<TConfig>
+  /**
+   * The settings form: every variable of `TConfig`, and the control each needs.
+   * Typed against `TConfig`, so a config variable without a description is a compile
+   * error; defaults live in `spec.default`.
+   */
+  fields: ProviderFormFields<TConfig>
+
   createProvider: (config: TConfig) => MaybePromise<ProviderInstance>
   extraMethods?: ProviderExtraMethods<TConfig>
+  /**
+   * The on-device store that holds this provider's models.
+   *
+   * The cache overview links a scope to its providers from this, and the provider's
+   * page finds its scope from it. A store id no definition names is ownerless.
+   */
+  cache?: {
+    /** Registered `ModelStore` id, e.g. `transformers`, `native`, `laya`. */
+    store: string
+    /**
+     * The substring `has`/`clear` match for one model, defaulting to the model id.
+     *
+     * Must appear in what the store wrote: Kokoro's ids are dtypes (`q8`) while the
+     * file is `model_quantized.onnx`. Unique within the store's scope is enough.
+     */
+    key?: (modelId: string) => string | undefined
+  }
+  /**
+   * The faculty this provider is the factory choice for, and its factory config.
+   *
+   * Read by `factorySafeDefaults()` in `stores/faculty-defaults.ts`.
+   */
+  defaults?: {
+    /** Faculty ids this provider is the factory primary for (`consciousness`, `speech`, …). */
+    primaryFor?: string[]
+    /** Faculty ids this provider is the factory fallback for. */
+    fallbackFor?: string[]
+    /** The model a fresh profile selects. Falls back to the form field's `default`. */
+    model?: string
+    /** The voice a fresh profile selects. */
+    voice?: string
+  }
+  /**
+   * Services from `PROVIDER_SERVICES` this provider offers.
+   *
+   * A code path keys on the service, not on `id`; see `providerProvides()` in
+   * `stores/providers/derived.ts`.
+   */
+  provides?: ReadonlyArray<ProviderService>
+  /**
+   * Streaming transcription for a vendor that holds its own socket.
+   *
+   * The hearing store reads it by provider id and calls it instead of the generation
+   * path. Typed structurally so this package need not depend on the transcription client.
+   */
+  streamTranscription?: (options: any) => any
   validationRequiredWhen?: (config: TConfig) => boolean
   validators?: {
     validateConfig?: Array<(contextOptions: { t: ProviderTranslationFn }) => ProviderConfigValidator<TConfig>>
@@ -185,10 +229,8 @@ export interface ProviderDefinition<TConfig extends any = any> {
       streamInput: boolean
     }
     /**
-     * What the vendor's speech synthesis accepts beyond plain text.
-     *
-     * Both flags are consumed by the speech store to decide which controls a
-     * settings page may show: `supportsSSML` gates the SSML textarea and
+     * What the vendor's speech synthesis accepts beyond plain text. The speech store
+     * reads both flags to decide settings controls: `supportsSSML` gates the SSML textarea,
      * `supportsPitch` gates the pitch slider.
      */
     speech?: {

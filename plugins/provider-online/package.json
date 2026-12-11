@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./definition": "./src/definition.ts",
+    "./plugin": "./src/plugin.ts",
     "./providers": "./src/providers/index.ts",
     "./providers/*": "./src/providers/*/index.ts",
     "./runtime": "./src/runtime.ts",

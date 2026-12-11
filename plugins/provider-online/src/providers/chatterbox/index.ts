@@ -1,9 +1,9 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
+import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 import { isUrl, normalizeProviderBaseUrl, toProviderRootBaseUrl, toV1SpeechBaseUrl } from './helpers'
 
@@ -28,20 +28,18 @@ interface ChatterboxModel {
   context_length?: number
 }
 
+export interface ChatterboxConfig {
+  apiKey?: string
+  baseUrl?: string
+}
+
+const chatterboxFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<ChatterboxConfig>
+
 // The legacy identifier answers the same port as `airi-audio-server`, so it keeps the
 // same optional local credential and base-URL-only config.
-const chatterboxConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
-
-type ChatterboxConfig = z.input<typeof chatterboxConfigSchema>
-
 export const providerChatterbox = defineProvider<ChatterboxConfig>({
   id: 'chatterbox',
   name: 'Chatterbox (Legacy)',
@@ -56,19 +54,7 @@ export const providerChatterbox = defineProvider<ChatterboxConfig>({
     beginnerRecommended: false,
   }),
 
-  createProviderConfig: ({ t }) => chatterboxConfigSchema.extend({
-    apiKey: chatterboxConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: chatterboxConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: chatterboxFields,
 
   // Same split as `airi-audio-server`: synthesis keeps the configured prefix (xsai
   // appends `audio/speech`), while discovery probes the explicit `/v1/` root.
@@ -152,7 +138,7 @@ export const providerChatterbox = defineProvider<ChatterboxConfig>({
         }
       }
       catch {
-        // The engine may still be starting; the bundled catalog is the honest answer.
+        // The engine may still be starting; the bundled catalog is returned instead.
       }
 
       return [{

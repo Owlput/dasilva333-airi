@@ -1,18 +1,19 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { System1Response } from '../../types'
 
-import { z } from 'zod'
-
+import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 
-const typeSafeConfigSchema = z.object({
-  apiKey: z.string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.typesafe.ai/v1/systemone'),
-})
+export interface TypeSafeConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type TypeSafeConfig = z.input<typeof typeSafeConfigSchema>
+const typeSafeFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.typesafe.ai/v1/systemone'),
+} satisfies ProviderFormFields<TypeSafeConfig>
 
 export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
   id: 'typesafe-ai',
@@ -24,21 +25,10 @@ export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
   tasks: ['system1'],
   icon: 'i-solar:cpu-bolt-bold-duotone',
 
-  createProviderConfig: ({ t }) => typeSafeConfigSchema.extend({
-    apiKey: typeSafeConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: typeSafeConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: 'https://api.typesafe.ai/v1/systemone',
-    }),
-  }),
+  fields: typeSafeFields,
 
   createProvider(config) {
+    const apiKey = config.apiKey ?? ''
     const endpoint = config.baseUrl || 'https://api.typesafe.ai/v1/systemone'
     return {
       systemOne: async (state: string | object, questions: Record<string, any>, model = 'jev-latest'): Promise<System1Response> => {
@@ -56,7 +46,7 @@ export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${config.apiKey}`,
+            'Authorization': `Bearer ${apiKey}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({

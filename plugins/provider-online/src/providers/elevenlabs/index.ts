@@ -1,8 +1,7 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { UnElevenLabsOptions } from 'unspeech'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
-
-import { z } from 'zod'
 
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
@@ -13,27 +12,99 @@ const elevenLabsBaseUrl = 'https://api.elevenlabs.io/v1/'
 
 const defaultVoiceSettings = { similarityBoost: 0.75, stability: 0.5 }
 
-const voiceSettingsSchema = z.object({
-  similarityBoost: z.number().default(defaultVoiceSettings.similarityBoost),
-  speed: z.number().optional(),
-  stability: z.number().default(defaultVoiceSettings.stability),
-  style: z.number().optional(),
-  useSpeakerBoost: z.boolean().optional(),
-})
+/**
+ * ElevenLabs config, flat: one variable per form control. `createProvider` assembles
+ * the nested `voiceSettings` object the API expects.
+ */
+export interface ElevenLabsConfig {
+  apiKey?: string
+  baseUrl?: string
+  pitch?: number
+  speed?: number
+  volume?: number
+  style?: number
+  stability?: number
+  similarityBoost?: number
+  useSpeakerBoost?: boolean
+}
 
-const elevenLabsConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(elevenLabsBaseUrl),
-  voiceSettings: voiceSettingsSchema
-    .default(defaultVoiceSettings),
-})
-
-type ElevenLabsConfig = z.input<typeof elevenLabsConfigSchema>
+/**
+ * Every accepted variable, with the control and the labels it needs. `satisfies`
+ * fails to compile if a config variable is missing here or a key here is not in the config.
+ */
+const elevenLabsFields = {
+  apiKey: {
+    control: 'password',
+    labelKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label',
+    descriptionKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description',
+    placeholderKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder',
+  },
+  baseUrl: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label',
+    descriptionKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description',
+    placeholderKey: 'settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder',
+    default: elevenLabsBaseUrl,
+  },
+  pitch: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.common.fields.field.pitch.label',
+    descriptionKey: 'settings.pages.providers.common.fields.field.pitch.description',
+    min: -12,
+    max: 12,
+    step: 1,
+  },
+  speed: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.common.fields.field.speed.label',
+    descriptionKey: 'settings.pages.providers.common.fields.field.speed.description',
+    min: 0.7,
+    max: 1.2,
+    step: 0.05,
+    default: 1,
+  },
+  volume: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.common.fields.field.volume.label',
+    descriptionKey: 'settings.pages.providers.common.fields.field.volume.description',
+    min: 0,
+    max: 1,
+    step: 0.05,
+  },
+  style: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.provider.elevenlabs.fields.field.style.label',
+    descriptionKey: 'settings.pages.providers.provider.elevenlabs.fields.field.style.description',
+    min: 0,
+    max: 1,
+    step: 0.05,
+  },
+  stability: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.provider.elevenlabs.fields.field.stability.label',
+    descriptionKey: 'settings.pages.providers.provider.elevenlabs.fields.field.stability.description',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: defaultVoiceSettings.stability,
+  },
+  // NOTICE: the locale key is spelled `simularity-boost`; renaming it would orphan
+  // every translation, so the typo stays and is referenced as-is.
+  similarityBoost: {
+    control: 'range',
+    labelKey: 'settings.pages.providers.provider.elevenlabs.fields.field.simularity-boost.label',
+    descriptionKey: 'settings.pages.providers.provider.elevenlabs.fields.field.simularity-boost.description',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: defaultVoiceSettings.similarityBoost,
+  },
+  useSpeakerBoost: {
+    control: 'checkbox',
+    labelKey: 'settings.pages.providers.provider.elevenlabs.fields.field.speaker-boost.label',
+    descriptionKey: 'settings.pages.providers.provider.elevenlabs.fields.field.speaker-boost.description',
+  },
+} satisfies ProviderFormFields<ElevenLabsConfig>
 
 interface ElevenLabsVoice {
   voice_id: string
@@ -41,6 +112,22 @@ interface ElevenLabsVoice {
   preview_url?: string
   labels?: Record<string, string>
   fine_tuning?: { language?: string }
+}
+
+/**
+ * The API's nested `voiceSettings`, assembled from the flat config variables.
+ *
+ * `pitch` and `volume` stay at the top level: they are request options the speech
+ * runtime adds, not members of ElevenLabs' voice settings object.
+ */
+function voiceSettingsOf(config: ElevenLabsConfig): UnElevenLabsOptions['voiceSettings'] {
+  return {
+    similarityBoost: config.similarityBoost ?? defaultVoiceSettings.similarityBoost,
+    stability: config.stability ?? defaultVoiceSettings.stability,
+    speed: config.speed,
+    style: config.style,
+    useSpeakerBoost: config.useSpeakerBoost,
+  }
 }
 
 export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
@@ -56,32 +143,18 @@ export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => elevenLabsConfigSchema.extend({
-    apiKey: elevenLabsConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: elevenLabsConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: elevenLabsFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
     const baseUrl = (typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : elevenLabsBaseUrl).replace(/\/$/, '')
 
-    // Bypasses the unspeech proxy: ElevenLabs' native API is called directly on
-    // every platform. It now answers with `Access-Control-Allow-Origin: *`, and
-    // going direct avoids the HTTP 401s users hit when a shared proxy IP is
-    // rate-limited.
+    // Bypasses the unspeech proxy: ElevenLabs' native API is called directly on every
+    // platform, avoiding the HTTP 401s a shared proxy IP hits when rate-limited.
     return createNativeElevenLabsProvider(
       apiKey,
       baseUrl,
-      (config.voiceSettings ?? defaultVoiceSettings) as UnElevenLabsOptions['voiceSettings'],
+      voiceSettingsOf(config) as UnElevenLabsOptions['voiceSettings'],
     )
   },
 

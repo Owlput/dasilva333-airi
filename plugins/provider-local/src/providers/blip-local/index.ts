@@ -1,4 +1,5 @@
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { LocalVisionProvider } from '@proj-airi/inference-transformers/blip/client'
 import type { ProgressInfo } from '@xsai-transformers/shared/types'
 
@@ -9,18 +10,21 @@ import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 import { createLocalVisionProvider } from '@proj-airi/inference-transformers/blip/client'
 import { isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 
-const blipConfigSchema = z.object({
-  // A Hugging Face WD-tagger repo. The engine's catalog is open, so any id loads.
-  model: z
-    .string()
-    .default(DEFAULT_LOCAL_VISION_MODEL),
-})
+export interface BlipConfig {
+  model?: string
+}
 
-type BlipConfig = z.input<typeof blipConfigSchema>
+const blipFields = {
+  // A Hugging Face WD-tagger repo. The engine's catalog is open, so any id loads.
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.blip-local.fields.field.model.label',
+    default: DEFAULT_LOCAL_VISION_MODEL,
+  },
+} satisfies ProviderFormFields<BlipConfig>
 
 /** What the settings pages pass to the instance's own `loadModel`. */
 interface BlipLoadOptions {
@@ -36,10 +40,8 @@ export interface BlipLocalProvider {
   terminate: () => void
 }
 
-/**
- * The plugin ships a factory, not a singleton: an engine instance is the caller's
- * to own. This module owns exactly one, so a definition means one worker.
- */
+// The plugin ships a factory; this module owns one instance, so a definition means
+// one worker.
 let visionProvider: LocalVisionProvider | null = null
 
 export function getVisionProvider(): LocalVisionProvider {
@@ -60,17 +62,9 @@ function toProgressInfo(progress: ProgressPayload): ProgressInfo {
 
 /**
  * Local WD-tagger (BLIP-family) vision provider.
- *
- * Use when:
- * - An image has to become Danbooru-style tags or a caption on-device, for the
- *   character-card importer, the vision playground or the autonomous agent.
- *
- * Expects:
- * - A WebGPU-capable renderer.
- *
- * Returns:
- * - The provider the app treats as `blip-local`: `captionImage` runs one image
- *   through the resident tagger, `loadModel` downloads/replaces its weights.
+ * - Use: on-device Danbooru tags or a caption (card importer, vision playground, agent).
+ * - Needs: a WebGPU-capable renderer.
+ * - `captionImage`: one image through the resident tagger; `loadModel` (re)downloads weights.
  */
 export function createBlipLocalProvider(config: BlipConfig = {}): BlipLocalProvider {
   const engine = getVisionProvider()
@@ -113,7 +107,10 @@ export const providerBlipLocal = defineProvider<BlipConfig>({
   requiresCredentials: false,
   isAvailableBy: () => isWebGPUSupported(),
 
-  createProviderConfig: () => blipConfigSchema,
+  fields: blipFields,
+
+  /** The weights land in the shared transformers.js scope, keyed by repo id. */
+  cache: { store: 'transformers' },
 
   createProvider(config) {
     return createBlipLocalProvider(config) as unknown as ProviderInstance

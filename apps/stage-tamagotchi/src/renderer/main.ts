@@ -4,6 +4,8 @@ import type { RouteRecordRaw } from 'vue-router'
 import Tres from '@tresjs/core'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
+import { installProviderPlugins } from '@proj-airi/inference-sdk/provider-plugin'
+import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
@@ -14,9 +16,6 @@ import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 
 import { i18n } from './modules/i18n'
-
-// The composition root: registers which provider packages this app ships.
-import './providers'
 
 import '@unocss/reset/tailwind.css'
 import 'splitpanes/dist/splitpanes.css'
@@ -37,6 +36,13 @@ import '@fontsource/gugi'
 import '@fontsource/kiwi-maru'
 import '@fontsource/m-plus-rounded-1c'
 import '@fontsource/sniglet'
+
+// Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
+// new provider package needs no change here.
+installProviderPlugins(
+  import.meta.glob('../../../../plugins/provider-*/src/plugin.ts', { eager: true }),
+  createInferenceHost(),
+)
 
 const pinia = createPinia()
 

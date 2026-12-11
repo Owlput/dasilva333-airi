@@ -2,6 +2,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { CommonContentPart, CompletionToolCall, Message, Tool } from '@xsai/shared-chat'
 
 import { sanitizeTools } from '@proj-airi/inference-sdk'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { debug } from '@proj-airi/stage-shared'
 import { generateText } from '@xsai/generate-text'
 import { listModels } from '@xsai/model'
@@ -10,6 +11,7 @@ import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
 import { useAiriCardStore } from './modules/airi-card'
+import { providerProvides } from './providers/derived'
 import { useSettingsChat } from './settings/chat'
 
 export type StreamEvent
@@ -67,15 +69,12 @@ function toTokenCount(value: unknown): number {
 }
 
 /**
- * Aggregates token usage across all completed stream steps.
+ * Aggregate token usage across completed stream steps.
  *
- * NOTICE: We deliberately sum each step's FINAL usage object instead of using
- * `result.totalUsage` from @xsai/stream-text. That library's `pushUsage` adds the
- * `usage` field of EVERY SSE chunk that carries one (node_modules/@xsai/stream-text
- * dist/index.js), so gateways streaming cumulative usage in every chunk (Groq-style)
- * make `totalUsage` grow quadratically. The last usage pushed within a step is the
- * provider's cumulative final — summing those per step stays correct for
- * single-chunk providers, per-chunk cumulative providers, and multi-step tool loops.
+ * - sums each step's FINAL `usage` object, not `result.totalUsage` from @xsai/stream-text
+ * - NOTICE: that library's `pushUsage` adds every SSE chunk's `usage`, so cumulative-usage
+ *   gateways (Groq-style) inflate `totalUsage` quadratically
+ * - the last usage in a step is the provider's cumulative final
  */
 function aggregateStepUsage(steps: Array<{ usage?: unknown }> | undefined | null) {
   let promptTokens = 0
@@ -130,15 +129,13 @@ function aggregateStepUsage(steps: Array<{ usage?: unknown }> | undefined | null
 
 // TODO: proper format for other error messages.
 export function sanitizeMessages(messages: unknown[], options?: { vision?: boolean }): Message[] {
-  // Use JSON snapshotting to completely remove Vue reactivity and ensure cloninability.
-  // This is necessary because @xsai libraries use structuredClone internally.
+  // JSON snapshotting strips Vue reactivity and keeps messages cloneable; the @xsai
+  // libraries use structuredClone internally.
   const rawMessages = JSON.parse(JSON.stringify(toRaw(messages))) as any[]
 
   return rawMessages.map((m: any) => {
-    // NOTICE: We must strictly sanitize the message objects to only include fields
-    // accepted by common LLM APIs (OpenAI, Anthropic, etc.). Extra fields like
-    // "id", "createdAt", or our custom "_discordSource" metadata can cause
-    // 400/502 errors on strict providers like OpenRouter/Phala.
+    // NOTICE: include only fields common LLM APIs accept (OpenAI, Anthropic, ...).
+    // Extra fields like "id" or "_discordSource" cause 400/502 on strict providers.
     const sanitized: any = {
       role: m.role,
       content: m.content ?? '',
@@ -179,8 +176,7 @@ export function sanitizeMessages(messages: unknown[], options?: { vision?: boole
 function combineSystemMessagesIfNeeded(messages: Message[], chatConfig: any, settingsChat: any): Message[] {
   const shouldCombine = settingsChat.combineSystemMessages
     || chatConfig.baseURL?.includes('googleapis.com')
-    || chatConfig.baseURL?.includes('web-llm')
-    || chatConfig.providerId === 'web-llm'
+    || providerProvides(chatConfig.providerId, PROVIDER_SERVICES.singleSystemMessage)
 
   if (!shouldCombine) {
     return messages
@@ -331,10 +327,9 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
       try {
         await options?.onStreamEvent?.(event as StreamEvent)
         if (event && (event as StreamEvent).type === 'finish') {
-          // If we are not waiting for tools, resolve immediately on the first finish event.
-          // Otherwise, we rely on `result.messages.then()` resolving at the very end of all steps,
-          // because buggy endpoints (like Gemini's OpenAI proxy) might erroneously return `stop`
-          // instead of `tool_calls` during the first step of a multi-turn tool interaction.
+          // Without `waitForTools`, resolve on the first finish event. With it, settle via
+          // `result.messages.then()`: Gemini's OpenAI proxy may return `stop` instead of
+          // `tool_calls` on the first step of a multi-turn tool interaction.
           if (!options?.waitForTools)
             resolveOnce()
         }
@@ -372,10 +367,9 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
         abortSignal: options?.abortSignal,
       })
 
-      // We MUST catch all promises returned by streamText to ensure the main promise settles
-      // and to prevent "Uncaught (in promise)" errors if the initial handshake fails (e.g. 429).
-      // We prioritize result.messages for primary settlement, but ensure any step error
-      // that occurs before the first message also triggers a rejection.
+      // Catch every `streamText` promise so the main promise settles and an initial
+      // handshake failure (e.g. 429) is not an unhandled rejection. `result.messages`
+      // settles first; a step error before the first message also rejects.
       void result.messages.then(() => resolveOnce()).catch((err) => {
         rejectOnce(err)
         console.error('Stream messages error:', err)
@@ -562,8 +556,7 @@ export const useLLM = defineStore('llm', () => {
   }
 
   async function discoverToolsCompatibility(_model: string, _chatProvider: ChatProvider, _: Message[], _options?: Omit<StreamOptions, 'supportsTools'>) {
-    // No-op: tool usage is controlled explicitly by user settings / card configuration,
-    // avoiding wasteful probe requests and silent runtime degradation.
+    // No-op: tool usage is controlled by user settings and card configuration.
     return Promise.resolve()
   }
 

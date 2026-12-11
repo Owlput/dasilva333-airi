@@ -1,6 +1,9 @@
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
+
+import { getProviderDefinition, listProviderDefinitions } from './providers/catalog'
 
 export type FacultyName = 'consciousness' | 'speech' | 'hearing' | 'artistry' | 'vision'
 
@@ -27,54 +30,35 @@ export interface GlobalFacultyDefaultsState {
   vision: FacultyConfig
 }
 
-export const FACTORY_SAFE_DEFAULTS: GlobalFacultyDefaultsState = {
+const FACULTIES = ['consciousness', 'speech', 'hearing', 'artistry', 'vision'] as const satisfies ReadonlyArray<FacultyName>
+
+/** Per-faculty failover policy. Provider and model come from `ProviderDefinition.defaults`. */
+const FACULTY_POLICY: Record<FacultyName, Pick<FacultyConfig, 'autoFailover' | 'failoverTriggers' | 'notificationStyle' | 'recoveryIntervalMinutes'>> = {
   consciousness: {
-    primaryProvider: 'mimo',
-    primaryModel: 'mimo-auto',
-    fallbackProvider: 'web-llm',
-    fallbackModel: '',
     autoFailover: true,
     failoverTriggers: ['auth', 'quota', 'server_error', 'timeout'],
     notificationStyle: 'toast',
     recoveryIntervalMinutes: 15,
   },
   speech: {
-    primaryProvider: 'kokoro-local',
-    primaryModel: 'onnx-community/Kokoro-82M-v1.0-ONNX',
-    primaryVoiceId: 'af_heart', // Warm, conversational general female catch-all voice
-    fallbackProvider: 'web-speech-api',
-    fallbackModel: '',
-    fallbackVoiceId: '',
     autoFailover: true,
     failoverTriggers: ['server_error', 'timeout'],
     notificationStyle: 'toast',
     recoveryIntervalMinutes: 0,
   },
   hearing: {
-    primaryProvider: 'whisper-local',
-    primaryModel: 'openai/whisper-tiny',
-    fallbackProvider: 'web-speech-api',
-    fallbackModel: '',
     autoFailover: true,
     failoverTriggers: ['server_error', 'timeout'],
     notificationStyle: 'toast',
     recoveryIntervalMinutes: 0,
   },
   artistry: {
-    primaryProvider: 'pollinations',
-    primaryModel: '', // Free Auto Router (no &model= param, 100% free zero-key unauthenticated tier)
-    fallbackProvider: 'comfyui',
-    fallbackModel: '',
     autoFailover: true,
     failoverTriggers: ['server_error', 'timeout'],
     notificationStyle: 'toast',
     recoveryIntervalMinutes: 15,
   },
   vision: {
-    primaryProvider: 'moondream-local',
-    primaryModel: 'Xenova/moondream2',
-    fallbackProvider: '',
-    fallbackModel: '',
     autoFailover: false,
     failoverTriggers: [],
     notificationStyle: 'toast',
@@ -82,8 +66,59 @@ export const FACTORY_SAFE_DEFAULTS: GlobalFacultyDefaultsState = {
   },
 }
 
+/** The lowest-`order` provider declaring `role` for `faculty`, or `''`. */
+function declaredProvider(faculty: FacultyName, role: 'primaryFor' | 'fallbackFor'): string {
+  const declared = listProviderDefinitions()
+    .filter(definition => definition.defaults?.[role]?.includes(faculty) ?? false)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+  return declared[0]?.id ?? ''
+}
+
+/**
+ * Model and voice from `defaults`, else from the form field defaults (which may be
+ * device-dependent, e.g. Kokoro's quantization).
+ */
+function providerConfig(providerId: string): { model: string, voice?: string } {
+  const definition = getProviderDefinition(providerId)
+  if (!definition)
+    return { model: '' }
+  const fromFields = defaultsFromFields(definition.fields)
+  return {
+    model: definition.defaults?.model ?? String(fromFields.model ?? ''),
+    voice: definition.defaults?.voice,
+  }
+}
+
+function facultyConfig(faculty: FacultyName): FacultyConfig {
+  const primaryProvider = declaredProvider(faculty, 'primaryFor')
+  const fallbackProvider = declaredProvider(faculty, 'fallbackFor')
+  const primary = providerConfig(primaryProvider)
+  const fallback = providerConfig(fallbackProvider)
+
+  return {
+    primaryProvider,
+    primaryModel: primary.model,
+    ...(primary.voice !== undefined ? { primaryVoiceId: primary.voice } : {}),
+    fallbackProvider,
+    fallbackModel: fallback.model,
+    ...(fallback.voice !== undefined ? { fallbackVoiceId: fallback.voice } : {}),
+    ...FACULTY_POLICY[faculty],
+  }
+}
+
+/** Factory config per faculty, read from the catalogue at call time. */
+export function factorySafeDefaults(): GlobalFacultyDefaultsState {
+  return {
+    consciousness: facultyConfig('consciousness'),
+    speech: facultyConfig('speech'),
+    hearing: facultyConfig('hearing'),
+    artistry: facultyConfig('artistry'),
+    vision: facultyConfig('vision'),
+  }
+}
+
 function getInitialStateWithMigration(): GlobalFacultyDefaultsState {
-  const base = JSON.parse(JSON.stringify(FACTORY_SAFE_DEFAULTS)) as GlobalFacultyDefaultsState
+  const base = factorySafeDefaults()
 
   if (typeof window === 'undefined')
     return base
@@ -278,28 +313,30 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
   }
 
   function resetToFactorySafe() {
-    defaults.value = JSON.parse(JSON.stringify(FACTORY_SAFE_DEFAULTS))
-    for (const faculty of Object.keys(FACTORY_SAFE_DEFAULTS) as FacultyName[]) {
+    const factory = factorySafeDefaults()
+    defaults.value = factory
+    for (const faculty of FACULTIES) {
       syncLegacyKeys(
         faculty,
-        FACTORY_SAFE_DEFAULTS[faculty].primaryProvider,
-        FACTORY_SAFE_DEFAULTS[faculty].primaryModel,
+        factory[faculty].primaryProvider,
+        factory[faculty].primaryModel,
       )
     }
   }
 
   function resetFaculty(faculty: FacultyName) {
-    if (!FACTORY_SAFE_DEFAULTS[faculty])
+    const factory = factorySafeDefaults()[faculty]
+    if (!factory)
       return
 
     defaults.value = {
       ...defaults.value,
-      [faculty]: { ...FACTORY_SAFE_DEFAULTS[faculty] },
+      [faculty]: factory,
     }
     syncLegacyKeys(
       faculty,
-      FACTORY_SAFE_DEFAULTS[faculty].primaryProvider,
-      FACTORY_SAFE_DEFAULTS[faculty].primaryModel,
+      factory.primaryProvider,
+      factory.primaryModel,
     )
   }
 
@@ -320,11 +357,23 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
       }
     }
 
-    const conf = defaults.value[faculty] || FACTORY_SAFE_DEFAULTS[faculty]
+    // Stored config first; the catalogue when the store has not been seeded yet or
+    // names a provider this build no longer ships.
+    const stored = defaults.value[faculty]
+    if (stored?.primaryProvider && getProviderDefinition(stored.primaryProvider)) {
+      return {
+        provider: stored.primaryProvider,
+        model: stored.primaryModel,
+        voiceId: stored.primaryVoiceId,
+        isFallback: false,
+      }
+    }
+
+    const factory = factorySafeDefaults()[faculty]
     return {
-      provider: conf.primaryProvider,
-      model: conf.primaryModel,
-      voiceId: conf.primaryVoiceId,
+      provider: factory.primaryProvider,
+      model: factory.primaryModel,
+      voiceId: factory.primaryVoiceId,
       isFallback: false,
     }
   }

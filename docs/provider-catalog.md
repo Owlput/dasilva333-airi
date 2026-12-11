@@ -14,8 +14,8 @@ The AIRI provider subsystem is organized across four distinct layers:
    Deep domain registries for Speech (TTS), Transcription (STT), Local WebGPU/WASM engines, and Self-Hosted endpoints.
 3. **Settings Pages & Additional Modalities (`packages/stage-pages/src/pages/settings/providers/*`)**
    User interface routing and block composition for Chat, Speech, Transcription, Artistry, Vision, Motion, and Cloud Storage.
-4. **On-Device Model Cache Oversight (`packages/stage-ui/src/components/scenarios/settings/ModelCacheManager.vue`)**
-   Live cache management widget inspecting weights across Apple CoreML / ANE, Browser OPFS, CacheStorage, and Transformers.js / ONNX.
+4. **On-Device Model Cache Oversight (`packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue`)**
+   Cache index at the bottom of Settings > Inference Providers: one row per storage scope, each linking to the provider that owns it. Per-model removal happens on the provider's own page (`provider-cache-section.vue`).
 
 ---
 
@@ -159,7 +159,9 @@ The AIRI provider subsystem is organized across four distinct layers:
 
 ## 9. On-Device Model Cache Oversight (Local Models Registry)
 
-Managed by [`ModelCacheManager.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/components/scenarios/settings/ModelCacheManager.vue) at the bottom of **Settings > Inference Providers**.
+Managed by [`model-cache-manager.vue`](packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue) at the bottom of **Settings > Inference Providers**.
+
+The panel draws **one row per registered `ModelStore`** (`listModelStores()`), not one row per model name: a store is the only thing that knows where a platform keeps weights, so it is the only thing that can report a size. Each row names the providers that declare it (`ProviderDefinition.cache.store`, inverted over the catalogue) and links to their settings pages; that page — [`provider-cache-section.vue`](packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue) — lists the provider's own `listModels` with each model's cached state and a remove action, because only the provider knows which model id maps to which bytes (`cache.key`). The panel's only write is the scope no provider declares: it asks before deleting the files, since nothing else can free them. The tables below are therefore a *model inventory*, not the panel's data source. To add a scope, register it in [`packages/stage-ui/src/libs/inference/stores.ts`](packages/stage-ui/src/libs/inference/stores.ts) (or from the plugin that owns the bytes) with no provider names; a provider claims it with `cache: { store: '<id>' }` and the panel links the two with no UI change.
 
 ### 9.1 LLMs & Language Models
 | Model Identifier | Display Name | Runtime / Target | Storage Backend | Purpose |
@@ -195,6 +197,11 @@ Managed by [`ModelCacheManager.vue`](file:///Users/richardpinedo/Projects.nosync
 | `dasilva333/flowmdm-onnx` | FlowMDM Motion Denoiser | WebGPU | CacheStorage (`transformers-cache`) | 100-step generative diffusion Text-to-VRMA gesture synthesizer |
 | `Xenova/clip-vit-base-patch32` | CLIP Motion & Text Encoder | Transformers.js | CacheStorage (`transformers-cache`) | Semantic motion matching & Attention Ecology text embedder |
 
+**Scope, not model, is the unit the UI can free.** `flowmdm`, `clip`, `modnet` and the
+Needle asset are engine dependencies rather than provider models: the provider pages
+never list them, so per-model removal cannot reach them. Only a scope-level clear
+does — which the panel offers just for a scope that declares no provider.
+
 ---
 
 ## 10. Key Implementation Paths
@@ -202,7 +209,8 @@ Managed by [`ModelCacheManager.vue`](file:///Users/richardpinedo/Projects.nosync
 | Component / Layer | Source Path | Description |
 | :--- | :--- | :--- |
 | **Settings UI Root** | [`packages/stage-pages/src/pages/settings/providers/index.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-pages/src/pages/settings/providers/index.vue) | Main provider grid, filters, tab recommendations, and Model Cache Oversight mounting |
-| **Model Cache Widget** | [`packages/stage-ui/src/components/scenarios/settings/ModelCacheManager.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/components/scenarios/settings/ModelCacheManager.vue) | UI component for inspecting and clearing on-device neural weight storage |
+| **Model Cache Widget** | [`packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue`](packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue) | One row per registered model store: measured size, links to the providers it serves, and a delete prompt for a scope no provider claims |
+| **Provider Model Cache** | [`packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue`](packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue) | On each provider page: its models with cached state, per-model remove, and a download when the store can fetch |
 | **Inference Constants** | [`packages/inference-sdk/src/constants.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/inference-sdk/src/constants.ts) | Model IDs, HuggingFace repos, timeouts, VRAM budgets, and catalog specs |
 | **Cache Utilities** | [`packages/stage-ui/src/libs/inference/cache-utils.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/libs/inference/cache-utils.ts) | Size calculation and cache-clearing logic for OPFS, CacheStorage, and Native CoreML |
 | **Provider Store** | [`packages/stage-ui/src/stores/providers.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/stores/providers.ts) | Pinia store managing active instances, persistence, validation, and credentials |

@@ -1,4 +1,5 @@
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { ProgressInfo } from '@xsai-transformers/shared/types'
 
@@ -8,19 +9,22 @@ import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 import { getMoondreamProvider } from '@proj-airi/inference-transformers/moondream/client'
 import { isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
 
-const moondreamConfigSchema = z.object({
-  // The engine runs one repo; the catalog is closed at it.
-  model: z
-    .string()
-    .default('Xenova/moondream2'),
-})
+export interface MoondreamConfig {
+  model?: string
+}
 
-type MoondreamConfig = z.input<typeof moondreamConfigSchema>
+const moondreamFields = {
+  // The engine runs one repo; the catalog is closed at it.
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.moondream-local.fields.field.model.label',
+    default: 'Xenova/moondream2',
+  },
+} satisfies ProviderFormFields<MoondreamConfig>
 
 interface OpenAIChatBody {
   messages?: Array<{ role: string, content: unknown }>
@@ -83,11 +87,9 @@ function toProgressInfo(progress: ProgressPayload): ProgressInfo {
 }
 
 /**
- * Local Moondream2 Vision-Language Model (VLM) Chat Provider.
- *
- * Implements the ChatProvider interface with an in-browser fetch mock
- * intercepting /chat/completions so that the chat store and useLLM
- * can dispatch multimodal vision requests directly to on-device Moondream2.
+ * Local Moondream2 vision-language chat provider. Its in-browser `fetch` mock
+ * intercepts `/chat/completions`, so the chat store and `useLLM` dispatch multimodal
+ * requests to on-device Moondream2.
  */
 export function createMoondreamChatProvider(config: MoondreamConfig = {}): MoondreamChatProvider {
   const defaultModelId = config.model || 'Xenova/moondream2'
@@ -207,7 +209,12 @@ export const providerMoondreamLocal = defineProvider<MoondreamConfig>({
   requiresCredentials: false,
   isAvailableBy: () => isWebGPUSupported(),
 
-  createProviderConfig: () => moondreamConfigSchema,
+  fields: moondreamFields,
+
+  defaults: { primaryFor: ['vision'] },
+
+  /** The weights land in the shared transformers.js scope, keyed by repo id. */
+  cache: { store: 'transformers' },
 
   createProvider(config) {
     return createMoondreamChatProvider(config) as unknown as ProviderInstance

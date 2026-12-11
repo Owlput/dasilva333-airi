@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 
 import { convertProviderDefinitionToMetadata } from './converters'
 
@@ -18,10 +17,10 @@ describe('providers converters', () => {
       nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
       description: 'test',
       descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
-      createProviderConfig: () => z.object({
-        apiKey: z.string(),
-        baseUrl: z.string().optional().default('https://example.com/v1/'),
-      }),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+        baseUrl: { control: 'text', labelKey: 'baseUrl', default: 'https://example.com/v1/' },
+      },
       createProvider: () => ({}) as any,
     } as any
 
@@ -40,9 +39,9 @@ describe('providers converters', () => {
       nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
       description: 'test',
       descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
-      createProviderConfig: () => z.object({
-        apiKey: z.string().optional(),
-      }),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+      },
       createProvider: () => ({}) as any,
       capabilities: {
         speech: {
@@ -67,10 +66,10 @@ describe('providers converters', () => {
       nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
       description: 'test',
       descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
-      createProviderConfig: () => z.object({
-        apiKey: z.string(),
-        baseUrl: z.string().optional().default('https://example.com/v1/'),
-      }),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+        baseUrl: { control: 'text', labelKey: 'baseUrl', default: 'https://example.com/v1/' },
+      },
       createProvider: () => ({
         model: () => ({ baseURL: 'https://example.com/v1/', apiKey: 'k' }),
       }),
@@ -106,10 +105,10 @@ describe('providers converters', () => {
       nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
       description: 'test',
       descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
-      createProviderConfig: () => z.object({
-        apiKey: z.string(),
-        baseUrl: z.string().optional().default('https://example.com/v1/'),
-      }),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+        baseUrl: { control: 'text', labelKey: 'baseUrl', default: 'https://example.com/v1/' },
+      },
       createProvider: () => ({
         model: () => ({ baseURL: 'https://example.com/v1/', apiKey: 'k' }),
       }),
@@ -142,10 +141,10 @@ describe('providers converters', () => {
       nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
       description: 'test',
       descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
-      createProviderConfig: () => z.object({
-        apiKey: z.string(),
-        baseUrl: z.string().optional().default('https://integrate.api.nvidia.com/v1/'),
-      }),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+        baseUrl: { control: 'text', labelKey: 'baseUrl', default: 'https://integrate.api.nvidia.com/v1/' },
+      },
       createProvider: (cfg: any) => {
         capturedConfig = cfg
         return {
@@ -173,10 +172,10 @@ describe('providers converters', () => {
       nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
       description: 'test',
       descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
-      createProviderConfig: () => z.object({
-        apiKey: z.string(),
-        baseUrl: z.string().optional().default('https://opencode.ai/zen/go/v1/'),
-      }),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+        baseUrl: { control: 'text', labelKey: 'baseUrl', default: 'https://opencode.ai/zen/go/v1/' },
+      },
       extraMethods: {
         listModels: async () => [
           { id: 'deepseek-v4-flash-vision-exp', name: 'DeepSeek Vision' },

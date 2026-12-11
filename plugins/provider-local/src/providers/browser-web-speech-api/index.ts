@@ -1,10 +1,10 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { StreamTranscriptionDelta, StreamTranscriptionResult } from '@xsai/stream-transcription'
 
 import type { ModelInfo } from '../../types'
 
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 
@@ -46,32 +46,39 @@ export interface WebSpeechAPIExtraOptions {
   onError?: (errorMessage: string) => void
 }
 
-const browserWebSpeechAPIConfigSchema = z.object({
-  language: z
-    .string()
-    .optional()
-    .default('en-US'),
-  continuous: z
-    .boolean()
-    .optional()
-    .default(true),
-  interimResults: z
-    .boolean()
-    .optional()
-    .default(true),
-  maxAlternatives: z
-    .number()
-    .optional()
-    .default(1),
-})
+export interface BrowserWebSpeechAPIConfig {
+  language?: string
+  continuous?: boolean
+  interimResults?: boolean
+  maxAlternatives?: number
+}
 
-type BrowserWebSpeechAPIConfig = z.input<typeof browserWebSpeechAPIConfigSchema>
+const browserWebSpeechAPIFields = {
+  language: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.browser-web-speech-api.fields.field.language.label',
+    default: 'en-US',
+  },
+  continuous: {
+    control: 'checkbox',
+    labelKey: 'settings.pages.providers.provider.browser-web-speech-api.fields.field.continuous.label',
+    default: true,
+  },
+  interimResults: {
+    control: 'checkbox',
+    labelKey: 'settings.pages.providers.provider.browser-web-speech-api.fields.field.interim-results.label',
+    default: true,
+  },
+  maxAlternatives: {
+    control: 'number',
+    labelKey: 'settings.pages.providers.provider.browser-web-speech-api.fields.field.max-alternatives.label',
+    default: 1,
+  },
+} satisfies ProviderFormFields<BrowserWebSpeechAPIConfig>
 
 /**
  * Whether this realm exposes the Web Speech API's speech recognition entry point.
- *
- * The API is a browser global, so absence here means "no implementation to talk to",
- * not "not configured" — there is no server-side or Electron fallback.
+ * A browser global: absence means there is no implementation, not "not configured".
  */
 function hasSpeechRecognition(): boolean {
   return typeof window !== 'undefined'
@@ -79,16 +86,9 @@ function hasSpeechRecognition(): boolean {
 }
 
 /**
- * Web Speech API Speech Recognition provider
- *
- * This is a free, browser-native STT solution that requires no API keys.
- * Available in Chrome, Edge, Safari, and other Chromium-based browsers.
- *
- * Limitations:
- * - Only works in browser contexts (Electron renderer, web browsers)
- * - Requires user permission for microphone access
- * - Language support depends on browser implementation
- * - Not available in Node.js or Tauri main process
+ * Web Speech API speech recognition provider.
+ * - Browser-only (Chrome, Edge, Safari, Chromium); unavailable in Node and Electron.
+ * - Needs microphone permission; language support depends on the browser.
  */
 export function createWebSpeechAPIProvider(): TranscriptionProviderWithExtraOptions<string, WebSpeechAPIExtraOptions> {
   // Check if Web Speech API is available
@@ -104,11 +104,8 @@ export function createWebSpeechAPIProvider(): TranscriptionProviderWithExtraOpti
         baseURL: 'about:blank', // Web Speech API doesn't use HTTP endpoints
         model: model || 'web-speech-api',
         fetch: async (_request: RequestInfo | URL, _init?: RequestInit) => {
-          // Web Speech API does not support file-based transcription - it only supports live streaming
-          // Check if a file is provided in the request body and reject it
+          // Live streaming only: no file-based transcription, so reject any request body.
           if (_init?.body) {
-            // If body is FormData, it likely contains a file
-            // If body is a Blob/File, it's definitely a file
             const body = _init.body
             if (body instanceof FormData || body instanceof Blob || body instanceof File) {
               const error = new Error('Web Speech API does not support file-based transcription. It only supports live streaming from a MediaStream. Please use the streaming transcription API or select a different provider that supports file-based transcription.')
@@ -193,13 +190,9 @@ export function createWebSpeechAPIProvider(): TranscriptionProviderWithExtraOpti
 }
 
 /**
- * Stream transcription using Web Speech API with MediaStream
- * This is designed to work with the existing hearing pipeline
- *
- * Nothing in here surfaces UI: every failure is delivered as a rejected `text`
- * promise plus an error on both streams (and `onError` when the caller passes it), so
- * the caller owns the toast. The messages are kept verbatim from the settings-page
- * version that raised them, so a host can show the same copy.
+ * Stream transcription over a live `MediaStream`, for the hearing pipeline.
+ * Surfaces no UI: a failure rejects `text` and errors both streams (and `onError`);
+ * the caller owns the toast.
  */
 export function streamWebSpeechAPITranscription(
   _mediaStream: MediaStream,
@@ -468,16 +461,9 @@ export function streamWebSpeechAPITranscription(
 }
 
 /**
- * Web Speech API (browser dictation).
- *
- * The recognition engine is the operating system's, reached through a browser global,
- * so there is nothing to configure and nothing to download — but also nothing to talk
- * to outside a browser: `isAvailableBy` refuses Node and Electron even though Electron
- * is Chromium, because the API depends on vendor-embedded keys those builds lack.
- *
- * It is the one local transcription entry that streams: results arrive as interim and
- * final deltas from a live microphone, so it declares streaming input and output and
- * no buffered `generateOutput`.
+ * Web Speech API (browser dictation): the OS recognition engine via a browser global.
+ * Nothing to configure or download; `isAvailableBy` refuses Node and Electron, which
+ * lack the vendor-embedded keys. Streams deltas; no buffered `generateOutput`.
  */
 export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPIConfig>({
   id: 'browser-web-speech-api',
@@ -490,13 +476,10 @@ export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPICon
   requiresCredentials: false,
 
   isAvailableBy: async () => {
-    // Web Speech API is only available in browser contexts, NOT in Electron
-    // Even though Electron uses Chromium, Web Speech API requires Google's embedded API keys
-    // which are not available in Electron, causing it to fail at runtime
+    // Browser contexts only: Electron's Chromium lacks the vendor-embedded API keys.
     if (typeof window === 'undefined')
       return false
 
-    // Explicitly exclude Electron - Web Speech API doesn't work there
     if (isStageTamagotchi())
       return false
 
@@ -504,9 +487,11 @@ export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPICon
     return hasSpeechRecognition()
   },
 
-  // The config form: four pre-filled recognition options, none localized below
-  // because the old registry entry gave these fields no i18n keys.
-  createProviderConfig: () => browserWebSpeechAPIConfigSchema,
+  // The config form: four pre-filled recognition options.
+  fields: browserWebSpeechAPIFields,
+
+  /** Fallback for both speech and hearing. */
+  defaults: { fallbackFor: ['speech', 'hearing'] },
 
   createProvider() {
     // Web Speech API needs no config; the options are applied per recognition call.
@@ -533,8 +518,8 @@ export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPICon
       id: 'browser-web-speech-api:check-config',
       name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
       validator: () => {
-        // No credentials to check: the only precondition is browser support, so an
-        // available runtime auto-configures.
+        // No credentials: browser support is the only precondition, so an available
+        // runtime auto-configures.
         if (!hasSpeechRecognition()) {
           return {
             errors: [{ error: new Error('Web Speech API is not available. It requires a browser context with SpeechRecognition support (Chrome, Edge, Safari).') }],

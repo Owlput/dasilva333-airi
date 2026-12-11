@@ -1,50 +1,89 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 import type { VoicevoxSynthesisParameters } from '../voicevox/engine'
 
-import { z } from 'zod'
-
+import { baseUrlField, speechFieldKey } from '../../fields'
 import { defineProvider } from '../registry'
 import { fetchEngineVersion, fetchSpeakers, synthesizeSpeech } from '../voicevox/engine'
 
 const defaultBaseUrl = 'http://localhost:10101/'
 
 /**
- * AivisSpeech is a VOICEVOX-compatible engine, so it drives the same HTTP contract from
- * `../voicevox/engine` (audio_query -> synthesis) and only differs in host, port and the
- * voice catalog it reports.
+ * The engine's synthesis scales, flat. The form draws one control per config variable,
+ * so the four scales are declared individually and `createProvider` re-nests them.
  */
-const voiceSettingsSchema = z.object({
-  intonation: z
-    .number()
-    .default(1),
-  pitch: z
-    .number()
-    .default(0),
-  speed: z
-    .number()
-    .default(1),
-  volume: z
-    .number()
-    .default(1),
-})
+export interface AivisSpeechConfig {
+  baseUrl?: string
+  intonation?: number
+  pitch?: number
+  speed?: number
+  volume?: number
+}
 
-const aivisSpeechConfigSchema = z.object({
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-  voiceSettings: voiceSettingsSchema
-    .default({ intonation: 1, pitch: 0, speed: 1, volume: 1 }),
-})
-
-type AivisSpeechConfig = z.input<typeof aivisSpeechConfigSchema>
+const aivisSpeechFields = {
+  baseUrl: baseUrlField(defaultBaseUrl),
+  intonation: {
+    control: 'range',
+    labelKey: `${speechFieldKey('intonation')}.label`,
+    descriptionKey: `${speechFieldKey('intonation')}.description`,
+    min: 0,
+    max: 2,
+    step: 0.05,
+    default: 1,
+    section: 'advanced',
+  },
+  pitch: {
+    control: 'range',
+    labelKey: `${speechFieldKey('pitch')}.label`,
+    descriptionKey: `${speechFieldKey('pitch')}.description`,
+    min: -0.15,
+    max: 0.15,
+    step: 0.01,
+    default: 0,
+    section: 'advanced',
+  },
+  speed: {
+    control: 'range',
+    labelKey: `${speechFieldKey('speed')}.label`,
+    descriptionKey: `${speechFieldKey('speed')}.description`,
+    min: 0.5,
+    max: 2,
+    step: 0.05,
+    default: 1,
+    section: 'advanced',
+  },
+  volume: {
+    control: 'range',
+    labelKey: `${speechFieldKey('volume')}.label`,
+    descriptionKey: `${speechFieldKey('volume')}.description`,
+    min: 0,
+    max: 2,
+    step: 0.05,
+    default: 1,
+    section: 'advanced',
+  },
+} satisfies ProviderFormFields<AivisSpeechConfig>
 
 function resolveBaseUrl(config: AivisSpeechConfig): string {
   return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
 }
 
+function resolveSynthesisParameters(config: AivisSpeechConfig): VoicevoxSynthesisParameters {
+  return {
+    intonation: config.intonation ?? 1,
+    pitch: config.pitch ?? 0,
+    speed: config.speed ?? 1,
+    volume: config.volume ?? 1,
+  }
+}
+
+/**
+ * AivisSpeech is a VOICEVOX-compatible engine, so it drives the same HTTP contract from
+ * `../voicevox/engine` (audio_query -> synthesis) and only differs in host, port and the
+ * voice catalog it reports.
+ */
 export const providerAivisSpeech = defineProvider<AivisSpeechConfig>({
   id: 'aivis-speech',
   name: 'AivisSpeech',
@@ -55,21 +94,11 @@ export const providerAivisSpeech = defineProvider<AivisSpeechConfig>({
   icon: 'i-lobe-icons:speaker',
   requiresCredentials: false,
 
-  createProviderConfig: ({ t }) => aivisSpeechConfigSchema.extend({
-    baseUrl: aivisSpeechConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-    // The synthesis scales are a nested object with no i18n keys of its own; the field
-    // stays in the advanced section so it does not sit among the connection settings.
-    voiceSettings: aivisSpeechConfigSchema.shape.voiceSettings.meta({
-      section: 'advanced',
-    }),
-  }),
+  fields: aivisSpeechFields,
 
   createProvider(config) {
     const baseUrl = resolveBaseUrl(config)
+    const parameters = resolveSynthesisParameters(config)
 
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
       speech: () => ({
@@ -88,7 +117,7 @@ export const providerAivisSpeech = defineProvider<AivisSpeechConfig>({
           const wav = await synthesizeSpeech(
             baseUrl,
             {
-              parameters: config.voiceSettings as undefined | VoicevoxSynthesisParameters,
+              parameters,
               styleId: body.voice,
               text: body.input ?? '',
             },

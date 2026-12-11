@@ -1,33 +1,11 @@
-import type { ProviderDefinition } from '../../types'
-
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerSpeechNoop } from './index'
 
-const mockT = (key: string) => key
-
-/**
- * The catalogue's own default derivation: parse each shape field with no input, so a
- * field becomes a default exactly when its schema declares one.
- */
-function schemaDefaults(definition: ProviderDefinition): Record<string, unknown> {
-  const schema = definition.createProviderConfig({ t: mockT }) as unknown as {
-    shape: Record<string, { safeParse: (input: unknown) => { success: boolean, data?: unknown } }>
-  }
-
-  const defaults: Record<string, unknown> = {}
-  for (const [key, field] of Object.entries(schema.shape)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
-}
-
 describe('providerSpeechNoop', () => {
   it('declares no config fields, so it has no defaults', () => {
-    expect(schemaDefaults(providerSpeechNoop)).toEqual({})
+    expect(defaultsFromFields(providerSpeechNoop.fields!)).toEqual({})
   })
 
   it('creates a provider whose speech surface has no engine behind it', async () => {

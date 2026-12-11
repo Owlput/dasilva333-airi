@@ -1,23 +1,12 @@
 /**
- * Local engine directory: the providers this package registers with the SDK, plus
- * the local capabilities the app wires into `@proj-airi/stage-ui/libs/inference/host`.
+ * Local engine directory: the engines behind the local provider definitions.
  *
- * Usage, from the app's composition root (`apps/<app>/src/providers.ts`):
+ * - `registerLocalEngines()` — registers every engine; called once by `plugin.ts`
+ * - `configureInferenceHost({ ... })` — wires the capabilities this module exports
+ * - `resolveProvider('kokoro')` — resolves an engine by manifest id
  *
- * ```ts
- * registerLocalEngines()
- * configureInferenceHost({ streamInputTranscription, ... })
- * ```
- *
- * After `registerLocalEngines()`, any module resolves an engine by manifest id:
- *
- * ```ts
- * const engine = await resolveProvider('kokoro')
- * ```
- *
- * Registration is data only — a manifest and a loader. No worker is spawned until
- * the first `resolveProvider` call. Loaders return the engine plugin's own
- * singletons, so one registration means one instance means one worker.
+ * Registration is data only (manifest plus loader); the worker spawns on first resolve.
+ * Loaders return the plugin singletons, so one registration is one instance.
  */
 
 import type { ProviderRegistration } from '@proj-airi/inference-sdk/provider-contract'
@@ -26,6 +15,7 @@ import { getKokoroProvider, KOKORO_PROVIDER_MANIFEST } from '@proj-airi/inferenc
 import { getNeedleProvider, NEEDLE_PROVIDER_MANIFEST } from '@proj-airi/inference-needle/needle/client'
 import { FLOWMDM_PROVIDER_MANIFEST, getFlowMdmProvider } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { getLayaProvider, LAYA_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/laya/client'
+import { registerLayaStore } from '@proj-airi/inference-onnxruntime/laya/store'
 import { MOSS_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/moss/client'
 import { POCKET_TTS_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
 import { registerProviders } from '@proj-airi/inference-sdk/provider-contract'
@@ -42,8 +32,8 @@ import { getMossProvider } from './audio/moss'
 import { getPocketTtsProvider } from './audio/pocket'
 import { getVisionProvider } from './providers/blip-local'
 
-// Background removal ships a factory and no getter; this module holds its one
-// instance so the registration and the devtools page share it.
+// Background removal exports a factory, not a getter; this module holds the one
+// instance shared by the registration and the devtools page.
 let backgroundRemoval: ReturnType<typeof createBackgroundRemovalProvider> | null = null
 
 function getBackgroundRemovalProvider(): ReturnType<typeof createBackgroundRemovalProvider> {
@@ -78,6 +68,8 @@ export const LOCAL_ENGINE_REGISTRATIONS: ReadonlyArray<ProviderRegistration> = [
 /** Register every local engine with the SDK directory. Idempotent. */
 export function registerLocalEngines(): void {
   registerProviders(LOCAL_ENGINE_REGISTRATIONS)
+  // Laya's cache download is offered by a settings page, so its store is registered here.
+  registerLayaStore()
 }
 
 /**
@@ -86,8 +78,8 @@ export function registerLocalEngines(): void {
  */
 export { streamWebSpeechAPITranscription } from './providers/browser-web-speech-api'
 
-/** The embedding worker the app's memory index runs through, and its status sink. */
-export { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference-transformers/embeddings'
-
 /** FlowMDM motion features → a `.vrma` clip. `(features, seqLen?, onLog?) => Uint8Array`. */
 export { exportFlowMDMToVRMA } from '@proj-airi/inference-onnxruntime/flowmdm'
+
+/** The embedding worker the app's memory index runs through, and its status sink. */
+export { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference-transformers/embeddings'

@@ -1,8 +1,10 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
@@ -16,16 +18,15 @@ const gpt4oMiniVoiceIds = ['ballad', 'verse', 'marin', 'cedar']
 const tts1CompatibleModels = ['tts-1', 'tts-1-hd', 'gpt-4o-mini-tts', 'gpt-4o-mini-tts-2025-12-15']
 const gpt4oMiniCompatibleModels = ['gpt-4o-mini-tts', 'gpt-4o-mini-tts-2025-12-15']
 
-const openAIAudioSpeechConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface OpenAIAudioSpeechConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type OpenAIAudioSpeechConfig = z.input<typeof openAIAudioSpeechConfigSchema>
+const openAIAudioSpeechFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<OpenAIAudioSpeechConfig>
 
 function resolveBaseUrl(config: OpenAIAudioSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
@@ -56,19 +57,7 @@ export const providerOpenAIAudioSpeech = defineProvider<OpenAIAudioSpeechConfig>
     consoleUrl: 'https://platform.openai.com/api-keys',
   }),
 
-  createProviderConfig: ({ t }) => openAIAudioSpeechConfigSchema.extend({
-    apiKey: openAIAudioSpeechConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openAIAudioSpeechConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: openAIAudioSpeechFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
@@ -117,9 +106,8 @@ export const providerOpenAIAudioSpeech = defineProvider<OpenAIAudioSpeechConfig>
   },
 
   validationRequiredWhen: config => !!config.apiKey?.trim(),
-  // The app-shaped metadata asked for a speech ping here; the package has no
-  // speech-synthesis check, so the nearest equivalent — an HTTP probe of the base URL —
-  // is what runs. It still fails for a wrong key or an unreachable host.
+  // No speech-synthesis check exists here: validation runs an HTTP probe of the base URL,
+  // which still fails for a wrong key or an unreachable host.
   validators: {
     ...createOpenAICompatibleValidators({
       checks: ['connectivity'],

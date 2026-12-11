@@ -1,27 +1,25 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createOllama } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { baseUrlField, headersField } from '../../fields'
 import { defineProvider } from '../registry'
 
 /**
- * vLLM speaks the OpenAI-compatible chat protocol on a server the user runs, so the
- * only thing to configure is where it listens.
- *
- * The client is `createOllama` rather than `createOpenAI` because vLLM is served
- * through the same local-endpoint conventions the app already uses for Ollama; the
- * historical behaviour is preserved deliberately.
+ * vLLM's OpenAI-compatible chat endpoint. `baseUrl` is the required variable; the
+ * client is `createOllama`, which follows the same local-endpoint conventions.
  */
-const vllmConfigSchema = z.object({
-  baseUrl: z
-    .string('Base URL'),
-  headers: z
-    .record(z.string(), z.string())
-    .optional(),
-})
+export interface VllmConfig {
+  baseUrl?: string
+  headers?: Record<string, string>
+}
 
-type VllmConfig = z.input<typeof vllmConfigSchema>
+const vllmFields = {
+  baseUrl: baseUrlField(),
+  headers: headersField,
+} satisfies ProviderFormFields<VllmConfig>
 
 export const providerVllm = defineProvider<VllmConfig>({
   id: 'vllm',
@@ -36,13 +34,7 @@ export const providerVllm = defineProvider<VllmConfig>({
     deployment: 'local',
   }),
 
-  createProviderConfig: ({ t }) => vllmConfigSchema.extend({
-    baseUrl: vllmConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: vllmFields,
 
   createProvider(config) {
     const baseUrl = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''

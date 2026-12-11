@@ -10,7 +10,7 @@ import { computed, ref, watch } from 'vue'
 
 import { useOnboardingStore } from '../onboarding'
 import { useProvidersStore } from '../providers'
-import { getInferenceHostCapabilities } from '../../libs/inference/host'
+import { getProviderDefinition } from '../providers/catalog'
 
 export interface StreamTranscriptionFileInputOptions extends Omit<XSAIStreamTranscriptionOptions, 'file' | 'fileName'> {
   file: Blob
@@ -38,11 +38,12 @@ interface HearingTranscriptionInvokeOptions {
 }
 
 /**
- * Streaming transports for providers that hold their own socket, keyed by provider
- * id. Supplied by the composition root (`libs/inference/host.ts`). Web Speech API is
- * absent: it is handled in `transcribeForMediaStream`, whose input is a MediaStream.
- */function streamTranscriptionExecutors(): Record<string, StreamTranscription> {
-  return (getInferenceHostCapabilities().streamTranscriptionExecutors ?? {}) as Record<string, StreamTranscription>
+ * The provider's own streaming transport, if it declares one
+ * (`ProviderDefinition.streamTranscription`); Web Speech API is handled in
+ * `transcribeForMediaStream`.
+ */
+function streamTranscriptionExecutor(providerId: string): StreamTranscription | undefined {
+  return getProviderDefinition(providerId)?.streamTranscription as StreamTranscription | undefined
 }
 
 export const useHearingStore = defineStore('hearing-store', () => {
@@ -105,8 +106,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
     if (!activeTranscriptionProvider.value)
       return false
 
-    // Web Speech API doesn't strictly need a model selected (it has a default)
-    // but we still check to maintain consistency
+    // Web Speech API has a default model, but readiness still requires the provider.
     if (activeTranscriptionProvider.value === 'browser-web-speech-api') {
       return true // Web Speech API is ready if provider is selected and available
     }
@@ -152,7 +152,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
       hasStream: !!normalizedInput.inputAudioStream,
     })
     const features = providersStore.getTranscriptionFeatures(providerId)
-    const streamExecutor = streamTranscriptionExecutors()[providerId]
+    const streamExecutor = streamTranscriptionExecutor(providerId)
 
     if (features.supportsStreamOutput && streamExecutor) {
       // TODO: integrate VAD-driven silence detection to stop and restart realtime sessions based on silence thresholds.

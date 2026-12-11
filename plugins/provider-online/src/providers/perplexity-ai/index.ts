@@ -1,21 +1,22 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createPerplexity } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const perplexityConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.perplexity.ai/'),
-})
+export interface PerplexityConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type PerplexityConfig = z.input<typeof perplexityConfigSchema>
+const perplexityFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.perplexity.ai/'),
+} satisfies ProviderFormFields<PerplexityConfig>
 
 export const providerPerplexityAI = defineProvider<PerplexityConfig>({
   id: 'perplexity-ai',
@@ -32,21 +33,10 @@ export const providerPerplexityAI = defineProvider<PerplexityConfig>({
   }),
   iconColor: 'i-lobe-icons:perplexity-color',
 
-  createProviderConfig: ({ t }) => perplexityConfigSchema.extend({
-    apiKey: perplexityConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: perplexityConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: perplexityFields,
+
   createProvider(config) {
-    return createPerplexity(config.apiKey, config.baseUrl)
+    return createPerplexity(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

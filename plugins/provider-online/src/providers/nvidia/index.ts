@@ -1,20 +1,21 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const nvidiaConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://integrate.api.nvidia.com/v1/'),
-})
+export interface NvidiaConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type NvidiaConfig = z.input<typeof nvidiaConfigSchema>
+const nvidiaFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://integrate.api.nvidia.com/v1/'),
+} satisfies ProviderFormFields<NvidiaConfig>
 
 export const providerNvidia = defineProvider<NvidiaConfig>({
   id: 'nvidia',
@@ -31,21 +32,10 @@ export const providerNvidia = defineProvider<NvidiaConfig>({
   icon: 'i-simple-icons:nvidia',
   isAvailableBy: isStageTamagotchi,
 
-  createProviderConfig: ({ t }) => nvidiaConfigSchema.extend({
-    apiKey: nvidiaConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: nvidiaConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: nvidiaFields,
+
   createProvider(config) {
-    return createOpenAI(config.apiKey, config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

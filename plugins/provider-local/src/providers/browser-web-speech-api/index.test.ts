@@ -1,23 +1,9 @@
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createWebSpeechAPIProvider, providerBrowserWebSpeechAPI, streamWebSpeechAPITranscription } from './index'
 
 const mockT = (key: string) => key
-
-// Mirrors how the app derives `defaultOptions`: parse each field on its own, because
-// whole-object parsing fails once a field has no default.
-function readConfigDefaults() {
-  const schema = providerBrowserWebSpeechAPI.createProviderConfig({ t: mockT }) as any
-  const defaults: Record<string, unknown> = {}
-
-  for (const [key, field] of Object.entries(schema.shape as Record<string, any>)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
-}
 
 /** A recognition stub that is never started: the provider only needs the constructor. */
 class FakeSpeechRecognition {}
@@ -28,7 +14,7 @@ describe('providerBrowserWebSpeechAPI', () => {
   })
 
   it('derives the recognition options from the config schema', () => {
-    const defaults = readConfigDefaults()
+    const defaults = defaultsFromFields(providerBrowserWebSpeechAPI.fields!)
 
     expect(defaults).toEqual({
       language: 'en-US',

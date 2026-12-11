@@ -1,26 +1,23 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
+import { baseUrlField, providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
 
 const defaultBaseUrl = 'http://localhost:11996/tts/'
 const defaultModel = 'IndexTTS-1.5'
 
-const indexTtsConfigSchema = z.object({
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-  model: z
-    .string('Model')
-    .optional()
-    .default(defaultModel),
-})
+export interface IndexTtsConfig {
+  baseUrl?: string
+  model?: string
+}
 
-type IndexTtsConfig = z.input<typeof indexTtsConfigSchema>
+const indexTtsFields = {
+  baseUrl: baseUrlField(defaultBaseUrl),
+  model: providerTextField('index-tts-vllm', 'model', { default: defaultModel }),
+} satisfies ProviderFormFields<IndexTtsConfig>
 
 function resolveBaseUrl(config: IndexTtsConfig): string {
   return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
@@ -43,16 +40,9 @@ export const providerIndexTtsVllm = defineProvider<IndexTtsConfig>({
     deployment: 'local',
   }),
 
-  createProviderConfig: ({ t }) => indexTtsConfigSchema.extend({
-    baseUrl: indexTtsConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: indexTtsFields,
 
-  // The server speaks the OpenAI-shaped `/audio/speech` route, so the request is the
-  // endpoint and the model and nothing else — no key, because it is the user's own box.
+  // OpenAI-shaped `/audio/speech`: only `baseURL` and `model` are sent, no key.
   createProvider(config) {
     const provider: SpeechProvider = {
       speech: () => ({

@@ -1,6 +1,5 @@
-import type { z } from 'zod'
-
 import { DEFAULT_WEB_LLM_MODEL, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -23,23 +22,7 @@ vi.mock('@proj-airi/stage-shared/webgpu', () => ({
 
 const mockT = (key: string) => key
 
-const configSchema = providerWebLlm.createProviderConfig({ t: mockT }) as z.ZodObject<z.ZodRawShape>
-
-/**
- * The config form is drawn from this schema, so the defaults it carries are the values
- * the form starts from. `safeParse(undefined)` reads them back without a form.
- */
-function derivedDefaults(schema: z.ZodObject<z.ZodRawShape>): Record<string, unknown> {
-  const defaults: Record<string, unknown> = {}
-
-  for (const [field, definition] of Object.entries(schema.shape)) {
-    const result = (definition as any).safeParse(undefined)
-    if (result.success)
-      defaults[field] = result.data
-  }
-
-  return defaults
-}
+const defaults = defaultsFromFields(providerWebLlm.fields!)
 
 describe('providerWebLlm', () => {
   it('declares the local WebLLM catalogue entry', () => {
@@ -54,7 +37,7 @@ describe('providerWebLlm', () => {
   })
 
   it('defaults to the smallest curated model and leaves the custom repo empty', () => {
-    expect(derivedDefaults(configSchema)).toEqual({
+    expect(defaults).toEqual({
       model: DEFAULT_WEB_LLM_MODEL,
       modelUrl: '',
       modelLib: '',

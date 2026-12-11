@@ -1,21 +1,22 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { System1Response } from '../../types'
 
 import { createOpenRouter } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const openRouterConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://openrouter.ai/api/v1/'),
-})
+export interface OpenRouterConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type OpenRouterConfig = z.input<typeof openRouterConfigSchema>
+const openRouterFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://openrouter.ai/api/v1/'),
+} satisfies ProviderFormFields<OpenRouterConfig>
 
 export const providerOpenRouterAI = defineProvider<OpenRouterConfig>({
   id: 'openrouter-ai',
@@ -27,21 +28,9 @@ export const providerOpenRouterAI = defineProvider<OpenRouterConfig>({
   tasks: ['chat', 'vision', 'system1'],
   icon: 'i-lobe-icons:openrouter',
 
-  createProviderConfig: ({ t }) => openRouterConfigSchema.extend({
-    apiKey: openRouterConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openRouterConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: openRouterFields,
   createProvider(config) {
-    const provider = createOpenRouter(config.apiKey, config.baseUrl)
+    const provider = createOpenRouter(config.apiKey ?? '', config.baseUrl)
     return Object.assign(provider, {
       systemOne: async (state: string | object, questions: Record<string, any>, model = 'typesafe/jev-1.13'): Promise<System1Response> => {
         let statePayload: string

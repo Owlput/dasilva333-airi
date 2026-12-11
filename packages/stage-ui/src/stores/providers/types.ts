@@ -1,4 +1,3 @@
-import type { System1Provider } from './definition'
 import type {
   ChatProvider,
   ChatProviderWithExtraOptions,
@@ -9,7 +8,8 @@ import type {
   TranscriptionProvider,
   TranscriptionProviderWithExtraOptions,
 } from '@xsai-ext/providers/utils'
-import type { ProgressInfo } from '@xsai-transformers/shared/types'
+
+import type { ModelLoadProgress, System1Provider } from './definition'
 
 export interface ProviderValidationResult {
   errors: unknown[]
@@ -65,7 +65,7 @@ export interface ProviderMetadata {
     listModels?: (config: Record<string, unknown>) => Promise<ModelInfo[]>
     listVoices?: (config: Record<string, unknown>) => Promise<VoiceInfo[]>
     getSpeechCapabilities?: (config: Record<string, unknown>) => Promise<SpeechCapabilitiesInfo | null>
-    loadModel?: (config: Record<string, unknown>, hooks?: { onProgress?: (progress: ProgressInfo) => Promise<void> | void }) => Promise<void>
+    loadModel?: (config: Record<string, unknown>, hooks?: { onProgress?: (progress: ModelLoadProgress) => Promise<void> | void }) => Promise<void>
     chatPingCheckAvailable?: boolean
     supportsSSML?: boolean
     supportsPitch?: boolean
@@ -102,6 +102,12 @@ export interface VoiceInfo {
   gender?: string
   deprecated?: boolean
   previewURL?: string
+  /** Picker section this voice belongs to, when the vendor groups them. */
+  group?: string
+  /** The vendor's suggested default. */
+  featured?: boolean
+  /** Free-form labels a picker may show beside the name. */
+  traits?: string[]
   languages: {
     code: string
     title: string

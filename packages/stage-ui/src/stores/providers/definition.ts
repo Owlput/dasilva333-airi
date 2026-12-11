@@ -1,29 +1,17 @@
+import type { ProviderFieldSpec } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo, VoiceInfo } from './types'
 
 /**
- * What the application may ask of a provider definition — and nothing else.
- *
- * A definition is data. It lives in `@proj-airi/provider-online` or
- * `@proj-airi/provider-local`, in a directory named after its id, and the app never
- * imports either package: a settings page, a store or a test is handed these objects
- * through `./catalog` and has to describe them without naming a vendor package.
- *
- * So this is a structural description, not the vendor-side generic. Each provider
- * package declares `ProviderDefinition<TConfig>` with its own precise config type;
- * that object is assignable here because every member below is what the converters
- * and the validation runner actually read. If you add a member to the vendor-side
- * definition and the app needs it, add it here too — that is the whole coupling.
+ * What the app may ask of a provider definition, as the catalogue hands it over. Add a
+ * member here when the app needs one from a vendor definition.
  */
 
 export type ProviderTranslation = (key: string, ...args: any[]) => string
 
 /**
- * What a System-1 provider answers: one decision per question, with the confidence
- * the model reported.
- *
- * Declared here for the same reason as the rest of the file — the app calls these
- * providers but must not import the package that defines them. The shapes are the
- * wire contract, so they belong beside the structural definition, not in a vendor.
+ * What a System-1 provider answers: one decision per question with the confidence the
+ * model reported.
  */
 export interface System1Answer {
   type?: string
@@ -95,27 +83,20 @@ export interface ProviderDefinitionExtraMethods<TConfig = any> {
   loadModel?: (
     config: TConfig,
     provider: any,
-    hooks?: { onProgress?: (progress: any) => Promise<void> | void },
+    hooks?: { onProgress?: (progress: ModelLoadProgress) => Promise<void> | void },
   ) => Promise<void>
 }
 
 /**
- * The config form's schema, as the converter reads it.
- *
- * A provider hands back a zod object. The app only ever `safeParse`s a field in
- * isolation to recover its default, and never trusts the parse result's payload
- * type, so the members stay loose on purpose: widening them to `$ZodType` here would
- * import the provider packages' schema library into the app for no gain.
+ * Progress events from `extraMethods.loadModel`, shaped like the transformers.js union;
+ * declared here so this package need not import it.
  */
-export interface ProviderDefinitionConfigSchema {
-  shape?: Record<string, ProviderDefinitionFieldSchema>
-  safeParse?: (input: unknown) => { success: boolean, data?: unknown }
-}
-
-export interface ProviderDefinitionFieldSchema {
-  safeParse?: (input: unknown) => { success: boolean, data?: unknown }
-  meta?: () => unknown
-}
+export type ModelLoadProgress
+  = | { status: 'initiate', file: string, name: string }
+    | { status: 'download', file: string, name: string }
+    | { status: 'progress', file: string, name: string, progress: number, loaded: number, total: number }
+    | { status: 'done', file: string, name: string }
+    | { status: 'ready', model: string, task: string }
 
 export interface ProviderDefinitionBusiness {
   pricing?: 'free' | 'paid'
@@ -144,6 +125,11 @@ export interface ProviderDefinitionTranscriptionCapabilities {
   streamInput: boolean
 }
 
+/**
+ * One provider as the application sees it. `fields` is the only description of its
+ * settings: one spec per config variable with its control and i18n keys, mapped over
+ * `ProviderFormFields<TConfig>`.
+ */
 export interface ProviderDefinition<TConfig = any> {
   id: string
   order?: number
@@ -157,9 +143,31 @@ export interface ProviderDefinition<TConfig = any> {
   iconColor?: string
   iconImage?: string
   isAvailableBy?: () => Promise<boolean> | boolean
-  createProviderConfig: (contextOptions: { t: ProviderTranslation }) => ProviderDefinitionConfigSchema
+  fields: Record<string, ProviderFieldSpec>
   createProvider: (config: TConfig) => unknown
   extraMethods?: ProviderDefinitionExtraMethods<TConfig>
+  /**
+   * The store holding this provider's models: a registered `ModelStore.id`, and the
+   * substring `has`/`clear` match for one model (defaults to the model id).
+   */
+  cache?: {
+    store: string
+    key?: (modelId: string) => string | undefined
+  }
+  /** The faculty this provider is the factory choice for. Read by `factorySafeDefaults()`. */
+  defaults?: {
+    primaryFor?: string[]
+    fallbackFor?: string[]
+    model?: string
+    voice?: string
+  }
+  /** Services from `PROVIDER_SERVICES`. Read with `providerProvides()`. */
+  provides?: ReadonlyArray<string>
+  /**
+   * Streaming transcription for a vendor with its own socket. Read by the hearing
+   * store by provider id; typed structurally.
+   */
+  streamTranscription?: (options: any) => any
   validationRequiredWhen?: (config: TConfig) => boolean
   validators?: {
     validateConfig?: Array<(contextOptions: { t: ProviderTranslation }) => ProviderDefinitionConfigValidator<TConfig>>

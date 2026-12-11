@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
-
 import type { ProviderDefinition } from '../definition'
+
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { resetProviderDefinitionSource, setProviderDefinitionSource } from '../catalog'
 import { createProviderRegistry } from './index'
@@ -8,11 +8,8 @@ import { createProviderRegistry } from './index'
 const mockT = ((key: string) => key) as any
 
 /**
- * A definition the app did not have to import.
- *
- * That is the property under test: the registry converts whatever catalogue the
- * composition root installed, and knows nothing about which vendors exist. Each
- * provider package asserts its own definitions; this file asserts the *conversion*.
+ * A definition the app did not have to import; the registry converts whatever catalogue
+ * the composition root installed, and each provider package asserts its own definitions.
  */
 function fixtureDefinition(overrides: Partial<ProviderDefinition> = {}): ProviderDefinition {
   return {
@@ -22,11 +19,9 @@ function fixtureDefinition(overrides: Partial<ProviderDefinition> = {}): Provide
     nameLocalize: ({ t }) => t('fixture.speech.title'),
     description: 'Fixture vendor for the registry test',
     descriptionLocalize: ({ t }) => t('fixture.speech.description'),
-    createProviderConfig: () => ({
-      shape: {
-        baseUrl: { safeParse: () => ({ success: true, data: 'https://fixture.example/v1/' }) },
-      },
-    }),
+    fields: {
+      baseUrl: { control: 'text', labelKey: 'fixture.baseUrl.label', default: 'https://fixture.example/v1/' },
+    },
     createProvider: () => ({ speech: () => ({ baseURL: 'https://fixture.example/v1/', model: 'tts-1', fetch: async () => new Response() }) }),
     capabilities: { speech: { supportsSSML: true, supportsPitch: false } },
     business: () => ({ pricing: 'paid', deployment: 'cloud', consoleUrl: 'https://fixture.example' }),

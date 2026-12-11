@@ -1,40 +1,36 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo } from '../../types'
 import type { AliyunRealtimeSpeechExtraOptions } from './stream-transcription'
 import type { AliyunNlsRegion } from './transport'
 
-import { z } from 'zod'
-
+import { providerSecretField, providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
-import { createAliyunNLSProvider as createAliyunNlsStreamProvider } from './stream-transcription'
+import { createAliyunNLSProvider as createAliyunNlsStreamProvider, streamAliyunTranscription } from './stream-transcription'
 import { ALIYUN_NLS_REGIONS } from './transport'
 
 const defaultRegion: AliyunNlsRegion = 'cn-shanghai'
 const defaultModel = 'aliyun-nls-v1'
 
 /**
- * Aliyun's realtime speech service.
- *
- * NLS is not an OpenAI-compatible endpoint: audio is pushed over a WebSocket whose
- * handshake starts with a short-lived token minted from the AccessKey pair, which is
- * why this definition ships the token signer, the socket transport and the streaming
- * session beside it instead of a single API key.
+ * What Aliyun NLS accepts: audio is pushed over a WebSocket whose handshake starts with a
+ * short-lived token minted from the AccessKey pair, not an OpenAI-compatible endpoint.
+ * `region` is a text field (ids in `ALIYUN_NLS_REGIONS`); unknown values fall back.
  */
-const aliyunNlsConfigSchema = z.object({
-  accessKeyId: z
-    .string('Access Key ID'),
-  accessKeySecret: z
-    .string('Access Key Secret'),
-  appKey: z
-    .string('App Key'),
-  region: z
-    .enum(ALIYUN_NLS_REGIONS)
-    .optional()
-    .default(defaultRegion),
-})
+export interface AliyunNlsTranscriptionConfig {
+  accessKeyId?: string
+  accessKeySecret?: string
+  appKey?: string
+  region?: AliyunNlsRegion
+}
 
-type AliyunNlsTranscriptionConfig = z.input<typeof aliyunNlsConfigSchema>
+const aliyunNlsFields = {
+  accessKeyId: providerSecretField('aliyun-nls-transcription', 'access-key-id'),
+  accessKeySecret: providerSecretField('aliyun-nls-transcription', 'access-key-secret'),
+  appKey: providerSecretField('aliyun-nls-transcription', 'app-key'),
+  region: providerTextField('aliyun-nls-transcription', 'region', { default: defaultRegion, section: 'advanced' }),
+} satisfies ProviderFormFields<AliyunNlsTranscriptionConfig>
 
 function toString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -57,33 +53,13 @@ export const providerAliyunNlsTranscription = defineProvider<AliyunNlsTranscript
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => aliyunNlsConfigSchema.extend({
-    accessKeyId: aliyunNlsConfigSchema.shape.accessKeyId.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    accessKeySecret: aliyunNlsConfigSchema.shape.accessKeySecret.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    appKey: aliyunNlsConfigSchema.shape.appKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    // No i18n key exists for an Aliyun region label; the options are the region ids
-    // themselves so the field still reads correctly and cannot be typed wrong.
-    region: aliyunNlsConfigSchema.shape.region.meta({
-      section: 'advanced',
-      type: 'select',
-      options: ALIYUN_NLS_REGIONS.map(region => ({ label: region, value: region })),
-    }),
-  }),
+  fields: aliyunNlsFields,
+
+  /**
+   * Socket transport. The hearing store calls it instead of the generation path, and
+   * finds it by provider id.
+   */
+  streamTranscription: options => streamAliyunTranscription(options),
 
   createProvider(config) {
     const accessKeyId = toString(config.accessKeyId)

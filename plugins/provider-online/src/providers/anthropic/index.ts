@@ -1,21 +1,22 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createChatProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const anthropicConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.anthropic.com/v1/'),
-})
+export interface AnthropicConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type AnthropicConfig = z.input<typeof anthropicConfigSchema>
+const anthropicFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.anthropic.com/v1/'),
+} satisfies ProviderFormFields<AnthropicConfig>
 
 function createAnthropic(apiKey: string, baseURL: string = 'https://api.anthropic.com/v1/') {
   const anthropicFetch = async (input: any, init: any) => {
@@ -52,21 +53,9 @@ export const providerAnthropic = defineProvider<AnthropicConfig>({
   }),
   iconColor: 'i-lobe-icons:claude-color',
 
-  createProviderConfig: ({ t }) => anthropicConfigSchema.extend({
-    apiKey: anthropicConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: anthropicConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: anthropicFields,
   createProvider(config) {
-    return createAnthropic(config.apiKey, config.baseUrl)
+    return createAnthropic(config.apiKey ?? '', config.baseUrl)
   },
 
   extraMethods: {

@@ -1,9 +1,11 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createOpenAI } from '@xsai-ext/providers/create'
 import { listModels } from '@xsai/model'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField, providerTextField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
@@ -26,22 +28,22 @@ interface RemoteModel {
   context_length?: number
 }
 
-// No default endpoint: this vendor exists so a user can point AIRI at their own
-// OpenAI-shaped TTS gateway. `voicesPath` pins the voice listing when probing fails.
-const openAICompatibleAudioSpeechConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(''),
-  voicesPath: z
-    .string('Voices Endpoint Path')
-    .optional()
-    .default(''),
-})
+export interface OpenAICompatibleAudioSpeechConfig {
+  apiKey?: string
+  /** No default endpoint: this vendor exists so a user can point AIRI at their own gateway. */
+  baseUrl?: string
+  /** Pins the voice listing when probing fails. */
+  voicesPath?: string
+}
 
-type OpenAICompatibleAudioSpeechConfig = z.input<typeof openAICompatibleAudioSpeechConfigSchema>
+const openAICompatibleAudioSpeechFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(''),
+  voicesPath: providerTextField('openai-compatible-audio-speech', 'voices-path', {
+    default: '',
+    section: 'advanced',
+  }),
+} satisfies ProviderFormFields<OpenAICompatibleAudioSpeechConfig>
 
 function resolveBaseUrl(config: OpenAICompatibleAudioSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
@@ -56,13 +58,9 @@ function resolveVoicesPath(config: OpenAICompatibleAudioSpeechConfig): string {
 }
 
 /**
- * Normalise a raw voices payload into `VoiceInfo`s.
- *
- * There is no canonical spec for a `/voices` endpoint in the OpenAI TTS API (OpenAI
- * itself ships a static list). Third-party servers invented it independently and use
- * incompatible shapes: object arrays (`[{ id, name, voice_id }]`, unspeech and the
- * ElevenLabs-compatible wrappers) and plain string arrays (`['Abigail.wav', …]`,
- * devnen/Chatterbox-TTS-Server). Both are handled here.
+ * Normalise a raw voices payload into `VoiceInfo`s. There is no canonical `/voices`
+ * spec (OpenAI ships a static list); third-party servers use incompatible shapes:
+ * object arrays (`{ id, name, voice_id }`) and plain string arrays (`['Abigail.wav', …]`).
  */
 function normalizeVoices(voices: Array<string | CompatibleVoice>): VoiceInfo[] {
   return voices.map(voice => typeof voice === 'string'
@@ -115,25 +113,7 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => openAICompatibleAudioSpeechConfigSchema.extend({
-    apiKey: openAICompatibleAudioSpeechConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openAICompatibleAudioSpeechConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-    voicesPath: openAICompatibleAudioSpeechConfigSchema.shape.voicesPath.meta({
-      labelLocalized: 'Voices Endpoint Path (optional)',
-      descriptionLocalized: 'Leave blank to auto-detect. Set if auto-detect fails, e.g. \'audio/voices\' or \'v1/audio/voices\'.',
-      placeholderLocalized: 'auto-detect (e.g. audio/voices)',
-      section: 'advanced',
-    }),
-  }),
+  fields: openAICompatibleAudioSpeechFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''

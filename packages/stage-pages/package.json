@@ -28,7 +28,6 @@
     "@proj-airi/ccc": "workspace:*",
     "@proj-airi/electron-vueuse": "workspace:*",
     "@proj-airi/i18n": "workspace:*",
-    "@proj-airi/inference-kokoro": "workspace:*",
     "@proj-airi/inference-sdk": "workspace:*",
     "@proj-airi/server-sdk": "workspace:*",
     "@proj-airi/stage-layouts": "workspace:*",

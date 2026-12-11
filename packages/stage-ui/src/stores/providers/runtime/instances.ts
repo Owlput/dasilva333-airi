@@ -22,14 +22,9 @@ export interface ProviderInstancesDeps {
 }
 
 /**
- * Provider instance cache lifecycle.
- *
- * The singleton `providerInstanceCache` ref is owned and created by
- * `providers.ts` setup and injected here, so all consumers observe the same
- * underlying state. `getProviderCredentials`/`setProviderCredentials` are
- * injected closures instead of the raw ref so the Web Speech API special
- * case below can write back into `providerCredentials.value` without this
- * module owning that `useLocalStorage` singleton.
+ * Provider instance cache lifecycle: `providerInstanceCache` is owned by `providers.ts`
+ * and injected here so all consumers share it; credential access is injected as closures
+ * so the Web Speech API case can write back without this module owning the storage ref.
  */
 export function createProviderInstances(deps: ProviderInstancesDeps) {
   const { providerInstanceCache, providerMetadata } = deps
@@ -74,11 +69,9 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
       return null as any
     }
 
-    // Providers that explicitly require no credentials (local engines,
-    // browser-native APIs) may safely construct with an empty config.
-    // Everything else must present a non-empty credential BEFORE the SDK is
-    // instantiated so client code receives an immediate, localized error
-    // instead of a network round-trip that ends in a 401.
+    // Providers that require no credentials (local engines, browser-native APIs) may
+    // construct with an empty config; everything else must present a non-empty credential
+    // before the SDK is instantiated, or the caller only sees a raw 401 at network time.
     const noCredentials = metadata.requiresCredentials === false || metadata.deployment === 'local' || providerId === 'browser-web-speech-api'
 
     let config = deps.providerInstanceOptions?.(providerId, targetInstanceId)
@@ -101,10 +94,15 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
     if (!config && !noCredentials)
       throw new Error(`Provider credentials for ${providerKey} are missing or incomplete.`)
 
+    // `metadata.defaultOptions` fills fields the user never edited, so a form default is
+    // also what the provider runs with; persisted options win. NOTICE: not
+    // `getDefaultProviderConfig`, whose empty `baseUrl` shim would override a real endpoint.
+    if (config)
+      config = { ...metadata.defaultOptions?.(), ...config }
+
     if (config && !noCredentials) {
-      // Defensive check: an empty-but-truthy `{}` (or whitespace-only
-      // apiKey) would pass `!config` but produces an unauthenticated
-      // SDK that fails with a raw 401 at network time. Trap it here.
+      // Defensive check: an empty `{}` or whitespace-only `apiKey` passes `!config` but
+      // yields an unauthenticated SDK that fails with a raw 401 at network time.
       const anyCfg = config as Record<string, any>
       let hasKey = typeof anyCfg.apiKey === 'string' && anyCfg.apiKey.trim().length > 0
       if (!hasKey && providerId === 'google-gemini-audio-speech') {

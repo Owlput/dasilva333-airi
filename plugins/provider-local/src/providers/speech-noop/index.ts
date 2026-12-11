@@ -1,17 +1,17 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 
 import { defineProvider } from '../registry'
 
-// The deliberate silence entry. It keeps the OpenAI speech shape so the speech store
-// can treat it like any other provider, but nothing is behind it: the request never
-// leaves the renderer and no audio is produced.
-const speechNoopConfigSchema = z.object({})
+// Silence entry: keeps the OpenAI speech shape so the speech store treats it like any
+// other provider, but the request never leaves the renderer and no audio is produced.
+export interface SpeechNoopConfig {}
 
-type SpeechNoopConfig = z.input<typeof speechNoopConfigSchema>
+const speechNoopFields = {} satisfies ProviderFormFields<SpeechNoopConfig>
 
 export const providerSpeechNoop = defineProvider<SpeechNoopConfig>({
   id: 'speech-noop',
@@ -23,7 +23,9 @@ export const providerSpeechNoop = defineProvider<SpeechNoopConfig>({
   icon: 'i-solar:volume-cross-bold-duotone',
   requiresCredentials: false,
 
-  createProviderConfig: () => speechNoopConfigSchema,
+  fields: speechNoopFields,
+
+  provides: [PROVIDER_SERVICES.silentSpeech],
 
   createProvider() {
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {

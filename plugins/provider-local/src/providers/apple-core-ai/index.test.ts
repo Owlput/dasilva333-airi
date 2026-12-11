@@ -1,5 +1,4 @@
-import type { z } from 'zod'
-
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { configureAppleCoreAIBridge } from './bridge'
@@ -7,23 +6,7 @@ import { DEFAULT_APPLE_CORE_AI_MODEL, providerAppleCoreAI } from './index'
 
 const mockT = (key: string) => key
 
-const configSchema = providerAppleCoreAI.createProviderConfig({ t: mockT }) as z.ZodObject<z.ZodRawShape>
-
-/**
- * The config form is drawn from this schema, so the defaults it carries are the values
- * the form starts from. `safeParse(undefined)` reads them back without a form.
- */
-function derivedDefaults(schema: z.ZodObject<z.ZodRawShape>): Record<string, unknown> {
-  const defaults: Record<string, unknown> = {}
-
-  for (const [field, definition] of Object.entries(schema.shape)) {
-    const result = (definition as any).safeParse(undefined)
-    if (result.success)
-      defaults[field] = result.data
-  }
-
-  return defaults
-}
+const defaults = defaultsFromFields(providerAppleCoreAI.fields!)
 
 /** A bridge that answers immediately, so the provider wiring is exercised without ANE. */
 function stubBridge() {
@@ -56,7 +39,7 @@ describe('providerAppleCoreAI', () => {
   })
 
   it('defaults to the speculative Gemma checkpoint on every compute unit', () => {
-    expect(derivedDefaults(configSchema)).toEqual({
+    expect(defaults).toEqual({
       model: DEFAULT_APPLE_CORE_AI_MODEL,
       computeUnits: 'all',
     })

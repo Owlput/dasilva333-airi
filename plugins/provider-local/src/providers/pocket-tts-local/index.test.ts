@@ -1,33 +1,11 @@
-import type { ProviderDefinition } from '../../types'
-
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerPocketTtsLocal } from './index'
 
-const mockT = (key: string) => key
-
-/**
- * The catalogue's own default derivation: parse each shape field with no input, so a
- * field becomes a default exactly when its schema declares one.
- */
-function schemaDefaults(definition: ProviderDefinition): Record<string, unknown> {
-  const schema = definition.createProviderConfig({ t: mockT }) as unknown as {
-    shape: Record<string, { safeParse: (input: unknown) => { success: boolean, data?: unknown } }>
-  }
-
-  const defaults: Record<string, unknown> = {}
-  for (const [key, field] of Object.entries(schema.shape)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
-}
-
 describe('providerPocketTtsLocal', () => {
   it('defaults to the English bundle and the engine defaults', () => {
-    expect(schemaDefaults(providerPocketTtsLocal)).toEqual({
+    expect(defaultsFromFields(providerPocketTtsLocal.fields!)).toEqual({
       model: 'english_2026-04',
       language: 'english',
       voiceId: '',

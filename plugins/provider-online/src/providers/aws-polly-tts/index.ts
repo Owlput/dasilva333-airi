@@ -1,42 +1,37 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { AwsClient } from 'aws4fetch'
-import { z } from 'zod'
 
+import { providerSecretField, providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
 
 const defaultRegion = 'us-east-1'
 const defaultEngine = 'neural'
 const defaultVoice = 'Ivy'
 
-// Polly is not an OpenAI-shaped service: the request body is `{ Engine, OutputFormat,
-// Text, VoiceId }` and every call has to carry an AWS SigV4 signature. `createProvider`
-// therefore hands back a provider whose `fetch` rewrites the OpenAI speech body into
-// Polly's and signs the result.
-const pollyConfigSchema = z.object({
-  apiKey: z
-    .string('Access Key ID')
-    .optional(),
-  secretAccessKey: z
-    .string('Secret Access Key')
-    .optional(),
-  region: z
-    .string('Region')
-    .optional()
-    .default(defaultRegion),
-  model: z
-    .string('Engine')
-    .optional()
-    .default(defaultEngine),
-  voice: z
-    .string('Voice')
-    .optional()
-    .default(defaultVoice),
-})
+/**
+ * Polly's body is `{ Engine, OutputFormat, Text, VoiceId }` and every call carries an
+ * AWS SigV4 signature. `createProvider` rewrites the OpenAI speech body into that and
+ * signs it.
+ */
+export interface PollyConfig {
+  apiKey?: string
+  secretAccessKey?: string
+  region?: string
+  model?: string
+  voice?: string
+}
 
-type PollyConfig = z.input<typeof pollyConfigSchema>
+const pollyFields = {
+  apiKey: providerSecretField('aws-polly-tts', 'access-key-id'),
+  secretAccessKey: providerSecretField('aws-polly-tts', 'secret-access-key'),
+  region: providerTextField('aws-polly-tts', 'region', { default: defaultRegion }),
+  model: providerTextField('aws-polly-tts', 'model', { default: defaultEngine, section: 'advanced' }),
+  voice: providerTextField('aws-polly-tts', 'voice', { default: defaultVoice, section: 'advanced' }),
+} satisfies ProviderFormFields<PollyConfig>
 
 interface PollyVoice {
   Id: string
@@ -81,25 +76,7 @@ export const providerAwsPollyTts = defineProvider<PollyConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => pollyConfigSchema.extend({
-    apiKey: pollyConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    secretAccessKey: pollyConfigSchema.shape.secretAccessKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    region: pollyConfigSchema.shape.region.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: pollyFields,
 
   createProvider(config) {
     const { accessKeyId, secretAccessKey, region } = resolveCredentials(config)

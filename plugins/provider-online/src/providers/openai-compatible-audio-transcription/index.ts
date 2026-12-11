@@ -1,24 +1,24 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createOpenAI } from '@xsai-ext/providers/create'
 import { listModels } from '@xsai/model'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-// No default endpoint: this entry exists so the user can point transcription at any
-// OpenAI-shaped `/audio/transcriptions` implementation.
-const openaiCompatibleAudioTranscriptionConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional(),
-})
+export interface OpenAICompatibleAudioTranscriptionConfig {
+  apiKey?: string
+  /** No default endpoint: this entry exists so the user can point transcription at any OpenAI-shaped implementation. */
+  baseUrl?: string
+}
 
-type OpenAICompatibleAudioTranscriptionConfig = z.input<typeof openaiCompatibleAudioTranscriptionConfigSchema>
+const openaiCompatibleAudioTranscriptionFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(),
+} satisfies ProviderFormFields<OpenAICompatibleAudioTranscriptionConfig>
 
 interface RemoteModel {
   id: string
@@ -36,19 +36,8 @@ export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAIC
   tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
   icon: 'i-lobe-icons:openai',
 
-  createProviderConfig: ({ t }) => openaiCompatibleAudioTranscriptionConfigSchema.extend({
-    apiKey: openaiCompatibleAudioTranscriptionConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openaiCompatibleAudioTranscriptionConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: openaiCompatibleAudioTranscriptionFields,
+
   createProvider(config) {
     return createOpenAI(config.apiKey as string, config.baseUrl)
   },

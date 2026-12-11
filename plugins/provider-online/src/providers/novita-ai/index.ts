@@ -1,19 +1,20 @@
-import { createNovita } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createNovita } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const novitaConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.novita.ai/openai/'),
-})
+export interface NovitaConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type NovitaConfig = z.input<typeof novitaConfigSchema>
+const novitaFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.novita.ai/openai/'),
+} satisfies ProviderFormFields<NovitaConfig>
 
 export const providerNovitaAI = defineProvider<NovitaConfig>({
   id: 'novita-ai',
@@ -30,21 +31,10 @@ export const providerNovitaAI = defineProvider<NovitaConfig>({
     consoleUrl: 'https://novita.ai/dashboard/key-management',
   }),
 
-  createProviderConfig: ({ t }) => novitaConfigSchema.extend({
-    apiKey: novitaConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: novitaConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: novitaFields,
+
   createProvider(config) {
-    return createNovita(config.apiKey, config.baseUrl)
+    return createNovita(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

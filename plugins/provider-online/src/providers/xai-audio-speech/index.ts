@@ -1,23 +1,24 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createModelProvider, createSpeechProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
 const defaultBaseUrl = 'https://api.x.ai/v1/'
 
-const xaiAudioSpeechConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface XaiAudioSpeechConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type XaiAudioSpeechConfig = z.input<typeof xaiAudioSpeechConfigSchema>
+const xaiAudioSpeechFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<XaiAudioSpeechConfig>
 
 function resolveBaseUrl(config: XaiAudioSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
@@ -37,22 +38,9 @@ export const providerXaiAudioSpeech = defineProvider<XaiAudioSpeechConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => xaiAudioSpeechConfigSchema.extend({
-    apiKey: xaiAudioSpeechConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: xaiAudioSpeechConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: xaiAudioSpeechFields,
 
-  // The app-shaped creator merged model discovery with the speech surface, exactly as
-  // Comet API does.
+  // Merges model discovery with the speech surface, as `comet-api-speech` does.
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
     const baseURL = resolveBaseUrl(config)
@@ -88,9 +76,7 @@ export const providerXaiAudioSpeech = defineProvider<XaiAudioSpeechConfig>({
   },
 
   validationRequiredWhen: config => !!config.apiKey?.trim(),
-  // The app-shaped metadata asked for a speech ping here; the package has no
-  // speech-synthesis check, so the nearest equivalent — an HTTP probe of the base URL —
-  // is what runs.
+  // No speech-synthesis check exists here: validation runs an HTTP probe of the base URL.
   validators: {
     ...createOpenAICompatibleValidators({
       checks: ['connectivity'],

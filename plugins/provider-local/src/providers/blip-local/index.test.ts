@@ -1,6 +1,5 @@
-import type { z } from 'zod'
-
 import { DEFAULT_LOCAL_VISION_MODEL, LOCAL_VISION_MODELS } from '@proj-airi/inference-sdk/constants'
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it, vi } from 'vitest'
 
 import { providerBlipLocal } from './index'
@@ -25,23 +24,7 @@ vi.mock('@proj-airi/inference-transformers/blip/client', () => ({
 
 const mockT = (key: string) => key
 
-const configSchema = providerBlipLocal.createProviderConfig({ t: mockT }) as z.ZodObject<z.ZodRawShape>
-
-/**
- * The config form is drawn from this schema, so the defaults it carries are the values
- * the form starts from. `safeParse(undefined)` reads them back without a form.
- */
-function derivedDefaults(schema: z.ZodObject<z.ZodRawShape>): Record<string, unknown> {
-  const defaults: Record<string, unknown> = {}
-
-  for (const [field, definition] of Object.entries(schema.shape)) {
-    const result = (definition as any).safeParse(undefined)
-    if (result.success)
-      defaults[field] = result.data
-  }
-
-  return defaults
-}
+const defaults = defaultsFromFields(providerBlipLocal.fields!)
 
 describe('providerBlipLocal', () => {
   it('declares the on-device tagger catalogue entry', () => {
@@ -56,7 +39,7 @@ describe('providerBlipLocal', () => {
   })
 
   it('defaults to the newest WD SwinV2 tagger', () => {
-    expect(derivedDefaults(configSchema)).toEqual({ model: DEFAULT_LOCAL_VISION_MODEL })
+    expect(defaults).toEqual({ model: DEFAULT_LOCAL_VISION_MODEL })
   })
 
   it('creates a provider with the caption surface the settings pages drive', async () => {

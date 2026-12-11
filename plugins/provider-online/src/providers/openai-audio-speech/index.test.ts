@@ -1,22 +1,12 @@
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it } from 'vitest'
 
 import { providerOpenAIAudioSpeech } from './index'
 
-const mockT = (key: string) => key
-
-// Mirrors how the app derives `defaultOptions`: parse each field on its own, because
-// whole-object parsing fails once `apiKey` is absent.
+// The app derives `defaultOptions` the same way: the declared defaults, read from the
+// field map.
 function readConfigDefaults() {
-  const schema = providerOpenAIAudioSpeech.createProviderConfig({ t: mockT }) as any
-  const defaults: Record<string, unknown> = {}
-
-  for (const [key, field] of Object.entries(schema.shape as Record<string, any>)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
+  return defaultsFromFields(providerOpenAIAudioSpeech.fields!)
 }
 
 describe('providerOpenAIAudioSpeech', () => {
@@ -33,7 +23,7 @@ describe('providerOpenAIAudioSpeech', () => {
     expect(typeof provider.speech).toBe('function')
     expect(provider.speech('tts-1').baseURL).toBe('https://api.openai.com/v1/')
 
-    // The app-shaped provider always normalised the trailing slash on the way through.
+    // A trailing slash in the base URL is normalised on the way through.
     const custom = await providerOpenAIAudioSpeech.createProvider({ apiKey: 'sk-test', baseUrl: 'https://tts.example.test/v1' } as any) as any
     expect(custom.speech('tts-1').baseURL).toBe('https://tts.example.test/v1/')
   })

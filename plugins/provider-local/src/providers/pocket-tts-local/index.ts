@@ -1,12 +1,12 @@
 import type { PocketTtsVoiceEmbedding } from '@proj-airi/inference-sdk/contract'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
-import { z } from 'zod'
 
 import { getPocketTtsProvider, preprocessPocketReferenceAudio } from '../../audio/pocket'
 import { getStarterVoiceArrayBuffer, isStarterVoiceId, STARTER_VOICE_CATALOG } from '../../audio/starter-voices'
@@ -19,26 +19,35 @@ const defaultModel = 'english_2026-04'
 /** The mimi_encoder reference rate; the worker's codec expects 24 kHz mono. */
 const referenceSampleRate = 24000
 
-const pocketTtsLocalConfigSchema = z.object({
-  model: z
-    .string('Model')
-    .optional()
-    .default(defaultModel),
-  language: z
-    .string('Language')
-    .optional()
-    .default('english'),
-  voiceId: z
-    .string('Voice')
-    .optional()
-    .default(''),
-  cpuThreads: z
-    .number('CPU Threads')
-    .optional()
-    .default(4),
-})
+export interface PocketTtsLocalConfig {
+  model?: string
+  language?: string
+  voiceId?: string
+  cpuThreads?: number
+}
 
-type PocketTtsLocalConfig = z.input<typeof pocketTtsLocalConfigSchema>
+const pocketTtsLocalFields = {
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.pocket-tts-local.fields.field.model.label',
+    default: defaultModel,
+  },
+  language: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.pocket-tts-local.fields.field.language.label',
+    default: 'english',
+  },
+  voiceId: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.pocket-tts-local.fields.field.voice-id.label',
+    default: '',
+  },
+  cpuThreads: {
+    control: 'number',
+    labelKey: 'settings.pages.providers.provider.pocket-tts-local.fields.field.cpu-threads.label',
+    default: 4,
+  },
+} satisfies ProviderFormFields<PocketTtsLocalConfig>
 
 export const providerPocketTtsLocal = defineProvider<PocketTtsLocalConfig>({
   id: 'pocket-tts-local',
@@ -50,9 +59,10 @@ export const providerPocketTtsLocal = defineProvider<PocketTtsLocalConfig>({
   icon: 'i-solar:speaker-minimalistic-bold-duotone',
   requiresCredentials: false,
 
-  // No field carries `.meta()`: the settings page renders these controls with labels of
-  // its own and the locale files hold no keys for them.
-  createProviderConfig: () => pocketTtsLocalConfigSchema,
+  fields: pocketTtsLocalFields,
+
+  /** CoreML assets, held by the platform rather than a browser cache. */
+  cache: { store: 'native' },
 
   async createProvider(_config) {
     const adapter = await getPocketTtsProvider()

@@ -1,33 +1,14 @@
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { providerOpenAICompatibleAudioTranscription } from './index'
 
-const mockT = (key: string) => key
-
-interface ConfigField {
-  safeParse: (value: unknown) => { success: boolean, data?: unknown }
-}
-
-interface ConfigSchema {
-  shape: Record<string, ConfigField>
-}
-
-const configSchema = providerOpenAICompatibleAudioTranscription.createProviderConfig({ t: mockT }) as unknown as ConfigSchema
-
 /**
- * The config form is drawn from this schema, so the defaults it carries are the values
- * the form starts from. `safeParse(undefined)` reads them back without a form.
+ * The config form is drawn from the declared field map, so the defaults it carries are
+ * the values the form starts from.
  */
-function derivedDefaults(schema: ConfigSchema): Record<string, unknown> {
-  const defaults: Record<string, unknown> = {}
-
-  for (const [field, definition] of Object.entries(schema.shape)) {
-    const result = definition.safeParse(undefined)
-    if (result.success)
-      defaults[field] = result.data
-  }
-
-  return defaults
+function derivedDefaults(): Record<string, unknown> {
+  return defaultsFromFields(providerOpenAICompatibleAudioTranscription.fields!)
 }
 
 describe('providerOpenAICompatibleAudioTranscription', () => {
@@ -36,7 +17,7 @@ describe('providerOpenAICompatibleAudioTranscription', () => {
   })
 
   it('carries no default base URL: the endpoint is the user\'s to supply', () => {
-    const defaults = derivedDefaults(configSchema)
+    const defaults = derivedDefaults()
 
     expect(defaults).toEqual({ apiKey: undefined, baseUrl: undefined })
   })

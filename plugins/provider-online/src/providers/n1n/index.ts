@@ -1,20 +1,20 @@
-import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOpenAI } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const n1nConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.n1n.ai/v1'),
-})
+export interface N1NConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type N1NConfig = z.input<typeof n1nConfigSchema>
+const n1nFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.n1n.ai/v1'),
+} satisfies ProviderFormFields<N1NConfig>
 
 export const providerN1N = defineProvider<N1NConfig>({
   id: 'n1n',
@@ -31,21 +31,10 @@ export const providerN1N = defineProvider<N1NConfig>({
     consoleUrl: 'https://n1n.ai',
   }),
 
-  createProviderConfig: ({ t }) => n1nConfigSchema.extend({
-    apiKey: n1nConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: n1nConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: n1nFields,
+
   createProvider(config) {
-    return createOpenAI(config.apiKey || '', config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

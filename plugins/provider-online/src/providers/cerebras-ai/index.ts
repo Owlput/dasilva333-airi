@@ -1,19 +1,20 @@
-import { createCerebras } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createCerebras } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const cerebrasConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.cerebras.ai/v1/'),
-})
+export interface CerebrasConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type CerebrasConfig = z.input<typeof cerebrasConfigSchema>
+const cerebrasFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.cerebras.ai/v1/'),
+} satisfies ProviderFormFields<CerebrasConfig>
 
 export const providerCerebrasAI = defineProvider<CerebrasConfig>({
   id: 'cerebras-ai',
@@ -30,21 +31,10 @@ export const providerCerebrasAI = defineProvider<CerebrasConfig>({
   }),
   iconColor: 'i-lobe-icons:cerebras-color',
 
-  createProviderConfig: ({ t }) => cerebrasConfigSchema.extend({
-    apiKey: cerebrasConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: cerebrasConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: cerebrasFields,
+
   createProvider(config) {
-    return createCerebras(config.apiKey, config.baseUrl)
+    return createCerebras(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

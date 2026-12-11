@@ -1,12 +1,27 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createWorkersAI } from '@xsai-ext/providers/special/create'
-import { z } from 'zod'
 
+import { apiKeyField, providerTextField } from '../../fields'
 import { getProviderOnlineRuntime } from '../../runtime'
 import { defineProvider } from '../registry'
 
-export const providerCloudflareWorkersAI = defineProvider({
+export interface CloudflareWorkersAIConfig {
+  apiKey?: string
+  accountId?: string
+}
+
+const cloudflareWorkersAIFields = {
+  apiKey: {
+    ...apiKeyField,
+    placeholderKey: 'settings.pages.providers.provider.cloudflare-workers-ai.fields.field.api-key.placeholder',
+  },
+  accountId: providerTextField('cloudflare-workers-ai', 'account-id'),
+} satisfies ProviderFormFields<CloudflareWorkersAIConfig>
+
+export const providerCloudflareWorkersAI = defineProvider<CloudflareWorkersAIConfig>({
   id: 'cloudflare-workers-ai',
   name: 'Cloudflare Workers AI',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.cloudflare-workers-ai.title'),
@@ -21,24 +36,13 @@ export const providerCloudflareWorkersAI = defineProvider({
     consoleUrl: 'https://dash.cloudflare.com/',
   }),
 
-  createProviderConfig: ({ t }) => z.object({
-    apiKey: z.string().meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.provider.cloudflare-workers-ai.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    accountId: z.string().meta({
-      labelLocalized: t('settings.pages.providers.provider.cloudflare-workers-ai.fields.field.account-id.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.cloudflare-workers-ai.fields.field.account-id.description'),
-      placeholderLocalized: t('settings.pages.providers.provider.cloudflare-workers-ai.fields.field.account-id.placeholder'),
-    }),
-  }),
+  fields: cloudflareWorkersAIFields,
+
   createProvider(config) {
-    const baseAI = createWorkersAI(config.apiKey, config.accountId) as any
+    const baseAI = createWorkersAI(config.apiKey ?? '', config.accountId ?? '') as any
     const rawChat = baseAI.chat.bind(baseAI)
 
-    // Resilient Chat Provider with Transparent OAuth Token Auto-Refresh
+    // Chat provider that renews the OAuth token on 401 and retries once.
     baseAI.chat = (model: string) => {
       const chatConfig = rawChat(model)
       const originalFetch = chatConfig.fetch ?? globalThis.fetch

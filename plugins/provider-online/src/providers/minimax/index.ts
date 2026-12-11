@@ -1,32 +1,32 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import type { ModelInfo } from '../../types'
 
 import { createMinimax, createMinimaxCn } from '@xsai-ext/providers/create'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const minimaxCnConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.minimaxi.com/v1/'),
-})
+export interface MinimaxCnConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type MinimaxCnConfig = z.input<typeof minimaxCnConfigSchema>
+const minimaxCnFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.minimaxi.com/v1/'),
+} satisfies ProviderFormFields<MinimaxCnConfig>
 
-const minimaxGlobalConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.minimax.io/v1/'),
-})
+export interface MinimaxGlobalConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type MinimaxGlobalConfig = z.input<typeof minimaxGlobalConfigSchema>
+const minimaxGlobalFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.minimax.io/v1/'),
+} satisfies ProviderFormFields<MinimaxGlobalConfig>
 
 const minimaxModels: ModelInfo[] = [
   {
@@ -77,21 +77,10 @@ export const providerMinimax = defineProvider<MinimaxCnConfig>({
   icon: 'i-lobe-icons:minimax',
   iconColor: 'i-lobe-icons:minimax-color',
 
-  createProviderConfig: ({ t }) => minimaxCnConfigSchema.extend({
-    apiKey: minimaxCnConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: minimaxCnConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: minimaxCnFields,
+
   createProvider(config) {
-    return createMinimaxCn(config.apiKey, config.baseUrl)
+    return createMinimaxCn(config.apiKey ?? '', config.baseUrl)
   },
 
   extraMethods: {
@@ -117,21 +106,10 @@ export const providerMinimaxGlobal = defineProvider<MinimaxGlobalConfig>({
   icon: 'i-lobe-icons:minimax',
   iconColor: 'i-lobe-icons:minimax-color',
 
-  createProviderConfig: ({ t }) => minimaxGlobalConfigSchema.extend({
-    apiKey: minimaxGlobalConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: minimaxGlobalConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: minimaxGlobalFields,
+
   createProvider(config) {
-    return createMinimax(config.apiKey, config.baseUrl)
+    return createMinimax(config.apiKey ?? '', config.baseUrl)
   },
 
   extraMethods: {

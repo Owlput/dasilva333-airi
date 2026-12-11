@@ -1,6 +1,4 @@
-import type { $ZodType } from 'zod/v4/core'
-
-import type { ProviderDefinition, ProviderTranslationFn } from '../types'
+import type { ProviderDefinition } from '../types'
 
 import { orderBy } from 'es-toolkit'
 
@@ -16,7 +14,11 @@ export function getDefinedProvider(id: string): ProviderDefinition | undefined {
   return providerRegistry.get(id)
 }
 
-export function defineProvider<T>(definition: { createProviderConfig: (contextOptions: { t: ProviderTranslationFn }) => $ZodType<T> } & ProviderDefinition<T>): ProviderDefinition<T> {
+/**
+ * Register a provider definition under its `id` and return it.
+ * `listProviders()` returns the registry sorted by `order`, then `name`.
+ */
+export function defineProvider<T>(definition: ProviderDefinition<T>): ProviderDefinition<T> {
   const provider = {
     ...definition,
   }

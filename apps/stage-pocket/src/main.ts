@@ -5,7 +5,9 @@ import Tres from '@tresjs/core'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
+import { installProviderPlugins } from '@proj-airi/inference-sdk/provider-plugin'
 import { setupWebCorsProxy } from '@proj-airi/stage-shared'
+import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
@@ -17,9 +19,6 @@ import App from './App.vue'
 
 import { i18n } from './modules/i18n'
 
-// The composition root: registers which provider packages this app ships.
-import './providers'
-
 import './modules/posthog'
 import '@proj-airi/font-cjkfonts-allseto/index.css'
 import '@proj-airi/font-xiaolai/index.css'
@@ -28,6 +27,13 @@ import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
+
+// Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
+// new provider package needs no change here.
+installProviderPlugins(
+  import.meta.glob('../../../plugins/provider-*/src/plugin.ts', { eager: true }),
+  createInferenceHost(),
+)
 
 // Install transparent Web CORS reverse-proxy interceptor for Pocket clients
 setupWebCorsProxy()

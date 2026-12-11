@@ -1,33 +1,30 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
 import { decodeBase64Bytes, pcm16ToWav } from '../../audio/wav'
+import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 
 const defaultBaseUrl = 'https://openrouter.ai/api/v1/'
 const defaultModel = 'openai/gpt-audio-mini'
 const defaultVoice = 'alloy'
 
-// OpenRouter has no `/audio/speech` route: TTS is a chat completion that answers with
-// audio parts, streamed as base64 PCM16 inside SSE deltas. The provider below keeps the
-// OpenAI speech surface and adapts it on the way out, including the WAV header the
-// browser needs before it will play raw PCM.
+// OpenRouter has no `/audio/speech` route: TTS is a chat completion that returns audio
+// parts as base64 PCM16 in SSE deltas. The provider keeps the OpenAI speech surface and
+// adds the WAV header the browser needs before it plays raw PCM.
 const speechSampleRate = 24_000
 
-const openRouterConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface OpenRouterSpeechConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type OpenRouterSpeechConfig = z.input<typeof openRouterConfigSchema>
+const openRouterFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<OpenRouterSpeechConfig>
 
 function resolveBaseUrl(config: OpenRouterSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
@@ -84,19 +81,7 @@ export const providerOpenRouterAudioSpeech = defineProvider<OpenRouterSpeechConf
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => openRouterConfigSchema.extend({
-    apiKey: openRouterConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openRouterConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: openRouterFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''

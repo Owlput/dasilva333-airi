@@ -1,19 +1,20 @@
-import { createZai } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createZai } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators'
 import { defineProvider } from '../registry'
 
-const zaiConfigSchema = z.object({
-  apiKey: z
-    .string(),
-  baseUrl: z
-    .string()
-    .optional()
-    .default('https://api.z.ai/api/paas/v4'),
-})
+export interface ZaiConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type ZaiConfig = z.input<typeof zaiConfigSchema>
+const zaiFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.z.ai/api/paas/v4'),
+} satisfies ProviderFormFields<ZaiConfig>
 
 export const providerZai = defineProvider<ZaiConfig>({
   id: 'zai',
@@ -24,21 +25,10 @@ export const providerZai = defineProvider<ZaiConfig>({
   tasks: ['chat'],
   icon: 'i-lobe-icons:zai',
 
-  createProviderConfig: ({ t }) => zaiConfigSchema.extend({
-    apiKey: zaiConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: zaiConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: zaiFields,
+
   createProvider(config) {
-    return createZai(config.apiKey, config.baseUrl)
+    return createZai(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

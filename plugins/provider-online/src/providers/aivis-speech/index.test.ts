@@ -1,5 +1,6 @@
-import type { ProviderDefinition } from '../../types'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { providerAivisSpeech } from './index'
@@ -7,22 +8,11 @@ import { providerAivisSpeech } from './index'
 const mockT = (key: string) => key
 
 /**
- * Mirrors how the app derives `defaultOptions` from a definition: parse every field
- * on its own, so a required credential does not hide the rest of the defaults.
+ * The config form is drawn from the declared field map, so the defaults it carries are
+ * the values the form starts from.
  */
-function schemaDefaults(definition: ProviderDefinition): Record<string, unknown> {
-  const schema = definition.createProviderConfig({ t: mockT }) as unknown as {
-    shape: Record<string, { safeParse: (input: unknown) => { success: boolean, data?: unknown } }>
-  }
-  const defaults: Record<string, unknown> = {}
-
-  for (const [key, field] of Object.entries(schema.shape)) {
-    const parsed = field.safeParse(undefined)
-    if (parsed.success)
-      defaults[key] = parsed.data
-  }
-
-  return defaults
+function schemaDefaults(definition: { fields?: ProviderFormFields<any> }): Record<string, unknown> {
+  return defaultsFromFields(definition.fields!)
 }
 
 afterEach(() => {
@@ -45,19 +35,19 @@ describe('providerAivisSpeech', () => {
 
     expect(defaults).toEqual({
       baseUrl: 'http://localhost:10101/',
-      voiceSettings: { intonation: 1, pitch: 0, speed: 1, volume: 1 },
+      intonation: 1,
+      pitch: 0,
+      speed: 1,
+      volume: 1,
     })
   })
 
   it('labels the base URL field with the shared base-url copy', () => {
-    const schema = providerAivisSpeech.createProviderConfig({ t: mockT }) as unknown as {
-      shape: Record<string, { meta: () => Record<string, unknown> }>
-    }
-    const meta = schema.shape.baseUrl.meta()
+    const spec = providerAivisSpeech.fields!.baseUrl
 
-    expect(meta.labelLocalized).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label')
-    expect(meta.descriptionLocalized).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description')
-    expect(meta.placeholderLocalized).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder')
+    expect(spec.labelKey).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label')
+    expect(spec.descriptionKey).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description')
+    expect(spec.placeholderKey).toBe('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder')
   })
 
   it('returns the speech surface that answers through the VOICEVOX engine', () => {

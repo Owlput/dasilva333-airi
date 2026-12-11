@@ -1,22 +1,35 @@
-import { createOllama } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOllama } from '@xsai-ext/providers/create'
+
+import { baseUrlField, commonFieldKey, headersField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators'
 import { defineProvider } from '../registry'
 
 type OllamaThinkValue = boolean | 'high' | 'low' | 'medium'
 type OllamaThinkingMode = 'auto' | 'disable' | 'enable' | 'high' | 'low' | 'medium'
 
-const ollamaConfigSchema = z.object({
-  baseUrl: z.string()
-    .default('http://localhost:11434/v1/'),
-  thinkingMode: z.enum(['auto', 'disable', 'enable', 'low', 'medium', 'high'])
-    .default('auto'),
-  headers: z.record(z.string(), z.string())
-    .optional(),
-})
+export interface OllamaConfig {
+  baseUrl?: string
+  thinkingMode?: OllamaThinkingMode
+  headers?: Record<string, string>
+}
 
-type OllamaConfig = z.input<typeof ollamaConfigSchema>
+const ollamaFields = {
+  baseUrl: baseUrlField('http://localhost:11434/v1/'),
+  thinkingMode: {
+    control: 'select',
+    labelKey: commonFieldKey('thinking-mode.label'),
+    descriptionKey: commonFieldKey('thinking-mode.description'),
+    options: ['auto', 'disable', 'enable', 'low', 'medium', 'high'].map(value => ({
+      labelKey: commonFieldKey(`thinking-mode.options.${value}`),
+      value,
+    })),
+    default: 'auto',
+    section: 'advanced',
+  },
+  headers: headersField,
+} satisfies ProviderFormFields<OllamaConfig>
 
 function isGptOssModel(model: string): boolean {
   return model.toLowerCase().includes('gpt-oss')
@@ -69,54 +82,8 @@ export const providerOllama = defineProvider<OllamaConfig>({
   tasks: ['chat', 'vision'],
   icon: 'i-lobe-icons:ollama',
 
-  createProviderConfig: ({ t }) => ollamaConfigSchema.extend({
-    baseUrl: ollamaConfigSchema.shape.baseUrl
-      .meta({
-        labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-        descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-        placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-      }),
-    thinkingMode: ollamaConfigSchema.shape.thinkingMode
-      .meta({
-        labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.label'),
-        descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.description'),
-        section: 'advanced',
-        type: 'select',
-        options: [
-          {
-            label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.auto'),
-            value: 'auto',
-          },
-          {
-            label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.disable'),
-            value: 'disable',
-          },
-          {
-            label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.enable'),
-            value: 'enable',
-          },
-          {
-            label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.low'),
-            value: 'low',
-          },
-          {
-            label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.medium'),
-            value: 'medium',
-          },
-          {
-            label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.high'),
-            value: 'high',
-          },
-        ],
-      }),
-    headers: ollamaConfigSchema.shape.headers
-      .meta({
-        labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.label'),
-        descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.description'),
-        section: 'advanced',
-        type: 'key-values',
-      }),
-  }),
+  fields: ollamaFields,
+
   createProvider(config) {
     const baseProvider = createOllama('', config.baseUrl)
 

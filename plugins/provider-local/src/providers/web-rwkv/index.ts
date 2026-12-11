@@ -1,4 +1,5 @@
 import type { WebRwkvGenerateRequest } from '@proj-airi/inference-sdk/contract'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo } from '../../types'
@@ -7,35 +8,58 @@ import type { ChatMessage } from './format'
 import { DEFAULT_WEB_RWKV_MODEL, WEB_RWKV_MODELS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { getWebRwkvProvider, resolveWebRwkvQuantization } from '@proj-airi/inference-web-rwkv/web-rwkv/client'
 import { isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 import { buildRwkvPrompt, createThinkPrefixStripper, openAIChatChunk, openAIChatCompletion, SSE_DONE } from './format'
 
 export { buildRwkvPrompt, createThinkPrefixStripper } from './format'
 
-const webRwkvConfigSchema = z.object({
-  // Model `.safetensors` URL; the engine reads it in web-rwkv layout.
-  model: z
-    .string()
-    .default(DEFAULT_WEB_RWKV_MODEL),
-  // Tokenizer vocab URL. Empty means the worker's bundled RWKV World vocab.
-  vocab: z
-    .string()
-    .default(''),
-  // RWKV-7 G1 reasoning prefill & prefix stripping.
-  enableG1Prefill: z
-    .boolean()
-    .default(false),
-  // Quantization precision mode: 'none' (FP16), 'nf4', 'int8'.
-  quantization: z
-    .enum(['none', 'nf4', 'int8'])
-    .default('none'),
-})
+export interface WebRwkvConfig {
+  model?: string
+  vocab?: string
+  enableG1Prefill?: boolean
+  quantization?: 'none' | 'nf4' | 'int8'
+}
 
-type WebRwkvConfig = z.input<typeof webRwkvConfigSchema>
+const webRwkvFields = {
+  // Model `.safetensors` URL; the engine reads it in web-rwkv layout.
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.web-rwkv.fields.model.label',
+    descriptionKey: 'settings.pages.providers.provider.web-rwkv.fields.model.description',
+    default: DEFAULT_WEB_RWKV_MODEL,
+  },
+  // Tokenizer vocab URL. Empty means the worker's bundled RWKV World vocab.
+  vocab: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.web-rwkv.fields.vocab.label',
+    descriptionKey: 'settings.pages.providers.provider.web-rwkv.fields.vocab.description',
+    placeholderKey: 'settings.pages.providers.provider.web-rwkv.fields.vocab.placeholder',
+    default: '',
+  },
+  // RWKV-7 G1 reasoning prefill & prefix stripping.
+  enableG1Prefill: {
+    control: 'checkbox',
+    labelKey: 'settings.pages.providers.provider.web-rwkv.fields.enableG1Prefill.label',
+    descriptionKey: 'settings.pages.providers.provider.web-rwkv.fields.enableG1Prefill.description',
+    default: false,
+    section: 'advanced',
+  },
+  // Quantization precision mode: 'none' (FP16), 'nf4', 'int8'.
+  quantization: {
+    control: 'select',
+    labelKey: 'settings.pages.providers.provider.web-rwkv.fields.field.quantization.label',
+    options: [
+      { labelKey: 'settings.pages.providers.provider.web-rwkv.fields.field.quantization.options.none', value: 'none' },
+      { labelKey: 'settings.pages.providers.provider.web-rwkv.fields.field.quantization.options.nf4', value: 'nf4' },
+      { labelKey: 'settings.pages.providers.provider.web-rwkv.fields.field.quantization.options.int8', value: 'int8' },
+    ],
+    default: 'none',
+  },
+} satisfies ProviderFormFields<WebRwkvConfig>
 
 // NucleusSampler penalty defaults matching the upstream web-rwkv-wasm usage
 // (presence, count, decay). Sampling temperature / top_p come from the request.
@@ -56,20 +80,10 @@ interface OpenAIChatBody {
 
 /**
  * Local web-rwkv (WebGPU RWKV) chat provider.
- *
- * Use when:
- * - Registering an in-browser RWKV LLM as an OpenAI-compatible `chat` provider so
- *   the existing chat/consciousness flows (`streamText`/`generateText`) drive it
- *   unchanged.
- *
- * Expects:
- * - A WebGPU-capable renderer (web-rwkv has no WASM fallback).
- *
- * Returns:
- * - A {@link ChatProvider} whose `chat()` yields an OpenAI-compatible endpoint;
- *   its `fetch` intercepts `/chat/completions`, builds an RWKV "World" prompt from
- *   the messages, and streams the in-browser model's output as SSE (or a single
- *   JSON body when `stream` is false) — see `getWebRwkvProvider`.
+ * - Registered as an OpenAI-compatible `chat` provider for `streamText`/`generateText`.
+ * - Needs a WebGPU-capable renderer; no WASM fallback.
+ * - `fetch` intercepts `/chat/completions`, builds an RWKV "World" prompt from the
+ *   messages, and streams SSE (single JSON body when `stream` is false).
  */
 export function createWebRwkvChatProvider(config: WebRwkvConfig = {}): ChatProvider {
   const defaultModelUrl = config.model || DEFAULT_WEB_RWKV_MODEL
@@ -182,22 +196,13 @@ export const providerWebRwkv = defineProvider<WebRwkvConfig>({
   // unavailable. Works in Electron (Chromium) as well as WebGPU browsers.
   isAvailableBy: () => isWebGPUSupported(),
 
-  createProviderConfig: ({ t }) => webRwkvConfigSchema.extend({
-    model: webRwkvConfigSchema.shape.model.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-rwkv.fields.model.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-rwkv.fields.model.description'),
-    }),
-    vocab: webRwkvConfigSchema.shape.vocab.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-rwkv.fields.vocab.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-rwkv.fields.vocab.description'),
-      placeholderLocalized: t('settings.pages.providers.provider.web-rwkv.fields.vocab.placeholder'),
-    }),
-    enableG1Prefill: webRwkvConfigSchema.shape.enableG1Prefill.meta({
-      labelLocalized: t('settings.pages.providers.provider.web-rwkv.fields.enableG1Prefill.label'),
-      descriptionLocalized: t('settings.pages.providers.provider.web-rwkv.fields.enableG1Prefill.description'),
-      section: 'advanced',
-    }),
-  }),
+  fields: webRwkvFields,
+
+  /** The engine answers `stateDelta` for turn salience while resident. */
+  provides: [PROVIDER_SERVICES.salienceProbe],
+
+  /** Single-slot: one OPFS entry, whichever checkpoint was loaded last. */
+  cache: { store: 'web-rwkv' },
 
   createProvider(config) {
     return createWebRwkvChatProvider(config)

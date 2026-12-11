@@ -1,29 +1,8 @@
 /**
- * Laya's model stage, without a worker.
- *
- * The session, the tokenizer and the `decide` maths — everything that is ONNX
- * Runtime plus a tokenizer, and nothing that is Eventa. The worker
- * (`./worker.ts`) is now the thin shell around this module, which is what lets a
- * Node host drive the same bytes: a test imports this file instead of a copy of
- * it, and the shipping worker imports it too.
- *
- * The split follows the attention guard's `engine/vision.ts`, for the same
- * reason: a model stage that takes its provider from the runtime seam can run
- * wherever that seam is bound.
- *
- * Two things here are deliberately aware of their host's *storage*, not its
- * backend:
- *
- * - a session is built from bytes, which the browser keeps in Cache Storage — the
- *   only way a 414 MB entry survives a throwaway profile is to be re-read from
- *   disk rather than downloaded again;
- * - with no Cache Storage at all (a Node process), the bytes come from
- *   `ort.fetchModel`, which is the same call whose implementation the runtime
- *   seam swaps for a disk-backed one.
- *
- * Neither branch asks what runtime it is talking to, which is the property the
- * seam exists for. The cache *name* comes from `./engine`, so the settings page
- * that reports this cache and the worker that fills it cannot drift apart.
+ * Laya's model stage without a worker: session, tokenizer and the `decide` maths.
+ * - `./worker.ts` is a thin shell over this module; a Node host and tests import it directly.
+ * - Bytes come from Cache Storage (`LAYA_CACHE_NAME`, shared with `./store`), else `ort.fetchModel`.
+ * - `loadLayaModel` reuses a resident session per precision/backend; `unloadLayaModel` drops it.
  */
 
 import type { LayaDecideRequest, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
@@ -32,8 +11,8 @@ import { AutoTokenizer } from '@huggingface/transformers'
 
 import * as ort from '@proj-airi/onnx-runner'
 
-import { LAYA_CACHE_NAME } from './engine'
 import { decodeAnswers, QTYPES, renderOptions, serializeState, toInternal } from './prep'
+import { LAYA_CACHE_NAME } from './store'
 
 export type LayaPrecision = 'int8' | 'fp16'
 export type LayaBackend = 'wasm' | 'webgpu'
@@ -110,11 +89,8 @@ async function downloadFile(fileName: string, onProgress?: (loaded: number, tota
     bytes.set(chunk, offset)
     offset += chunk.length
   }
-  // NOTICE: a single Cache Storage entry this large (414 MB) is refused by
-  // Chromium under a restricted profile with "Unexpected internal error", even
-  // with `--unlimited-storage` and a quota several times the file. A *caching*
-  // failure must not become a provider outage, so the caller builds the session
-  // from these bytes; only the next run pays for the download again.
+  // NOTICE: Chromium refuses a 414 MB single Cache Storage entry in a restricted profile ("Unexpected internal error"), even
+  // with `--unlimited-storage`; caching is best-effort, so the session is built from these bytes and only the next run re-downloads.
   try {
     await cache?.put(fileUrl, new Response(bytes, {
       headers: { 'content-length': String(received), 'content-type': 'application/octet-stream' },
@@ -208,11 +184,8 @@ export interface LoadLayaModelOptions {
 }
 
 /**
- * Build (or reuse) the resident model stage.
- *
- * Idempotent for the same precision and backend, which is what lets `decide` call
- * it unconditionally: the worker's load handler and every decision share one
- * session, and switching precision replaces it.
+ * Build (or reuse) the resident model stage. Idempotent for the same precision and
+ * backend; switching precision replaces it, so the load handler and `decide` share one session.
  */
 export async function loadLayaModel(options: LoadLayaModelOptions): Promise<LayaModelStage> {
   const [session, tokenizer] = await Promise.all([

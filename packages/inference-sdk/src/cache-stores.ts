@@ -1,17 +1,7 @@
 /**
- * Model-store implementations for the two platforms this repo runs on, written
- * generically: every name, directory and glob is a caller-supplied option, so
- * this module still knows no provider and no layout.
- *
- * The SDK owns these because *two* downstreams need the same code — a browser
- * host registering the scopes its settings pages report, and a test lane
- * registering the scope it asserts on. A cache is a cache: `match` answers "not
- * here" instead of throwing, a refusal is reported as empty, and nothing here
- * decides what should be cached.
- *
- * A store that has no platform support (OPFS under Node, Cache Storage in a
- * worker-less test) degrades to "empty" rather than failing at construction, so
- * a host can register its full set unconditionally.
+ * Model-store implementations for both supported platforms; every name, directory and
+ * glob is caller-supplied, so this module knows no provider or layout. A store with no
+ * platform support (OPFS under Node, Cache Storage in a worker-less test) reports "empty".
  */
 
 import type { ModelSelector, ModelStore } from './cache-contract'
@@ -87,10 +77,8 @@ async function cachedUrls(cacheName: string): Promise<string[]> {
 }
 
 /**
- * A model that is only usable once every one of its files is present.
- *
- * Data rather than code, because this is a per-model fact and the store is
- * otherwise generic: a partial download must not report the model as cached.
+ * A model that is only usable once every one of its files is present. A partial
+ * download must not report the model as cached.
  */
 export interface ShardRequirement {
   /** Substring of the model id this applies to. */
@@ -107,11 +95,20 @@ export interface CacheStorageStoreOptions {
   wholeCache?: boolean
   /** Files a multi-shard model must all have before it counts as cached. */
   requiredShards?: ReadonlyArray<ShardRequirement>
+  /** `false` for a scope that cannot answer per model. Defaults to `true`. */
+  perModel?: boolean
 }
 
 /** A store over one Cache Storage scope. */
 export function createCacheStorageStore(options: CacheStorageStoreOptions): ModelStore {
-  const { id, cacheName, owns, wholeCache = false, requiredShards = [] } = options
+  const {
+    id,
+    cacheName,
+    owns,
+    wholeCache = false,
+    requiredShards = [],
+    perModel = true,
+  } = options
 
   async function clear(selector?: ModelSelector): Promise<void> {
     if (!hasCacheStorage())
@@ -134,6 +131,7 @@ export function createCacheStorageStore(options: CacheStorageStoreOptions): Mode
 
   return {
     id,
+    perModel,
     owns,
     measure: () => measureCache(cacheName),
     async has(modelId) {
@@ -147,9 +145,8 @@ export function createCacheStorageStore(options: CacheStorageStoreOptions): Mode
       if (!requirement)
         return urls.some(url => url.includes(modelId))
 
-      // NOTICE: moondream2 is a multi-shard VLM (~1.1 GB). "Any URL contains
-      // moondream2" reports a partial download — a config file, two of three
-      // shards — as cached, which then fails at load. Require every shard.
+      // NOTICE: moondream2 is a multi-shard VLM (~1.1 GB); a partial download
+      // (config plus two of three shards) must not report the model as cached.
       return requirement.shards.every(shard => urls.some(url => url.includes(shard)))
     },
     clear,
@@ -207,15 +204,16 @@ export interface OpfsStoreOptions {
 }
 
 /**
- * A single-slot OPFS store: either the directory holds a checkpoint or it does
- * not. It cannot answer per model, because its files are named by the writer,
- * not by URL.
+ * A single-slot OPFS store: either the directory holds a checkpoint or it does not.
+ * It cannot answer per model: its files are named by the writer, not by URL.
  */
 export function createOpfsStore(options: OpfsStoreOptions): ModelStore {
   const { id, directory, owns } = options
 
   return {
     id,
+    // One checkpoint at a time, whatever model id the caller asks about.
+    perModel: false,
     owns,
     async measure() {
       const dir = await opfsDirectory(directory)
@@ -255,16 +253,17 @@ export interface WebRwkvStoreOptions {
 }
 
 /**
- * The Web-RWKV cache: one slot, addressed by the hash of a model URL.
- *
- * Unlike {@link createOpfsStore} this one is per model — a widget row asks about
- * a URL and expects the specific cache entry, not just "something is there".
+ * The Web-RWKV cache: one slot addressed by the hash of a model URL. Unlike
+ * {@link createOpfsStore}, `has` answers for the specific URL-entry a row asks about.
  */
 export function createWebRwkvStore(options: WebRwkvStoreOptions): ModelStore {
   const { directory, slotModelId } = options
 
   return {
     id: slotModelId,
+    // `has` answers per URL, but `clear` can only empty the slot, so a per-model
+    // delete would take the other checkpoints with it.
+    perModel: false,
     owns: (modelId: string) => modelId === slotModelId || modelId.startsWith('http'),
     async measure() {
       const dir = await opfsDirectory(directory)
@@ -358,6 +357,8 @@ export function createWebLlmStore(options: WebLlmStoreOptions): ModelStore {
 
   return {
     id: modelId,
+    // The scopes are shared by every WebLLM model and `clear` empties them all.
+    perModel: false,
     owns: candidate => candidate === modelId,
     async measure() {
       let total = 0

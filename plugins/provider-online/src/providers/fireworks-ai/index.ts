@@ -1,19 +1,20 @@
-import { createFireworks } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createFireworks } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const fireworksConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.fireworks.ai/inference/v1/'),
-})
+export interface FireworksConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type FireworksConfig = z.input<typeof fireworksConfigSchema>
+const fireworksFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://api.fireworks.ai/inference/v1/'),
+} satisfies ProviderFormFields<FireworksConfig>
 
 export const providerFireworksAI = defineProvider<FireworksConfig>({
   id: 'fireworks-ai',
@@ -30,21 +31,10 @@ export const providerFireworksAI = defineProvider<FireworksConfig>({
   }),
   iconColor: 'i-lobe-icons:fireworks-color',
 
-  createProviderConfig: ({ t }) => fireworksConfigSchema.extend({
-    apiKey: fireworksConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: fireworksConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: fireworksFields,
+
   createProvider(config) {
-    return createFireworks(config.apiKey, config.baseUrl)
+    return createFireworks(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

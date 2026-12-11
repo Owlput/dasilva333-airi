@@ -1,17 +1,18 @@
-import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOpenAI } from '@xsai-ext/providers/create'
+
+import { baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const mimoConfigSchema = z.object({
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://api.xiaomimimo.com'),
-})
+export interface MimoConfig {
+  baseUrl?: string
+}
 
-type MimoConfig = z.input<typeof mimoConfigSchema>
+const mimoFields = {
+  baseUrl: baseUrlField('https://api.xiaomimimo.com'),
+} satisfies ProviderFormFields<MimoConfig>
 
 function generateFingerprint(): string {
   let fp = ''
@@ -74,13 +75,10 @@ export const providerMimo = defineProvider<MimoConfig>({
     consoleUrl: 'https://open.xiaomimimo.com/',
   }),
 
-  createProviderConfig: ({ t }) => mimoConfigSchema.extend({
-    baseUrl: mimoConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: mimoFields,
+
+  /** The factory mind: no API key needed, so a fresh install can talk immediately. */
+  defaults: { primaryFor: ['consciousness'] },
   createProvider(config) {
     const provider = createOpenAI('none', config.baseUrl || 'https://api.xiaomimimo.com') as any
 

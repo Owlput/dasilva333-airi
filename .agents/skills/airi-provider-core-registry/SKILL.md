@@ -16,16 +16,20 @@ This skill provides step-by-step instructions for implementing, extending, and m
 
 - **Provider Interfaces:** Defining the expected config (using Zod schemas) and initializing the provider backend (e.g. `createOpenAI`, `createWebRwkvChatProvider`).
 - **Capabilities & Metadata:** Specifying what the provider can do (`tasks: ['chat', 'vision', 'text-generation']`) and defining localized strings for the UI.
-- **Registration:** All providers are defined in dedicated directories and registered in the provider store registry (`local-engines.ts`, `transcription.ts`, `registry.ts`).
+- **Registration:** every provider lives in a directory named after its id, either in `plugins/provider-local` (on-device engines) or `plugins/provider-online` (cloud vendors). Each package's `providers/index.ts` imports them for their side effect and exports `listProviders()`; each package also exports `src/plugin.ts` built with `defineProviderPlugin`, and each app installs every `plugins/provider-*/src/plugin.ts` it discovers (`installProviderPlugins` in `main.ts`). No app source names a provider package.
 - **Local Model Cache Oversight:** Transparent tracking of on-device model downloads across OPFS and Cache Storage with per-model eviction and telemetry.
 
 ### Crucial File Paths
 
-- [`packages/stage-ui/src/libs/providers/types.ts`](packages/stage-ui/src/libs/providers/types.ts) — Source of truth for `ProviderDefinition`, `ProviderInstance`, `ModelInfo`, and framework-agnostic `ProviderTranslationFn`.
-- [`packages/stage-ui/src/libs/providers/providers/registry.ts`](packages/stage-ui/src/libs/providers/providers/registry.ts) — Central registry mapping IDs to ProviderDefinitions.
-- [`packages/stage-ui/src/stores/providers/registry/local-engines.ts`](packages/stage-ui/src/stores/providers/registry/local-engines.ts) — Local in-browser ML engine metadata (Web-RWKV, WebLLM, Local Vision).
-- [`packages/stage-ui/src/libs/inference/cache-utils.ts`](packages/stage-ui/src/libs/inference/cache-utils.ts) — Multi-backend storage inspection, formatting, and cache eviction.
-- [`packages/stage-ui/src/components/scenarios/settings/ModelCacheManager.vue`](packages/stage-ui/src/components/scenarios/settings/ModelCacheManager.vue) — Global model cache manager UI.
+- [`plugins/provider-online/src/types.ts`](plugins/provider-online/src/types.ts) — source of truth for `ProviderDefinition`, `ProviderInstance`, `ModelInfo`, `VoiceInfo`, and framework-agnostic `ProviderTranslationFn`.
+- [`packages/stage-ui/src/stores/providers/definition.ts`](packages/stage-ui/src/stores/providers/definition.ts) — the same contract, structurally, as the app is allowed to see it. The app never imports a provider package, so a new member the app needs is added here too.
+- [`packages/stage-ui/src/stores/providers/catalog.ts`](packages/stage-ui/src/stores/providers/catalog.ts) — the catalogue the composition root registers; `listProviderDefinitions()` / `getProviderDefinition()` read it.
+- [`packages/stage-ui/src/stores/providers/derived.ts`](packages/stage-ui/src/stores/providers/derived.ts) — catalogue queries that replace id comparisons (`providerProvides`, `providerOffering`).
+- [`plugins/provider-local/src/providers/index.ts`](plugins/provider-local/src/providers/index.ts) / [`plugins/provider-online/src/providers/index.ts`](plugins/provider-online/src/providers/index.ts) — the side-effect imports that compose each package's `listProviders()`.
+- [`packages/stage-ui/src/libs/inference/stores.ts`](packages/stage-ui/src/libs/inference/stores.ts) — registers every model cache store this build has with the SDK's cache registry.
+- [`packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue`](packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue) — the cache index (one row per registered store).
+- [`packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue`](packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue) — a provider's own models and cache state.
+- [`scripts/audit-provider-agnostic.mjs`](scripts/audit-provider-agnostic.mjs) — the boundary gate.
 
 ---
 
@@ -46,115 +50,117 @@ In [`cache-utils.ts`](packages/stage-ui/src/libs/inference/cache-utils.ts) and n
 | **Cache Storage API** | `webllm/model`, `webllm/wasm`, `webllm/config` | **WebLLM** (`@mlc-ai/web-llm`) | Qwen 3.5 (0.8B/4B), Gemma 3 (1B), Ministral 3 Reasoning (3B), Phi 4 Mini (3.8B) |
 | **Cache Storage API** | `needle-cache` | **Needle 2 (WASM/CPU)** | 14 MB Cactus SAN 45M aside generator for conversational pacing |
 
-### 2.2 Global Model Cache Manager (`ModelCacheManager.vue`)
+### 2.2 Global Model Cache Manager (`model-cache-manager.vue`)
 
-Mounted at the bottom of **`Settings > Providers`** (`providers/index.vue`). It manages the 18 known on-device models across four modalities:
+Mounted at the bottom of **`Settings > Providers`** (`providers/index.vue`, anchor `#model-cache-oversight`). It is an **index, not an editor**.
 
-```typescript
-const knownModels = [
-  // 1. LLMs
-  { id: 'okayuji/Gemma-4-E2B-it-coreml-speculative', name: 'Gemma 4 E2B IT (Speculative CoreML)', runtime: 'CoreML / ANE' },
-  { id: DEFAULT_WEB_RWKV_MODEL, name: 'RWKV-7 "Goose" (Web-RWKV)', runtime: 'Browser OPFS' },
-  { id: 'web-llm', name: 'WebLLM (Ministral 3 / Qwen 2.5 / Llama 3.2)', runtime: 'WebGPU (Cache API)' },
-  { id: 'needle-2', name: 'Needle 2 (Cactus SAN 45M)', runtime: 'WASM / CPU' },
+It draws **one row per registered `ModelStore`**, read from `listModelStores()` — never a list of model names kept in the component:
 
-  // 2. Audio & Speech
-  { id: 'aoiandroid/kokoro-82m-coreml-ios', name: 'Kokoro 82M TTS (CoreML iOS)', runtime: 'CoreML / ANE' },
-  { id: 'theoracleguy/pocket-tts-coreml', name: 'Pocket-TTS (CoreML)', runtime: 'CoreML / ANE' },
-  { id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro 82M TTS (ONNX Web)', runtime: 'Transformers.js' },
-  { id: 'whisper', name: 'Whisper ASR (Hearing & Transcription)', runtime: 'Transformers.js' },
-  { id: 'moss-tts-nano', name: 'MOSS TTS (Nano)', runtime: 'Browser OPFS' },
+| Row | Source |
+| :--- | :--- |
+| size | `store.measure()`; a rejecting store renders as "Unavailable" instead of blanking the panel |
+| provider links | the inverted declarations: every `ProviderDefinition` whose `cache.store` names this scope, resolved through the catalogue to `/settings/providers/<category>/<id>` |
+| delete prompt | only when no definition declares the scope: the row asks, then `store.clear()` |
 
-  // 3. Vision & Artistry
-  { id: 'apple/coreml-stable-diffusion-v1-5', name: 'Stable Diffusion 1.5 (CoreML ANE)', runtime: 'CoreML / ANE' },
-  { id: 'SmilingWolf/wd-v1-4-swinv2-tagger-v2', name: 'WD14 SwinV2 Anime Tagger', runtime: 'Transformers.js' },
-  { id: 'SmilingWolf/wd-v1-4-vit-tagger-v2', name: 'WD14 ViT Anime Tagger', runtime: 'Transformers.js' },
-  { id: 'onnx-community/blip-image-captioning-base', name: 'BLIP Vision Scene Captioner', runtime: 'Transformers.js' },
-  { id: 'onnx-community/blip2-opt-2.7b', name: 'BLIP-2 Vision', runtime: 'Transformers.js' },
-  { id: 'Xenova/moondream2', name: 'Moondream2 Scene VLM', runtime: 'Transformers.js' },
-  { id: 'Xenova/modnet', name: 'Background Removal (MODNet)', runtime: 'ONNX Web' },
+Nothing here deletes a model: the scope knows bytes, the provider knows model ids, and only the provider's page joins the two. The panel's one write is a scope no provider declares (`needle`'s pacing asset, a provider this build dropped) — nothing else can free those bytes, so it asks first.
 
-  // 4. Motion & Kinetics
-  { id: 'dasilva333/flowmdm-onnx', name: 'FlowMDM Motion Denoiser', runtime: 'WebGPU' },
-  { id: 'Xenova/clip-vit-base-patch32', name: 'CLIP Motion & Text Encoder', runtime: 'Transformers.js' },
-]
-```
+To add a cache scope, register it in [`packages/stage-ui/src/libs/inference/stores.ts`](packages/stage-ui/src/libs/inference/stores.ts) (or from the plugin that owns the bytes, as Laya does in `plugins/inference-onnxruntime/src/laya/store.ts`) with **no provider names at all**. A provider claims it by declaring `cache: { store: '<id>' }`, and the panel links the two with no UI change. A scope nothing claims is the orphan case.
 
-### 2.3 Per-Model Eviction & Telemetry Contract
+### 2.3 Per-Model Cache State & Eviction Contract
 
-- `getModelCacheSize(): Promise<number>` — Computes total disk usage across all 3 storage backends.
-- `isModelCached(modelId: string): Promise<boolean>` — Checks if a model's weights exist locally.
-- `clearSingleModelCache(modelId: string): Promise<void>` — Evicts **only** that specific model without affecting other downloaded weights.
-- `clearModelCache(): Promise<void>` — Purges all local model storage scopes.
+Each provider reports its own models and cache state on its page. The pieces:
 
-### 2.4 Inline Provider UI Pattern
+- `ProviderDefinition.cache?: { store: string, key?: (modelId) => string | undefined }` — the store that holds this provider's models, and the substring the store knows a model by when it is not the model id (Kokoro's ids are dtypes; its file is `model_quantized.onnx`). Omitted means the provider has no on-device weights and gets no cache section.
+- `store.has(key)` / `store.clear(key)` — presence and eviction of one model.
+- `store.download(modelId, { onProgress })` — optional; the store fetches its own files (Laya).
+- `store.perModel` — `false` for a single-slot scope (`web-rwkv`, `web-llm`, `moss`): `has` cannot tell its models apart and `clear` empties the slot, so the page shows one "installed checkpoint" row instead of a list.
 
-Every local provider page (e.g. `web-llm.vue`, `flowmdm.vue`, `whisper-local.vue`) must embed the standard **Weight Cache Management** panel:
-1. **Live Storage Badge**: `formatBytes(cacheSize)` (e.g., `2.8 GB` or `Not Cached`).
-2. **Download Progress**: Real-time progress bar binding `downloadProgress` during fetch.
-3. **Explicit Trigger**: "Download & Cache" button (never trigger silent multi-gigabyte downloads on page load).
-4. **Instant Reclaim**: "Clear Cache" button calling `clearSingleModelCache(modelId)`.
+`ModelStore` deliberately has **no** `providerIds`: the relation is declared once, by the provider. Do not reintroduce a host-side list, and never guess a provider↔scope relation from `owns(providerId)` — a permissive `owns` (transformers') accepts every id.
+
+The aggregate helpers in `@proj-airi/inference-sdk/cache-utils` (`getModelCacheSize`, `isModelCached`, `clearModelCache`, `clearSingleModelCache`) remain for callers that only have a model id (the card-creation tabs, the providers index badge); neither panel uses them.
+
+### 2.4 Inline Provider Cache Panel
+
+Every provider page renders `provider-cache-section.vue` through `ProviderSettingsPage`: the scope named by the definition's `cache.store`, the provider's own `listModels`, and one row per model with its cached state, a remove action, and a download when the store can fetch. Do not hand-write a cache panel per provider.
+
+### 2.5 Other Declarations a Provider Owns
+
+Three more members keep the app from comparing provider ids. Add to them instead of adding a branch:
+
+- `defaults?: { primaryFor?, fallbackFor?, model?, voice? }` — the factory choice for a faculty. `stores/faculty-defaults.ts` resolves `FACTORY_SAFE_DEFAULTS`-style defaults from it (`factorySafeDefaults()`), so "speech defaults to Kokoro" is a fact about Kokoro. A missing `model` falls back to the form field's own `default`, which is device-aware.
+- `provides?: ProviderService[]` — named services beyond `tasks`, with the vocabulary in `@proj-airi/inference-sdk/provider-services` (`silentSpeech`, `virtualVoiceProfiles`, `singleSystemMessage`, `nativeModelDownload`, `salienceProbe`). Read them with `providerProvides()` / `providerOffering()` from `stores/providers/derived.ts`.
+- `streamTranscription?: (options) => result` — a vendor that holds its own socket. The hearing store reads it from the catalogue, so no app file names the vendor module.
+
+### 2.6 The Gate
+
+`node scripts/audit-provider-agnostic.mjs` is the mechanical definition of done for this boundary: application code (`packages/stage-ui/src`, `packages/stage-pages/src`, `apps/<app>/src`) may not import an inference package other than `@proj-airi/inference-sdk`, and may not contain a provider id as a literal. Providers arrive as plugins (`@proj-airi/inference-sdk/provider-plugin`), so nothing has to name them; tests are the only exemption.
 
 ---
 
 ## 3. Core SOPs for Adding Providers
 
-### 1. Scaffold a New Provider Directory
+### 1. Pick the package
 
-1. Create a new directory under `packages/stage-ui/src/libs/providers/providers/` named after the provider (e.g. `anthropic`).
-2. Create an `index.ts` file inside it.
+- **Local / on-device engine** → `plugins/provider-local/src/providers/<id>/index.ts`
+- **Cloud vendor** → `plugins/provider-online/src/providers/<id>/index.ts`
 
-### 2. Define the Zod Config Schema
+The app never hears about either: both packages export `listProviders()` and one `plugin.ts`, and each app installs every `plugins/provider-*/src/plugin.ts` it finds. Adding a directory plus one side-effect import in that package's `providers/index.ts` is the whole registration; a new provider package needs no app change.
 
-Define the configuration schema with localized labels via `.meta()`:
+### 2. Declare the config, then the form
 
-```typescript
-import { z } from 'zod'
+The config is a plain TypeScript interface, and `fields` is its one description — no zod schema, no second copy:
 
-const providerConfigSchema = z.object({
-  apiKey: z.string('API Key'),
-  baseUrl: z.string('Base URL').optional(),
-})
+```ts
+export interface MyAiConfig {
+  apiKey?: string
+  baseUrl?: string
+  model?: string
+}
 
-type ProviderConfig = z.input<typeof providerConfigSchema>
+const myAiFields = {
+  apiKey: {
+    control: 'password',
+    labelKey: 'settings.pages.providers.provider.my-ai.fields.field.api-key.label',
+    default: '',
+  },
+  baseUrl: providerTextField('my-ai', 'base-url', { default: 'https://api.example.com/v1' }),
+  model: providerTextField('my-ai', 'model', { default: 'my-model' }),
+} satisfies ProviderFormFields<MyAiConfig>
 ```
 
-### 3. Implement `defineProvider`
+`satisfies ProviderFormFields<TConfig>` is the completeness check: a config variable without a field, or a field naming a variable that does not exist, is a compile error. Controls are `text | password | number | range | select | checkbox | key-values | textarea`; `section: 'advanced'` collapses a field, and `default` is what a fresh profile gets (a getter is allowed when the default depends on the device).
 
-```typescript
-import { defineProvider } from '../registry'
+### 3. `defineProvider`
 
-export const providerMyAi = defineProvider<ProviderConfig>({
+```ts
+export const providerMyAi = defineProvider<MyAiConfig>({
   id: 'my-ai',
   order: 10,
-  name: 'My AI Provider',
+  name: 'My AI',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.my-ai.title'),
   description: 'A description',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.my-ai.description'),
   tasks: ['chat'],
   icon: 'i-lobe-icons:my-ai',
 
-  createProviderConfig: ({ t }) => providerConfigSchema.extend({
-    apiKey: providerConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('...label'),
-      descriptionLocalized: t('...description'),
-      placeholderLocalized: t('...placeholder'),
-      type: 'password',
-    }),
-  }),
+  fields: myAiFields,
+
   createProvider(config) {
     return createMyAi(config.apiKey)
   },
-  validationRequiredWhen(config) {
-    return !!config.apiKey?.trim()
-  },
+
+  // Only the members that apply; see §2.3–2.5.
+  // cache: { store: 'transformers' },
+  // defaults: { primaryFor: ['vision'], model: 'Xenova/moondream2' },
+  // provides: [PROVIDER_SERVICES.singleSystemMessage],
+
+  validationRequiredWhen: config => !!config.apiKey?.trim(),
 })
 ```
 
-### 4. Register in `registry.ts` & `local-engines.ts`
+### 4. Where the i18n keys live
 
-- For cloud/API providers: Add to `packages/stage-ui/src/libs/providers/providers/registry.ts`.
-- For local browser ML models: Add to `packages/stage-ui/src/stores/providers/registry/local-engines.ts` and register in `ModelCacheManager.vue`.
+Under `settings.pages.providers.provider.<id>.*` in `packages/i18n/src/locales/*/settings.yaml` — `title`, `description`, and one `label`/`description` per field. Read [`docs/settings-yaml.md`](docs/settings-yaml.md) and use `scripts/yaml-manager.js`; do not hand-edit locale trees.
 
 ---
 
@@ -171,7 +177,7 @@ export const providerMyAi = defineProvider<ProviderConfig>({
 
 1. **Typechecking**: Run `pnpm -F @proj-airi/stage-ui typecheck`.
 2. **Cache Verification**: In the browser/Electron DevTools, inspect `Storage > Origin Private File System` and `Storage > Cache Storage` to confirm files are stored in the correct directory.
-3. **UI Preview**: Open `Settings > Providers` and verify the model appears in `ModelCacheManager` with accurate size telemetry.
+3. **UI Preview**: Open `Settings > Providers`; every registered store appears in `ModelCacheManager` with its measured size and a link to each provider it declares, and a scope with no provider asks before it deletes. A provider's own page lists that provider's models with cached state. `node_modules/.bin/tsx scripts/tests/provider-ui-harness/run.mts cache speech` asserts both in a browser — `speech` also checks that a real Kokoro load shows up as `Cached` on the provider page.
 
 ---
 

@@ -1,9 +1,9 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
-import { z } from 'zod'
-
+import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 import { hexToBytes, readSSEAudioStream } from './sse-audio-stream'
 
@@ -11,26 +11,24 @@ const defaultBaseUrl = 'https://api.minimax.io'
 const defaultModel = 'speech-2.8-hd'
 const defaultVoice = 'English_Graceful_Lady'
 
-// MiniMax answers `/v1/t2a_v2` with SSE events carrying hex-encoded audio, one event per
-// slice. The provider keeps the OpenAI speech surface and unwraps the stream into a
-// single audio response.
-const minimaxConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface MinimaxSpeechConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type MinimaxSpeechConfig = z.input<typeof minimaxConfigSchema>
+const minimaxSpeechFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<MinimaxSpeechConfig>
 
 function resolveBaseUrl(config: MinimaxSpeechConfig): string {
   const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
   return raw.replace(/\/+$/, '')
 }
 
+// MiniMax answers `/v1/t2a_v2` with SSE events carrying hex-encoded audio, one event per
+// slice. The provider keeps the OpenAI speech surface and unwraps the stream into a
+// single audio response.
 export const providerMinimaxSpeech = defineProvider<MinimaxSpeechConfig>({
   id: 'minimax-speech',
   name: 'MiniMax Speech',
@@ -45,19 +43,7 @@ export const providerMinimaxSpeech = defineProvider<MinimaxSpeechConfig>({
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => minimaxConfigSchema.extend({
-    apiKey: minimaxConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: minimaxConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: minimaxSpeechFields,
 
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''

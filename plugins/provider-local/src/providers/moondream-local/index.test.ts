@@ -1,5 +1,4 @@
-import type { z } from 'zod'
-
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { describe, expect, it, vi } from 'vitest'
 
 import { providerMoondreamLocal } from './index'
@@ -24,23 +23,7 @@ vi.mock('@proj-airi/inference-transformers/moondream/client', () => ({
 
 const mockT = (key: string) => key
 
-const configSchema = providerMoondreamLocal.createProviderConfig({ t: mockT }) as z.ZodObject<z.ZodRawShape>
-
-/**
- * The config form is drawn from this schema, so the defaults it carries are the values
- * the form starts from. `safeParse(undefined)` reads them back without a form.
- */
-function derivedDefaults(schema: z.ZodObject<z.ZodRawShape>): Record<string, unknown> {
-  const defaults: Record<string, unknown> = {}
-
-  for (const [field, definition] of Object.entries(schema.shape)) {
-    const result = (definition as any).safeParse(undefined)
-    if (result.success)
-      defaults[field] = result.data
-  }
-
-  return defaults
-}
+const defaults = defaultsFromFields(providerMoondreamLocal.fields!)
 
 describe('providerMoondreamLocal', () => {
   it('declares the on-device VLM catalogue entry', () => {
@@ -55,7 +38,7 @@ describe('providerMoondreamLocal', () => {
   })
 
   it('defaults to the Moondream2 repo this engine ships', () => {
-    expect(derivedDefaults(configSchema)).toEqual({ model: 'Xenova/moondream2' })
+    expect(defaults).toEqual({ model: 'Xenova/moondream2' })
   })
 
   it('creates a chat provider with the caption surface the settings pages drive', async () => {

@@ -962,6 +962,18 @@ pages:
         field:
           api-key:
             label: API Key Input
+          intonation:
+            label: Intonation
+            description: Strength of the prosody contour
+          pitch:
+            label: Pitch
+            description: Pitch shift applied to the synthesized voice
+          speed:
+            label: Speed
+            description: Speaking rate multiplier applied to the synthesized voice
+          volume:
+            label: Volume
+            description: Gain applied to the synthesized audio
       section:
         advanced:
           fields:
@@ -998,6 +1010,46 @@ pages:
           description: Select the model to use for this provider instance.
           placeholder: Select a model...
       getApiKey: Get API Key
+      modelCache:
+        title: Model caches
+        description: Each provider reports the models it keeps on this device. Open
+          a provider to manage them.
+        total: "{size} total"
+        scope-held: "{size} held"
+        scopes: "{measurable} of {total} scopes measurable"
+        states:
+          measuring: Measuring on-device caches...
+          empty: No model caches are registered on this platform.
+          unavailable: This scope cannot report its size here
+          unknown: Unknown
+        orphan:
+          title: No provider owns this scope
+          description: "No provider declares {store}, which holds {size}. Deleting
+            removes those files from this device."
+          delete: "Delete {size}"
+          keep: Keep
+        actions:
+          refresh: Refresh
+        errors:
+          delete: "Could not delete {store}: {message}"
+        provider:
+          title: Models on this device
+          description: "Weights {provider} has downloaded. Removing one frees its files;
+            using the model again downloads it."
+          loading: Reading this provider's models...
+          no-models: This provider reports no models.
+          slot-title: Installed checkpoint
+          slot-description: This engine keeps one checkpoint at a time.
+          states:
+            cached: Cached
+            missing: Not downloaded
+          actions:
+            remove: "Remove {model}"
+            download: "Download {model}"
+            clear-slot: Remove the installed checkpoint
+          errors:
+            remove: "Could not remove {model}: {message}"
+            download: "Could not download {model}: {message}"
     description: LLMs, speech providers, etc.
     provider:
       app-local-audio-transcription:
@@ -1014,11 +1066,51 @@ pages:
       aliyun-nls-transcription:
         description: Multilingual Powerhouse - Robust real-time STT with deep Chinese
           dialect support
+        fields:
+          field:
+            access-key-id:
+              label: Access Key ID
+              description: AccessKey ID of the RAM user that owns the NLS project
+              placeholder: LTAI...
+            access-key-secret:
+              label: Access Key Secret
+              description: Secret paired with the AccessKey ID; it signs the token request
+              placeholder: Access key secret
+            app-key:
+              label: App Key
+              description: Project AppKey from the NLS console
+              placeholder: App key
+            region:
+              label: Region
+              description: NLS region id, e.g. cn-shanghai or cn-beijing
+              placeholder: cn-shanghai
       comet-api-transcription:
         description: Enterprise-grade cloud transcription
       aws-polly-tts:
         title: Amazon AWS Polly
         description: AWS Ecosystem - Native High-Quality Neural Voices from Amazon Polly
+        fields:
+          field:
+            access-key-id:
+              label: AWS Access Key ID
+              description: Your AWS IAM Access Key ID
+              placeholder: AKIAIOSFODNN7EXAMPLE
+            secret-access-key:
+              label: AWS Secret Access Key
+              description: Your AWS IAM Secret Access Key
+              placeholder: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+            region:
+              label: AWS Region
+              description: Region the Polly endpoint is served from
+              placeholder: us-east-1
+            model:
+              label: Engine
+              description: Polly engine used for synthesis
+              placeholder: neural
+            voice:
+              label: Voice
+              description: Voice used when a request does not name one
+              placeholder: Ivy
       browser-local-audio-transcription:
         title: Browser (Local)
         description: Private & Secure - In-browser transcription via WebGPU
@@ -1049,15 +1141,18 @@ pages:
           access-key-id:
             label: AWS Access Key ID
             description: Your AWS IAM Access Key ID
+            placeholder: AKIAIOSFODNN7EXAMPLE
           secret-access-key:
             label: AWS Secret Access Key
             description: Your AWS IAM Secret Access Key
+            placeholder: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
           session-token:
             label: Session Token (optional)
             description: AWS temporary session token (for STS/assumed roles)
           region:
             label: AWS Region
             description: AWS region where Bedrock is enabled (e.g. us-east-1, us-west-2)
+            placeholder: us-east-1
       anthropic:
         description: Claude Specialist - Most helpful and harmless reasoning
         title: Anthropic | Claude
@@ -1160,6 +1255,8 @@ pages:
             model:
               label: Model Selection
               description: Smaller models load faster but may have slightly lower quality.
+            voice-id:
+              label: Voice
         models:
           fp32-webgpu:
             description: Full precision model using WebGPU
@@ -1200,9 +1297,29 @@ pages:
         title: Bilibili / IndexTTS
         callout_indextts2_unavailable_title: Limited Support
         callout_indextts2_unavailable: Support for IndexTTS2 is currently unavailable. Please use IndexTTS.
+        fields:
+          field:
+            model:
+              label: Model
+              description: Model name the server serves
+              placeholder: IndexTTS-1.5
       azure-ai-foundry:
         description: Enterprise Standard - Secure, robust Azure-hosted intelligence
         title: Azure AI Foundry
+        fields:
+          field:
+            resource-name:
+              label: Resource Name
+              description: Prefix of https://<prefix>.services.ai.azure.com
+              placeholder: my-resource
+            model-id:
+              label: Model ID
+              description: Deployment or model id on Azure AI Foundry
+              placeholder: gpt-4o
+            api-version:
+              label: API Version
+              description: API version of the model snapshot
+              placeholder: 2025-04-01-preview
       minimax:
         description: CN Flagship - Leading Chinese LLM with specialized roleplay and
           coding models
@@ -1233,6 +1350,15 @@ pages:
         title: Azure OpenAI Service
         description: Enterprise AI at Scale - Secure, compliant, and dedicated
           infrastructure for mission-critical apps
+        fields:
+          field:
+            base-url:
+              description: Azure endpoint or a full Chat Completions URL; the full URL is
+                recommended
+            completions-api-version:
+              label: Completions API Version
+              description: Sent as api-version on Azure Chat Completions requests
+              placeholder: 2024-04-01-preview
       openai-compatible:
         description: Bring Your Own Endpoint - Connect any OpenAI-style API or
           self-hosted gateway
@@ -1327,6 +1453,12 @@ pages:
         title: OpenAI Compatible TTS
         description: Bring Your Own Endpoint - Connect any OpenAI-style TTS API or
           self-hosted gateway
+        fields:
+          field:
+            voices-path:
+              label: Voices Endpoint Path
+              description: Leave blank to auto-detect, e.g. audio/voices or v1/audio/voices
+              placeholder: auto-detect
       player2-speech:
         description: Game-Ready AI - High-fidelity character voices with zero developer
           costs and revenue sharing
@@ -1343,9 +1475,25 @@ pages:
       browser-web-speech-api:
         description: Browser-native dictation (OS-dependent)
         title: Web Speech API
+        fields:
+          field:
+            language:
+              label: Language
+            continuous:
+              label: Continuous
+            interim-results:
+              label: Interim Results
+            max-alternatives:
+              label: Max Alternatives
       whisper-local:
         description: Local STT using Whisper (runs in your browser, no API key)
         title: Whisper (Local)
+        fields:
+          field:
+            model:
+              label: Model
+            language:
+              label: Language
       web-rwkv:
         description: Local RWKV-7 LLM in your browser via WebGPU (no API key)
         title: RWKV (Local, WebGPU)
@@ -1378,6 +1526,14 @@ pages:
               Prefills assistant turns with <think></think to keep G1 reasoning
               models in their trained mode and strips the leading close tag on
               output. Disable this if using non-G1 (e.g. RWKV-6/5) models.
+          field:
+            quantization:
+              label: Quantization
+              description: Precision the weights are converted to before loading
+              options:
+                none: FP16 (no quantization)
+                nf4: NF4
+                int8: INT8
         defaultsSection:
           title: Default Generation Parameters (Read-Only)
           description: >-
@@ -1416,13 +1572,41 @@ pages:
         title: Waifu Diffusion Tagger (WD)
         description: Useful image tagging tool that uses Danbooru tags to classify or
           describe images, especially effective for anime and stylized artwork.
+        fields:
+          field:
+            model:
+              label: Model
       moss-nano-local:
         title: Moss TTS (Nano)
         description: Local on-device text-to-speech engine using Moss TTS.
+        fields:
+          field:
+            model:
+              label: Model
+            voice-id:
+              label: Voice
+            cpu-threads:
+              label: CPU Threads
+            attention-backend:
+              label: Attention Backend
+            sampling-mode:
+              label: Sampling Mode
+            voice-clone-max-tokens:
+              label: Voice Clone Max Tokens
       pocket-tts-local:
         title: Pocket TTS (Kyutai Local)
         description: Local low-latency multilingual CPU text-to-speech engine using
           Kyutai Pocket TTS.
+        fields:
+          field:
+            model:
+              label: Model
+            language:
+              label: Language
+            voice-id:
+              label: Voice
+            cpu-threads:
+              label: CPU Threads
       web-llm:
         title: WebLLM (Local, WebGPU)
         description: Built-in offline WebGPU transformer LLM in your browser (no API key)
@@ -1467,6 +1651,9 @@ pages:
           topP:
             label: Top P
             description: Nucleus sampling cutoff (probability mass).
+          field:
+            vram-mb:
+              label: Estimated VRAM (MB)
         cache:
           title: Weight Cache
           description: Downloaded weights and WASM libraries stored in the browser Cache
@@ -1490,6 +1677,16 @@ pages:
           content: Apple Core AI runs models locally via the native Swift plugin,
             offloading matrix computations to the Apple Neural Engine and Metal
             GPU with near-zero WebKit memory overhead.
+        fields:
+          field:
+            model:
+              label: Model
+            compute-units:
+              label: Compute Units
+              options:
+                all: All (ANE, GPU, CPU)
+                cpuAndGPU: CPU and GPU
+                cpuOnly: CPU only
       airi-audio-server:
         title: AIRI Audio Server
         description: High-Performance Neural Audio Server - Local C++ inference with
@@ -1498,6 +1695,10 @@ pages:
         title: Moondream2 VLM (Local, WebGPU)
         description: On-device 1.6B Vision-Language Model running in browser via WebGPU
           for natural image understanding and visual Q&A.
+        fields:
+          field:
+            model:
+              label: Model
       openpaths:
         title: OpenPaths
         description: openpaths.io
@@ -1517,6 +1718,23 @@ pages:
         title: Local Laya (On-Device)
         description: Client-side ModernBERT System 1 classification running locally via
           WebGPU/WASM
+        fields:
+          field:
+            model:
+              label: Model
+              description: Checkpoint the local engine loads
+              placeholder: tozp/laya-onnx
+            enable-web-gpu:
+              label: Enable WebGPU
+              description: Run the classifier on the GPU instead of the CPU
+      mimo-audio-transcription:
+        fields:
+          field:
+            model:
+              label: Model
+              description: The transcription model to ask for, when this endpoint serves more
+                than one
+              placeholder: mimo-v2-omni
     title: Inference Providers
     cache:
       title: Model Cache

@@ -1,3 +1,4 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { TranscriptionProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo } from '../../types'
@@ -6,34 +7,34 @@ import { DEFAULT_PROVIDER_PROFILE_ID, settle, unwrapContractResult } from '@proj
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { getWhisperProvider } from '@proj-airi/inference-transformers/whisper/client'
 import { isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
-import { z } from 'zod'
 
 import { defineProvider } from '../registry'
 
 /** Sample rate Whisper's processor expects (16 kHz mono PCM). */
 const WHISPER_SAMPLE_RATE = 16000
 
-const whisperLocalConfigSchema = z.object({
-  model: z
-    .string()
-    .optional()
-    .default(DEFAULT_WHISPER_MODEL),
-  language: z
-    .string()
-    .optional()
-    .default('en'),
-})
+export interface WhisperLocalConfig {
+  model?: string
+  language?: string
+}
 
-type WhisperLocalConfig = z.input<typeof whisperLocalConfigSchema>
+const whisperLocalFields = {
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.whisper-local.fields.field.model.label',
+    default: DEFAULT_WHISPER_MODEL,
+  },
+  language: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.whisper-local.fields.field.language.label',
+    default: 'en',
+  },
+} satisfies ProviderFormFields<WhisperLocalConfig>
 
 /**
- * Decode an audio Blob (any browser-supported container: wav/webm/ogg/mp4…) to
- * the 16 kHz mono `Float32Array` the Whisper worker consumes.
- *
- * NOTICE:
- * Constructing the `AudioContext` at 16 kHz makes `decodeAudioData` resample to
- * that rate for us; otherwise we'd have to resample by hand. Multi-channel audio
- * is downmixed to mono (Whisper is mono-only) by averaging channels.
+ * Decode any browser-supported audio Blob to the 16 kHz mono `Float32Array` the
+ * Whisper worker consumes. NOTICE: `AudioContext` at 16 kHz makes `decodeAudioData`
+ * resample; multi-channel audio is downmixed to mono by averaging channels.
  */
 async function decodeToWhisperAudio(blob: Blob): Promise<Float32Array> {
   const audioContext = new AudioContext({ sampleRate: WHISPER_SAMPLE_RATE })
@@ -57,13 +58,9 @@ async function decodeToWhisperAudio(blob: Blob): Promise<Float32Array> {
 }
 
 /**
- * Whether this device can run Whisper in the renderer.
- *
- * NOTICE: copied from `packages/stage-ui/src/stores/providers/helpers.ts`, which
- * cannot be imported here (that package is the one being emptied). Same policy: a
- * WebGPU adapter is enough, otherwise 8 GB of device memory, which is the
- * practical floor for the WASM fallback. Hoist it once a second local engine
- * needs it.
+ * Whether this device can run Whisper in the renderer. NOTICE: copied from
+ * `packages/stage-ui/src/stores/providers/helpers.ts` (not importable here);
+ * WebGPU adapter is enough, otherwise 8 GB device memory (WASM fallback floor).
  */
 async function isBrowserAndMemoryEnough(): Promise<boolean> {
   if (await isWebGPUSupported())
@@ -84,21 +81,10 @@ export interface WhisperLocalProviderConfig {
 
 /**
  * Local Whisper transcription provider.
- *
- * Use when:
- * - Wiring in-browser Whisper ASR as a `transcription` provider so the hearing
- *   store can drive it through `generateTranscription` with no special-casing.
- *
- * Expects:
- * - A WebGPU- or WASM-capable browser/Electron renderer; the worker falls back
- *   WebGPU → WASM on its own.
- *
- * Returns:
- * - An OpenAI-compatible {@link TranscriptionProvider}. The returned `fetch`
- *   intercepts the multipart request, decodes the uploaded audio to 16 kHz mono
- *   (see {@link decodeToWhisperAudio}), and runs it through the in-browser
- *   Whisper worker (see {@link getWhisperProvider}) instead of hitting the
- *   network — mirroring the cloud transcription providers' shape.
+ * - Registered as an OpenAI-compatible `transcription` provider for the hearing store.
+ * - Needs a browser/Electron renderer; the worker falls back WebGPU → WASM on its own.
+ * - `fetch` intercepts the multipart request, decodes to 16 kHz mono, and runs the
+ *   in-browser Whisper worker instead of the network.
  */
 export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProviderConfig = {}): TranscriptionProvider {
   const defaultLanguage = config.language || 'en'
@@ -121,12 +107,9 @@ export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProv
         const audioFloat32 = await decodeToWhisperAudio(file)
 
         const engine = await getWhisperProvider()
-        // Load-on-demand, and reload when the requested model differs from what is
-        // currently loaded — the engine is a singleton shared across calls.
-        // activate() is serialized by the worker host, so concurrent callers don't
-        // double-load. Forward the request's abort signal so cancelling/abandoning
-        // the fetch actually stops the worker's load (~800 MB download) and
-        // inference, rather than letting them run to their own timeout.
+        // Load on demand, and reload when the model differs (the engine is a shared
+        // singleton). Forward the abort signal so cancelling stops the load (~800 MB)
+        // and inference; `activate()` is serialized by the worker host.
         if (engine.state !== 'ready' || engine.loaded?.model !== repo)
           unwrapContractResult(await engine.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: repo, signal: init?.signal ?? undefined }))
 
@@ -143,13 +126,9 @@ export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProv
 }
 
 /**
- * Local Whisper (in-browser ASR).
- *
- * The weights download on first use and live in the browser's Cache Storage, so this
- * entry is free, credentialless and offline after the first load. `protocol: 'http'`
- * is the OpenAI transcription surface the vendor keeps — the request is answered from
- * the renderer, never over the network; `generateOutput` is the only transcription
- * shape it has, so it is a buffered request/response and not a stream.
+ * Local Whisper (in-browser ASR). Weights download on first use into Cache Storage, so
+ * it is credentialless and offline after the first load. `protocol: 'http'` is the
+ * OpenAI surface; requests are answered from the renderer. Buffered, not streaming.
  */
 export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
   id: 'whisper-local',
@@ -162,9 +141,13 @@ export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
   requiresCredentials: false,
   isAvailableBy: isBrowserAndMemoryEnough,
 
-  // The config form: two selects, both pre-filled, neither localized below because
-  // the old registry entry gave these fields no i18n keys.
-  createProviderConfig: () => whisperLocalConfigSchema,
+  // The config form: two pre-filled selects.
+  fields: whisperLocalFields,
+
+  defaults: { primaryFor: ['hearing'] },
+
+  /** The weights land in the shared transformers.js scope, keyed by repo id. */
+  cache: { store: 'transformers' },
 
   createProvider(config) {
     return createWhisperLocalTranscriptionProvider(config)
@@ -172,8 +155,7 @@ export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
 
   extraMethods: {
     async listModels(): Promise<ModelInfo[]> {
-      // The ids are Hugging Face repos handed straight to the worker's load request,
-      // which is why no separate id↔repo mapping exists here.
+      // Ids are Hugging Face repos passed straight to the worker's load request.
       return WHISPER_MODELS.map(model => ({
         id: model.id,
         name: model.name,
@@ -187,10 +169,8 @@ export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
       return []
     },
 
-    // The download hook. Loading is the only expensive step, so it is explicit:
-    // the settings page (or the model cache manager) calls this to fetch the
-    // weights, and the progress callback is the same shard progress the worker
-    // reports.
+    // The download hook: the settings page (or model cache manager) calls this to fetch
+    // weights; the callback reports the worker's shard progress.
     async loadModel(config, _provider, hooks) {
       const engine = await getWhisperProvider()
       unwrapContractResult(await engine.activate({

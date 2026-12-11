@@ -1,27 +1,26 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { UnAlibabaCloudOptions, VoiceProviderWithExtraOptions } from 'unspeech'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { createUnAlibabaCloud, listVoices } from 'unspeech'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
 const defaultBaseUrl = 'https://unspeech.hyp3r.link/v1/'
 
-const alibabaCloudModelStudioConfigSchema = z.object({
-  apiKey: z
-    .string('API Key')
-    .optional(),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default(defaultBaseUrl),
-})
+export interface AlibabaCloudModelStudioConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type AlibabaCloudModelStudioConfig = z.input<typeof alibabaCloudModelStudioConfigSchema>
+const alibabaCloudModelStudioFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField(defaultBaseUrl),
+} satisfies ProviderFormFields<AlibabaCloudModelStudioConfig>
 
 function resolveApiKey(config: AlibabaCloudModelStudioConfig): string {
   return typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
@@ -44,19 +43,7 @@ export const providerAlibabaCloudModelStudio = defineProvider<AlibabaCloudModelS
     deployment: 'cloud',
   }),
 
-  createProviderConfig: ({ t }) => alibabaCloudModelStudioConfigSchema.extend({
-    apiKey: alibabaCloudModelStudioConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: alibabaCloudModelStudioConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: alibabaCloudModelStudioFields,
 
   createProvider(config) {
     return createUnAlibabaCloud(resolveApiKey(config), resolveBaseUrl(config)) as SpeechProviderWithExtraOptions<string, UnAlibabaCloudOptions>

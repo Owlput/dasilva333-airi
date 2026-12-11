@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { ProviderValidationStep } from '@proj-airi/stage-ui/libs'
-import type { ZodType } from 'zod'
-import type { $ZodType } from 'zod/v4/core'
+import type { ProviderValidationStep } from '@proj-airi/stage-ui/stores/providers/validation-plan'
 
 import { merge } from '@moeru/std'
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import {
   Alert,
   ProviderAccountIdInput,
@@ -15,9 +14,10 @@ import {
   ProviderSettingsLayout,
   ProviderValidationDetailsDialog,
 } from '@proj-airi/stage-ui/components'
-import { getDefinedProvider, getSchemaDefault, getValidatorsOfProvider, validateProvider } from '@proj-airi/stage-ui/libs'
 import { useProviderCatalogStore } from '@proj-airi/stage-ui/stores/provider-catalog'
-import { Button, Callout, FieldInput, FieldKeyValues, FieldSelect } from '@proj-airi/ui'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { getValidatorsOfProvider, validateProvider } from '@proj-airi/stage-ui/stores/providers/validation-plan'
+import { Button, Callout, FieldCheckbox, FieldInput, FieldKeyValues, FieldSelect } from '@proj-airi/ui'
 import { useCloned, useDebounceFn } from '@vueuse/core'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -32,12 +32,11 @@ const providerCatalogStore = useProviderCatalogStore()
 
 const providerId = computed(() => route.params.providerId as string)
 const providerConfig = computed(() => providerCatalogStore.configs[providerId.value] || {})
-const providerDefinition = computed(() => getDefinedProvider(providerConfig.value.definitionId))
-const providerSchema = computed(() => providerDefinition.value?.createProviderConfig({ t }) as $ZodType | undefined)
-const providerSchemaDefault = computed(() => getSchemaDefault(providerSchema.value))
+const providerDefinition = computed(() => getProviderDefinition(providerConfig.value.definitionId))
+// Derive the form's defaults from the provider's field declaration.
+const providerDefaults = computed(() => providerDefinition.value ? defaultsFromFields(providerDefinition.value.fields) : {})
 
-// NOTICE: useCloned handles deep cloning and state isolation for the draft.
-// It provides a 'cloned' ref that we use for editing without affecting the original store state.
+// NOTICE: `useCloned` deep-clones the draft, so edits do not touch the original store state.
 const { cloned: providerConfigEdit, sync: syncProviderConfigEdit } = useCloned(providerConfig, { manual: true })
 
 watch(providerConfig, (newVal, oldVal) => {
@@ -70,75 +69,43 @@ const shouldShowTroubleshootingOllamaConnectivity = computed(() => {
   return isOllamaProvider.value && validationSteps.value.some(step => step.id === 'openai-compatible:check-connectivity' && step.status === 'invalid')
 })
 
-function getSchemaShape(schema: $ZodType): Record<string, ZodType> {
-  const anySchema = schema as unknown as { shape?: Record<string, ZodType> | (() => Record<string, ZodType>), _def?: { shape?: Record<string, ZodType> | (() => Record<string, ZodType>) } }
-  if (anySchema.shape) {
-    return typeof anySchema.shape === 'function' ? anySchema.shape() : anySchema.shape
-  }
-  if (anySchema._def?.shape) {
-    return typeof anySchema._def.shape === 'function' ? anySchema._def.shape() : anySchema._def.shape
-  }
-
-  return {}
-}
-
-function getSchemaMeta(schema: ZodType): Record<string, unknown> {
-  return schema.meta() || {}
-}
-
-function isOptionalSchema(schema: ZodType) {
-  return schema.safeParse(undefined).success
+/**
+ * The input element's `type` for a declared control. `range` and `textarea` draw as
+ * number/text inputs here; this page has no slider or textarea.
+ */
+function declaredControlToInputType(control: string): string {
+  if (control === 'range')
+    return 'number'
+  if (control === 'textarea')
+    return 'text'
+  return control
 }
 
 const validatorEventStates = ref<Record<string, 'running' | 'success' | 'error'>>({})
 
+/**
+ * The form fields, drawn from `fields`: one spec per config variable with its i18n
+ * keys, rendered with this page's layout.
+ */
 const schemaFields = computed(() => {
-  if (!providerSchema.value)
+  const declared = providerDefinition.value?.fields
+  if (!declared)
     return []
 
-  const shape = getSchemaShape(providerSchema.value)
-  return Object.entries(shape).map(([key, schema]) => {
-    const meta = getSchemaMeta(schema)
-
-    const section = meta.section === 'advanced' ? 'advanced' : 'basic'
-
-    const type = typeof meta.type === 'string' ? meta.type : undefined
-    const label = typeof meta.labelLocalized === 'string' ? meta.labelLocalized : ''
-    const description = typeof meta.descriptionLocalized === 'string' ? meta.descriptionLocalized : schema.description
-    const placeholder = typeof meta.placeholderLocalized === 'string' ? meta.placeholderLocalized : ''
-    const options = Array.isArray(meta.options)
-      ? meta.options
-          .map((item) => {
-            if (!item || typeof item !== 'object')
-              return null
-
-            const option = item as { label?: unknown, value?: unknown }
-            if (typeof option.label !== 'string')
-              return null
-
-            if (typeof option.value !== 'string' && typeof option.value !== 'number')
-              return null
-
-            return {
-              label: option.label,
-              value: option.value,
-            }
-          })
-          .filter((item): item is { label: string, value: string | number } => item !== null)
-      : undefined
-
-    return {
+  return Object.entries(declared)
+    .filter(([, spec]) => !spec.hidden)
+    .map(([key, spec]) => ({
       key,
-      schema,
-      section,
-      type,
-      options,
-      label,
-      description,
-      placeholder,
-      required: !isOptionalSchema(schema),
-    }
-  })
+      section: spec.section === 'advanced' ? 'advanced' as const : 'basic' as const,
+      type: declaredControlToInputType(spec.control),
+      options: spec.options?.map(option => ({ label: t(option.labelKey), value: option.value })),
+      label: t(spec.labelKey),
+      description: spec.descriptionKey ? t(spec.descriptionKey) : undefined,
+      placeholder: spec.placeholderKey ? t(spec.placeholderKey) : undefined,
+      // Every variable accepts a blank value; usability is the provider validator's
+      // concern, not the browser's.
+      required: false,
+    }))
 })
 
 const basicFields = computed(() => schemaFields.value.filter(field => field.section === 'basic'))
@@ -260,7 +227,7 @@ watch([providerConfigEdit, providerDefinition], () => {
 
 onMounted(() => {
   if (!providerConfig.value.validated) {
-    providerConfigEdit.value.config = merge(providerSchemaDefault.value, providerConfigEdit.value?.config || {})
+    providerConfigEdit.value.config = merge(providerDefaults.value, providerConfigEdit.value?.config || {})
   }
 })
 
@@ -271,7 +238,7 @@ function getValidationPlan() {
   const validationPlan = getValidatorsOfProvider({
     definition: providerDefinition.value,
     config: (providerConfigEdit.value?.config || {}) as Record<string, unknown>,
-    schemaDefaults: providerSchemaDefault.value as Record<string, unknown>,
+    schemaDefaults: providerDefaults.value as Record<string, unknown>,
     contextOptions: { t },
   })
   if (!validationPlan)
@@ -442,8 +409,7 @@ function handleDeleteProvider() {
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
-                  :required="field.required"
-                  :key-placeholder="t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.key.placeholder')"
+                  :required="field.required"                  :key-placeholder="t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.key.placeholder')"
                   :value-placeholder="t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.value.placeholder')"
                   @remove="removeHeaderRow"
                 />
@@ -462,6 +428,12 @@ function handleDeleteProvider() {
                   :description="field.description"
                   :placeholder="field.placeholder"
                   :options="field.options"
+                />
+                <FieldCheckbox
+                  v-else-if="field.type === 'checkbox'"
+                  v-model="providerConfigEdit.config[field.key]"
+                  :label="field.label"
+                  :description="field.description"
                 />
                 <FieldInput
                   v-else

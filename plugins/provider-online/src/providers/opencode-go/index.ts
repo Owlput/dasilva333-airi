@@ -1,20 +1,22 @@
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
+
 import { createOpenAI } from '@xsai-ext/providers/create'
 import { nanoid } from 'nanoid'
-import { z } from 'zod'
 
+import { apiKeyField, baseUrlField } from '../../fields'
 import { getProviderOnlineRuntime } from '../../runtime'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const openCodeGoConfigSchema = z.object({
-  apiKey: z.string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://opencode.ai/zen/go/v1/'),
-})
+export interface OpenCodeGoConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type OpenCodeGoConfig = z.input<typeof openCodeGoConfigSchema>
+const openCodeGoFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://opencode.ai/zen/go/v1/'),
+} satisfies ProviderFormFields<OpenCodeGoConfig>
 
 function getFallbackSessionId(): string {
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -48,21 +50,9 @@ export const providerOpenCodeGo = defineProvider<OpenCodeGoConfig>({
     consoleUrl: 'https://opencode.ai/go',
   }),
 
-  createProviderConfig: ({ t }) => openCodeGoConfigSchema.extend({
-    apiKey: openCodeGoConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: openCodeGoConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: openCodeGoFields,
   createProvider(config) {
-    const provider = createOpenAI(config.apiKey, config.baseUrl) as any
+    const provider = createOpenAI(config.apiKey ?? '', config.baseUrl) as any
 
     const customFetch: typeof fetch = async (input, init) => {
       const headers = new Headers(init?.headers)

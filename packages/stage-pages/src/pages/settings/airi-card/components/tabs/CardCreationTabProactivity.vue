@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
+import { formatBytes, isModelCached } from '@proj-airi/inference-sdk/cache-utils'
 import { isWithinSchedule } from '@proj-airi/stage-shared'
 import { useVisionSources } from '@proj-airi/stage-ui/composables'
-import { downloadLayaModel, formatBytes, getLayaCacheSize, isLayaDownloaded, isModelCached } from '@proj-airi/stage-ui/libs/inference'
 import { useProactivityStore, useScreenWatcherStore } from '@proj-airi/stage-ui/stores'
 import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { useVisionOrchestratorStore } from '@proj-airi/stage-ui/stores/modules/vision/orchestrator'
@@ -26,6 +27,9 @@ const emit = defineEmits<{
   (e: 'sparkle-click', fieldId: string): void
 }>()
 
+/** The INT8 checkpoint the proactivity reranker runs. */
+const LAYA_INT8_MODEL_ID = 'tozp/laya-onnx'
+
 const proactivityStore = useProactivityStore()
 const screenWatcherStore = useScreenWatcherStore()
 const visionStore = useVisionStore()
@@ -43,8 +47,8 @@ async function handleProvision() {
   }
 }
 
-// Primary display size so the capture-resolution readout reflects the real
-// display (downscale is relative to native resolution, not a 720p baseline).
+// Primary display size: downscale percentages are relative to native resolution, not a
+// 720p baseline.
 const primaryDisplaySize = ref<{ width: number, height: number } | null>(null)
 
 async function refreshTelemetry() {
@@ -210,8 +214,9 @@ const isOpenRouterConfigured = computed(() => Boolean(providersStore.configuredP
 
 async function checkLayaCache() {
   try {
-    isLayaCached.value = await isLayaDownloaded('int8')
-    layaCacheSize.value = await getLayaCacheSize()
+    const store = getModelStore('laya')
+    isLayaCached.value = await store?.has(LAYA_INT8_MODEL_ID) ?? false
+    layaCacheSize.value = await store?.measure() ?? 0
   }
   catch (e) {
     console.warn('[CardCreationTabProactivity] Laya cache check error:', e)
@@ -227,8 +232,10 @@ async function handleDownloadLaya() {
   layaDownloadError.value = ''
 
   try {
-    await downloadLayaModel({
-      precision: 'int8',
+    const store = getModelStore('laya')
+    if (!store?.download)
+      throw new TypeError('This host did not register a Laya model store.')
+    await store.download(LAYA_INT8_MODEL_ID, {
       onProgress: (p) => {
         layaProgress.value = p.percentage
       },
@@ -361,9 +368,8 @@ const nextHourlyResetLabel = computed(() => {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 })
 
-// Capture-resolution readout for the downscale slider. Percentages are applied
-// relative to the display's native size; 100% means a full native-resolution
-// capture (required for accurate OCR).
+// Capture-resolution readout: percentages are relative to the display's native size;
+// 100% is a full native-resolution capture (needed for OCR).
 const downscaleResolutionLabel = computed(() => {
   const pct = screenWatchingDownscalePercent.value || 100
   const base = primaryDisplaySize.value

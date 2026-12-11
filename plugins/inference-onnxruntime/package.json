@@ -24,7 +24,7 @@
     "./flowmdm/ddimSolver": "./src/flowmdm/ddimSolver.ts",
     "./flowmdm/worker.ts": "./src/flowmdm/worker.ts",
     "./laya/client": "./src/laya/client.ts",
-    "./laya/engine": "./src/laya/engine.ts",
+    "./laya/store": "./src/laya/store.ts",
     "./laya/model": "./src/laya/model.ts",
     "./moss/client": "./src/moss/client.ts",
     "./pocket-tts/client": "./src/pocket-tts/client.ts"

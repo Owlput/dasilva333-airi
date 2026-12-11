@@ -1,18 +1,20 @@
-import { createOpenAI } from '@xsai-ext/providers/create'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createOpenAI } from '@xsai-ext/providers/create'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const alibabaCloudConfigSchema = z.object({
-  apiKey: z.string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://ws-xdvshc2who4vf72n.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1'),
-})
+export interface AlibabaCloudConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type AlibabaCloudConfig = z.input<typeof alibabaCloudConfigSchema>
+const alibabaCloudFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://ws-xdvshc2who4vf72n.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1'),
+} satisfies ProviderFormFields<AlibabaCloudConfig>
 
 export const providerAlibabaCloud = defineProvider<AlibabaCloudConfig>({
   id: 'alibaba-cloud',
@@ -28,21 +30,10 @@ export const providerAlibabaCloud = defineProvider<AlibabaCloudConfig>({
     consoleUrl: 'https://bailian.console.aliyun.com/',
   }),
 
-  createProviderConfig: ({ t }) => alibabaCloudConfigSchema.extend({
-    apiKey: alibabaCloudConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: alibabaCloudConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: alibabaCloudFields,
+
   createProvider(config) {
-    return createOpenAI(config.apiKey, config.baseUrl)
+    return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },
 
   validationRequiredWhen(config) {

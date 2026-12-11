@@ -1,11 +1,11 @@
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
-import { z } from 'zod'
 
 import { getMossProvider, preprocessMossReferenceAudio, sanitizeMossInputText } from '../../audio/moss'
 import { getStarterVoiceArrayBuffer, isStarterVoiceId, STARTER_VOICE_CATALOG } from '../../audio/starter-voices'
@@ -18,38 +18,50 @@ const defaultModel = 'moss-tts-nano-100m'
 const builtinVoiceIds = ['Trump', 'LJS']
 
 /**
- * What a MOSS synthesis needs beyond its text: the decoder settings and, for cloning,
- * one of the two reference-audio representations (a channel-planar waveform or codes
- * the worker already encoded from an earlier call).
+ * What a MOSS synthesis needs beyond its text: decoder settings and, for cloning, one
+ * of two reference-audio representations (channel-planar waveform or worker-encoded codes).
  */
-const mossNanoLocalConfigSchema = z.object({
-  model: z
-    .string('Model')
-    .optional()
-    .default(defaultModel),
-  voiceId: z
-    .string('Voice')
-    .optional()
-    .default(''),
-  cpuThreads: z
-    .number('CPU Threads')
-    .optional()
-    .default(4),
-  attentionBackend: z
-    .string('Attention Backend')
-    .optional()
-    .default('sdpa'),
-  samplingMode: z
-    .string('Sampling Mode')
-    .optional()
-    .default('fixed'),
-  voiceCloneMaxTokens: z
-    .number('Voice Clone Max Tokens')
-    .optional()
-    .default(75),
-})
+export interface MossNanoLocalConfig {
+  model?: string
+  voiceId?: string
+  cpuThreads?: number
+  attentionBackend?: string
+  samplingMode?: string
+  voiceCloneMaxTokens?: number
+}
 
-type MossNanoLocalConfig = z.input<typeof mossNanoLocalConfigSchema>
+const mossNanoLocalFields = {
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.moss-nano-local.fields.field.model.label',
+    default: defaultModel,
+  },
+  voiceId: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.moss-nano-local.fields.field.voice-id.label',
+    default: '',
+  },
+  cpuThreads: {
+    control: 'number',
+    labelKey: 'settings.pages.providers.provider.moss-nano-local.fields.field.cpu-threads.label',
+    default: 4,
+  },
+  attentionBackend: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.moss-nano-local.fields.field.attention-backend.label',
+    default: 'sdpa',
+  },
+  samplingMode: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.moss-nano-local.fields.field.sampling-mode.label',
+    default: 'fixed',
+  },
+  voiceCloneMaxTokens: {
+    control: 'number',
+    labelKey: 'settings.pages.providers.provider.moss-nano-local.fields.field.voice-clone-max-tokens.label',
+    default: 75,
+  },
+} satisfies ProviderFormFields<MossNanoLocalConfig>
 
 export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
   id: 'moss-nano-local',
@@ -61,9 +73,10 @@ export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
   icon: 'i-solar:speaker-bold-duotone',
   requiresCredentials: false,
 
-  // No field carries `.meta()`: the settings page renders these controls with labels of
-  // its own and the locale files hold no keys for them.
-  createProviderConfig: () => mossNanoLocalConfigSchema,
+  fields: mossNanoLocalFields,
+
+  /** Single-slot: one vendored checkpoint in its own OPFS directory. */
+  cache: { store: 'moss' },
 
   async createProvider(config) {
     const adapter = await getMossProvider()
@@ -98,10 +111,9 @@ export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
           if (adapter.state !== 'ready')
             unwrapContractResult(await adapter.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
-          // Fetch custom voice from IndexedDB if needed.
-          // Phase B: prefer cached prompt_audio_codes; else decode/condition on the main
-          // thread (AudioContext is main-thread only) then send a channel-planar waveform
-          // the worker feeds directly to the codec.
+          // Custom voice from IndexedDB, if needed: prefer cached prompt_audio_codes;
+          // else decode on the main thread (AudioContext is main-thread only) and send
+          // a channel-planar waveform the worker feeds to the codec.
           let promptAudioWaveform: Float32Array | undefined
           let promptAudioChannels: number | undefined
           let promptAudioCodes: number[][] | undefined

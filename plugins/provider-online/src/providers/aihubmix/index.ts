@@ -1,19 +1,20 @@
-import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
-import { z } from 'zod'
+import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
+
+import { apiKeyField, baseUrlField } from '../../fields'
 import { createOpenAICompatibleValidators } from '../../validators/openai-compatible'
 import { defineProvider } from '../registry'
 
-const aihubmixConfigSchema = z.object({
-  apiKey: z
-    .string('API Key'),
-  baseUrl: z
-    .string('Base URL')
-    .optional()
-    .default('https://aihubmix.com/v1/'),
-})
+export interface AIHubMixConfig {
+  apiKey?: string
+  baseUrl?: string
+}
 
-type AIHubMixConfig = z.input<typeof aihubmixConfigSchema>
+const aihubmixFields = {
+  apiKey: apiKeyField,
+  baseUrl: baseUrlField('https://aihubmix.com/v1/'),
+} satisfies ProviderFormFields<AIHubMixConfig>
 
 export const providerAIHubMix = defineProvider<AIHubMixConfig>({
   id: 'aihubmix',
@@ -31,24 +32,14 @@ export const providerAIHubMix = defineProvider<AIHubMixConfig>({
     consoleUrl: 'https://aihubmix.com',
   }),
 
-  createProviderConfig: ({ t }) => aihubmixConfigSchema.extend({
-    apiKey: aihubmixConfigSchema.shape.apiKey.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.api-key.placeholder'),
-      type: 'password',
-    }),
-    baseUrl: aihubmixConfigSchema.shape.baseUrl.meta({
-      labelLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.label'),
-      descriptionLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.description'),
-      placeholderLocalized: t('settings.pages.providers.catalog.edit.config.common.fields.field.base-url.placeholder'),
-    }),
-  }),
+  fields: aihubmixFields,
+
   createProvider(config) {
+    const apiKey = config.apiKey ?? ''
     return merge(
-      createChatProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),
-      createEmbedProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),
-      createModelProvider({ apiKey: config.apiKey, baseURL: config.baseUrl! }),
+      createChatProvider({ apiKey, baseURL: config.baseUrl! }),
+      createEmbedProvider({ apiKey, baseURL: config.baseUrl! }),
+      createModelProvider({ apiKey, baseURL: config.baseUrl! }),
     )
   },
 

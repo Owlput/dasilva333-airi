@@ -5,8 +5,8 @@
  * vendor definitions still need app state — OpenCode Go stamps requests with the chat
  * session on screen, Cloudflare's OAuth token expires mid-session, and Google's speech
  * vendor runs on the key its chat vendor holds — so this file *describes* those three
- * answers and the composition root (`apps/*\/providers.ts`) hands them to the package
- * with `configureProviderOnline(...)`.
+ * answers. `createInferenceHost` exposes them as `host.session`, and the provider-online
+ * plugin's `install` hands them to the package with `configureProviderOnline(...)`.
  *
  * That direction is the point: the app knows what it can answer, the provider package
  * knows how to ask, and neither imports the other.
@@ -33,7 +33,7 @@ export function setProviderSessionIdSource(source: (() => string | undefined) | 
   sessionIdSource = source
 }
 
-/** What a provider definition may ask this app, as values the composition root hands it. */
+/** What a provider definition may ask this app, as values the host hands it. */
 export interface ProviderRuntimeHooks {
   sessionId: () => string | undefined
   refreshCredential: (providerId: string) => Promise<string | undefined>
@@ -44,8 +44,8 @@ export interface ProviderRuntimeHooks {
  * The three answers this app can give a provider definition.
  *
  * Returned rather than installed, so nothing under `packages/` imports a provider
- * package: the app's composition root reads this and calls the package's
- * `configureProviderOnline` with it.
+ * package: `createInferenceHost` exposes it as `host.session`, and the provider
+ * package's plugin calls `configureProviderOnline` with it.
  */
 export function getProviderRuntimeHooks(): ProviderRuntimeHooks {
   return {
