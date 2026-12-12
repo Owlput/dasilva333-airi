@@ -6,6 +6,7 @@ import type { ProgressPayload } from '../../v2/whisper-loader'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { electronGetMicToggleHotkey, electronSetMicToggleHotkey } from '@proj-airi/stage-shared/shortcuts'
 import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/stage-ui/composables'
@@ -24,6 +25,7 @@ import { resolveResidentEngine } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { providerDeclaring, providerDefaultModel } from '../../../../../../stores/providers/derived'
 import { useSettingsAudioDevice } from '../../../../../../stores/settings'
 import { ensureWhisperLoaded } from '../../v2/whisper-loader'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -94,16 +96,22 @@ const initialWhisperModel = draft.state.sttModel && (isTamagotchi || !draft.stat
   : DEFAULT_ONBOARDING_WHISPER_MODEL
 const selectedWhisperModel = ref<string>(initialWhisperModel)
 
+/** The provider whose weights this device downloads and runs itself. */
+const nativeDownloadProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.nativeModelDownload) ?? '')
+/** The provider the browser itself implements, with no model to fetch. */
+const browserSpeechProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.browserSpeech) ?? '')
+
 function isLocalWhisperProvider(providerId?: string) {
-  return providerId === 'whisper-local'
+  return Boolean(providerId) && providerId === nativeDownloadProviderId.value
 }
 
 const isWhisperSelected = computed(() => isLocalWhisperProvider(draft.state.sttProvider))
-const isWebSpeechSelected = computed(() => draft.state.sttProvider === 'browser-web-speech-api')
+const isWebSpeechSelected = computed(() => Boolean(draft.state.sttProvider) && draft.state.sttProvider === browserSpeechProviderId.value)
 
-const heroProviderIds = ['browser-web-speech-api', 'whisper-local']
+/** The two zero-setup engines the panel leads with. */
+const heroProviderIds = computed(() => [browserSpeechProviderId.value, nativeDownloadProviderId.value].filter(Boolean))
 const cloudProviders = computed(() => {
-  return allAudioTranscriptionProvidersMetadata.value.filter(p => !heroProviderIds.includes(p.id))
+  return allAudioTranscriptionProvidersMetadata.value.filter(p => !heroProviderIds.value.includes(p.id))
 })
 
 const selectedModelInfo = computed(() => {
@@ -126,13 +134,13 @@ function getWhisperModelSpec(id: string) {
 }
 
 function selectWebSpeech() {
-  draft.setHearing({ provider: 'browser-web-speech-api', model: 'web-speech-api' })
+  draft.setHearing({ provider: browserSpeechProviderId.value, model: providerDefaultModel(browserSpeechProviderId.value, 'transcription') })
   verification.value = 'idle'
   whisperDownloadState.value = 'idle'
 }
 
 function selectLocalWhisper() {
-  draft.setHearing({ provider: 'whisper-local', model: selectedWhisperModel.value })
+  draft.setHearing({ provider: nativeDownloadProviderId.value, model: selectedWhisperModel.value })
   verification.value = 'idle'
   if (whisperDownloadState.value === 'idle') {
     void startWhisperDownload()
@@ -215,7 +223,7 @@ async function startWhisperDownload(force = false) {
 
 watch(selectedWhisperModel, async (newModel) => {
   if (isWhisperSelected.value) {
-    draft.setHearing({ provider: 'whisper-local', model: newModel })
+    draft.setHearing({ provider: nativeDownloadProviderId.value, model: newModel })
     try {
       const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready' && engine.loaded?.model === newModel) {
@@ -334,7 +342,7 @@ const supportsStreamInput = computed(() => {
   const providerId = draft.state.sttProvider
   if (!providerId)
     return false
-  if (providerId === 'browser-web-speech-api') {
+  if (providerId === browserSpeechProviderId.value) {
     return typeof window !== 'undefined'
       && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
   }

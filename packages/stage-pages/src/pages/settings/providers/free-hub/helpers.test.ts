@@ -1,44 +1,63 @@
-import { describe, expect, it } from 'vitest'
+import type { ProviderDefinition } from '@proj-airi/stage-ui/stores/providers/definition'
+
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+import { resetProviderDefinitionSource, setProviderDefinitionSource } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { resolveProviderId } from './helpers'
 
+const TTS = ['text-to-speech']
+const STT = ['speech-to-text', 'asr']
+
+/**
+ * A catalogue that stands in for the plugins a running app installs: the ids here are
+ * fixtures for this test, and the resolver is expected to work off declarations alone.
+ */
+const CATALOG = [
+  { id: 'vendor-chat', tasks: ['chat'], vendorAliases: ['vendorchat'] },
+  { id: 'vendor-stt', tasks: STT, vendorAliases: ['vendor'] },
+  { id: 'generic-chat', tasks: ['chat'], provides: [PROVIDER_SERVICES.genericOpenAiEndpoint] },
+  { id: 'generic-stt', tasks: STT, provides: [PROVIDER_SERVICES.genericOpenAiEndpoint] },
+  { id: 'vendor-tts', tasks: TTS },
+] as unknown as ProviderDefinition[]
+
 describe('free AI Hub provider resolution', () => {
-  // ROOT CAUSE / BUG REPORT:
-  // Free AI Catalog models on Ollama were previously mapped to provider 'ollama'.
-  // However, provider 'ollama' is strictly tuned as a local zero-auth server (empty API key).
-  // Ollama models requiring credentials must resolve to 'openai-compatible' to accept custom baseUrl and apiKey.
-  it('maps platform "ollama" to "openai-compatible" for chat models', () => {
-    expect(resolveProviderId('ollama')).toBe('openai-compatible')
-    expect(resolveProviderId('Ollama')).toBe('openai-compatible')
-    expect(resolveProviderId('OLLAMA')).toBe('openai-compatible')
+  beforeEach(() => {
+    setProviderDefinitionSource(() => CATALOG)
   })
 
-  it('resolves dedicated native cloud providers correctly', () => {
-    expect(resolveProviderId('cloudflare')).toBe('cloudflare-workers-ai')
-    expect(resolveProviderId('github')).toBe('github-models')
-    expect(resolveProviderId('lmstudio')).toBe('lm-studio')
-    expect(resolveProviderId('groq')).toBe('groq')
-    expect(resolveProviderId('openrouter')).toBe('openrouter')
-    expect(resolveProviderId('deepseek')).toBe('deepseek')
-    expect(resolveProviderId('together')).toBe('together')
-    expect(resolveProviderId('mistral')).toBe('mistral')
-    expect(resolveProviderId('cerebras')).toBe('cerebras')
-    expect(resolveProviderId('siliconflow')).toBe('siliconflow')
-    expect(resolveProviderId('cohere')).toBe('cohere')
-    expect(resolveProviderId('hyperbolic')).toBe('hyperbolic')
-    expect(resolveProviderId('fireworks')).toBe('fireworks')
-    expect(resolveProviderId('ai21')).toBe('ai21')
+  afterEach(() => {
+    // The catalogue is module-global; leaving the fixture behind would leak into other suites.
+    resetProviderDefinitionSource()
   })
 
-  it('falls back to "openai-compatible" for unknown or generic providers', () => {
-    expect(resolveProviderId('unknown-platform')).toBe('openai-compatible')
-    expect(resolveProviderId('custom-endpoint')).toBe('openai-compatible')
+  it('resolves a platform whose spelling matches the provider id', () => {
+    expect(resolveProviderId('vendor-tts')).toBe('vendor-tts')
+    expect(resolveProviderId('Vendor-TTS')).toBe('vendor-tts')
   })
 
-  it('maps transcription platforms to dedicated transcription providers', () => {
-    expect(resolveProviderId('deepgram', 'transcription')).toBe('deepgram-transcription')
-    expect(resolveProviderId('xai', 'transcription')).toBe('xai-audio-transcription')
-    expect(resolveProviderId('openai', 'transcription')).toBe('openai-audio-transcription')
-    expect(resolveProviderId('other', 'transcription')).toBe('openai-compatible-audio-transcription')
+  it('resolves a platform through the alias its definition declares', () => {
+    expect(resolveProviderId('vendorchat')).toBe('vendor-chat')
+    // Separators do not distinguish a platform from a provider.
+    expect(resolveProviderId('vendor chat')).toBe('vendor-chat')
+  })
+
+  it('separates an audio vendor from its chat sibling by modality', () => {
+    expect(resolveProviderId('vendor')).toBe('vendor-stt')
+    expect(resolveProviderId('vendor', 'transcription')).toBe('vendor-stt')
+  })
+
+  it('falls to the provider declaring the generic OpenAI endpoint', () => {
+    expect(resolveProviderId('unknown-platform')).toBe('generic-chat')
+    expect(resolveProviderId('unknown-platform', 'transcription')).toBe('generic-stt')
+  })
+
+  it('answers empty when nothing claims the platform, instead of guessing', () => {
+    setProviderDefinitionSource(() => [
+      { id: 'vendor-tts', tasks: TTS },
+    ] as unknown as ProviderDefinition[])
+    expect(resolveProviderId('vendor-tts')).toBe('vendor-tts')
+    expect(resolveProviderId('gemini-flash')).toBe('')
+    expect(resolveProviderId('gemini-flash', 'transcription')).toBe('')
   })
 })

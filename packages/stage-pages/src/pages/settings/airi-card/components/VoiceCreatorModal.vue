@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { voicePresets } from '@proj-airi/stage-ui/constants/voices'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition, listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDeclaring, providerDefaultModel, providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
 import { Button, Select } from '@proj-airi/ui'
 import {
   DialogContent,
@@ -32,42 +35,47 @@ const emit = defineEmits<{
 const providersStore = useProvidersStore()
 const speechStore = useSpeechStore()
 
+/** The provider whose voices are saved as profiles carrying their own effects. */
+const profileProviderId = computed(() =>
+  listProviderDefinitions().find(definition => definition.voiceProfiles)?.id ?? '',
+)
+const isProfileProvider = (providerId: string) => getProviderDefinition(providerId)?.voiceProfiles === true
+/** The provider that replays a saved profile; its definition declares the service. */
+const wrapperProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '')
+
 const voiceForm = ref({
   name: '',
-  baseProvider: 'kokoro-local',
+  baseProvider: '',
   baseModel: '',
-  baseVoice: 'af_heart',
+  baseVoice: '',
   pitch: 1.0,
   rate: 1.0,
   filterByGender: true,
   testText: 'Hello! This is a preview of my new voice. How does it sound?',
 })
 
-const speechProviders = computed(() => {
-  const list = [
-    { value: 'kokoro-local', label: 'Kokoro TTS (Local)' },
-    { value: 'virtual-audio-studio', label: 'Audio Studio (Saved Profiles)' },
-  ]
-  providersStore.configuredSpeechProvidersMetadata.forEach((meta) => {
-    if (meta.id !== 'kokoro-local' && meta.id !== 'virtual-audio-studio' && meta.id !== 'speech-noop') {
-      list.push({ value: meta.id, label: meta.name })
-    }
-  })
-  return list
-})
+// Every configured speech provider is a choice; nothing is preselected.
+const speechProviders = computed(() => [
+  ...(providersStore.configuredSpeechProvidersMetadata || [])
+    .filter(meta => !providerProvides(meta.id, PROVIDER_SERVICES.silentSpeech))
+    .map(meta => ({ value: meta.id, label: meta.name })),
+  ...(wrapperProviderId.value
+    ? [{ value: wrapperProviderId.value, label: providersStore.getProviderMetadata(wrapperProviderId.value)?.localizedName || providersStore.getProviderMetadata(wrapperProviderId.value)?.name || wrapperProviderId.value }]
+    : []),
+])
 
 const isLoadingProviderData = ref(false)
 const selectedProviderVoices = ref<any[]>([])
 const selectedProviderModels = ref<any[]>([])
 
 watch(() => voiceForm.value.baseProvider, async (newProvider) => {
-  if (!newProvider || newProvider === 'kokoro-local') {
+  if (!newProvider || isProfileProvider(newProvider)) {
     selectedProviderVoices.value = []
     selectedProviderModels.value = []
     return
   }
 
-  if (newProvider === 'virtual-audio-studio') {
+  if (newProvider === wrapperProviderId.value) {
     selectedProviderModels.value = []
     selectedProviderVoices.value = speechStore.savedVoiceProfiles
       .filter(p => p.id !== 'voice_profile_auto_preview')
@@ -143,13 +151,13 @@ watch(() => [props.modelValue, props.characterName, props.characterGender, props
     voiceForm.value.pitch = 1.0
     voiceForm.value.rate = 1.0
 
-    if (props.initialProvider && props.initialProvider !== 'kokoro-local') {
+    if (props.initialProvider && !isProfileProvider(props.initialProvider)) {
       voiceForm.value.baseProvider = props.initialProvider
       voiceForm.value.baseModel = props.initialModel || ''
       voiceForm.value.baseVoice = props.initialVoice || ''
     }
     else {
-      voiceForm.value.baseProvider = 'kokoro-local'
+      voiceForm.value.baseProvider = profileProviderId.value
       if (props.initialVoice) {
         voiceForm.value.baseVoice = props.initialVoice
       }
@@ -179,10 +187,10 @@ function handleSave() {
     document.activeElement.blur()
   }
 
-  if (voiceForm.value.baseProvider !== 'kokoro-local') {
+  if (!isProfileProvider(voiceForm.value.baseProvider)) {
     emit('save', {
       baseProvider: voiceForm.value.baseProvider,
-      baseModel: voiceForm.value.baseProvider === 'virtual-audio-studio' ? 'virtual' : voiceForm.value.baseModel,
+      baseModel: voiceForm.value.baseProvider === wrapperProviderId.value ? 'virtual' : voiceForm.value.baseModel,
       baseVoice: voiceForm.value.baseVoice,
     })
     emit('update:modelValue', false)
@@ -190,11 +198,12 @@ function handleSave() {
   }
 
   const profileId = `voice_profile_${voiceForm.value.name.trim()}`
-  const configuredModel = (providersStore.getProviderConfig('kokoro-local')?.model as string) || 'q4'
+  const configuredModel = (providersStore.getProviderConfig(profileProviderId.value)?.model as string)
+    || providerDefaultModel(profileProviderId.value)
   const newProfile = {
     id: profileId,
     name: voiceForm.value.name.trim(),
-    baseProvider: 'kokoro-local',
+    baseProvider: profileProviderId.value,
     baseModel: configuredModel,
     baseVoice: voiceForm.value.baseVoice,
     effects: {
@@ -223,7 +232,7 @@ function handleSave() {
   speechStore.saveVoiceProfile(newProfile as any)
   toast.success(`Voice profile "${voiceForm.value.name}" created!`)
   emit('save', {
-    baseProvider: 'virtual-audio-studio',
+    baseProvider: wrapperProviderId.value,
     baseModel: 'virtual',
     baseVoice: profileId,
   })
@@ -233,10 +242,10 @@ function handleSave() {
 async function playVoicePreview() {
   try {
     toast.info('Synthesizing audio preview...')
-    if (voiceForm.value.baseProvider === 'virtual-audio-studio') {
-      const provider = await providersStore.getProviderInstance('virtual-audio-studio')
+    if (voiceForm.value.baseProvider === wrapperProviderId.value) {
+      const provider = await providersStore.getProviderInstance(wrapperProviderId.value)
       if (!provider) {
-        throw new Error('Virtual Audio Studio provider is not active.')
+        throw new Error('The saved-profile provider is not active.')
       }
       const audioData = await speechStore.speech(
         provider as any,
@@ -254,9 +263,10 @@ async function playVoicePreview() {
     if (!provider) {
       throw new Error(`Provider "${voiceForm.value.baseProvider}" is not active or configured. Please enable it in Settings > Providers.`)
     }
-    const model = voiceForm.value.baseProvider === 'kokoro-local'
-      ? ((providersStore.getProviderConfig('kokoro-local')?.model as string) || 'q4')
-      : voiceForm.value.baseModel
+    // The provider's own configured model wins; a profile provider falls back to its declaration.
+    const model = (providersStore.getProviderConfig(voiceForm.value.baseProvider)?.model as string)
+      || voiceForm.value.baseModel
+      || providerDefaultModel(voiceForm.value.baseProvider)
 
     const audioData = await speechStore.speech(
       provider as any,
@@ -307,8 +317,8 @@ async function playVoicePreview() {
             <span>Fetching speech voices and models details...</span>
           </div>
 
-          <!-- Kokoro Specialized Controls -->
-          <div v-if="voiceForm.baseProvider === 'kokoro-local'" class="flex flex-col gap-5">
+          <!-- Profile controls, for a provider whose voices carry their own effects -->
+          <div v-if="isProfileProvider(voiceForm.baseProvider)" class="flex flex-col gap-5">
             <!-- Voice Name -->
             <div class="flex flex-col gap-1.5">
               <label class="text-[10px] text-neutral-400 font-bold tracking-wider uppercase dark:text-neutral-500">Voice Profile Name</label>
@@ -401,7 +411,7 @@ async function playVoicePreview() {
           <!-- Other standard providers -->
           <div v-else class="flex flex-col gap-4">
             <!-- Voice Name -->
-            <div v-if="voiceForm.baseProvider !== 'virtual-audio-studio'" class="flex flex-col gap-1.5">
+            <div v-if="voiceForm.baseProvider !== wrapperProviderId" class="flex flex-col gap-1.5">
               <label class="text-[10px] text-neutral-400 font-bold tracking-wider uppercase dark:text-neutral-500">Voice Profile Name</label>
               <input
                 v-model="voiceForm.name"
@@ -411,7 +421,7 @@ async function playVoicePreview() {
             </div>
 
             <!-- Model Select -->
-            <div v-if="voiceForm.baseProvider !== 'virtual-audio-studio'" class="flex flex-col gap-1.5">
+            <div v-if="voiceForm.baseProvider !== wrapperProviderId" class="flex flex-col gap-1.5">
               <label class="text-[10px] text-neutral-400 font-bold tracking-wider uppercase dark:text-neutral-500">Speech Model</label>
               <Select
                 v-if="selectedProviderModels.length > 0"

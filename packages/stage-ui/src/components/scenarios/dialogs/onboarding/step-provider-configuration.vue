@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useProvidersStore } from '../../../../stores/providers'
+import { getProviderDefinition } from '../../../../stores/providers/catalog'
 import { Alert } from '../../../misc'
 import { ProviderAccountIdInput } from '../../../scenarios/providers'
 
@@ -33,7 +34,25 @@ const region = ref('us-east-1')
 const validation = ref<'unchecked' | 'pending' | 'succeed' | 'failed'>('unchecked')
 const validationError = ref<any>()
 
-const isAmazonBedrock = computed(() => props.selectedProvider?.id === 'amazon-bedrock')
+/** Which variables the chosen provider's form declares; the step derives its inputs. */
+const declaredFields = computed(() =>
+  Object.keys(getProviderDefinition(props.selectedProvider?.id ?? '')?.fields ?? {}),
+)
+
+const isAmazonBedrock = computed(() => declaredFields.value.includes('accessKeyId'))
+
+// Computed properties
+const needsApiKey = computed(() => {
+  if (!props.selectedProvider)
+    return false
+  return declaredFields.value.includes('apiKey')
+})
+
+const needsBaseUrl = computed(() => {
+  if (!props.selectedProvider)
+    return false
+  return declaredFields.value.includes('baseUrl')
+})
 
 // Initialize form with default values when provider changes
 function initializeForm() {
@@ -65,24 +84,6 @@ watch([apiKey, baseUrl, accountId, accessKeyId, secretAccessKey, region], () => 
 })
 
 // Computed properties
-const needsApiKey = computed(() => {
-  if (!props.selectedProvider)
-    return false
-  // Amazon Bedrock uses its own fields (Access Key ID + Secret Access Key)
-  if (isAmazonBedrock.value)
-    return false
-  return props.selectedProvider.id !== 'ollama' && props.selectedProvider.id !== 'player2'
-})
-
-const needsBaseUrl = computed(() => {
-  if (!props.selectedProvider)
-    return false
-  // Amazon Bedrock doesn't need a base URL (it's derived from region)
-  if (isAmazonBedrock.value)
-    return false
-  return props.selectedProvider.id !== 'cloudflare-workers-ai'
-})
-
 const canProceed = computed(() => {
   if (!props.selectedProviderId)
     return false
@@ -112,7 +113,7 @@ async function validateConfiguration() {
   validationError.value = undefined
 
   try {
-    // Prepare config object
+    // Prepare config object from the variables the definition declares.
     const config: Record<string, unknown> = {}
 
     if (isAmazonBedrock.value) {
@@ -125,7 +126,7 @@ async function validateConfiguration() {
         config.apiKey = apiKey.value.trim()
       if (needsBaseUrl.value)
         config.baseUrl = baseUrl.value.trim()
-      if (props.selectedProvider.id === 'cloudflare-workers-ai')
+      if (declaredFields.value.includes('accountId'))
         config.accountId = accountId.value.trim()
     }
 
@@ -176,24 +177,9 @@ async function handleContinueAnyway() {
 
 // Placeholder helpers
 function getApiKeyPlaceholder(providerId: string): string {
-  const placeholders: Record<string, string> = {
-    'openai': 'sk-...',
-    'anthropic': 'sk-ant-...',
-    'google-generative-ai': 'AI...',
-    'openrouter-ai': 'sk-or-...',
-    'deepseek': 'sk-...',
-    'xai': 'xai-...',
-    'together-ai': 'togetherapi-...',
-    'mistral-ai': 'mis-...',
-    'moonshot-ai': 'ms-...',
-    'modelscope': 'ms-...',
-    'fireworks-ai': 'fw-...',
-    'featherless-ai': 'fw-...',
-    'nvidia': 'nvapi-...',
-    'novita-ai': 'nvt-...',
-  }
-
-  return placeholders[providerId] || 'API Key'
+  // The definition names the shape of its own key.
+  const spec = getProviderDefinition(providerId)?.fields as Record<string, { placeholder?: string }> | undefined
+  return spec?.apiKey?.placeholder || 'API Key'
 }
 
 function getBaseUrlPlaceholder(_providerId: string): string {
@@ -281,8 +267,8 @@ initializeForm()
             />
           </div>
 
-          <!-- Account ID for Cloudflare -->
-          <div v-if="props.selectedProvider.id === 'cloudflare-workers-ai'">
+          <!-- Account ID, for a provider whose form declares one -->
+          <div v-if="declaredFields.includes('accountId')">
             <ProviderAccountIdInput v-model="accountId" />
           </div>
         </template>

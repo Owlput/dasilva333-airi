@@ -76,11 +76,9 @@ export interface OnboardingV3DraftState {
   visionStrategy?: 'direct' | 'forward'
   visionPromptShimDirect?: string
   visionPromptShimForward?: string
-  artistryProvider?: 'pollinations' | 'comfyui' | 'nanobanana' | 'replicate' | 'none'
+  /** The artistry provider the user picks; blank until they do. */
+  artistryProvider?: string
   artistryModel?: string
-  artistryApiKey?: string
-  artistryComfyServerUrl?: string
-  artistryComfyWorkflow?: string
   artistryVisualPrompt?: string
   artistryDirectorEnabled?: boolean
   artistryDirectorTarget?: 'assistant' | 'user'
@@ -247,7 +245,7 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     visionStrategy: 'direct',
     visionPromptShimDirect: 'You are currently acting as a vision-capable stand-in for the main character. Keep your responses natural, in-character, and avoid any meta-commentary about "analyzing" or "describing" the image for the user. Just react to what you see as the character would.',
     visionPromptShimForward: 'You are an objective image analysis model. Analyze the provided image in the context of the conversation and the user\'s latest message. Describe the key visual details, subjects, actions, colors, text, or any specific elements mentioned or asked about by the user, so that the primary chat LLM can respond appropriately. Keep your analysis descriptive and objective, and avoid any conversational filler.',
-    artistryProvider: 'pollinations',
+    artistryProvider: '',
     artistryModel: '',
     artistryDirectorEnabled: true,
     artistryDirectorTarget: 'assistant',
@@ -284,12 +282,14 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     artistryImageJournalToolEnabled: false,
     personaCardId: 'default',
     personaSource: 'preset',
-    sttProvider: 'whisper-local',
-    sttModel: 'onnx-community/whisper-tiny',
+    // No provider is chosen here: the speech, hearing and artistry steps stay blank until
+    // the user picks one, and a step that needs a choice says so instead of guessing.
+    sttProvider: '',
+    sttModel: '',
     sttTriggerKey: 'Caps',
-    ttsProvider: 'kokoro-local',
-    ttsModel: 'q4',
-    ttsVoiceId: 'af_bella',
+    ttsProvider: '',
+    ttsModel: '',
+    ttsVoiceId: '',
   })
 
   // Ensure backwards compatibility and fallback for existing localStorage drafts
@@ -318,16 +318,6 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
   if (!state.value.personaCardId) {
     state.value.personaCardId = 'default'
     state.value.personaSource = 'preset'
-  }
-  if (!state.value.sttProvider) {
-    state.value.sttProvider = 'whisper-local'
-    state.value.sttModel = 'onnx-community/whisper-tiny'
-    state.value.sttTriggerKey = 'Caps'
-  }
-  if (!state.value.ttsProvider) {
-    state.value.ttsProvider = 'kokoro-local'
-    state.value.ttsModel = 'q4'
-    state.value.ttsVoiceId = 'af_bella'
   }
   if (!state.value.userName || state.value.userName === 'User') {
     state.value.userName = 'Richy'
@@ -538,11 +528,8 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
   }
 
   function setArtistry(artistry: {
-    provider?: 'pollinations' | 'comfyui' | 'nanobanana' | 'replicate' | 'none'
+    provider?: string
     model?: string
-    apiKey?: string
-    comfyServerUrl?: string
-    comfyWorkflow?: string
     visualPrompt?: string
     directorEnabled?: boolean
     directorTarget?: 'assistant' | 'user'
@@ -552,12 +539,6 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
       state.value.artistryProvider = artistry.provider
     if (artistry.model !== undefined)
       state.value.artistryModel = artistry.model
-    if (artistry.apiKey !== undefined)
-      state.value.artistryApiKey = artistry.apiKey
-    if (artistry.comfyServerUrl !== undefined)
-      state.value.artistryComfyServerUrl = artistry.comfyServerUrl
-    if (artistry.comfyWorkflow !== undefined)
-      state.value.artistryComfyWorkflow = artistry.comfyWorkflow
     if (artistry.visualPrompt !== undefined)
       state.value.artistryVisualPrompt = artistry.visualPrompt
     if (artistry.directorEnabled !== undefined)

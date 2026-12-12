@@ -3,6 +3,7 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import AudioStudio from '@proj-airi/stage-ui/components/scenarios/settings/model-settings/audio-studio.vue'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import {
   Alert,
@@ -15,6 +16,8 @@ import {
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDefaultModel, providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import {
   FieldCheckbox,
@@ -32,6 +35,11 @@ import { RouterLink } from 'vue-router'
 
 const { t } = useI18n()
 const providersStore = useProvidersStore()
+
+/** Whether a provider exists only to stay silent, so it is not a choice to configure. */
+function isSilent(providerId: string | undefined): boolean {
+  return !providerId || providerProvides(providerId, PROVIDER_SERVICES.silentSpeech)
+}
 const speechStore = useSpeechStore()
 const settingsAudioDevice = useSettingsAudioDevice()
 const { audioOutputs, selectedAudioOutput } = storeToRefs(settingsAudioDevice)
@@ -96,31 +104,22 @@ const audioOutputOptions = computed(() => {
   return options
 })
 
-// Sync OpenAI Compatible model and voice from provider config
+// Sync the model and voice the chosen provider's own config declares
 function syncOpenAICompatibleSettings() {
-  if (activeSpeechProvider.value !== 'openai-compatible-audio-speech')
+  if (!activeSpeechProvider.value || isSilent(activeSpeechProvider.value))
     return
 
   const providerConfig = providersStore.getProviderConfig(activeSpeechProvider.value)
   // Sync model from provider config (override any existing value from previous provider)
-  if (providerConfig?.model) {
-    activeSpeechModel.value = providerConfig.model as string
-  }
-  else {
-    // If no model in provider config, use default
-    activeSpeechModel.value = 'tts-1'
-  }
+  activeSpeechModel.value = (providerConfig?.model as string)
+    || providerDefaultModel(activeSpeechProvider.value, 'text-to-speech')
   // Sync voice from provider config (override any existing value from previous provider)
   // Use updateCustomVoiceName to ensure proper reactivity
-  if (providerConfig?.voice) {
-    activeSpeechVoiceId.value = providerConfig.voice as string
-    updateCustomVoiceName(providerConfig.voice as string)
-  }
-  else {
-    // If no voice in provider config, use default
-    activeSpeechVoiceId.value = 'alloy'
-    updateCustomVoiceName('alloy')
-  }
+  const voiceId = (providerConfig?.voice as string)
+    || getProviderDefinition(activeSpeechProvider.value)?.taskVoices?.speech?.[0]?.id
+    || ''
+  activeSpeechVoiceId.value = voiceId
+  updateCustomVoiceName(voiceId)
 }
 
 onMounted(async () => {
@@ -177,20 +176,19 @@ async function generateTestSpeech() {
   let model = activeSpeechModel.value
   let voice = activeSpeechVoice.value
 
-  if (activeSpeechProvider.value === 'openai-compatible-audio-speech') {
-    if (!model && providerConfig?.model) {
-      model = providerConfig.model as string
-    }
-    if (!voice && providerConfig?.voice) {
-      voice = {
-        id: providerConfig.voice as string,
-        name: providerConfig.voice as string,
-        description: providerConfig.voice as string,
-        previewURL: '',
-        languages: [{ code: 'en', title: 'English' }],
-        provider: activeSpeechProvider.value,
-        gender: 'neutral',
-      }
+  // Whatever the provider's own config names fills a blank model or voice here.
+  if (!model && providerConfig?.model) {
+    model = providerConfig.model as string
+  }
+  if (!voice && providerConfig?.voice) {
+    voice = {
+      id: providerConfig.voice as string,
+      name: providerConfig.voice as string,
+      description: providerConfig.voice as string,
+      previewURL: '',
+      languages: [{ code: 'en', title: 'English' }],
+      provider: activeSpeechProvider.value,
+      gender: 'neutral',
     }
   }
 
@@ -306,12 +304,12 @@ function updateCustomModelName(value: string | undefined) {
 }
 
 function handleDeleteProvider(providerId: string) {
-  if (providerId === 'speech-noop') {
+  if (isSilent(providerId)) {
     return
   }
 
   if (activeSpeechProvider.value === providerId) {
-    activeSpeechProvider.value = 'speech-noop'
+    activeSpeechProvider.value = ''
     activeSpeechModel.value = ''
     activeSpeechVoiceId.value = ''
     activeSpeechVoice.value = undefined
@@ -421,7 +419,7 @@ function handleDeleteProvider(providerId: string) {
                 >
                   <template #topRight>
                     <button
-                      v-if="metadata.id !== 'speech-noop'"
+                      v-if="!isSilent(metadata.id)"
                       type="button"
                       class="rounded bg-neutral-100 p-1 text-neutral-600 transition-colors dark:bg-neutral-800/60 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700/60"
                       @click.stop.prevent="handleDeleteProvider(metadata.id)"
@@ -460,7 +458,7 @@ function handleDeleteProvider(providerId: string) {
           </div>
           <div>
             <!-- Model selection section -->
-            <div v-if="activeSpeechProvider && activeSpeechProvider !== 'speech-noop'">
+            <div v-if="activeSpeechProvider && !isSilent(activeSpeechProvider)">
               <div flex="~ col gap-4">
                 <div>
                   <h2 class="text-lg md:text-2xl">
@@ -472,13 +470,13 @@ function handleDeleteProvider(providerId: string) {
                   </div>
                 </div>
 
-                <!-- Manual input for OpenAI Compatible -->
-                <div v-if="activeSpeechProvider === 'openai-compatible-audio-speech'">
+                <!-- A provider that takes any voice name offers a free-text field -->
+                <div v-if="activeSpeechProvider && getProviderDefinition(activeSpeechProvider)?.capabilities?.acceptsUnlistedVoiceIds">
                   <FieldInput
                     :model-value="activeSpeechModel || ''"
                     label="Model"
                     description="Enter the TTS model to use for speech generation"
-                    placeholder="tts-1"
+                    :placeholder="providerDefaultModel(activeSpeechProvider, 'text-to-speech')"
                     @update:model-value="updateCustomModelName"
                   />
                 </div>
@@ -553,7 +551,7 @@ function handleDeleteProvider(providerId: string) {
         </div>
 
         <!-- Voice Configuration Section -->
-        <div v-if="activeSpeechProvider && activeSpeechProvider !== 'speech-noop'">
+        <div v-if="activeSpeechProvider && !isSilent(activeSpeechProvider)">
           <div flex="~ col gap-4">
             <div>
               <h2 class="text-lg text-neutral-500 md:text-2xl dark:text-neutral-400">
@@ -682,8 +680,8 @@ function handleDeleteProvider(providerId: string) {
                 @update:model-value="updateCustomVoiceName"
               />
 
-              <!-- Model selection for ElevenLabs -->
-              <div v-if="activeSpeechProvider === 'elevenlabs'">
+              <!-- Model selection, from the models the provider declares -->
+              <div v-if="activeSpeechProvider && (getProviderDefinition(activeSpeechProvider)?.taskModels?.['text-to-speech']?.length ?? 0) > 0">
                 <label class="mb-1 block text-sm font-medium">
                   Model
                 </label>
@@ -691,14 +689,12 @@ function handleDeleteProvider(providerId: string) {
                   v-model="activeSpeechModel"
                   class="w-full border border-neutral-300 rounded bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900"
                 >
-                  <option value="eleven_monolingual_v1">
-                    Monolingual v1
-                  </option>
-                  <option value="eleven_multilingual_v1">
-                    Multilingual v1
-                  </option>
-                  <option value="eleven_multilingual_v2">
-                    Multilingual v2
+                  <option
+                    v-for="model in getProviderDefinition(activeSpeechProvider)?.taskModels?.['text-to-speech'] ?? []"
+                    :key="model.id"
+                    :value="model.id"
+                  >
+                    {{ model.name }}
                   </option>
                 </select>
               </div>

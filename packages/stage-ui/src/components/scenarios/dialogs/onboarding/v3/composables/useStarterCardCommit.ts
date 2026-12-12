@@ -1,6 +1,7 @@
 import type { ChatHistoryItem, ChatSlices } from '../../../../../../types/chat'
 import type { OnboardingV3DraftState } from '../stores/useOnboardingV3Draft'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants'
 import { nanoid } from 'nanoid'
 import { unref } from 'vue'
@@ -25,9 +26,28 @@ import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useVisionStore } from '../../../../../../stores/modules/vision'
 import { useOnboardingStore } from '../../../../../../stores/onboarding'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
+import { providerDeclaring, providerDefaultModel, providerProvides } from '../../../../../../stores/providers/derived'
 import { useSettingsRemoteHost } from '../../../../../../stores/settings/remote-host'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { useSyncEngineStore } from '../../../../../../stores/sync-engine'
+
+/**
+ * The provider that replays a saved voice profile, and the one that stands for "no speech".
+ * Both are facts the catalogue declares, so a committed card names whatever this build ships.
+ */
+function profileWrapperProviderId(): string {
+  return providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? ''
+}
+
+function silentProviderId(): string {
+  return providerDeclaring(PROVIDER_SERVICES.silentSpeech) ?? ''
+}
+
+/** Whether the draft left speech unbound or pointed only at a silent provider. */
+function isSpeechUnbound(providerId: string | undefined): boolean {
+  return !providerId || !getProviderDefinition(providerId) || providerProvides(providerId, PROVIDER_SERVICES.silentSpeech)
+}
 
 export const USER_TOKEN_REGEX = /(?<!\{)\{user\}(?!\})/g
 
@@ -209,7 +229,7 @@ export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: any
   const toolsSet = new Set<string>(airi.generation.known.allowedTools || [])
 
   // 1. Think Aloud Directive
-  const isSpeechEnabled = Boolean(draft.modules?.speech && draft.ttsProvider !== 'speech-noop')
+  const isSpeechEnabled = Boolean(draft.modules?.speech && !isSpeechUnbound(draft.ttsProvider))
   const isThinkAloudEnabled = isSpeechEnabled && Boolean(draft.subconsciousTier1 || (draft.subconsciousAsides && draft.pacingPreset !== 'disabled'))
   if (isThinkAloudEnabled) {
     airi.acting = airi.acting || {}
@@ -318,7 +338,7 @@ export function populateAiriExtensions(
   displayModels: any[] = [],
   persona?: ResolvedPersona,
 ): void {
-  const isSpeechEnabled = Boolean(draft.modules?.speech && draft.ttsProvider !== 'speech-noop')
+  const isSpeechEnabled = Boolean(draft.modules?.speech && !isSpeechUnbound(draft.ttsProvider))
   const charName = resolveCanonicalCompanionName(draft, persona)
   const charProfileId = resolveVoiceProfileId(charName)
 
@@ -326,13 +346,13 @@ export function populateAiriExtensions(
   airi.modules = airi.modules || {}
   airi.modules.displayModelId = activeModelId
   airi.modules.consciousness = {
-    provider: draft.llmProvider || 'openai',
-    model: draft.llmModel || 'gpt-4o',
+    provider: draft.llmProvider || '',
+    model: draft.llmModel || '',
   }
   if (isSpeechEnabled) {
-    const charBaseProvider = draft.ttsProvider || 'kokoro-local'
-    const charBaseModel = draft.ttsModel || 'q4'
-    const charRawVoice = draft.ttsVoiceId || 'af_bella'
+    const charBaseProvider = draft.ttsProvider || ''
+    const charBaseModel = draft.ttsModel || providerDefaultModel(charBaseProvider, 'text-to-speech')
+    const charRawVoice = draft.ttsVoiceId || getProviderDefinition(charBaseProvider)?.taskVoices?.speech?.[0]?.id || ''
 
     const charVoiceProfile = {
       id: charProfileId,
@@ -369,14 +389,14 @@ export function populateAiriExtensions(
     airi.voice_profiles = [charVoiceProfile, ...existingProfiles]
 
     airi.modules.speech = {
-      provider: 'virtual-audio-studio',
+      provider: profileWrapperProviderId(),
       model: 'virtual',
       voice_id: charProfileId,
     }
   }
   else {
     airi.modules.speech = {
-      provider: 'speech-noop',
+      provider: silentProviderId(),
       model: '',
       voice_id: '',
     }
@@ -434,7 +454,7 @@ export function populateAiriExtensions(
   if (draft.modules?.artistry) {
     airi.artistry = {
       ...airi.artistry,
-      provider: draft.artistryProvider || 'pollinations',
+      provider: draft.artistryProvider || '',
       model: draft.artistryModel || '',
       promptPrefix: draft.artistryVisualPrompt || '',
       autonomousEnabled: Boolean(draft.artistryDirectorEnabled),
@@ -521,8 +541,8 @@ export function populateAiriExtensions(
 
   airi.generation = {
     enabled: true,
-    provider: draft.llmProvider || 'openai',
-    model: draft.llmModel || 'gpt-4o',
+    provider: draft.llmProvider || '',
+    model: draft.llmModel || '',
     known: {
       allowedTools: [],
     },
@@ -668,9 +688,9 @@ export function useStarterCardCommit() {
 
     if (draft.modules?.speech) {
       try {
-        const charBaseProvider = draft.ttsProvider || 'kokoro-local'
-        const charBaseModel = draft.ttsModel || 'q4'
-        const charRawVoice = draft.ttsVoiceId || 'af_bella'
+        const charBaseProvider = draft.ttsProvider || ''
+        const charBaseModel = draft.ttsModel || providerDefaultModel(charBaseProvider, 'text-to-speech')
+        const charRawVoice = draft.ttsVoiceId || getProviderDefinition(charBaseProvider)?.taskVoices?.speech?.[0]?.id || ''
 
         charVoiceProfile = {
           id: charProfileId,
@@ -702,7 +722,7 @@ export function useStarterCardCommit() {
         }
 
         speechStore.saveVoiceProfile(charVoiceProfile as any)
-        speechStore.activeSpeechProvider = 'virtual-audio-studio'
+        speechStore.activeSpeechProvider = profileWrapperProviderId()
         speechStore.activeSpeechModel = 'virtual'
         speechStore.activeSpeechVoiceId = charProfileId
       }

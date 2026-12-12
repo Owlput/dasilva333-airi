@@ -64,6 +64,10 @@ export const providerGoogleGeminiAudioSpeech = defineProvider<GeminiSpeechConfig
 
   fields: geminiFields,
 
+  // One AI Studio key covers both the chat and the speech API, so this provider may run
+  // on the key the chat provider already holds.
+  credentialParent: sharedCredentialProviderId,
+
   async createProvider(config) {
     const apiKey = await resolveApiKey(config)
     const baseUrl = resolveBaseUrl(config)

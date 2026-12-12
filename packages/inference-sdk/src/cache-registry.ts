@@ -40,3 +40,25 @@ export function listModelStores(): ReadonlyArray<ModelStore> {
 export function getModelStore(id: string): ModelStore | null {
   return stores.get(id) ?? null
 }
+
+/**
+ * The first store in registration order that claims `modelId`, skipping `except`.
+ *
+ * A host registering a catch-all store (one scope that holds whatever the other
+ * stores do not) asks this instead of listing the exceptions by name, so a store
+ * added later is deferred to without the catch-all changing.
+ */
+export function modelStoreOwning(modelId: string, options: { except?: string } = {}): ModelStore | null {
+  for (const store of stores.values()) {
+    if (store.id === options.except)
+      continue
+    try {
+      if (store.owns(modelId))
+        return store
+    }
+    catch {
+      // A store that cannot answer does not claim the id; the next one may.
+    }
+  }
+  return null
+}

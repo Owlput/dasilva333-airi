@@ -2,6 +2,7 @@
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
+import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -17,6 +18,7 @@ interface QuickAccessItem {
 const router = useRouter()
 const cardStore = useAiriCardStore()
 const onboardingStore = useOnboardingStore()
+const providersStore = useProvidersStore()
 const { activeCardId } = storeToRefs(cardStore)
 
 const isVoiceModalOpen = ref(false)
@@ -150,9 +152,10 @@ const row1Items = computed<QuickAccessItem[]>(() => [
   },
 ])
 
-// Detection for iOS (iPad/iPhone/iPod)
-const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
-
+/**
+ * The engines this build ships, one tile each: every provider that runs on this device
+ * and can hold a conversation, described by its own metadata rather than by a tile here.
+ */
 const freeAiEngines = computed(() => [
   {
     id: 'free-hub',
@@ -165,30 +168,19 @@ const freeAiEngines = computed(() => [
     badges: ['⚡ High RPM', '☁️ Zero VRAM', '🆓 Free Forever'],
     to: '/settings/providers/free-hub',
   },
-  {
-    id: 'web-llm',
-    name: isIOS ? 'Apple Core AI' : 'WebLLM Local',
-    icon: isIOS ? 'i-solar:apple-bold' : 'i-solar:cpu-bolt-bold-duotone',
-    accent: 'text-emerald-500 dark:text-emerald-400',
-    tag: isIOS ? 'APPLE SILICON' : 'WEBGPU · OFFLINE',
-    tagBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-    desc: isIOS
-      ? 'On-device Apple Foundation Models running privately on Apple Silicon.'
-      : 'Run open-weight models (Llama, Qwen, Gemma) in-browser with zero install.',
-    badges: ['🔒 100% Private', '💻 Local VRAM', '🔌 Air-Gapped'],
-    to: isIOS ? '/settings/providers/chat/apple-core-ai' : '/settings/providers/chat/web-llm',
-  },
-  {
-    id: 'web-rwkv',
-    name: 'Web-RWKV Local',
-    icon: 'i-solar:atom-bold-duotone',
-    accent: 'text-purple-500 dark:text-purple-400',
-    tag: 'RNN · LINEAR',
-    tagBg: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
-    desc: 'Ultra-low VRAM linear attention RNN engine running locally on WebGPU.',
-    badges: ['🧠 Constant VRAM', '🚀 Fast Token Gen', '⚡ WebGPU'],
-    to: '/settings/providers/chat/web-rwkv',
-  },
+  ...(providersStore.allProvidersMetadata || [])
+    .filter(provider => provider.deployment === 'local' && provider.category === 'chat')
+    .map(provider => ({
+      id: provider.id,
+      name: provider.localizedName || provider.name,
+      icon: provider.icon || 'i-solar:cpu-bolt-bold-duotone',
+      accent: 'text-emerald-500 dark:text-emerald-400',
+      tag: 'ON-DEVICE · OFFLINE',
+      tagBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+      desc: provider.localizedDescription || provider.description || '',
+      badges: ['🔒 100% Private', '💻 Local VRAM', '🔌 Air-Gapped'],
+      to: `/settings/providers/${provider.category}/${provider.id}`,
+    })),
 ])
 
 function selectFreeAiEngine(to: string) {

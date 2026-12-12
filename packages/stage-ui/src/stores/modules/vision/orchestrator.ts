@@ -71,7 +71,8 @@ export interface VisionCapturePayload {
   enableVlm?: boolean
   vlmTier?: 'lightweight' | 'moondream' | 'external'
   gatingMode?: 'trigger_tags' | 'system1_sentinel'
-  sentinelProvider?: 'laya-local' | 'typesafe-ai' | 'openrouter-ai'
+  /** The provider the card selected for the sentinel; blank means the card chose none. */
+  sentinelProvider?: string
   sentinelModel?: string
   sentinelQuestions?: SentinelQuestionConfig[]
   sentinelPolicy?: 'any' | 'all'
@@ -437,7 +438,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                 }
               }
 
-              console.log(`[Vision Orchestrator] ⚡ Evaluating System-1 Sentinel (${activeQuestions.length} tripwires, provider=${payload.sentinelProvider || 'laya-local'})...`)
+              console.log(`[Vision Orchestrator] ⚡ Evaluating System-1 Sentinel (${activeQuestions.length} tripwires, provider=${payload.sentinelProvider || 'unconfigured'})...`)
               const res = await systemOneStore.execute(
                 stateText,
                 questionsMap,

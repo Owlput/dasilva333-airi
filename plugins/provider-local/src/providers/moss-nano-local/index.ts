@@ -75,6 +75,23 @@ export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
 
   fields: mossNanoLocalFields,
 
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'moss',
+
+  /** Cloned voices live in this browser, under these two localforage instances. */
+  voiceClone: {
+    metaStore: 'moss-voice-profiles-metadata',
+    blobStore: 'voice-profile-blobs',
+  },
+
+  /** The voices the picker offers. */
+  taskVoices: {
+    speech: [
+      { id: 'LJS', name: 'LJ Speech (Female)', group: 'Moss Voices' },
+      { id: 'Trump', name: 'Trump (Preset)', group: 'Moss Voices' },
+    ],
+  },
+
   /** Single-slot: one vendored checkpoint in its own OPFS directory. */
   cache: { store: 'moss' },
 

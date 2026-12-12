@@ -59,6 +59,15 @@ export const providerOpenAIAudioSpeech = defineProvider<OpenAIAudioSpeechConfig>
 
   fields: openAIAudioSpeechFields,
 
+  /** The voices the endpoint serves. */
+  taskVoices: {
+    speech: ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map(id => ({
+      id,
+      name: id.charAt(0).toUpperCase() + id.slice(1),
+      group: 'OpenAI Voices',
+    })),
+  },
+
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
     return createOpenAI(apiKey, resolveBaseUrl(config))

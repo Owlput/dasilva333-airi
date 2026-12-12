@@ -40,6 +40,10 @@ export interface ProviderMetadata {
   /** Direct URL to provider's API key console/dashboard page for the user to obtain credentials. */
   consoleUrl?: string
   defaultOptions?: () => Record<string, unknown>
+  /** The provider whose stored `apiKey` this one may run on, when a vendor shares one. */
+  credentialParent?: string
+  /** A provider that reads unconfigured until the user activates a model for it. */
+  requiresActivation?: boolean
   createProvider: (
     config: Record<string, unknown>,
   ) =>
@@ -67,8 +71,10 @@ export interface ProviderMetadata {
     getSpeechCapabilities?: (config: Record<string, unknown>) => Promise<SpeechCapabilitiesInfo | null>
     loadModel?: (config: Record<string, unknown>, hooks?: { onProgress?: (progress: ModelLoadProgress) => Promise<void> | void }) => Promise<void>
     chatPingCheckAvailable?: boolean
-    supportsSSML?: boolean
-    supportsPitch?: boolean
+    supportsSSML?: boolean | ((modelId: string) => boolean)
+    supportsPitch?: boolean | ((modelId: string) => boolean)
+    /** The vendor accepts a voice id it does not list, so a typed id is a usable voice. */
+    acceptsUnlistedVoiceIds?: boolean
   }
   validators: {
     chatPingCheckAvailable?: boolean

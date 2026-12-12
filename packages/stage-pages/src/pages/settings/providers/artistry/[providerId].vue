@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { ProviderSettingsPage } from '@proj-airi/stage-ui/components'
+import { ArtistryDriverSettings, ProviderSettingsPage } from '@proj-airi/stage-ui/components'
+import { getArtistryDriver } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
 const providerId = route.params.providerId as string
+
+// One route serves two catalogues: an id that names an artistry driver renders that
+// driver's declared settings, anything else is an inference provider. The check asks the
+// catalogue, so no vendor name is written here.
+const isArtistryDriver = Boolean(getArtistryDriver(providerId))
 </script>
 
 <template>
-  <ProviderSettingsPage :provider-id="providerId" />
+  <ArtistryDriverSettings v-if="isArtistryDriver" :driver-id="providerId" />
+  <ProviderSettingsPage v-else :provider-id="providerId" />
 </template>
 
 <route lang="yaml">

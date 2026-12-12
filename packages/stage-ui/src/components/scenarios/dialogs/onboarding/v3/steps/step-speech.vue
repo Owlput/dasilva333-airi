@@ -12,6 +12,7 @@ import { STARTER_VOICE_CATALOG } from '../../../../../../constants/voices/starte
 import { activateEngine, isEngineLoaded } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -30,44 +31,23 @@ const userProfileStore = useSettingsUserProfile()
 
 const USER_TOKEN_REGEX = /(?<!\{)\{user\}(?!\})/g
 
-function normalizeProviderId(id: string) {
-  if (id === 'kokoro')
-    return 'kokoro-local'
-  if (id === 'pocket')
-    return 'pocket-tts-local'
-  if (id === 'moss')
-    return 'moss-nano-local'
-  if (id === 'chatterbox')
-    return 'airi-audio-server'
-  return id
-}
-
-// 1. Initial State from Draft
-const starterChar = getStarterCharacter(draftStore.state.personaCardId)
-const defaultInitialVoice = starterChar?.defaultVoiceId || 'airi_relu'
-
-const selectedProvider = ref<string>(
-  draftStore.state.ttsProvider
-  || (draftStore.state.architecture === 'local' ? 'pocket' : 'pocket'),
-)
-const selectedModel = ref<string>(draftStore.state.ttsModel || 'english_2026-04')
-const selectedVoice = ref<string>(draftStore.state.ttsVoiceId || defaultInitialVoice)
+// 1. Initial State from Draft. Nothing is chosen for the user: the step starts on
+// whatever they stored, and blank means they still have to pick.
+const selectedProvider = ref<string>(draftStore.state.ttsProvider || '')
+const selectedModel = ref<string>(draftStore.state.ttsModel || '')
+const selectedVoice = ref<string>(draftStore.state.ttsVoiceId || '')
 const speed = ref<number>(draftStore.state.ttsRate ?? 1.0)
 const pitch = ref<number>(draftStore.state.ttsPitch ?? 1.0)
 
-const activeEngineTab = ref<'local' | 'cloud'>(
-  ['kokoro-local', 'pocket-tts-local', 'moss-nano-local', 'pocket', 'kokoro', 'moss'].includes(selectedProvider.value)
-    ? 'local'
-    : 'cloud',
-)
+const activeEngineTab = ref<'local' | 'cloud'>(isLocalProviderId(selectedProvider.value) ? 'local' : 'cloud')
 
-// Auto-switch provider when switching between Local and Cloud tabs
+// Switching tabs clears a pick that no longer belongs to the tab; it never chooses one.
 watch(activeEngineTab, (tab) => {
-  if (tab === 'cloud' && isLocalProvider.value) {
-    selectedProvider.value = cloudProviders.value[0]?.id || 'elevenlabs'
-  }
-  else if (tab === 'local' && !isLocalProvider.value) {
-    selectedProvider.value = 'pocket'
+  const local = isLocalProviderId(selectedProvider.value)
+  if ((tab === 'cloud' && local) || (tab === 'local' && !local)) {
+    selectedProvider.value = ''
+    selectedModel.value = ''
+    selectedVoice.value = ''
   }
 })
 
@@ -181,6 +161,11 @@ const {
   removeClonedVoice,
 } = useLocalVoiceClone(selectedProvider)
 
+/** A provider that clones on its own side also wants the spoken transcript. */
+const cloneNeedsTranscript = computed(() =>
+  getProviderDefinition(selectedProvider.value)?.voiceClone?.viaServer === true,
+)
+
 const audioFileInputRef = ref<HTMLInputElement | null>(null)
 const isDraggingAudio = ref(false)
 
@@ -208,7 +193,7 @@ async function handleAudioDrop(e: DragEvent) {
 const audioServerPromptTranscript = ref('')
 
 async function processAudioClone(file: File) {
-  const normId = normalizeProviderId(selectedProvider.value)
+  const providerId = selectedProvider.value
   try {
     toast.info(`Cloning vocal timbre from "${file.name}"...`)
     const cloned = await cloneVoiceFromFile(file, {
@@ -216,7 +201,7 @@ async function processAudioClone(file: File) {
     })
     audioServerPromptTranscript.value = ''
     // Refresh voices catalog
-    await speechStore.loadVoicesForProvider(normId)
+    await speechStore.loadVoicesForProvider(providerId)
     // Select newly cloned voice
     if (activeVoiceTab.value === 'user') {
       selectedUserVoice.value = cloned.id
@@ -231,6 +216,93 @@ async function processAudioClone(file: File) {
   }
 }
 
+const isLocalProvider = computed(() => isLocalProviderId(selectedProvider.value))
+
+/** Whether a provider runs on this device is the definition's answer, not a name list. */
+function isLocalProviderId(providerId: string): boolean {
+  return Boolean(providerId) && providersStore.getProviderMetadata(providerId)?.deployment === 'local'
+}
+
+/** The speech providers the catalogue offers, split the way the step's tabs are. */
+function speechProvidersFor(tab: 'local' | 'cloud') {
+  return (providersStore.allAudioSpeechProvidersMetadata || [])
+    .filter(provider => (provider.deployment === 'local') === (tab === 'local'))
+}
+
+// 2. Engine cards: one per provider the catalogue declares for this tab.
+const localEngines = computed(() => speechProvidersFor('local').map(provider => ({
+  id: provider.id,
+  name: provider.localizedName || provider.name,
+  icon: provider.icon || 'i-solar:microphone-bold-duotone',
+  desc: provider.localizedDescription || provider.description,
+})))
+
+const cloudProviders = computed(() => speechProvidersFor('cloud').map(provider => ({
+  id: provider.id,
+  name: provider.localizedName || provider.name,
+  icon: provider.icon || 'i-solar:cloud-bold-duotone',
+  consoleUrl: provider.consoleUrl || '',
+})))
+
+const activeProviderDisplayName = computed(() => {
+  const metadata = providersStore.getProviderMetadata(selectedProvider.value)
+  return metadata?.localizedName || metadata?.name || selectedProvider.value
+})
+
+const activeConsoleUrl = computed(() =>
+  providersStore.getProviderMetadata(selectedProvider.value)?.consoleUrl || '',
+)
+
+// 3. Models & Voices: what the chosen provider declares, then what it listed itself.
+const providerModels = computed(() => providersStore.getModelsForProvider(selectedProvider.value) || [])
+const providerVoices = computed(() => speechStore.getVoicesForProvider(selectedProvider.value) || [])
+
+const availableModels = computed(() => {
+  const providerId = selectedProvider.value
+  if (!providerId)
+    return []
+
+  const declared = getProviderDefinition(providerId)?.taskModels?.speech ?? []
+  if (declared.length > 0)
+    return declared.map(model => ({ id: model.id, label: model.name }))
+
+  return providerModels.value.map((model: any) => ({ id: model.id, label: model.name || model.id }))
+})
+
+const availableVoices = computed(() => {
+  const providerId = selectedProvider.value
+  if (!providerId)
+    return []
+
+  // The voices the provider has listed win: they include its cloned and remote voices.
+  if (providerVoices.value.length > 0) {
+    return providerVoices.value.map((voice: any) => ({
+      id: voice.id,
+      label: voice.name ? `${voice.name}${voice.lang ? ` (${voice.lang})` : ''}` : voice.id,
+    }))
+  }
+
+  return (getProviderDefinition(providerId)?.taskVoices?.speech ?? [])
+    .map(voice => ({ id: voice.id, label: voice.name }))
+})
+
+// Clear a pick the provider no longer offers; never choose one on the user's behalf.
+watch(availableModels, (models) => {
+  if (selectedModel.value && models.length > 0 && !models.some(m => m.id === selectedModel.value)) {
+    selectedModel.value = ''
+  }
+}, { immediate: true })
+
+watch(availableVoices, (voices) => {
+  if (selectedVoice.value && voices.length > 0 && !voices.some(v => v.id === selectedVoice.value)) {
+    selectedVoice.value = ''
+  }
+  if (selectedUserVoice.value && voices.length > 0 && !voices.some(v => v.id === selectedUserVoice.value)) {
+    selectedUserVoice.value = ''
+  }
+}, { immediate: true })
+
+/** Whether the pick on screen is one of this provider's clones rather than a preset voice. */
 const isSelectedVoiceCloned = computed(() => {
   const currentVoiceId = activeVoiceTab.value === 'user' ? selectedUserVoice.value : selectedVoice.value
   if (!currentVoiceId)
@@ -246,10 +318,10 @@ async function handleDeleteCurrentClonedVoice() {
   if (!isSelectedVoiceCloned.value)
     return
 
-  const normId = normalizeProviderId(selectedProvider.value)
+  const providerId = selectedProvider.value
   try {
     await removeClonedVoice(currentVoiceId)
-    await speechStore.loadVoicesForProvider(normId)
+    await speechStore.loadVoicesForProvider(providerId)
     if (activeVoiceTab.value === 'user') {
       if (selectedUserVoice.value === currentVoiceId) {
         selectedUserVoice.value = availableVoices.value[0]?.id || ''
@@ -267,257 +339,10 @@ async function handleDeleteCurrentClonedVoice() {
   }
 }
 
-const isLocalProvider = computed(() => {
-  const norm = normalizeProviderId(selectedProvider.value)
-  return ['kokoro-local', 'pocket-tts-local', 'moss-nano-local'].includes(norm)
-})
-
-// Dynamic models & listVoices queries from stores
-const providerModels = computed(() => providersStore.getModelsForProvider(normalizeProviderId(selectedProvider.value)) || [])
-const providerVoices = computed(() => speechStore.getVoicesForProvider(normalizeProviderId(selectedProvider.value)) || [])
-
-// 2. Engine Presets / Hero Cards
-const localEngines = [
-  {
-    id: 'pocket',
-    normId: 'pocket-tts-local',
-    name: 'Pocket-TTS Local',
-    icon: 'i-solar:microphone-3-bold-duotone',
-    accent: 'text-emerald-500 dark:text-emerald-400',
-    tag: 'RECOMMENDED · CPU',
-    desc: 'Low-latency ~100M multilingual CPU engine with zero-shot voice synthesis.',
-    badges: ['🇺🇸 EN', '🇫🇷 FR', '🇪🇸 ES', '🇩🇪 DE', '🇮🇹 IT', '🇯🇵 JP (★ Sakura)'],
-  },
-  {
-    id: 'kokoro',
-    normId: 'kokoro-local',
-    name: 'Kokoro Local TTS',
-    icon: 'i-solar:heart-bold-duotone',
-    accent: 'text-pink-500 dark:text-pink-400',
-    tag: 'NEURAL AUDIO',
-    desc: 'High-quality 82M neural TTS with expressive English voices.',
-    badges: ['🇺🇸 EN (US)', '🇬🇧 EN (UK)'],
-  },
-  {
-    id: 'moss',
-    normId: 'moss-nano-local',
-    name: 'Moss-Nano Local',
-    icon: 'i-solar:bolt-bold-duotone',
-    accent: 'text-amber-500 dark:text-amber-400',
-    tag: 'ULTRA-FAST',
-    desc: 'Tiny low-resource voice engine for instant speech on any hardware.',
-    badges: ['🇺🇸 EN', '🇨🇳 ZH'],
-  },
-]
-
-const PROVIDER_DISPLAY_NAMES: Record<string, { name: string, icon?: string, consoleUrl?: string }> = {
-  'elevenlabs': { name: 'ElevenLabs', icon: 'i-simple-icons:elevenlabs', consoleUrl: 'https://elevenlabs.io/app/settings/api-keys' },
-  'openai-audio-speech': { name: 'OpenAI Audio', icon: 'i-simple-icons:openai', consoleUrl: 'https://platform.openai.com/api-keys' },
-  'openai-audio': { name: 'OpenAI Audio', icon: 'i-simple-icons:openai', consoleUrl: 'https://platform.openai.com/api-keys' },
-  'deepgram-tts': { name: 'Deepgram Aura', icon: 'i-solar:soundwave-bold-duotone', consoleUrl: 'https://console.deepgram.com' },
-  'microsoft-speech': { name: 'Azure Speech', icon: 'i-simple-icons:microsoftazure', consoleUrl: 'https://portal.azure.com' },
-  'azure-speech': { name: 'Azure Speech', icon: 'i-simple-icons:microsoftazure', consoleUrl: 'https://portal.azure.com' },
-  'aws-polly-tts': { name: 'AWS Polly', icon: 'i-simple-icons:amazonaws', consoleUrl: 'https://console.aws.amazon.com/polly' },
-  'fish-speech': { name: 'Fish Speech', icon: 'i-solar:fish-bold-duotone', consoleUrl: 'https://fish.audio' },
-  'airi-audio-server': { name: 'AIRI Audio Server', icon: 'i-solar:server-square-bold-duotone', consoleUrl: 'https://github.com/dasilva333/airi-audio-server' },
-  'alibaba-cloud-model-studio': { name: 'Alibaba Qwen TTS', icon: 'i-simple-icons:alibabacloud', consoleUrl: 'https://dashscope.console.aliyun.com' },
-}
-
-const INTERNAL_PROVIDERS = [
-  'speech-noop',
-  'virtual-audio-studio',
-  'kokoro',
-  'pocket',
-  'moss',
-  'kokoro-local',
-  'pocket-tts-local',
-  'moss-nano-local',
-]
-
-const cloudProviders = computed(() => {
-  const allMap = providersStore.allProvidersMetadata || {}
-  const items = Object.values(allMap).filter(p => p.category === 'speech' && !INTERNAL_PROVIDERS.includes(p.id))
-
-  const seen = new Set<string>()
-  const list: Array<{ id: string, name: string, icon: string, consoleUrl: string }> = []
-
-  if (items.length > 0) {
-    for (const p of items) {
-      if (p.id.includes('noop') || p.id.includes('test'))
-        continue
-
-      const known = PROVIDER_DISPLAY_NAMES[p.id]
-      let displayName = known?.name || (p as any).name || p.id
-      if (displayName.startsWith('settings.')) {
-        displayName = p.id
-          .replace(/-speech|-tts/g, '')
-          .split('-')
-          .map((s: string) => s.charAt(0).toUpperCase() + s.slice(1))
-          .join(' ')
-      }
-
-      if (seen.has(displayName))
-        continue
-      seen.add(displayName)
-
-      list.push({
-        id: p.id,
-        name: displayName,
-        icon: known?.icon || p.icon || 'i-solar:cloud-bold-duotone',
-        consoleUrl: known?.consoleUrl || (p as any).consoleUrl || (p as any).websiteUrl || '',
-      })
-    }
-    return list
-  }
-
-  return Object.entries(PROVIDER_DISPLAY_NAMES).slice(0, 6).map(([id, info]) => ({
-    id,
-    name: info.name,
-    icon: info.icon || 'i-solar:cloud-bold-duotone',
-    consoleUrl: info.consoleUrl || '',
-  }))
-})
-
-const activeProviderDisplayName = computed(() => {
-  const match = cloudProviders.value.find(p => p.id === selectedProvider.value)
-  return match?.name || PROVIDER_DISPLAY_NAMES[selectedProvider.value]?.name || selectedProvider.value
-})
-
-const activeConsoleUrl = computed(() => {
-  const match = cloudProviders.value.find(p => p.id === selectedProvider.value)
-  return match?.consoleUrl || ''
-})
-
-// 3. Models & Voices Resolution
-const availableModels = computed(() => {
-  const normId = normalizeProviderId(selectedProvider.value)
-  if (normId === 'pocket-tts-local') {
-    return [
-      { id: 'english_2026-04', label: 'Pocket TTS English (100M CPU)' },
-      { id: 'french_24l', label: 'Pocket TTS French (24L)' },
-      { id: 'spanish_24l', label: 'Pocket TTS Spanish (24L)' },
-      { id: 'german_24l', label: 'Pocket TTS German (24L)' },
-      { id: 'italian_24l', label: 'Pocket TTS Italian (24L)' },
-    ]
-  }
-  if (normId === 'kokoro-local') {
-    return [
-      { id: 'q4', label: 'Kokoro Q4 (Fast CPU WASM)' },
-      { id: 'q8', label: 'Kokoro Q8 (High Quality WASM)' },
-      { id: 'q4-webgpu', label: 'Kokoro Q4 (WebGPU)' },
-    ]
-  }
-  if (normId === 'moss-nano-local') {
-    return [{ id: 'moss-tts-nano-100m', label: 'Moss-Nano Fast Engine (100M)' }]
-  }
-
-  if (providerModels.value.length > 0) {
-    return providerModels.value.map((m: any) => ({
-      id: m.id,
-      label: m.name || m.id,
-    }))
-  }
-
-  if (selectedProvider.value === 'elevenlabs')
-    return [{ id: 'eleven_multilingual_v2', label: 'Eleven Multilingual v2' }, { id: 'eleven_turbo_v2_5', label: 'Eleven Turbo v2.5' }]
-  if (selectedProvider.value === 'openai-audio' || selectedProvider.value === 'openai-audio-speech')
-    return [{ id: 'tts-1', label: 'OpenAI TTS-1' }, { id: 'tts-1-hd', label: 'OpenAI TTS-1 HD' }]
-  return [{ id: 'default', label: 'Standard Voice Model' }]
-})
-
-const availableVoices = computed(() => {
-  const normId = normalizeProviderId(selectedProvider.value)
-
-  // 1. Prioritize dynamic provider voices from speechStore (including custom cloned voices)
-  if (providerVoices.value.length > 0) {
-    return providerVoices.value.map((v: any) => ({
-      id: v.id,
-      label: v.name ? `${v.name}${v.lang ? ` (${v.lang})` : ''}` : v.id,
-    }))
-  }
-
-  // 2. Static fallbacks while dynamic catalog is loading
-  if (normId === 'pocket-tts-local') {
-    return [
-      ...STARTER_VOICE_CATALOG.map(v => ({ id: v.id, label: `★ ${v.name}` })),
-      { id: 'anna', label: 'Anna (Female · Conversational)' },
-      { id: 'eve', label: 'Eve (Female · Conversational)' },
-      { id: 'jane', label: 'Jane (Female · Conversational)' },
-      { id: 'mary', label: 'Mary (Female · Conversational)' },
-      { id: 'vera', label: 'Vera (Female · Conversational)' },
-      { id: 'alba', label: 'Alba (Female · Reading)' },
-      { id: 'charles', label: 'Charles (Male · Conversational)' },
-      { id: 'george', label: 'George (Male · Conversational)' },
-      { id: 'michael', label: 'Michael (Male · Conversational)' },
-    ]
-  }
-  if (normId === 'kokoro-local') {
-    return [
-      { id: 'af_heart', label: 'Heart (Female · Warm)' },
-      { id: 'af_bella', label: 'Bella (Female · Soft)' },
-      { id: 'af_nicole', label: 'Nicole (Female · Energetic)' },
-      { id: 'af_sky', label: 'Sky (Female · Sweet)' },
-      { id: 'am_adam', label: 'Adam (Male · Natural)' },
-      { id: 'am_michael', label: 'Michael (Male · Deep)' },
-    ]
-  }
-  if (normId === 'moss-nano-local') {
-    return [
-      ...STARTER_VOICE_CATALOG.map(v => ({ id: v.id, label: `★ ${v.name}` })),
-      { id: 'Trump', label: 'Trump (Preset)' },
-      { id: 'LJS', label: 'LJ Speech (Female Preset)' },
-    ]
-  }
-  if (normId === 'deepgram-tts') {
-    return [
-      { id: 'aura-2-luna-en', label: 'Luna (Female · Friendly & Natural)' },
-      { id: 'aura-2-asteria-en', label: 'Asteria (Female · Confident & Clear)' },
-      { id: 'aura-2-aurora-en', label: 'Aurora (Female · Cheerful & Expressive)' },
-      { id: 'aura-2-cora-en', label: 'Cora (Female · Smooth & Melodic)' },
-      { id: 'aura-2-orion-en', label: 'Orion (Male · Approachable & Calm)' },
-      { id: 'aura-2-zeus-en', label: 'Zeus (Male · Deep & Trustworthy)' },
-    ]
-  }
-
-  return [
-    { id: 'cloud_voice_1', label: 'Rachel (Expressive · Conversational)' },
-    { id: 'cloud_voice_2', label: 'Domi (Confident · Energetic)' },
-    { id: 'cloud_voice_3', label: 'Bella (Soft · Empathetic)' },
-    { id: 'cloud_voice_4', label: 'Antoni (Smooth · Warm)' },
-  ]
-})
-
-// Auto-select valid model & voice
-watch(availableModels, (models) => {
-  if (models.length > 0 && (!selectedModel.value || !models.some(m => m.id === selectedModel.value))) {
-    selectedModel.value = models[0].id
-  }
-}, { immediate: true })
-
-watch(availableVoices, (voices) => {
-  if (voices.length > 0) {
-    const companionVoice = getStarterCharacter(draftStore.state.personaCardId)?.defaultVoiceId
-    const norm = normalizeProviderId(selectedProvider.value)
-    const isLocalZeroShot = ['pocket-tts-local', 'moss-nano-local'].includes(norm)
-
-    if (isLocalZeroShot && companionVoice && voices.some(v => v.id === companionVoice) && (!selectedVoice.value || selectedVoice.value === 'anna' || !voices.some(v => v.id === selectedVoice.value))) {
-      selectedVoice.value = companionVoice
-    }
-    else if (!selectedVoice.value || !voices.some(v => v.id === selectedVoice.value)) {
-      selectedVoice.value = voices[0].id
-    }
-
-    if (!selectedUserVoice.value || !voices.some(v => v.id === selectedUserVoice.value)) {
-      const alt = voices.find(v => v.id !== selectedVoice.value) || voices[0]
-      selectedUserVoice.value = alt.id
-    }
-  }
-}, { immediate: true })
-
 // Synchronize speech settings reactively with transient onboarding draft store
 watch([selectedProvider, selectedModel, selectedVoice, pitch, speed], ([prov, mod, voi, p, s]) => {
   draftStore.setSpeech({
-    provider: normalizeProviderId(prov),
+    provider: prov,
     model: mod,
     voiceId: voi,
     pitch: p,
@@ -530,8 +355,7 @@ watch(selectedProvider, async (providerId) => {
   if (!providerId)
     return
 
-  const normId = normalizeProviderId(providerId)
-  const config = providersStore.getProviderConfig(normId)
+  const config = providersStore.getProviderConfig(providerId)
   if (config?.apiKey) {
     apiKeyInput.value = String(config.apiKey)
   }
@@ -539,10 +363,10 @@ watch(selectedProvider, async (providerId) => {
     apiKeyInput.value = ''
   }
 
-  void speechStore.loadVoicesForProvider(normId)
+  void speechStore.loadVoicesForProvider(providerId)
 
   if (!isLocalProvider.value) {
-    void providersStore.fetchModelsForProvider(normId)
+    void providersStore.fetchModelsForProvider(providerId)
   }
   else {
     void checkEngineReadiness()
@@ -597,7 +421,7 @@ const userName = computed(() => draftStore.state.userName || userProfileStore.na
 const sampleGreeting = computed(() => {
   if (resolvedPersona.value.greeting)
     return resolvedPersona.value.greeting
-  return `Hello ${userName.value}! I'm ${companionName.value}. Everything is ready — how do I sound?`
+  return `Hello ${userName.value}! I'm ${companionName.value}. Everything is ready 鈥?how do I sound?`
 })
 
 watch(sampleText, (val) => {
@@ -624,8 +448,7 @@ function resetUserSampleText() {
 }
 
 async function refreshVoices() {
-  const normId = normalizeProviderId(selectedProvider.value)
-  await speechStore.loadVoicesForProvider(normId)
+  await speechStore.loadVoicesForProvider(selectedProvider.value)
   toast.success('Voice catalog refreshed')
 }
 
@@ -634,21 +457,14 @@ onMounted(() => {
     sampleText.value = sampleGreeting.value
   }
   void checkEngineReadiness()
-  void speechStore.loadVoicesForProvider(normalizeProviderId(selectedProvider.value))
+  void speechStore.loadVoicesForProvider(selectedProvider.value)
 })
 
 // 5. Engine Readiness & Weights Download
 async function checkEngineReadiness() {
-  const normId = normalizeProviderId(selectedProvider.value)
-  // Engine handle from the SDK directory; the ids below are catalogue data.
-  if (normId === 'pocket-tts-local')
-    isEngineReady.value = await isEngineLoaded('pocket-tts')
-  else if (normId === 'kokoro-local')
-    isEngineReady.value = await isEngineLoaded('kokoro')
-  else if (normId === 'moss-nano-local')
-    isEngineReady.value = await isEngineLoaded('moss')
-  else
-    isEngineReady.value = true
+  // The definition names the engine; a provider with none needs no weights.
+  const engineId = getProviderDefinition(selectedProvider.value)?.engine
+  isEngineReady.value = engineId ? await isEngineLoaded(engineId) : true
 }
 
 async function activateAndDownloadEngine() {
@@ -661,38 +477,15 @@ async function activateAndDownloadEngine() {
   downloadError.value = ''
 
   try {
-    const normId = normalizeProviderId(selectedProvider.value)
+    const engineId = getProviderDefinition(selectedProvider.value)?.engine
 
-    if (normId === 'pocket-tts-local') {
-      await activateEngine('pocket-tts', {
+    if (engineId) {
+      await activateEngine(engineId, {
         profileId: DEFAULT_PROVIDER_PROFILE_ID,
-        model: selectedModel.value || 'english_2026-04',
+        model: selectedModel.value,
         onProgress: (p: any) => {
           downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-          downloadStatusText.value = p.file || p.name || p.message || 'Downloading Pocket TTS weights...'
-        },
-      })
-    }
-    else if (normId === 'kokoro-local') {
-      // The definition owns the device-appropriate default.
-      const modelId = selectedModel.value
-        || providersStore.getDefaultModelForProvider('kokoro-local')
-        || ''
-      await activateEngine('kokoro', {
-        profileId: DEFAULT_PROVIDER_PROFILE_ID,
-        model: modelId,
-        onProgress: (p: any) => {
-          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-          downloadStatusText.value = p.file || p.name || 'Downloading Kokoro weights...'
-        },
-      })
-    }
-    else if (normId === 'moss-nano-local') {
-      await activateEngine('moss', {
-        profileId: DEFAULT_PROVIDER_PROFILE_ID,
-        onProgress: (p: any) => {
-          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-          downloadStatusText.value = p.file || p.name || 'Downloading MOSS weights...'
+          downloadStatusText.value = p.file || p.name || p.message || 'Downloading voice weights...'
         },
       })
     }
@@ -743,11 +536,16 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
       ? (userSampleText.value || `Hello ${companionName.value}! I am ${userName.value}.`)
       : (sampleText.value || sampleGreeting.value)
     const textToSpeak = stripPacingEnvelopes(stripMarkers(rawTextToSpeak)).trim()
-    const providerId = normalizeProviderId(selectedProvider.value)
+    const providerId = selectedProvider.value
+    if (!providerId) {
+      toast.error('Choose a speech provider first.')
+      isPlayingTarget.value = null
+      return
+    }
     const voiceId = target === 'user'
-      ? (selectedUserVoice.value || availableVoices.value[1]?.id || availableVoices.value[0]?.id || 'adam')
-      : (selectedVoice.value || availableVoices.value[0]?.id || 'anna')
-    const modelId = selectedModel.value || availableModels.value[0]?.id || 'english_2026-04'
+      ? (selectedUserVoice.value || availableVoices.value[1]?.id || availableVoices.value[0]?.id || '')
+      : (selectedVoice.value || availableVoices.value[0]?.id || '')
+    const modelId = selectedModel.value || availableModels.value[0]?.id || ''
 
     const providerInstance = await providersStore.getProviderInstance(providerId)
     if (!providerInstance) {
@@ -806,7 +604,7 @@ onBeforeUnmount(() => {
   }
   isPlayingTarget.value = null
   draftStore.setSpeech({
-    provider: normalizeProviderId(selectedProvider.value),
+    provider: selectedProvider.value,
     model: selectedModel.value,
     voiceId: selectedVoice.value,
     pitch: pitch.value,
@@ -817,7 +615,7 @@ onBeforeUnmount(() => {
 // 7. Navigation Handlers
 function handleContinue() {
   draftStore.setSpeech({
-    provider: normalizeProviderId(selectedProvider.value),
+    provider: selectedProvider.value,
     model: selectedModel.value,
     voiceId: selectedVoice.value,
     pitch: pitch.value,
@@ -899,7 +697,7 @@ function handleContinue() {
         :key="engine.id"
         :class="[
           'relative p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between group text-left',
-          selectedProvider === engine.id || selectedProvider === engine.normId
+          selectedProvider === engine.id
             ? 'border-primary-500/80 bg-primary-500/5 dark:bg-primary-500/10 ring-1 ring-primary-500/40'
             : 'border-neutral-200/60 dark:border-white/5 bg-neutral-50/50 dark:bg-white/[0.02] hover:border-neutral-300 dark:hover:border-white/20',
         ]"
@@ -907,12 +705,9 @@ function handleContinue() {
       >
         <div>
           <div :class="['flex items-center justify-between mb-2.5']">
-            <div :class="['w-8 h-8 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200/60 dark:border-white/10 flex items-center justify-center text-lg shadow-sm', engine.accent]">
+            <div :class="['w-8 h-8 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200/60 dark:border-white/10 flex items-center justify-center text-lg shadow-sm']">
               <div :class="[engine.icon, 'w-4 h-4']" />
             </div>
-            <span :class="['text-[9px] font-bold px-2 py-0.5 rounded-md bg-neutral-200/60 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 uppercase tracking-wide font-mono']">
-              {{ engine.tag }}
-            </span>
           </div>
 
           <h3 :class="['text-sm font-bold text-neutral-900 dark:text-white']">
@@ -921,16 +716,6 @@ function handleContinue() {
           <p :class="['text-xs text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed']">
             {{ engine.desc }}
           </p>
-        </div>
-
-        <div :class="['mt-4 pt-3 border-t border-neutral-200/40 dark:border-white/5 flex flex-wrap items-center gap-1']">
-          <span
-            v-for="badge in engine.badges"
-            :key="badge"
-            :class="['text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-400 font-mono']"
-          >
-            {{ badge }}
-          </span>
         </div>
       </div>
     </div>
@@ -1076,7 +861,7 @@ function handleContinue() {
             <!-- Offline tip -->
             <div :class="['text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5 pt-0.5']">
               <div :class="['i-solar:shield-check-bold-duotone w-3.5 h-3.5 text-emerald-500 flex-shrink-0']" />
-              <span>Tip: All <strong>★ Starter Voices</strong> (such as ★ Sakura and ★ ReLU) run 100% offline without needing any HF token.</span>
+              <span>Tip: All <strong>鈽?Starter Voices</strong> (such as 鈽?Sakura and 鈽?ReLU) run 100% offline without needing any HF token.</span>
             </div>
           </div>
         </div>
@@ -1274,7 +1059,7 @@ function handleContinue() {
                 </span>
               </div>
               <p class="truncate text-[11px] text-neutral-500 dark:text-neutral-400">
-                {{ isCloning ? 'Conditioning neural audio waveform...' : 'Drop 5–10s audio sample (.wav, .mp3) or click to browse' }}
+                {{ isCloning ? 'Conditioning neural audio waveform...' : 'Drop 5鈥?0s audio sample (.wav, .mp3) or click to browse' }}
               </p>
             </div>
           </div>
@@ -1307,7 +1092,7 @@ function handleContinue() {
 
         <!-- AIRI Audio Server Prompt Transcript Input (Zero-Shot Alignment) -->
         <div
-          v-if="supportsVoiceCloning && normalizeProviderId(selectedProvider) === 'airi-audio-server'"
+          v-if="supportsVoiceCloning && cloneNeedsTranscript"
           class="flex flex-col gap-1 px-1 -mt-1"
         >
           <div class="flex items-center justify-between">
@@ -1490,7 +1275,7 @@ function handleContinue() {
                 </span>
               </div>
               <p class="truncate text-[11px] text-neutral-500 dark:text-neutral-400">
-                {{ isCloning ? 'Conditioning neural audio waveform...' : 'Drop 5–10s audio sample (.wav, .mp3) or click to browse' }}
+                {{ isCloning ? 'Conditioning neural audio waveform...' : 'Drop 5鈥?0s audio sample (.wav, .mp3) or click to browse' }}
               </p>
             </div>
           </div>
@@ -1523,7 +1308,7 @@ function handleContinue() {
 
         <!-- AIRI Audio Server Prompt Transcript Input (Zero-Shot Alignment) -->
         <div
-          v-if="supportsVoiceCloning && normalizeProviderId(selectedProvider) === 'airi-audio-server'"
+          v-if="supportsVoiceCloning && cloneNeedsTranscript"
           class="flex flex-col gap-1 px-1 -mt-1"
         >
           <div class="flex items-center justify-between">
@@ -1685,7 +1470,7 @@ function handleContinue() {
               <span>Skip the token: Free offline starter voices</span>
             </div>
             <p class="mt-1 text-[11px] text-neutral-600 dark:text-neutral-400">
-              These voices run 100% locally with zero-shot cloning — no HF account or token needed:
+              These voices run 100% locally with zero-shot cloning 鈥?no HF account or token needed:
             </p>
             <div class="mt-2 flex flex-wrap gap-1.5">
               <button
@@ -1693,21 +1478,21 @@ function handleContinue() {
                 class="cursor-pointer border border-emerald-500/30 rounded-xl bg-white px-2.5 py-1 text-xs text-emerald-700 font-medium shadow-sm transition active:scale-95 hover:border-emerald-500 dark:bg-neutral-800 dark:text-emerald-300"
                 @click="selectStarterVoice('airi_relu')"
               >
-                ★ ReLU (Empathetic)
+                鈽?ReLU (Empathetic)
               </button>
               <button
                 type="button"
                 class="cursor-pointer border border-emerald-500/30 rounded-xl bg-white px-2.5 py-1 text-xs text-emerald-700 font-medium shadow-sm transition active:scale-95 hover:border-emerald-500 dark:bg-neutral-800 dark:text-emerald-300"
                 @click="selectStarterVoice('airi_sakura')"
               >
-                ★ Sakura (Japanese 🇯🇵)
+                鈽?Sakura (Japanese 馃嚡馃嚨)
               </button>
               <button
                 type="button"
                 class="cursor-pointer border border-emerald-500/30 rounded-xl bg-white px-2.5 py-1 text-xs text-emerald-700 font-medium shadow-sm transition active:scale-95 hover:border-emerald-500 dark:bg-neutral-800 dark:text-emerald-300"
                 @click="selectStarterVoice('airi_aria')"
               >
-                ★ Dr. Aria
+                鈽?Dr. Aria
               </button>
             </div>
           </div>
@@ -1722,7 +1507,7 @@ function handleContinue() {
               <span class="mt-0.5 size-4 flex shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-[10px] text-amber-600 font-bold dark:text-amber-400">2</span>
               <span>
                 Visit <a href="https://huggingface.co/kyutai/pocket-tts" target="_blank" rel="noopener noreferrer" class="text-amber-600 font-semibold underline dark:text-amber-400">kyutai/pocket-tts</a> and click <strong>"Agree and access repository"</strong>
-                <span class="block text-[10px] text-amber-600/80 dark:text-amber-400/80">⚠️ Required: Without accepting the gate, HF blocks access even with a valid token.</span>
+                <span class="block text-[10px] text-amber-600/80 dark:text-amber-400/80">鈿狅笍 Required: Without accepting the gate, HF blocks access even with a valid token.</span>
               </span>
             </li>
             <li class="flex items-start gap-2">

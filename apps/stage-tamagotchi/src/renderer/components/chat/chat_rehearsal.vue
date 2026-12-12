@@ -256,8 +256,8 @@ const systemOneBadge = computed(() => {
   if (!systemOneStore.configured) {
     return { label: 'Unconfigured', tone: 'amber' as const }
   }
-  if (systemOneStore.activeProvider === 'laya-local') {
-    return { label: 'Laya local', tone: 'emerald' as const }
+  if (providersStore.getProviderMetadata(systemOneStore.activeProvider)?.deployment === 'local') {
+    return { label: 'On-device', tone: 'emerald' as const }
   }
   const modelShort = (systemOneStore.activeModel || '').split('/').pop() || systemOneStore.activeModel
   return { label: `Jev · ${modelShort}`, tone: 'sky' as const }

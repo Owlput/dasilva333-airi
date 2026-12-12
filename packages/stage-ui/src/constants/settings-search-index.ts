@@ -1,7 +1,7 @@
 import type { ProviderMetadata } from '../stores/providers/types'
 import type { CatalogNodeItem } from './settings-catalog'
 
-import { getAllCatalogItems } from './settings-catalog'
+import { getAllCatalogItems, PROVIDER_ROUTE_CATEGORY } from './settings-catalog'
 
 export interface SearchItem {
   id: string
@@ -97,9 +97,8 @@ export function convertProviderMetadataToSearchItem(p: ProviderMetadata): Search
   }
 
   const categoryLabel = categoryNameMap[p.category] || `Providers (${p.category})`
-  const routeCategory = (p.id === 'blip-local' || p.category === 'vision')
-    ? 'chat'
-    : (p.category === 'transcription' ? 'transcription' : p.category)
+  // Vision and hearing pages are filed under the sections that host them.
+  const routeCategory = PROVIDER_ROUTE_CATEGORY[p.category || ''] || p.category
   const to = `/settings/providers/${routeCategory}/${p.id}`
 
   const keywords = [

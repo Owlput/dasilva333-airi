@@ -2,6 +2,8 @@
 import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
 import { extractModelIcon, getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -279,7 +281,7 @@ const detectedVoiceProfile = computed(() => {
       hasVoice: true,
       count: profiles.length,
       name: first.name || first.id || 'Virtual Voice Profile',
-      provider: (first as any).provider || (first as any).engine || 'virtual-audio-studio',
+      provider: (first as any).provider || (first as any).engine || providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) || '',
       filename: `${cleanId}.json`,
     }
   }

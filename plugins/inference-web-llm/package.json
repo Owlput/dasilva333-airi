@@ -18,6 +18,7 @@
   "exports": {
     "./web-llm/worker.ts": "./src/web-llm/worker.ts",
     "./web-llm/client": "./src/web-llm/client.ts",
+    "./web-llm/store": "./src/web-llm/store.ts",
     "./web-llm/channel": "./src/web-llm/channel.ts"
   },
   "scripts": {

@@ -27,6 +27,7 @@
     "./laya/store": "./src/laya/store.ts",
     "./laya/model": "./src/laya/model.ts",
     "./moss/client": "./src/moss/client.ts",
+    "./moss/store": "./src/moss/store.ts",
     "./pocket-tts/client": "./src/pocket-tts/client.ts"
   },
   "scripts": {

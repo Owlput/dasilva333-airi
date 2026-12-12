@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
-import { isApplePlatform } from '@proj-airi/stage-shared'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
 import { getStarterCharacter } from '../../../../../constants/prompts/character-defaults'
-import { STARTER_VOICE_CATALOG } from '../../../../../constants/voices/starter-voice-catalog'
 import { activateEngine, resolveResidentEngine } from '../../../../../libs/inference'
-import { NativeAI } from '../../../../../libs/native-ai'
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../stores/providers/catalog'
+import { ProviderNotConfiguredError } from '../../../../../stores/providers/selection'
 import { useSettingsAudioDevice } from '../../../../../stores/settings'
 import { ensureWhisperLoaded } from '../v2/whisper-loader'
 import { useStarterCardCommit } from './composables/useStarterCardCommit'
@@ -142,13 +140,10 @@ function handleCompanionNameInput(e: Event) {
 // Track whether user explicitly selected a voice in dropdown
 const isVoiceManuallyEdited = ref(false)
 
-function getCompanionVoice(c: StarterCompanion, engine: string): string {
-  const norm = normalizeSpeechProviderId(engine)
-  if (norm === 'pocket-tts-local')
-    return c.defaultPocketVoice
-  if (norm === 'moss-nano-local')
-    return c.defaultMossVoice || c.defaultPocketVoice
-  return c.defaultKokoroVoice
+/** The voice a companion starts with: whatever the chosen provider declares as its default. */
+function getCompanionVoice(provider: string): string {
+  const definition = getProviderDefinition(provider)
+  return definition?.defaults?.voice ?? definition?.taskVoices?.speech?.[0]?.id ?? ''
 }
 
 function selectCompanion(c: StarterCompanion) {
@@ -159,68 +154,38 @@ function selectCompanion(c: StarterCompanion) {
   draftStore.setPersona({ cardId: c.personaCardId, source: 'preset' })
   draftStore.state.vesselDisplayModelId = c.vesselModelId
 
-  // Dynamically update voice to assigned companion voice unless user chose a custom voice
+  // The voice follows the provider the user chose, not the companion.
   if (!isVoiceManuallyEdited.value) {
-    const assignedVoice = getCompanionVoice(c, ttsProvider.value)
-    draftStore.setSpeech({ voiceId: assignedVoice })
+    draftStore.setSpeech({ voiceId: getCompanionVoice(draftStore.state.ttsProvider || '') })
   }
 }
 
 // ==========================================
 // 3. Brain (LLM Provider, Models & Live Benchmark)
 // ==========================================
-const isIOSNative = computed(() => isApplePlatform() || NativeAI.isNative())
+// Chat providers come from the catalogue the installed plugins filled.
+const allChatProviders = computed(() => (providersStore.allChatProvidersMetadata || []) as any[])
 
-// Chat Providers dynamically from registry
-const allChatProviders = computed(() => {
-  const list = (providersStore.allChatProvidersMetadata || []) as any[]
-  if (list.length > 0)
-    return list
+// Speech and hearing providers likewise: every choice on these steps is a catalogue entry.
+const allSpeechProviders = computed(() => (providersStore.allAudioSpeechProvidersMetadata || []) as any[])
+const allHearingProviders = computed(() => (providersStore.allAudioTranscriptionProvidersMetadata || []) as any[])
 
-  // Fallback defaults if registry hasn't populated yet
-  return [
-    { id: 'web-llm', name: 'WebLLM (WebGPU On-Device)' },
-    { id: 'openai', name: 'OpenAI' },
-    { id: 'gemini', name: 'Google Gemini' },
-    { id: 'anthropic', name: 'Anthropic Claude' },
-    { id: 'groq', name: 'Groq Cloud' },
-    { id: 'deepseek', name: 'DeepSeek' },
-    { id: 'ollama', name: 'Ollama Local' },
-    { id: 'apple-core-ai', name: 'Apple Core AI (Neural Engine)' },
-  ]
-})
-
-// Initial default provider based on platform business rules
+// Nothing is preselected: the brain step starts blank and says so if the user skips it.
 function getInitialProvider(): string {
-  if (draftStore.state.llmProvider)
-    return draftStore.state.llmProvider
-
-  if (isIOSNative.value)
-    return 'apple-core-ai'
-
-  const hasWebLlm = allChatProviders.value.some((p: any) => p.id === 'web-llm' || p.id === 'webllm')
-  if (hasWebLlm)
-    return 'web-llm'
-
-  return allChatProviders.value[0]?.id || 'openai'
+  return draftStore.state.llmProvider || ''
 }
 
 const llmProvider = computed({
   get: () => draftStore.state.llmProvider || getInitialProvider(),
   set: (val) => {
     draftStore.setConsciousness({ provider: val })
-    // Reset model to first available for new provider
-    const models = providersStore.getModelsForProvider(val) || []
-    if (models.length > 0 && models[0]?.id) {
-      draftStore.setConsciousness({ model: models[0].id })
-    }
   },
 })
 
-const isLocalLlmProvider = computed(() => {
-  const p = llmProvider.value.toLowerCase()
-  return p.includes('local') || p.includes('web-llm') || p.includes('webllm') || p.includes('apple') || p.includes('ollama')
-})
+// Whether the chosen provider runs on this device is the definition's own answer.
+const isLocalLlmProvider = computed(() =>
+  providersStore.getProviderMetadata(llmProvider.value)?.deployment === 'local',
+)
 
 const availableLlmModels = computed(() => {
   if (!llmProvider.value)
@@ -228,20 +193,14 @@ const availableLlmModels = computed(() => {
   return providersStore.getModelsForProvider(llmProvider.value) || []
 })
 
+/** The models the chosen provider declares for the mind, before it lists its own. */
+const declaredLlmModels = computed(() =>
+  llmProvider.value ? (getProviderDefinition(llmProvider.value)?.taskModels?.consciousness ?? []) : [],
+)
+
 const llmModel = computed({
-  get: () => {
-    if (draftStore.state.llmModel)
-      return draftStore.state.llmModel
-    if (llmProvider.value === 'apple-core-ai')
-      return providersStore.getDefaultModelForProvider('apple-core-ai')
-    if (availableLlmModels.value.length > 0 && availableLlmModels.value[0]?.id)
-      return availableLlmModels.value[0].id
-    if (llmProvider.value === 'openai')
-      return 'gpt-4o'
-    if (llmProvider.value === 'gemini')
-      return 'gemini-2.5-flash'
-    return 'default'
-  },
+  // The model is the user's choice; a provider that declares its models offers them.
+  get: () => draftStore.state.llmModel || declaredLlmModels.value[0]?.id || availableLlmModels.value[0]?.id || '',
   set: val => draftStore.setConsciousness({ model: val }),
 })
 
@@ -360,135 +319,59 @@ const isVoiceEnabled = computed({
   },
 })
 
-function normalizeSpeechProviderId(id: string) {
-  const clean = (id || '').toLowerCase()
-  if (clean.includes('kokoro'))
-    return 'kokoro-local'
-  if (clean.includes('pocket'))
-    return 'pocket-tts-local'
-  if (clean.includes('moss'))
-    return 'moss-nano-local'
-  return id
-}
-
 const ttsProvider = computed({
-  get: () => normalizeSpeechProviderId(draftStore.state.ttsProvider || 'kokoro-local'),
+  get: () => draftStore.state.ttsProvider || '',
   set: (val) => {
     draftStore.setSpeech({ provider: val })
-    // Reset model to match provider
-    const models = availableTtsModels.value
-    if (models.length > 0 && models[0]?.id) {
-      draftStore.setSpeech({ model: models[0].id })
-    }
-    // Update voice to companion's assigned voice for this engine
+    // The model follows the provider's own default; the user can change it after.
+    draftStore.setSpeech({ model: getProviderDefinition(val)?.taskModels?.speech?.[0]?.id ?? '' })
     if (!isVoiceManuallyEdited.value) {
-      const voice = getCompanionVoice(activeCompanion.value, val)
-      draftStore.setSpeech({ voiceId: voice })
-    }
-    else {
-      const voices = availableTtsVoices.value
-      if (voices.length > 0 && voices[0]?.id) {
-        draftStore.setSpeech({ voiceId: voices[0].id })
-      }
+      draftStore.setSpeech({ voiceId: getCompanionVoice(val) })
     }
   },
 })
 
-const cloudSpeechProviders = computed(() => {
-  const allMap = providersStore.allProvidersMetadata || {}
-  const internalIds = ['speech-noop', 'virtual-audio-studio', 'kokoro', 'pocket', 'moss', 'kokoro-local', 'pocket-tts-local', 'moss-nano-local']
-  return Object.values(allMap)
-    .filter((p: any) => p.category === 'speech' && !internalIds.includes(p.id))
-    .map((p: any) => ({
-      id: p.id,
-      name: p.name || p.id,
-    }))
-})
+const cloudSpeechProviders = computed(() => (allSpeechProviders.value
+  .filter(provider => provider.deployment !== 'local'))
+  .map(provider => ({ id: provider.id, name: provider.localizedName || provider.name })))
+
+const localSpeechProviders = computed(() => allSpeechProviders.value
+  .filter(provider => provider.deployment === 'local')
+  .map(provider => ({ id: provider.id, name: provider.localizedName || provider.name })))
 
 const availableTtsModels = computed(() => {
-  const normId = normalizeSpeechProviderId(ttsProvider.value)
-  if (normId === 'kokoro-local') {
-    return [
-      { id: 'q4', label: 'Kokoro Q4 (Fast CPU WASM · Recommended)' },
-      { id: 'q8', label: 'Kokoro Q8 (High Quality WASM)' },
-      { id: 'q4-webgpu', label: 'Kokoro Q4 (WebGPU)' },
-    ]
-  }
-  if (normId === 'pocket-tts-local') {
-    return [
-      { id: 'english_2026-04', label: 'Pocket English (100M CPU)' },
-      { id: 'french_24l', label: 'Pocket French (24L)' },
-      { id: 'spanish_24l', label: 'Pocket Spanish (24L)' },
-      { id: 'german_24l', label: 'Pocket German (24L)' },
-      { id: 'italian_24l', label: 'Pocket Italian (24L)' },
-    ]
-  }
-  if (normId === 'moss-nano-local') {
-    return [{ id: 'moss-tts-nano-100m', label: 'Moss-Nano Fast Engine (100M)' }]
-  }
+  const providerId = ttsProvider.value
+  if (!providerId)
+    return []
 
-  const pModels = providersStore.getModelsForProvider(normId) || []
-  if (pModels.length > 0) {
-    return pModels.map((m: any) => ({ id: m.id, label: m.name || m.id }))
-  }
-  return [{ id: 'default', label: 'Standard Voice Model' }]
+  const declared = getProviderDefinition(providerId)?.taskModels?.speech ?? []
+  if (declared.length > 0)
+    return declared.map(model => ({ id: model.id, label: model.name }))
+
+  return (providersStore.getModelsForProvider(providerId) || [])
+    .map((model: any) => ({ id: model.id, label: model.name || model.id }))
 })
 
 const ttsModel = computed({
-  get: () => draftStore.state.ttsModel || availableTtsModels.value[0]?.id || 'q4',
+  get: () => draftStore.state.ttsModel || availableTtsModels.value[0]?.id || '',
   set: val => draftStore.setSpeech({ model: val }),
 })
 
 const availableTtsVoices = computed(() => {
-  const normId = normalizeSpeechProviderId(ttsProvider.value)
-  if (normId === 'kokoro-local') {
-    return [
-      { id: 'af_bella', label: 'Bella (Soft Anime Tone · Sweet)' },
-      { id: 'af_sarah', label: 'Sarah (Professional · Clear)' },
-      { id: 'af_nicole', label: 'Nicole (Crisp & Focused)' },
-      { id: 'af_heart', label: 'Heart (Warm & Natural)' },
-      { id: 'af_sky', label: 'Sky (Gentle Whisper)' },
-      { id: 'am_adam', label: 'Adam (Natural Male)' },
-      { id: 'am_michael', label: 'Michael (Executive Male)' },
-    ]
-  }
-  if (normId === 'pocket-tts-local') {
-    return [
-      ...STARTER_VOICE_CATALOG.map(v => ({ id: v.id, label: `★ ${v.name}` })),
-      { id: 'anna', label: 'Anna (Warm & Conversational)' },
-      { id: 'claire', label: 'Claire (Articulate & Clear)' },
-      { id: 'vera', label: 'Vera (Deep & Conversational)' },
-      { id: 'bella', label: 'Bella (Gentle & Sweet)' },
-      { id: 'daniel', label: 'Daniel (Deep Male)' },
-      { id: 'elena', label: 'Elena (Soft Expressive)' },
-      { id: 'frank', label: 'Frank (Warm Narrator)' },
-    ]
-  }
-  if (normId === 'moss-nano-local') {
-    return [
-      ...STARTER_VOICE_CATALOG.map(v => ({ id: v.id, label: `★ ${v.name}` })),
-      { id: 'Trump', label: 'EN Trump' },
-      { id: 'LJS', label: 'EN LJS' },
-    ]
-  }
+  const providerId = ttsProvider.value
+  if (!providerId)
+    return []
 
-  const storeVoices = speechStore.getVoicesForProvider(normId) || []
-  if (storeVoices.length > 0) {
-    return storeVoices.map((v: any) => ({ id: v.id, label: v.name || v.id }))
-  }
-  return [
-    { id: 'default', label: 'Default Voice' },
-    { id: 'alloy', label: 'Alloy' },
-    { id: 'echo', label: 'Echo' },
-    { id: 'fable', label: 'Fable' },
-    { id: 'onyx', label: 'Onyx' },
-    { id: 'nova', label: 'Nova' },
-    { id: 'shimmer', label: 'Shimmer' },
-  ]
+  const declared = getProviderDefinition(providerId)?.taskVoices?.speech ?? []
+  if (declared.length > 0)
+    return declared.map(voice => ({ id: voice.id, label: voice.name }))
+
+  return (speechStore.getVoicesForProvider(providerId) || [])
+    .map((voice: any) => ({ id: voice.id, label: voice.name || voice.id }))
 })
 
 const ttsVoice = computed({
-  get: () => draftStore.state.ttsVoiceId || getCompanionVoice(activeCompanion.value, ttsProvider.value),
+  get: () => draftStore.state.ttsVoiceId || getCompanionVoice(ttsProvider.value),
   set: val => draftStore.setSpeech({ voiceId: val }),
 })
 
@@ -502,12 +385,18 @@ function auditionGreeting() {
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(activeGreeting.value)
-    utterance.onend = () => { isAuditioning.value = false }
-    utterance.onerror = () => { isAuditioning.value = false }
+    utterance.onend = () => {
+      isAuditioning.value = false
+    }
+    utterance.onerror = () => {
+      isAuditioning.value = false
+    }
     window.speechSynthesis.speak(utterance)
   }
   else {
-    setTimeout(() => { isAuditioning.value = false }, 1800)
+    setTimeout(() => {
+      isAuditioning.value = false
+    }, 1800)
   }
 }
 
@@ -521,19 +410,30 @@ const isHearingEnabled = computed({
   },
 })
 
+// The hearing step starts blank; the user picks a provider from the catalogue.
 const sttEngine = computed({
-  get: () => draftStore.state.sttProvider || 'whisper-local',
-  set: val => draftStore.setHearing({ provider: val }),
+  get: () => draftStore.state.sttProvider || '',
+  set: (val) => {
+    draftStore.setHearing({ provider: val })
+    draftStore.setHearing({ model: getProviderDefinition(val)?.taskModels?.hearing?.[0]?.id ?? '' })
+  },
 })
 
-const whisperModelOptions = [
-  { id: 'onnx-community/whisper-tiny', label: 'Whisper Tiny (75 MB · Recommended)' },
-  { id: 'onnx-community/whisper-base', label: 'Whisper Base (145 MB · Balanced)' },
-  { id: 'onnx-community/whisper-small', label: 'Whisper Small (480 MB · Precise)' },
-]
+const availableSttModels = computed(() => {
+  const providerId = sttEngine.value
+  if (!providerId)
+    return []
+
+  const declared = getProviderDefinition(providerId)?.taskModels?.hearing ?? []
+  if (declared.length > 0)
+    return declared.map(model => ({ id: model.id, label: model.name }))
+
+  return (providersStore.getModelsForProvider(providerId) || [])
+    .map((model: any) => ({ id: model.id, label: model.name || model.id }))
+})
 
 const sttModel = computed({
-  get: () => draftStore.state.sttModel || 'onnx-community/whisper-tiny',
+  get: () => draftStore.state.sttModel || availableSttModels.value[0]?.id || '',
   set: val => draftStore.setHearing({ model: val }),
 })
 
@@ -615,13 +515,13 @@ const isFilesystemMcpEnabled = computed({
   },
 })
 
-// Toggle 4: Visual Artistry (1-Click Free via Pollinations, image_journal tool only)
+// Toggle 4: Visual Artistry (image_journal tool only). It turns the module on; which
+// provider generates the images is the artist's choice on the artistry step.
 const isArtistryToolEnabled = computed({
   get: () => Boolean(draftStore.state.artistryImageJournalToolEnabled),
   set: (val) => {
     draftStore.state.modules.artistry = val
     draftStore.setArtistry({
-      provider: val ? 'pollinations' : 'none',
       imageJournalToolEnabled: val,
       directorEnabled: false, // Clean tool access without background AA loop
     })
@@ -684,8 +584,7 @@ async function handleStartChatting() {
   preparationProgress.value = 5
 
   const charName = companionName.value || activeCompanion.value.name
-  const charRawVoice = ttsVoice.value || getCompanionVoice(activeCompanion.value, ttsProvider.value)
-  const normSpeechId = normalizeSpeechProviderId(ttsProvider.value)
+  const charRawVoice = ttsVoice.value || getCompanionVoice(ttsProvider.value)
   const profileId = `voice_profile_${charName.toLowerCase().replace(/\s+/g, '_')}`
 
   try {
@@ -693,48 +592,49 @@ async function handleStartChatting() {
     // Step 0: Consciousness Core (LLM Brain)
     // ----------------------------------------------------
     prepSteps.value[0].status = 'active'
-    if (llmProvider.value === 'web-llm') {
-      prepSteps.value[0].desc = 'Checking on-device WebLLM model cache...'
-      try {
-        // `loaded` is WebLLM's own progress bookkeeping, not part of the provider
-        // contract: the engine handle is widened here, at the one call site that
-        // asks "is the model I want already resident?".
-        const engine = await resolveResidentEngine('web-llm')
-        if (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value) {
-          prepSteps.value[0].desc = 'Downloading WebLLM model weights...'
-          const curated = WEB_LLM_MODELS.find(m => m.id === llmModel.value)
-          // NOTICE: WebLLM's activation takes the VRAM budget its own catalogue
-          // declares as an extra field; the contract carries it as opaque.
-          await activateEngine('web-llm', {
-            profileId: DEFAULT_PROVIDER_PROFILE_ID,
-            model: llmModel.value,
-            vramMB: curated?.vramMB,
-            onProgress: (p: any) => {
-              const percent = typeof p?.percent === 'number' && p.percent >= 0
-                ? p.percent
-                : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
-              prepSteps.value[0].desc = `Downloading WebLLM (${Math.round(percent)}%)...`
-              preparationProgress.value = Math.max(5, Math.min(24, Math.round(5 + (percent * 0.2))))
-            },
-          } as Parameters<typeof activateEngine>[1] & { vramMB?: number })
-        }
-      }
-      catch (err) {
-        console.warn('[QuickStart] WebLLM initialization notice:', err)
-      }
-    }
-    else {
-      prepSteps.value[0].desc = `Configuring ${llmProvider.value} provider...`
-      if (apiKey.value) {
-        providersStore.providers[llmProvider.value] = {
-          ...providersStore.providers[llmProvider.value],
-          apiKey: apiKey.value,
+    // Warm whichever resident engine the user chose; a provider with no resident engine
+    // has nothing to preload and answers the call itself.
+    const mindProviderId = llmProvider.value
+    if (!mindProviderId)
+      throw new ProviderNotConfiguredError('mind')
+
+    prepSteps.value[0].desc = 'Checking the on-device model cache...'
+    try {
+      // `loaded` is the engine's own progress bookkeeping, not part of the provider
+      // contract: the handle is widened at the one call site that asks "is the model I
+      // want already resident?".
+      const engine = await resolveResidentEngine(mindProviderId)
+      if (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value) {
+        prepSteps.value[0].desc = 'Downloading model weights...'
+        await activateEngine(mindProviderId, {
+          profileId: DEFAULT_PROVIDER_PROFILE_ID,
           model: llmModel.value,
-        }
-        providersStore.markProviderAdded(llmProvider.value)
+          onProgress: (p: any) => {
+            const percent = typeof p?.percent === 'number' && p.percent >= 0
+              ? p.percent
+              : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
+            prepSteps.value[0].desc = `Downloading the model (${Math.round(percent)}%)...`
+            preparationProgress.value = Math.max(5, Math.min(24, Math.round(5 + (percent * 0.2))))
+          },
+        })
       }
-      await new Promise(resolve => setTimeout(resolve, 280))
     }
+    catch (err) {
+      // A provider with no resident engine has nothing to preload; the request itself
+      // reports whether it can answer.
+      console.warn('[QuickStart] engine preload notice:', err)
+    }
+
+    // A cloud provider is configured by storing what the user typed.
+    if (apiKey.value) {
+      providersStore.providers[mindProviderId] = {
+        ...providersStore.providers[mindProviderId],
+        apiKey: apiKey.value,
+        model: llmModel.value,
+      }
+      providersStore.markProviderAdded(mindProviderId)
+    }
+    await new Promise(resolve => setTimeout(resolve, 280))
     prepSteps.value[0].desc = 'Consciousness Core calibrated'
     prepSteps.value[0].status = 'done'
     preparationProgress.value = 25
@@ -744,8 +644,14 @@ async function handleStartChatting() {
     // ----------------------------------------------------
     prepSteps.value[1].status = 'active'
     if (isHearingEnabled.value) {
-      if (sttEngine.value === 'whisper-local') {
-        prepSteps.value[1].desc = 'Verifying Whisper Local weights...'
+      const hearingProviderId = sttEngine.value
+      if (!hearingProviderId)
+        throw new ProviderNotConfiguredError('hearing')
+
+      // The definition names the engine it runs on; a cloud vendor has no weights to load.
+      const hearingEngineId = getProviderDefinition(hearingProviderId)?.engine
+      if (hearingEngineId === 'whisper') {
+        prepSteps.value[1].desc = 'Verifying the on-device recognition weights...'
         try {
           await ensureWhisperLoaded({
             model: sttModel.value,
@@ -754,15 +660,15 @@ async function handleStartChatting() {
                 prepSteps.value[1].desc = 'Compiling WebGPU shaders & warming up...'
               }
               else if (typeof p.percent === 'number' && p.percent >= 0) {
-                prepSteps.value[1].desc = `Downloading Whisper (${Math.round(p.percent)}%)...`
+                prepSteps.value[1].desc = `Downloading the recognition model (${Math.round(p.percent)}%)...`
                 preparationProgress.value = Math.max(25, Math.min(49, Math.round(25 + (p.percent * 0.25))))
               }
             },
           })
-          prepSteps.value[1].desc = 'Whisper Local acoustic engine ready'
+          prepSteps.value[1].desc = 'On-device acoustic engine ready'
         }
         catch (err) {
-          console.warn('[QuickStart] Whisper initialization notice:', err)
+          console.warn('[QuickStart] recognition engine notice:', err)
         }
       }
       else {
@@ -781,49 +687,31 @@ async function handleStartChatting() {
     // Step 2: Vocal Synthesis (TTS)
     // ----------------------------------------------------
     prepSteps.value[2].status = 'active'
+    const speechProviderId = ttsProvider.value
     if (isVoiceEnabled.value) {
-      if (normSpeechId === 'kokoro-local') {
-        prepSteps.value[2].desc = 'Synthesizing Kokoro 82M voice weights...'
-        try {
-          // The definition owns the device-appropriate default.
-          const modelId = ttsModel.value
-            || providersStore.getDefaultModelForProvider('kokoro-local')
-            || ''
-          await activateEngine('kokoro', {
+      if (!speechProviderId)
+        throw new ProviderNotConfiguredError('speech')
+
+      // The definition names the engine it runs on; activating it is the same call for
+      // every local synthesiser, and a cloud vendor simply has no weights to load.
+      prepSteps.value[2].desc = 'Preparing the voice engine...'
+      try {
+        const engineId = getProviderDefinition(speechProviderId)?.engine
+        if (engineId) {
+          await activateEngine(engineId, {
             profileId: DEFAULT_PROVIDER_PROFILE_ID,
-            model: modelId,
+            model: ttsModel.value,
             onProgress: (p: any) => {
               const percent = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-              prepSteps.value[2].desc = `Loading Kokoro weights (${percent}%)...`
+              prepSteps.value[2].desc = `Loading voice weights (${percent}%)...`
               preparationProgress.value = Math.max(50, Math.min(74, Math.round(50 + (percent * 0.24))))
             },
           })
-          prepSteps.value[2].desc = `Kokoro 82M ready with voice "${charRawVoice}"`
         }
-        catch (err) {
-          console.warn('[QuickStart] Kokoro weights loading notice:', err)
-        }
+        prepSteps.value[2].desc = `Voice ready with "${charRawVoice}"`
       }
-      else if (normSpeechId === 'pocket-tts-local') {
-        prepSteps.value[2].desc = 'Loading Pocket-TTS weights...'
-        try {
-          await activateEngine('pocket-tts', { profileId: DEFAULT_PROVIDER_PROFILE_ID, model: ttsModel.value || 'english_2026-04' })
-        }
-        catch (err) {
-          console.warn('[QuickStart] Pocket-TTS notice:', err)
-        }
-      }
-      else if (normSpeechId === 'moss-nano-local') {
-        try {
-          await activateEngine('moss', { profileId: DEFAULT_PROVIDER_PROFILE_ID })
-        }
-        catch (err) {
-          console.warn('[QuickStart] Moss notice:', err)
-        }
-      }
-      else {
-        prepSteps.value[2].desc = `Connected ${normSpeechId} speech provider`
-        await new Promise(resolve => setTimeout(resolve, 200))
+      catch (err) {
+        console.warn('[QuickStart] voice engine notice:', err)
       }
 
       // Save character voice profile into speechStore
@@ -831,7 +719,7 @@ async function handleStartChatting() {
         speechStore.saveVoiceProfile({
           id: profileId,
           name: `${charName}'s Voice`,
-          baseProvider: normSpeechId,
+          baseProvider: speechProviderId,
           baseModel: ttsModel.value,
           baseVoice: charRawVoice,
           effects: {
@@ -856,7 +744,7 @@ async function handleStartChatting() {
             customReplacements: [],
           },
         } as any)
-        speechStore.activeSpeechProvider = normSpeechId
+        speechStore.activeSpeechProvider = speechProviderId
         speechStore.activeSpeechModel = ttsModel.value
         speechStore.activeSpeechVoiceId = profileId
       }
@@ -886,7 +774,7 @@ async function handleStartChatting() {
     draftStore.state.vesselDisplayModelId = activeCompanion.value.vesselModelId || 'preset-live2d-2'
     draftStore.state.llmProvider = llmProvider.value
     draftStore.state.llmModel = llmModel.value
-    draftStore.state.ttsProvider = normSpeechId
+    draftStore.state.ttsProvider = ttsProvider.value
     draftStore.state.ttsModel = ttsModel.value
     draftStore.state.ttsVoiceId = charRawVoice
     draftStore.state.modules.hearing = isHearingEnabled.value
@@ -1218,15 +1106,16 @@ async function handleStartChatting() {
               v-model="ttsProvider"
               :class="['flex-1 h-8 px-2.5 rounded-xl border border-neutral-300/80 dark:border-white/10 bg-white dark:bg-neutral-800/90 text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer']"
             >
-              <optgroup label="Local / On-Device (Zero-Cloud)">
-                <option value="kokoro-local">
-                  Kokoro 82M TTS (Zero-Gate · WebGPU / WASM)
-                </option>
-                <option value="pocket-tts-local">
-                  Pocket-TTS Local (100M CPU)
-                </option>
-                <option value="moss-nano-local">
-                  Moss-Nano Local (Ultra-Fast)
+              <option value="">
+                Choose a speech provider...
+              </option>
+              <optgroup v-if="localSpeechProviders.length > 0" label="Local / On-Device (Zero-Cloud)">
+                <option
+                  v-for="p in localSpeechProviders"
+                  :key="p.id"
+                  :value="p.id"
+                >
+                  {{ p.name }}
                 </option>
               </optgroup>
               <optgroup v-if="cloudSpeechProviders.length > 0" label="Cloud Providers">
@@ -1335,24 +1224,24 @@ async function handleStartChatting() {
               v-model="sttEngine"
               :class="['flex-1 h-8 px-2.5 rounded-xl border border-neutral-300/80 dark:border-white/10 bg-white dark:bg-neutral-800/90 text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer']"
             >
-              <option value="whisper-local">
-                Whisper Local (WebGPU On-Device)
+              <option value="">
+                Choose a hearing provider...
               </option>
-              <option value="browser-web-speech-api">
-                Browser Web Speech
+              <option v-for="provider in allHearingProviders" :key="provider.id" :value="provider.id">
+                {{ provider.localizedName || provider.name }}
               </option>
             </select>
           </div>
 
-          <!-- Model Picker (When Whisper Local selected, defaults to tiny) -->
-          <div v-if="sttEngine === 'whisper-local'" :class="['flex items-center justify-between gap-3']">
+          <!-- Model picker: what the chosen provider declares -->
+          <div v-if="availableSttModels.length > 0" :class="['flex items-center justify-between gap-3']">
             <span :class="['text-neutral-500 dark:text-neutral-400 w-20 shrink-0']">Model</span>
             <select
               v-model="sttModel"
               :class="['flex-1 h-8 px-2.5 rounded-xl border border-neutral-300/80 dark:border-white/10 bg-white dark:bg-neutral-800/90 text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer font-mono text-[11px]']"
             >
               <option
-                v-for="m in whisperModelOptions"
+                v-for="m in availableSttModels"
                 :key="m.id"
                 :value="m.id"
               >

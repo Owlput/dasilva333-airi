@@ -2,6 +2,7 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { BracketAction, VoiceInfo, VoiceProfile } from '../providers'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { refManualReset } from '@vueuse/core'
 import { generateSpeech } from '@xsai/generate-speech'
@@ -13,6 +14,8 @@ import { x } from 'xastscript'
 import { useOnboardingStore } from '../onboarding'
 import { useProactivityStore } from '../proactivity'
 import { useProvidersStore } from '../providers'
+import { providerProvides } from '../providers/derived'
+import { ProviderNotConfiguredError } from '../providers/selection'
 
 export function toSignedPercent(value: number): string {
   if (value > 0)
@@ -28,7 +31,9 @@ export const useSpeechStore = defineStore('speech', () => {
   const { allAudioSpeechProvidersMetadata } = storeToRefs(providersStore)
 
   // State
-  const activeSpeechProvider = useLocalStorageManualReset<string>('settings/speech/active-provider', 'speech-noop')
+  // Blank means the user has not chosen a speech provider. Nothing preselects one, so a
+  // synthesis attempt reports the gap instead of speaking with a provider nobody chose.
+  const activeSpeechProvider = useLocalStorageManualReset<string>('settings/speech/active-provider', '')
   const activeSpeechModel = useLocalStorageManualReset<string>('settings/speech/active-model', '')
   const activeSpeechVoiceId = useLocalStorageManualReset<string>('settings/speech/voice', '')
   const activeSpeechVoice = refManualReset<VoiceInfo | undefined>(undefined)
@@ -79,27 +84,14 @@ export const useSpeechStore = defineStore('speech', () => {
   })
 
   const supportsSSML = computed(() => {
-    // Check provider metadata first
-    const metadata = providersStore.getProviderMetadata(activeSpeechProvider.value)
-    if (metadata?.capabilities.supportsSSML !== undefined) {
-      return metadata.capabilities.supportsSSML
-    }
-
-    // Legacy fallback/overrides
-    if (activeSpeechProvider.value === 'alibaba-cloud-model-studio' && activeSpeechModel.value === 'cosyvoice-v2') {
-      return true
-    }
-    return ['elevenlabs', 'microsoft-speech', 'azure-speech'].includes(activeSpeechProvider.value)
+    const capability = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.supportsSSML
+    // A vendor whose models differ answers per model; an absent flag reads as unsupported.
+    return typeof capability === 'function' ? capability(activeSpeechModel.value) : capability ?? false
   })
 
   const supportsPitch = computed(() => {
-    const metadata = providersStore.getProviderMetadata(activeSpeechProvider.value)
-    if (metadata?.capabilities.supportsPitch !== undefined) {
-      return metadata.capabilities.supportsPitch
-    }
-    // Default to true for backward compatibility with unspecified providers if needed,
-    // but per requirements we want to be explicit.
-    return false
+    const capability = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.supportsPitch
+    return typeof capability === 'function' ? capability(activeSpeechModel.value) : capability ?? false
   })
 
   async function loadVoicesForProvider(provider: string) {
@@ -164,7 +156,8 @@ export const useSpeechStore = defineStore('speech', () => {
       return
 
     const providerId = activeSpeechProvider.value
-    if (providerId === 'speech-noop')
+    // No choice means nothing to heal.
+    if (!providerId)
       return
 
     const metadataLoaded = Object.keys(providersStore.providerMetadata).length > 0
@@ -172,7 +165,7 @@ export const useSpeechStore = defineStore('speech', () => {
     // Only reset if metadata is loaded and the provider actually doesn't exist in metadata
     const baseId = providerId.includes(':') ? providerId.split(':')[0] : providerId
     if (metadataLoaded && !providersStore.providerMetadata[baseId]) {
-      activeSpeechProvider.value = 'speech-noop'
+      activeSpeechProvider.value = ''
       activeSpeechModel.value = ''
       activeSpeechVoiceId.value = ''
       activeSpeechVoice.value = undefined
@@ -181,10 +174,6 @@ export const useSpeechStore = defineStore('speech', () => {
 
   watch(activeSpeechProvider, selfHealProvider, { immediate: true })
   watch(() => providersStore.providerMetadata, selfHealProvider, { deep: true })
-
-  if (!activeSpeechProvider.value) {
-    activeSpeechProvider.value = 'speech-noop'
-  }
 
   // NOTICE: Voices are not listed here at startup. The listing runs a provider validation and, for a remote provider,
   // an HTTP round-trip — work that only the voice picker consumes, and that the Control Strip (which instantiates this
@@ -196,31 +185,26 @@ export const useSpeechStore = defineStore('speech', () => {
     const voiceId = activeSpeechVoiceId.value
     const voices = availableVoices.value
     if (voiceId) {
-      // For OpenAI Compatible, create a custom voice object if no voices were discovered
-      if (activeSpeechProvider.value === 'openai-compatible-audio-speech') {
-        const foundVoice = voices[activeSpeechProvider.value]?.find(voice => voice.id === voiceId)
-        if (foundVoice) {
-          activeSpeechVoice.value = foundVoice
-        }
-        else {
-          activeSpeechVoice.value = {
-            id: voiceId,
-            name: voiceId,
-            description: voiceId,
-            previewURL: '',
-            languages: [{ code: 'en', title: 'English' }],
-            provider: activeSpeechProvider.value,
-            gender: 'neutral',
-          }
+      const foundVoice = voices[activeSpeechProvider.value]?.find(voice => voice.id === voiceId)
+      // A vendor that accepts an id it does not list still has a usable voice; the typed
+      // id is the whole description there is.
+      const acceptsUnlisted = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.acceptsUnlistedVoiceIds === true
+      if (foundVoice) {
+        activeSpeechVoice.value = foundVoice
+      }
+      else if (acceptsUnlisted) {
+        activeSpeechVoice.value = {
+          id: voiceId,
+          name: voiceId,
+          description: voiceId,
+          previewURL: '',
+          languages: [{ code: 'en', title: 'English' }],
+          provider: activeSpeechProvider.value,
+          gender: 'neutral',
         }
       }
-      else {
-        // For other providers, find voice in available voices
-        const foundVoice = voices[activeSpeechProvider.value]?.find(voice => voice.id === voiceId)
-        // Only update if we found a voice, or if activeSpeechVoice is not set
-        if (foundVoice || !activeSpeechVoice.value) {
-          activeSpeechVoice.value = foundVoice
-        }
+      else if (!activeSpeechVoice.value) {
+        activeSpeechVoice.value = undefined
       }
     }
   }
@@ -232,11 +216,12 @@ export const useSpeechStore = defineStore('speech', () => {
    * Transforms text before sending to TTS provider
    */
   function transformTextForSpeech(text: string, providerId: string, voiceProfileId?: string): string {
-    if (providerId === 'chatterbox' || providerId === 'airi-audio-server') {
+    // An engine that normalises text itself gets the text as written.
+    if (providerProvides(providerId, PROVIDER_SERVICES.ownTextPreprocessing)) {
       return text
     }
 
-    const isVirtual = providerId === 'virtual-audio-studio' || !!voiceProfileId
+    const isVirtual = providerProvides(providerId, PROVIDER_SERVICES.virtualVoiceProfiles) || !!voiceProfileId
     const targetVoiceId = voiceProfileId || activeSpeechVoiceId.value
     const profile = isVirtual ? savedVoiceProfiles.value.find(p => p.id === targetVoiceId || p.name === targetVoiceId) : null
 
@@ -415,24 +400,30 @@ export const useSpeechStore = defineStore('speech', () => {
         targetModel = profile.baseModel || (providersStore.getProviderConfig(profile.baseProvider)?.model as string) || ''
         targetVoice = profile.baseVoice
         targetConfig = profile.effects
-        transformedInput = transformTextForSpeech(input, 'virtual-audio-studio', profile.id)
+        transformedInput = transformTextForSpeech(input, profile.baseProvider, profile.id)
       }
       else {
         transformedInput = transformTextForSpeech(input, activeSpeechProvider.value)
       }
     }
     else {
-      if (model === 'virtual' || (targetProvider as any)?.speech?.('virtual')?.baseURL?.includes('virtual-audio-studio')) {
-        const fallbackProviderId = activeSpeechProvider.value !== 'virtual-audio-studio' && activeSpeechProvider.value !== 'speech-noop'
-          ? activeSpeechProvider.value
-          : 'pocket-tts-local'
-        const rawFallback = await providersStore.getProviderInstance(fallbackProviderId)
+      // A virtual or silent provider synthesises nothing, so the text goes through the
+      // provider the user chose. Nothing is picked on their behalf: an unconfigured
+      // speech faculty is reported instead.
+      const activeProviderId = activeSpeechProvider.value
+      if (model === 'virtual' || providerProvides(activeProviderId, PROVIDER_SERVICES.virtualVoiceProfiles)) {
+        if (!activeProviderId
+          || providerProvides(activeProviderId, PROVIDER_SERVICES.virtualVoiceProfiles)
+          || providerProvides(activeProviderId, PROVIDER_SERVICES.silentSpeech)) {
+          throw new ProviderNotConfiguredError('speech')
+        }
+        const rawFallback = await providersStore.getProviderInstance(activeProviderId)
         if (rawFallback) {
           targetProvider = rawFallback as any
-          targetModel = activeSpeechModel.value || (providersStore.getProviderConfig(fallbackProviderId)?.model as string) || 'english_2026-04'
+          targetModel = activeSpeechModel.value || (providersStore.getProviderConfig(activeProviderId)?.model as string) || ''
         }
       }
-      transformedInput = transformTextForSpeech(input, activeSpeechProvider.value)
+      transformedInput = transformTextForSpeech(input, activeProviderId)
     }
 
     // Bail if transformer emptied the text
@@ -497,18 +488,18 @@ export const useSpeechStore = defineStore('speech', () => {
   }
 
   const configured = computed(() => {
-    if (activeSpeechProvider.value === 'speech-noop')
-      return false
-
-    if (!activeSpeechProvider.value)
+    const providerId = activeSpeechProvider.value
+    // No choice, or a provider that answers with silence, means there is nothing to speak.
+    if (!providerId || providerProvides(providerId, PROVIDER_SERVICES.silentSpeech))
       return false
 
     let hasModel = !!activeSpeechModel.value
     let hasVoice = !!activeSpeechVoiceId.value
 
-    // For OpenAI Compatible providers, check provider config as fallback
-    if (activeSpeechProvider.value === 'openai-compatible-audio-speech') {
-      const providerConfig = providersStore.getProviderConfig(activeSpeechProvider.value)
+    // A vendor that accepts an unlisted voice id may hold the model and voice in its own
+    // configured options instead of the picker.
+    if (providersStore.getProviderMetadata(providerId)?.capabilities.acceptsUnlistedVoiceIds) {
+      const providerConfig = providersStore.getProviderConfig(providerId)
       hasModel ||= !!providerConfig?.model
       hasVoice ||= !!providerConfig?.voice
     }
@@ -541,8 +532,8 @@ export const useSpeechStore = defineStore('speech', () => {
     else {
       savedVoiceProfiles.value.push(profile)
     }
-    if (activeSpeechProvider.value === 'virtual-audio-studio') {
-      void loadVoicesForProvider('virtual-audio-studio')
+    if (providerProvides(activeSpeechProvider.value, PROVIDER_SERVICES.virtualVoiceProfiles)) {
+      void loadVoicesForProvider(activeSpeechProvider.value)
     }
   }
 
@@ -552,8 +543,8 @@ export const useSpeechStore = defineStore('speech', () => {
       activeSpeechVoiceId.value = ''
       activeSpeechVoice.value = undefined
     }
-    if (activeSpeechProvider.value === 'virtual-audio-studio') {
-      void loadVoicesForProvider('virtual-audio-studio')
+    if (providerProvides(activeSpeechProvider.value, PROVIDER_SERVICES.virtualVoiceProfiles)) {
+      void loadVoicesForProvider(activeSpeechProvider.value)
     }
   }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button } from '@proj-airi/ui'
@@ -69,7 +70,9 @@ async function runTagExtraction() {
   loadingModel.value = false
   extractedTags.value = ''
 
-  const providerId = 'blip-local'
+  const providerId = imageCaptioningProviderId()
+  if (!providerId)
+    throw new Error('No image-captioning provider is installed.')
 
   try {
     // 1. Initialize and configure local vision provider if not already setup

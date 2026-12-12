@@ -5,12 +5,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
+import { connectedAccountProvider, getConnectedAccountSource } from '../../../../../../libs/providers/connected-account'
 import { useLLM } from '../../../../../../stores/llm'
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useCloudflareStore } from '../../../../../../stores/modules/cloudflare'
 import { useConsciousnessStore } from '../../../../../../stores/modules/consciousness'
 import { useVisionStore } from '../../../../../../stores/modules/vision'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { resolvePersona } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
@@ -35,131 +37,94 @@ const {
   providerModels,
   isLoadingActiveProviderModels,
 } = storeToRefs(visionStore)
-const { cfOAuthTokens, cfAccountId, isAuthenticated: isCloudflareAuthenticated } = storeToRefs(cloudflareStore)
+const { cfOAuthTokens, cfAccountId } = storeToRefs(cloudflareStore)
 const cloudflareAccountId = computed(() => cloudflareStore.activeAccountId || cfAccountId.value || cfOAuthTokens.value?.accountId || '')
 
 const activeTab = ref<'cloudflare' | 'local' | 'custom'>('cloudflare')
 
-const localProviderIds = new Set(['moondream-local', 'blip-local', 'ollama', 'lm-studio'])
+// The provider and model on screen, seeded from the draft and the vision module.
+const activeProvider = ref<string>(draftStore.state.visionProvider || visionStore.activeProvider || '')
+const activeModel = ref<string>(draftStore.state.visionModel || visionStore.activeModel || '')
 
-const localVisionProviders = computed(() => {
-  return persistedVisionProvidersMetadata.value.filter(p =>
-    localProviderIds.has(p.id) || p.deployment === 'local',
-  )
+// Which providers run on this device is the definition's answer.
+const localVisionProviders = computed(() =>
+  persistedVisionProvidersMetadata.value.filter(p => p.deployment === 'local'),
+)
+
+/** The provider the app can configure from an account it already holds. */
+const accountProviderId = computed(() => connectedAccountProvider())
+const accountSource = computed(() => {
+  const providerId = accountProviderId.value
+  return providerId ? getConnectedAccountSource(providerId) : null
 })
+const isAccountConnected = computed(() => accountSource.value?.isConnected() ?? false)
 
-const customVisionProviders = computed(() => {
-  return persistedVisionProvidersMetadata.value.filter(p =>
-    p.id !== 'cloudflare-workers-ai'
-    && !localProviderIds.has(p.id)
-    && p.deployment !== 'local',
-  )
-})
+const customVisionProviders = computed(() =>
+  persistedVisionProvidersMetadata.value.filter(p =>
+    p.id !== accountProviderId.value && p.deployment !== 'local',
+  ),
+)
 
-const cloudflareVisionPresets = [
-  {
-    id: '@cf/meta/llama-4-scout-17b-16e-instruct',
-    name: 'Llama 4 Scout 17B (CF)',
-    type: 'Natively Multimodal MoE',
-    description: 'Frontier 17B MoE (16 experts). Ultra-fast visual perception & high reasoning depth.',
-    badge: 'Flagship MoE · Speed: 11/11',
-    badgeColor: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-    recommendedStrategy: 'forward' as const,
-    strategyLabel: 'Forward to Brain (2-HOP)',
-    icon: 'i-solar:eye-scan-bold-duotone',
-    context: '131k',
-  },
-  {
-    id: '@cf/mistralai/mistral-small-3.1-24b-instruct',
-    name: 'Mistral Small 3.1 24B (CF)',
-    type: 'Multi-Modal LLM',
-    description: 'Deep conversational wit, high reasoning intelligence & in-character visual banter.',
-    badge: 'Rank #20 Intel · 128k',
-    badgeColor: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
-    recommendedStrategy: 'direct' as const,
-    strategyLabel: 'Direct VLM Stand-in (1-HOP)',
-    icon: 'i-solar:chat-round-line-duotone',
-    context: '128k',
-  },
-  {
-    id: '@cf/qwen/qwen3.8-27b',
-    name: 'Qwen 3.8 27B (CF)',
-    type: 'Multimodal Reasoning',
-    description: 'Alibaba Qwen visual reasoning with step-by-step visual chain-of-thought analysis.',
-    badge: '27B · Visual CoT',
-    badgeColor: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-    recommendedStrategy: 'forward' as const,
-    strategyLabel: 'Forward to Brain (2-HOP)',
-    icon: 'i-solar:bolt-bold-duotone',
-    context: '32k',
-  },
-]
-
-function getCloudflareCredentials(): { apiKey: string, accountId: string } {
-  const apiKey = (cloudflareStore.activeAccessToken || cloudflareStore.cfApiToken || cloudflareStore.cfOAuthTokens?.accessToken || '').trim()
-  const accountId = (cloudflareStore.activeAccountId || cloudflareStore.cfAccountId || cloudflareStore.cfOAuthTokens?.accountId || '').trim()
-  return { apiKey, accountId }
+function declaredVisionModels(providerId: string | undefined) {
+  return providerId ? (getProviderDefinition(providerId)?.taskModels?.vision ?? []) : []
 }
 
-function selectCloudflareVisionModel(modelId: string) {
-  activeProvider.value = 'cloudflare-workers-ai'
+/** The vision models the account-backed provider declares. */
+const accountVisionModels = computed(() => declaredVisionModels(accountProviderId.value))
+
+function selectAccountVisionModel(modelId: string) {
+  const providerId = accountProviderId.value
+  if (!providerId)
+    return
+
+  activeProvider.value = providerId
   activeModel.value = modelId
 
-  const { apiKey, accountId } = getCloudflareCredentials()
-  if (!providersStore.providers['cloudflare-workers-ai']) {
-    providersStore.providers['cloudflare-workers-ai'] = {}
+  const source = getConnectedAccountSource(providerId)
+  if (source) {
+    providersStore.providers[providerId] = {
+      ...providersStore.providers[providerId],
+      ...source.credentials(),
+    }
   }
-  if (apiKey)
-    providersStore.providers['cloudflare-workers-ai'].apiKey = apiKey
-  if (accountId)
-    providersStore.providers['cloudflare-workers-ai'].accountId = accountId
-  providersStore.markProviderAdded('cloudflare-workers-ai')
-
-  const preset = cloudflareVisionPresets.find(p => p.id === modelId)
-  if (preset) {
-    strategy.value = preset.recommendedStrategy
-  }
+  providersStore.markProviderAdded(providerId)
   syncDraft()
 }
 
 async function handleStartCloudflareAuth() {
   try {
     await cloudflareStore.authenticateWithCloudflare()
-    toast.success('Successfully connected to Cloudflare!')
-    selectCloudflareVisionModel(activeModel.value || cloudflareVisionPresets[0].id)
+    toast.success('Successfully connected!')
+    selectAccountVisionModel(activeModel.value || accountVisionModels.value[0]?.id || '')
   }
   catch (err: any) {
-    toast.error(err?.message || 'Cloudflare authentication failed')
+    toast.error(err?.message || 'Authentication failed')
   }
 }
 
 function setTab(tab: 'cloudflare' | 'local' | 'custom') {
   activeTab.value = tab
   if (tab === 'cloudflare') {
-    activeProvider.value = 'cloudflare-workers-ai'
-    const targetModel = cloudflareVisionPresets.some(p => p.id === activeModel.value)
-      ? activeModel.value
-      : (strategy.value === 'forward' ? cloudflareVisionPresets[0].id : cloudflareVisionPresets[1].id)
-    selectCloudflareVisionModel(targetModel)
+    selectAccountVisionModel(
+      accountVisionModels.value.some(model => model.id === activeModel.value)
+        ? activeModel.value
+        : (accountVisionModels.value[0]?.id || ''),
+    )
   }
   else if (tab === 'local') {
     if (!localVisionProviders.value.some(p => p.id === activeProvider.value)) {
-      const defaultLocal = localVisionProviders.value[0]?.id || 'moondream-local'
-      activeProvider.value = defaultLocal
+      activeProvider.value = localVisionProviders.value[0]?.id || ''
     }
   }
   else if (tab === 'custom') {
     if (!customVisionProviders.value.some(p => p.id === activeProvider.value)) {
-      const defaultCustom = customVisionProviders.value[0]?.id || 'openrouter-ai'
-      activeProvider.value = defaultCustom
+      activeProvider.value = customVisionProviders.value[0]?.id || ''
     }
   }
   syncDraft()
 }
 
 // Local reactive state bound to draftStore
-const activeProvider = ref<string>(draftStore.state.visionProvider || visionStore.activeProvider || '')
-const activeModel = ref<string>(draftStore.state.visionModel || visionStore.activeModel || '')
 const strategy = ref<'direct' | 'forward'>(draftStore.state.visionStrategy || visionStore.strategy || 'direct')
 const promptShimDirect = ref<string>(
   draftStore.state.visionPromptShimDirect || visionStore.promptShimDirect || 'You are currently acting as a vision-capable stand-in for the main character. Keep your responses natural, in-character, and avoid any meta-commentary about "analyzing" or "describing" the image for the user. Just react to what you see as the character would.',
@@ -278,7 +243,7 @@ watch(activeProvider, async (provider) => {
     syncDraft()
     return
   }
-  if (provider === 'cloudflare-workers-ai') {
+  if (provider === accountProviderId.value) {
     return
   }
   await syncOrAdoptModel(provider)
@@ -288,30 +253,22 @@ watch(activeModel, () => {
   syncDraft()
 })
 
-watch(strategy, (newStrategy) => {
-  if (activeTab.value === 'cloudflare' && activeProvider.value === 'cloudflare-workers-ai') {
-    if (newStrategy === 'forward' && activeModel.value === '@cf/mistralai/mistral-small-3.1-24b-instruct') {
-      selectCloudflareVisionModel('@cf/meta/llama-4-scout-17b-16e-instruct')
-    }
-    else if (newStrategy === 'direct' && activeModel.value !== '@cf/mistralai/mistral-small-3.1-24b-instruct') {
-      selectCloudflareVisionModel('@cf/mistralai/mistral-small-3.1-24b-instruct')
-    }
-  }
+watch(strategy, () => {
   syncDraft()
 })
 
 onMounted(() => {
-  const isCloudArchitecture = draftStore.state.architecture === 'cloud' || isCloudflareAuthenticated.value
+  const isCloudArchitecture = draftStore.state.architecture === 'cloud' || isAccountConnected.value
   const existingProvider = draftStore.state.visionProvider || visionStore.activeProvider
 
   if (existingProvider) {
-    if (existingProvider === 'cloudflare-workers-ai') {
+    if (existingProvider === accountProviderId.value) {
       activeTab.value = 'cloudflare'
-      if (!activeModel.value || !cloudflareVisionPresets.some(p => p.id === activeModel.value)) {
-        selectCloudflareVisionModel(strategy.value === 'forward' ? cloudflareVisionPresets[0].id : cloudflareVisionPresets[1].id)
+      if (!activeModel.value || !accountVisionModels.value.some(model => model.id === activeModel.value)) {
+        selectAccountVisionModel(accountVisionModels.value[0]?.id || '')
       }
     }
-    else if (localProviderIds.has(existingProvider) || providersStore.getProviderMetadata(existingProvider)?.deployment === 'local') {
+    else if (providersStore.getProviderMetadata(existingProvider)?.deployment === 'local') {
       activeTab.value = 'local'
     }
     else {
@@ -632,7 +589,7 @@ async function runSimulation() {
         <div v-if="activeTab === 'cloudflare'" :class="['flex flex-col gap-3']">
           <!-- Connection Status Banner -->
           <div
-            v-if="isCloudflareAuthenticated"
+            v-if="isAccountConnected"
             :class="['flex items-center justify-between p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 dark:bg-emerald-500/10 text-xs']"
           >
             <div :class="['flex items-center gap-2 min-w-0']">
@@ -667,72 +624,46 @@ async function runSimulation() {
             </Button>
           </div>
 
-          <!-- 3 Curated Model Cards -->
+          <!-- Model cards the account-backed provider declares -->
           <div :class="['flex flex-col gap-2.5']">
             <button
-              v-for="preset in cloudflareVisionPresets"
-              :key="preset.id"
+              v-for="model in accountVisionModels"
+              :key="model.id"
               type="button"
               :class="[
                 'p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer relative',
-                activeProvider === 'cloudflare-workers-ai' && activeModel === preset.id
+                activeProvider === accountProviderId && activeModel === model.id
                   ? 'border-primary-500 bg-primary-500/10 ring-1 ring-primary-500/30 shadow-xs'
                   : 'border-neutral-200/80 dark:border-neutral-800 bg-white/60 dark:bg-white/[0.02] hover:border-neutral-300 dark:hover:border-neutral-700',
               ]"
-              @click="selectCloudflareVisionModel(preset.id)"
+              @click="selectAccountVisionModel(model.id)"
             >
               <!-- Icon -->
               <div
                 :class="[
                   'w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors',
-                  activeProvider === 'cloudflare-workers-ai' && activeModel === preset.id
+                  activeProvider === accountProviderId && activeModel === model.id
                     ? 'bg-primary-500/20 text-primary-500'
                     : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500',
                 ]"
               >
-                <div :class="[preset.icon, 'text-lg']" />
+                <div :class="['i-solar:eye-scan-bold-duotone', 'text-lg']" />
               </div>
 
               <!-- Content -->
               <div :class="['flex-1 min-w-0 flex flex-col gap-1']">
-                <div :class="['flex items-center justify-between gap-2']">
-                  <div :class="['flex items-center gap-2 min-w-0']">
-                    <span :class="['text-xs font-bold text-neutral-900 dark:text-white truncate']">
-                      {{ preset.name }}
-                    </span>
-                    <span :class="['text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-500 font-semibold shrink-0']">
-                      {{ preset.context }}
-                    </span>
-                  </div>
-
-                  <span :class="['text-[9px] font-bold px-2 py-0.5 rounded-full border shrink-0', preset.badgeColor]">
-                    {{ preset.badge }}
-                  </span>
-                </div>
+                <span :class="['text-xs font-bold text-neutral-900 dark:text-white truncate']">
+                  {{ model.name }}
+                </span>
 
                 <p :class="['text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug']">
-                  {{ preset.description }}
+                  {{ model.description }}
                 </p>
-
-                <!-- Recommendation / Strategy Badge -->
-                <div :class="['flex items-center gap-1.5 mt-0.5']">
-                  <span :class="['text-[10px] text-neutral-400 font-medium']">Auto-sets Strategy:</span>
-                  <span
-                    :class="[
-                      'text-[10px] font-semibold font-mono px-1.5 py-0.2 rounded',
-                      preset.recommendedStrategy === 'forward'
-                        ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                        : 'bg-primary-500/10 text-primary-600 dark:text-primary-400',
-                    ]"
-                  >
-                    {{ preset.strategyLabel }}
-                  </span>
-                </div>
               </div>
 
               <!-- Selected Radio Circle Indicator -->
-              <div :class="['w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-1', activeProvider === 'cloudflare-workers-ai' && activeModel === preset.id ? 'border-primary-500 bg-primary-500' : 'border-neutral-300 dark:border-neutral-700']">
-                <div v-if="activeProvider === 'cloudflare-workers-ai' && activeModel === preset.id" :class="['w-1.5 h-1.5 rounded-full bg-white']" />
+              <div :class="['w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-1', activeProvider === accountProviderId && activeModel === model.id ? 'border-primary-500 bg-primary-500' : 'border-neutral-300 dark:border-neutral-700']">
+                <div v-if="activeProvider === accountProviderId && activeModel === model.id" :class="['w-1.5 h-1.5 rounded-full bg-white']" />
               </div>
             </button>
           </div>

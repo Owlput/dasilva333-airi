@@ -3,6 +3,7 @@ import type { Tool } from '@xsai/shared-chat'
 import type { ChatAssistantMessage, ChatStreamEventContext, StreamingAssistantMessage } from '../../types/chat'
 import type { LatestTurnUsage } from './gemini-live-seams'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { debug } from '@proj-airi/stage-shared'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { nanoid } from 'nanoid'
@@ -18,6 +19,8 @@ import { useChatContextStore } from '../chat/context-store'
 import { useChatSessionStore } from '../chat/session-store'
 import { useProactivityStore } from '../proactivity'
 import { useProvidersStore } from '../providers'
+import { getProviderDefinition } from '../providers/catalog'
+import { providerDeclaring } from '../providers/derived'
 import { useAiriCardStore } from './airi-card'
 import { useAutonomousArtistryStore } from './artistry-autonomous'
 import { useDiscordStore } from './discord'
@@ -260,19 +263,23 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   // Cached resolved tools for the active session (resolved on connect, used for execution)
   let resolvedToolRegistry: Tool[] = []
 
-  function getApiKey(): string {
-    const creds = providersStore.getProviderConfig('google-generative-ai')
-    const key = typeof creds?.apiKey === 'string' ? creds.apiKey.trim() : ''
-    return key
+  /** The key the provider that declares the live audio session holds. */
+  function getApiKey(providerId: string): string {
+    const creds = providersStore.getProviderConfig(providerId)
+    return typeof creds?.apiKey === 'string' ? creds.apiKey.trim() : ''
   }
 
   function start() {
     if (socket.value || isConnecting.value)
       return
 
-    const apiKey = getApiKey()
-    if (!apiKey) {
-      error.value = 'No API key found for "Google Gemini" provider. Please configure it under Settings → Providers.'
+    // The provider declaring the live audio session is the one this surface speaks to and
+    // the one holding the key; no vendor is named here.
+    const liveProviderId = providerDeclaring(PROVIDER_SERVICES.liveAudioSession)
+    const apiKey = liveProviderId ? getApiKey(liveProviderId) : ''
+    if (!liveProviderId || !apiKey) {
+      const providerName = liveProviderId ? getProviderDefinition(liveProviderId)?.name : undefined
+      error.value = `No API key found for "${providerName ?? 'the live voice provider'}". Please configure it under Settings → Providers.`
       console.error('[LiveSession]', error.value)
       return
     }
@@ -376,7 +383,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
               composedMessage: [],
             }
 
-            currentCategoriser = createStreamingCategorizer('google-generative-ai')
+            currentCategoriser = createStreamingCategorizer(liveProviderId)
             streamPosition = 0
 
             // Reset the audio playback timeline for a new turn

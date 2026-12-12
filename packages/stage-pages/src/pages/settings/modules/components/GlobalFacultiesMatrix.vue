@@ -7,6 +7,7 @@ import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition, listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
@@ -105,32 +106,16 @@ interface FacultyMeta {
 function formatEngineLabel(provider: string, model: string, voiceId?: string): string {
   if (!provider)
     return 'Unset'
-  if (provider === 'pollinations') {
-    if (!model)
-      return 'Pollinations (Auto Free)'
-    return `Pollinations (${model})`
-  }
-  if (provider === 'kokoro-local')
-    return voiceId ? `Kokoro 82M (${voiceId})` : 'Kokoro 82M'
-  if (provider === 'whisper-local')
-    return 'Whisper Tiny'
-  if (provider === 'blip' || provider === 'wd14' || provider === 'blip-local')
-    return 'Waifu Diffusion (WD Tagger)'
-  if (provider === 'moondream' || provider === 'moondream-local')
-    return 'Moondream2 (1.6B VLM)'
-  if (provider === 'web-speech-api')
-    return 'Web Speech API'
-  if (provider === 'mimo')
-    return 'MiMo (Free)'
-  if (provider === 'speech-noop')
-    return 'Mute / Silent'
+  // The provider's own name is the label; the chosen voice or model is the qualifier.
+  const metadata = providersStore.getProviderMetadata(provider)
+  const name = metadata?.localizedName || metadata?.name || provider
   if (voiceId)
-    return `${provider} (${voiceId})`
+    return `${name} (${voiceId})`
   if (model) {
     const shortModel = model.includes('/') ? model.split('/').pop() : model
-    return `${provider} (${shortModel})`
+    return `${name} (${shortModel})`
   }
-  return provider
+  return name
 }
 
 const facultiesList = computed<FacultyMeta[]>(() => [
@@ -187,72 +172,18 @@ const allFacultyProviders = computed<ProviderItem[]>(() => {
   if (!activeDrawerFaculty.value)
     return []
 
-  if (activeDrawerFaculty.value === 'consciousness') {
-    const recommendedMap: Record<string, string> = {
-      'mimo': 'Xiaomi MiMo (Free Cloud • Zero Sign-Up)',
-      'web-llm': 'WebLLM (Local In-Browser WebGPU)',
-      'web-rwkv': 'RWKV-7 (Local WebGPU)',
-      'ollama': 'Ollama (Local Server)',
-    }
-    const recommendedList: ProviderItem[] = Object.entries(recommendedMap).map(([id, name]) => ({
-      id,
-      name,
-      isRecommended: true,
-    }))
-    const otherList: ProviderItem[] = allChatProvidersMetadata.value
-      .filter(p => !(p.id in recommendedMap))
-      .map(p => ({
-        id: p.id,
-        name: p.localizedName || p.name,
-        isRecommended: false,
-      }))
-    return [...recommendedList, ...otherList]
-  }
-
-  if (activeDrawerFaculty.value === 'speech') {
-    const recommendedMap: Record<string, string> = {
-      'kokoro-local': 'Kokoro WebGPU (82MB Local)',
-      'web-speech-api': 'Web Speech API (Instant Zero-Download)',
-      'speech-noop': 'None (Mute Fallback)',
-    }
-    const recommendedList: ProviderItem[] = Object.entries(recommendedMap).map(([id, name]) => ({
-      id,
-      name,
-      isRecommended: true,
-    }))
-    const otherList: ProviderItem[] = allAudioSpeechProvidersMetadata.value
-      .filter(p => !(p.id in recommendedMap))
-      .map(p => ({
-        id: p.id,
-        name: p.localizedName || p.name,
-        isRecommended: false,
-      }))
-    return [...recommendedList, ...otherList]
-  }
-
-  if (activeDrawerFaculty.value === 'hearing') {
-    const recommendedMap: Record<string, string> = {
-      'whisper-local': 'Whisper Tiny (~39MB Local)',
-      'web-speech-api': 'Web Speech API (Instant Zero-Download)',
-    }
-    const recommendedList: ProviderItem[] = Object.entries(recommendedMap).map(([id, name]) => ({
-      id,
-      name,
-      isRecommended: true,
-    }))
-    const otherList: ProviderItem[] = allAudioTranscriptionProvidersMetadata.value
-      .filter(p => !(p.id in recommendedMap))
-      .map(p => ({
-        id: p.id,
-        name: p.localizedName || p.name,
-        isRecommended: false,
-      }))
-    return [...recommendedList, ...otherList]
-  }
-
+  // Artistry vendors that are catalogue entries come from there; the rest are still
+  // listed by the faculty until they are declared.
   if (activeDrawerFaculty.value === 'artistry') {
+    const declared = listProviderDefinitions()
+      .filter(definition => definition.tasks?.includes('image-generation'))
+      .map(definition => ({
+        id: definition.id,
+        name: definition.name,
+        isRecommended: definition.business?.({ t: ((key: string) => key) as never }).beginnerRecommended === true,
+      }))
     return [
-      { id: 'pollinations', name: 'Pollinations AI (Zero-Config Free)', isRecommended: true },
+      ...declared,
       { id: 'comfyui', name: 'ComfyUI (Local GPU Node)', isRecommended: true },
       { id: 'nanobanana', name: 'Nano Banana (Google AI Studio)', isRecommended: false },
       { id: 'replicate', name: 'Replicate.ai (Cloud API)', isRecommended: false },
@@ -260,31 +191,21 @@ const allFacultyProviders = computed<ProviderItem[]>(() => {
     ]
   }
 
-  if (activeDrawerFaculty.value === 'vision') {
-    const recommendedMap: Record<string, string> = {
-      'moondream-local': 'Moondream2 VLM (Local, WebGPU)',
-      'moondream': 'Moondream2 VLM (Local, WebGPU)',
-      'blip-local': 'Waifu Diffusion Tagger (WD Local)',
-      'blip': 'Waifu Diffusion Tagger (WD Local)',
-      'none': 'None (Skip Vision)',
-    }
-    const recommendedList: ProviderItem[] = [
-      { id: 'moondream-local', name: 'Moondream2 VLM (Local, WebGPU)', isRecommended: true },
-      { id: 'blip-local', name: 'Waifu Diffusion Tagger (WD Local)', isRecommended: true },
-      { id: 'none', name: 'None (Skip Vision)', isRecommended: true },
-    ]
-    const otherList: ProviderItem[] = allVisionProvidersMetadata.value
-      .filter(p => !(p.id in recommendedMap) && p.id !== 'moondream-local' && p.id !== 'blip-local' && p.id !== 'none')
-      .map(p => ({
-        id: p.id,
-        name: p.localizedName || p.name,
-        isRecommended: false,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-    return [...recommendedList, ...otherList]
-  }
+  // Every other faculty draws its list from the catalogue; which providers to feature is
+  // the provider's own `beginnerRecommended`, and the rest sort alphabetically below.
+  const pool = activeDrawerFaculty.value === 'consciousness'
+    ? allChatProvidersMetadata.value
+    : activeDrawerFaculty.value === 'speech'
+      ? allAudioSpeechProvidersMetadata.value
+      : activeDrawerFaculty.value === 'hearing'
+        ? allAudioTranscriptionProvidersMetadata.value
+        : allVisionProvidersMetadata.value
 
-  return []
+  return pool.map(provider => ({
+    id: provider.id,
+    name: provider.localizedName || provider.name,
+    isRecommended: provider.beginnerRecommended === true,
+  }))
 })
 
 const recommendedProviders = computed(() => allFacultyProviders.value.filter(p => p.isRecommended))
@@ -299,7 +220,7 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
     return []
 
   if (faculty === 'artistry') {
-    if (provider === 'pollinations') {
+    if (getProviderDefinition(provider)?.artistry?.imageUrl) {
       const list = pollinationsCachedModels.value.length > 0
         ? pollinationsCachedModels.value
         : POLLINATIONS_DEFAULT_MODELS
@@ -337,121 +258,32 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
     }
   }
 
-  if (faculty === 'consciousness') {
-    if (provider === 'mimo') {
-      return [{ id: 'mimo-auto', name: 'mimo-auto (Free Xiaomi Cloud)' }]
-    }
-    if (provider === 'web-llm') {
-      return [
-        { id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC', name: 'Llama 3.2 1B (Fast WebGPU)' },
-        { id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen 2.5 0.5B (Lightweight WebGPU)' },
-        { id: 'SmolLM2-360M-Instruct-q4f16_1-MLC', name: 'SmolLM2 360M (Ultra-light WebGPU)' },
-        { id: 'Llama-3-8B-Instruct-q4f32_1-MLC', name: 'Llama 3 8B (Quality WebGPU)' },
-      ]
-    }
-    if (provider === 'web-rwkv') {
-      return [
-        { id: 'RWKV-7-0.1B-World', name: 'RWKV-7 0.1B (Ultra-fast WebGPU)' },
-        { id: 'RWKV-7-0.4B-World', name: 'RWKV-7 0.4B (Balanced WebGPU)' },
-        { id: 'RWKV-7-1.5B-World', name: 'RWKV-7 1.5B (High-capacity WebGPU)' },
-      ]
-    }
-    const list = providersStore.getModelsForProvider(provider)
-    if (list.length > 0)
-      return list.map(m => ({ id: m.id, name: m.name || m.id }))
+  // Every other faculty asks the catalogue: the models a provider declares for this
+  // faculty, then any model the user configured for it, then whatever it listed itself.
+  const result: Array<{ id: string, name: string }> = []
+
+  for (const model of getProviderDefinition(provider)?.taskModels?.[faculty] ?? []) {
+    result.push({ id: model.id, name: model.name })
   }
 
-  if (faculty === 'speech') {
-    if (provider === 'kokoro-local') {
-      return [
-        { id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro 82M v1.0 (WebGPU)' },
-      ]
-    }
-    if (provider === 'web-speech-api') {
-      return [{ id: '', name: 'System Default Voice' }]
-    }
-    if (provider === 'speech-noop') {
-      return [{ id: '', name: 'Mute / Silent' }]
-    }
-    const list = providersStore.getModelsForProvider(provider)
-    if (list.length > 0)
-      return list.map(m => ({ id: m.id, name: m.name || m.id }))
+  const configuredModel = providersStore.getProviderConfig(provider)?.model as string | undefined
+  if (configuredModel && !result.some(entry => entry.id === configuredModel)) {
+    result.push({ id: configuredModel, name: `${configuredModel} (Configured Model)` })
   }
 
-  if (faculty === 'hearing') {
-    if (provider === 'whisper-local') {
-      return [
-        { id: 'openai/whisper-tiny', name: 'Whisper Tiny (~39MB WebGPU)' },
-        { id: 'openai/whisper-base', name: 'Whisper Base (~74MB WebGPU)' },
-        { id: 'openai/whisper-small', name: 'Whisper Small (~244MB WebGPU)' },
-      ]
+  const listed = providersStore.getModelsForProvider(provider)
+  const visionModels = faculty === 'vision' ? listed.filter(model => model.capabilities?.includes('vision')) : listed
+  for (const model of visionModels.length > 0 ? visionModels : listed) {
+    if (!result.some(entry => entry.id === model.id)) {
+      result.push({ id: model.id, name: model.name || model.id })
     }
-    if (provider === 'web-speech-api') {
-      return [{ id: '', name: 'System Default Speech Recognition' }]
-    }
-    if (provider === 'deepgram') {
-      return [
-        { id: 'nova-2', name: 'Nova-2' },
-        { id: 'nova-2-general', name: 'Nova-2 General' },
-      ]
-    }
-    if (provider === 'openai') {
-      return [{ id: 'whisper-1', name: 'Whisper-1' }]
-    }
-    if (provider === 'groq') {
-      return [
-        { id: 'whisper-large-v3', name: 'Whisper Large v3' },
-        { id: 'whisper-large-v3-turbo', name: 'Whisper Large v3 Turbo' },
-      ]
-    }
-    const list = providersStore.getModelsForProvider(provider)
-    if (list.length > 0)
-      return list.map(m => ({ id: m.id, name: m.name || m.id }))
   }
 
-  if (faculty === 'vision') {
-    if (provider === 'moondream' || provider === 'moondream-local') {
-      return [
-        { id: 'Xenova/moondream2', name: 'Moondream2 (1.6B ~700MB)' },
-      ]
-    }
-    if (provider === 'blip' || provider === 'wd14' || provider === 'blip-local') {
-      return [
-        { id: 'SmilingWolf/wd-swinv2-tagger-v3', name: 'WD SwinV2 Tagger v3 (~450MB)' },
-        { id: 'SmilingWolf/wd-v1-4-swinv2-tagger-v2', name: 'WD14 SwinV2 Tagger (~300MB)' },
-      ]
-    }
-    if (provider === 'none' || !provider) {
-      return [{ id: '', name: 'None (Skip Vision)' }]
-    }
-    const list = providersStore.getModelsForProvider(provider)
-    const resultList: { id: string, name: string }[] = []
-
-    const providerConfig = providersStore.getProviderConfig(provider)
-    const configuredModel = providerConfig?.model as string | undefined
-    if (configuredModel) {
-      resultList.push({ id: configuredModel, name: `${configuredModel} (Configured Model)` })
-    }
-
-    if (list.length > 0) {
-      const visionModels = list.filter(m => m.capabilities?.includes('vision'))
-      const finalList = visionModels.length > 0 ? visionModels : list
-      for (const m of finalList) {
-        if (!resultList.some(r => r.id === m.id)) {
-          resultList.push({ id: m.id, name: m.name || m.id })
-        }
-      }
-    }
-
-    if (currentModel && !resultList.some(r => r.id === currentModel)) {
-      resultList.unshift({ id: currentModel, name: `${currentModel} (Current)` })
-    }
-
-    if (resultList.length > 0)
-      return resultList
+  if (currentModel && !result.some(entry => entry.id === currentModel)) {
+    result.unshift({ id: currentModel, name: `${currentModel} (Current)` })
   }
 
-  return []
+  return result
 }
 
 const primaryProviderModels = computed(() => resolveModelsForFacultyProvider(activeDrawerFaculty.value, tempPrimaryProvider.value, tempPrimaryModel.value))
@@ -461,6 +293,31 @@ interface VoiceOption {
   id: string
   name: string
   group?: string
+}
+
+/**
+ * The voices a speech provider offers: what it declares, then whatever it has listed.
+ *
+ * Nothing is chosen here — a picker renders this list and the user picks from it.
+ */
+function voicesForSpeechProvider(provider: string): VoiceOption[] {
+  const result: VoiceOption[] = []
+
+  for (const voice of getProviderDefinition(provider)?.taskVoices?.speech ?? []) {
+    result.push({ id: voice.id, name: voice.name, group: voice.group })
+  }
+
+  for (const voice of speechStore.availableVoices[provider] || []) {
+    if (!result.some(existing => existing.id === voice.id)) {
+      result.push({
+        id: voice.id,
+        name: voice.name ? `${voice.name}${voice.languages?.[0]?.title ? ` (${voice.languages[0].title})` : ''}` : voice.id,
+        group: 'Provider Remote Voices',
+      })
+    }
+  }
+
+  return result
 }
 
 const primarySpeechVoices = computed<VoiceOption[]>(() => {
@@ -490,69 +347,9 @@ const primarySpeechVoices = computed<VoiceOption[]>(() => {
     }
   }
 
-  if (p === 'kokoro-local') {
-    result.push(
-      { id: 'af_heart', name: 'Heart (Female · Warm - Recommended Catch-All)', group: 'Kokoro Recommended' },
-      { id: 'af_bella', name: 'Bella (Female · Soft)', group: 'Kokoro Voices' },
-      { id: 'af_nicole', name: 'Nicole (Female · Energetic)', group: 'Kokoro Voices' },
-      { id: 'af_sky', name: 'Sky (Female · Sweet)', group: 'Kokoro Voices' },
-      { id: 'af_sarah', name: 'Sarah (Female · Professional)', group: 'Kokoro Voices' },
-      { id: 'am_adam', name: 'Adam (Male · Natural)', group: 'Kokoro Voices' },
-      { id: 'am_michael', name: 'Michael (Male · Deep)', group: 'Kokoro Voices' },
-    )
-  }
-  else if (p === 'pocket-tts-local') {
-    result.push(
-      { id: 'anna', name: 'Anna (Female · Conversational - Recommended)', group: 'Pocket Recommended' },
-      { id: 'eve', name: 'Eve (Female · Conversational)', group: 'Pocket Voices' },
-      { id: 'jane', name: 'Jane (Female · Conversational)', group: 'Pocket Voices' },
-      { id: 'charles', name: 'Charles (Male · Conversational)', group: 'Pocket Voices' },
-      { id: 'george', name: 'George (Male · Conversational)', group: 'Pocket Voices' },
-    )
-  }
-  else if (p === 'moss-nano-local') {
-    result.push(
-      { id: 'LJS', name: 'LJ Speech (Female - Recommended)', group: 'Moss Voices' },
-      { id: 'Trump', name: 'Trump (Preset)', group: 'Moss Voices' },
-    )
-  }
-  else if (p === 'openai-audio-speech' || p === 'openai-compatible-audio-speech') {
-    result.push(
-      { id: 'alloy', name: 'Alloy', group: 'OpenAI Voices' },
-      { id: 'echo', name: 'Echo', group: 'OpenAI Voices' },
-      { id: 'fable', name: 'Fable', group: 'OpenAI Voices' },
-      { id: 'onyx', name: 'Onyx', group: 'OpenAI Voices' },
-      { id: 'nova', name: 'Nova', group: 'OpenAI Voices' },
-      { id: 'shimmer', name: 'Shimmer', group: 'OpenAI Voices' },
-    )
-  }
-  else if (p === 'web-speech-api') {
-    result.push({
-      id: '',
-      name: 'System Default Browser Voice',
-      group: 'Web Speech API',
-    })
-  }
-  else if (p === 'speech-noop') {
-    result.push({
-      id: '',
-      name: 'Mute / Silent',
-      group: 'Mute',
-    })
-  }
-
-  // Dynamic voices from speechStore if present
-  const dynVoices = speechStore.availableVoices[p] || []
-  if (dynVoices.length > 0) {
-    for (const v of dynVoices) {
-      if (!result.some(r => r.id === v.id)) {
-        result.push({
-          id: v.id,
-          name: v.name ? `${v.name}${v.languages?.[0]?.title ? ` (${v.languages[0].title})` : ''}` : v.id,
-          group: 'Provider Remote Voices',
-        })
-      }
-    }
+  for (const voice of voicesForSpeechProvider(p)) {
+    if (!result.some(existing => existing.id === voice.id))
+      result.push(voice)
   }
 
   return result
@@ -569,41 +366,9 @@ const primarySpeechVoiceGroups = computed(() => {
   return groups
 })
 
-const speechFallbackPreset = computed({
-  get() {
-    if (tempFallbackProvider.value === 'web-speech-api')
-      return 'web-speech'
-    if (tempFallbackProvider.value === 'kokoro-local')
-      return 'kokoro-heart'
-    if (tempFallbackProvider.value === 'pocket-tts-local')
-      return 'pocket-anna'
-    if (tempFallbackProvider.value === 'speech-noop')
-      return 'mute'
-    return 'custom'
-  },
-  set(val: string) {
-    if (val === 'web-speech') {
-      tempFallbackProvider.value = 'web-speech-api'
-      tempFallbackModel.value = ''
-      tempFallbackVoiceId.value = ''
-    }
-    else if (val === 'kokoro-heart') {
-      tempFallbackProvider.value = 'kokoro-local'
-      tempFallbackModel.value = 'q4f16'
-      tempFallbackVoiceId.value = 'af_heart'
-    }
-    else if (val === 'pocket-anna') {
-      tempFallbackProvider.value = 'pocket-tts-local'
-      tempFallbackModel.value = 'english_2026-04'
-      tempFallbackVoiceId.value = 'anna'
-    }
-    else if (val === 'mute') {
-      tempFallbackProvider.value = 'speech-noop'
-      tempFallbackModel.value = ''
-      tempFallbackVoiceId.value = ''
-    }
-  },
-})
+const fallbackSpeechVoices = computed<VoiceOption[]>(() =>
+  activeDrawerFaculty.value === 'speech' ? voicesForSpeechProvider(tempFallbackProvider.value) : [],
+)
 
 // Proactively fetch models when primary provider changes
 watch(tempPrimaryProvider, async (p) => {
@@ -611,17 +376,12 @@ watch(tempPrimaryProvider, async (p) => {
     if (activeDrawerFaculty.value === 'consciousness' || activeDrawerFaculty.value === 'vision') {
       await providersStore.fetchModelsForProvider(p)
     }
-    else if (activeDrawerFaculty.value === 'artistry' && p === 'pollinations') {
+    else if (activeDrawerFaculty.value === 'artistry') {
       await artistryStore.fetchPollinationsModels()
     }
     else if (activeDrawerFaculty.value === 'speech') {
+      // Loading the voices is all this does: which voice to use is the user's choice.
       await speechStore.loadVoicesForProvider(p)
-      if (p === 'kokoro-local' && (!tempPrimaryVoiceId.value || tempPrimaryVoiceId.value === 'alloy' || tempPrimaryVoiceId.value === 'anna')) {
-        tempPrimaryVoiceId.value = 'af_heart'
-      }
-      else if (p === 'pocket-tts-local' && (!tempPrimaryVoiceId.value || tempPrimaryVoiceId.value === 'af_heart')) {
-        tempPrimaryVoiceId.value = 'anna'
-      }
     }
   }
 })
@@ -631,7 +391,7 @@ watch(tempFallbackProvider, async (p) => {
     if (activeDrawerFaculty.value === 'consciousness' || activeDrawerFaculty.value === 'vision') {
       await providersStore.fetchModelsForProvider(p)
     }
-    else if (activeDrawerFaculty.value === 'artistry' && p === 'pollinations') {
+    else if (activeDrawerFaculty.value === 'artistry') {
       await artistryStore.fetchPollinationsModels()
     }
   }
@@ -640,31 +400,21 @@ watch(tempFallbackProvider, async (p) => {
 function openDrawer(faculty: FacultyName) {
   activeDrawerFaculty.value = faculty
   const conf = defaults.value[faculty]
-  let primaryProv = conf.primaryProvider
-  let fallbackProv = conf.fallbackProvider
 
-  if (faculty === 'vision') {
-    if (primaryProv === 'moondream')
-      primaryProv = 'moondream-local'
-    else if (primaryProv === 'blip' || primaryProv === 'wd14')
-      primaryProv = 'blip-local'
-
-    if (fallbackProv === 'moondream')
-      fallbackProv = 'moondream-local'
-    else if (fallbackProv === 'blip' || fallbackProv === 'wd14')
-      fallbackProv = 'blip-local'
-  }
-
-  tempPrimaryProvider.value = primaryProv
+  // Nothing is chosen here: the drawer opens on whatever the user stored, blank included.
+  tempPrimaryProvider.value = conf.primaryProvider
   tempPrimaryModel.value = conf.primaryModel
-  tempPrimaryVoiceId.value = conf.primaryVoiceId || (faculty === 'speech' ? 'af_heart' : '')
-  tempFallbackProvider.value = fallbackProv
+  tempPrimaryVoiceId.value = conf.primaryVoiceId || ''
+  tempFallbackProvider.value = conf.fallbackProvider
   tempFallbackModel.value = conf.fallbackModel
   tempFallbackVoiceId.value = conf.fallbackVoiceId || ''
   tempAutoFailover.value = conf.autoFailover
   tempTriggers.value = [...conf.failoverTriggers]
   tempNotificationStyle.value = conf.notificationStyle
   tempRecoveryInterval.value = conf.recoveryIntervalMinutes
+
+  const primaryProv = conf.primaryProvider
+  const fallbackProv = conf.fallbackProvider
 
   if (faculty === 'consciousness' || faculty === 'vision') {
     if (primaryProv)
@@ -676,8 +426,10 @@ function openDrawer(faculty: FacultyName) {
     artistryStore.fetchPollinationsModels()
   }
   else if (faculty === 'speech') {
-    if (conf.primaryProvider)
-      speechStore.loadVoicesForProvider(conf.primaryProvider)
+    if (primaryProv)
+      speechStore.loadVoicesForProvider(primaryProv)
+    if (fallbackProv)
+      speechStore.loadVoicesForProvider(fallbackProv)
   }
 }
 
@@ -1041,79 +793,8 @@ function simulateFailover() {
             <span class="text-[10px] text-emerald-600 font-mono dark:text-emerald-400">Zero-sign-up safe</span>
           </div>
 
-          <!-- If Speech: Streamlined Single Selector (No 6-dropdown sprawl) -->
-          <div v-if="activeDrawerFaculty === 'speech'" class="space-y-2">
-            <div>
-              <label class="mb-1 block text-[10px] text-neutral-500 font-semibold uppercase dark:text-neutral-400">
-                Safety Fallback Engine (1-Click Catch-All)
-              </label>
-              <select
-                v-model="speechFallbackPreset"
-                class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
-              >
-                <option value="web-speech">
-                  Web Speech API (Browser Voice · Instant Zero-Download Safety Net)
-                </option>
-                <option value="kokoro-heart">
-                  Kokoro WebGPU af_heart (Local Warm Female Catch-All · 82MB)
-                </option>
-                <option value="pocket-anna">
-                  Pocket-TTS anna (Local Multilingual CPU Catch-All · ~100MB)
-                </option>
-                <option value="mute">
-                  Mute / Silent (speech-noop)
-                </option>
-                <option value="custom">
-                  Custom Provider / Model / Voice...
-                </option>
-              </select>
-            </div>
-
-            <!-- If custom is selected, expand to custom provider/model selects -->
-            <div v-if="speechFallbackPreset === 'custom'" class="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-              <div>
-                <label class="mb-1 block text-[10px] text-neutral-500 font-semibold uppercase dark:text-neutral-400">Fallback Provider</label>
-                <select
-                  v-model="tempFallbackProvider"
-                  class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
-                >
-                  <optgroup v-if="recommendedProviders.length > 0" label="Recommended Fallbacks (Free & Local)">
-                    <option v-for="f in recommendedProviders" :key="f.id" :value="f.id">
-                      {{ f.name }}
-                    </option>
-                  </optgroup>
-                  <optgroup v-if="otherProviders.length > 0" label="All Available Providers">
-                    <option v-for="f in otherProviders" :key="f.id" :value="f.id">
-                      {{ f.name }}
-                    </option>
-                  </optgroup>
-                </select>
-              </div>
-
-              <div>
-                <label class="mb-1 block text-[10px] text-neutral-500 font-semibold uppercase dark:text-neutral-400">Fallback Model</label>
-                <select
-                  v-if="fallbackProviderModels.length > 0"
-                  v-model="tempFallbackModel"
-                  class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
-                >
-                  <option v-for="m in fallbackProviderModels" :key="m.id" :value="m.id">
-                    {{ m.name }}
-                  </option>
-                </select>
-                <input
-                  v-else
-                  v-model="tempFallbackModel"
-                  type="text"
-                  placeholder="Model ID (or default)"
-                  class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
-                >
-              </div>
-            </div>
-          </div>
-
-          <!-- Other faculties: 2 dropdowns (Fallback Provider, Fallback Model) -->
-          <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <!-- The fallback is the user's own choice: provider, then model, then voice. -->
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
               <label class="mb-1 block text-[10px] text-neutral-500 font-semibold uppercase dark:text-neutral-400">Fallback Provider</label>
               <select
@@ -1149,6 +830,26 @@ function simulateFailover() {
                 v-model="tempFallbackModel"
                 type="text"
                 placeholder="Model ID (or default)"
+                class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
+              >
+            </div>
+
+            <div v-if="activeDrawerFaculty === 'speech'">
+              <label class="mb-1 block text-[10px] text-neutral-500 font-semibold uppercase dark:text-neutral-400">Fallback Voice</label>
+              <select
+                v-if="fallbackSpeechVoices.length > 0"
+                v-model="tempFallbackVoiceId"
+                class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
+              >
+                <option v-for="voice in fallbackSpeechVoices" :key="voice.id" :value="voice.id">
+                  {{ voice.name }}
+                </option>
+              </select>
+              <input
+                v-else
+                v-model="tempFallbackVoiceId"
+                type="text"
+                placeholder="Voice ID"
                 class="w-full border border-cyan-500/40 rounded-lg bg-white px-2.5 py-1.5 text-xs text-neutral-900 dark:border-cyan-500/40 focus:border-cyan-500 dark:bg-neutral-900 dark:text-neutral-100 focus:outline-none"
               >
             </div>

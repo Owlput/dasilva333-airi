@@ -2,6 +2,8 @@ import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 import { computed, isRef } from 'vue'
 
+import { useArtistryProviderSettingsStore } from './artistry-provider-settings'
+
 export interface ComfyUIWorkflowTemplate {
   id: string
   name: string
@@ -11,7 +13,9 @@ export interface ComfyUIWorkflowTemplate {
 
 export const useArtistryStore = defineStore('artistry', () => {
   // --- Active provider & model ---
-  const activeProvider = useLocalStorageManualReset<string>('artistry-provider', 'comfyui')
+  // NOTICE: blank by design. Nothing preselects an artistry provider: an unchosen
+  // capability reports that it is unchosen instead of quietly generating with ours.
+  const activeProvider = useLocalStorageManualReset<string>('artistry-provider', '')
   const activeModel = useLocalStorageManualReset<string>('artistry-model', '')
 
   // --- Per-character defaults (resolved from card or global fallback) ---
@@ -145,10 +149,6 @@ export const useArtistryStore = defineStore('artistry', () => {
       return !!nanobananaApiKey.value
     }
 
-    if (activeProvider.value === 'pollinations') {
-      return true
-    }
-
     return true
   })
 
@@ -213,7 +213,8 @@ export interface ResolvedArtistryConfig {
   model?: string
   promptPrefix?: string
   options?: Record<string, any>
-  Globals?: any
+  /** The chosen driver's own settings, as its declaration described them. */
+  settings?: Record<string, unknown>
 }
 
 /**
@@ -222,12 +223,13 @@ export interface ResolvedArtistryConfig {
  */
 export function resolveArtistryConfigFromStore(store: ArtistryStoreSnapshot): ResolvedArtistryConfig {
   const unwrap = <T>(val: T | import('vue').Ref<T>): T => (isRef(val) ? val.value : val)
+  const providerId = unwrap(store.activeProvider)
 
   return {
-    provider: unwrap(store.activeProvider),
+    provider: providerId,
     model: unwrap(store.activeModel),
     promptPrefix: unwrap(store.defaultPromptPrefix),
     options: unwrap(store.providerOptions),
-    Globals: unwrap(store.artistryGlobals),
+    settings: providerId ? useArtistryProviderSettingsStore().get(providerId) : {},
   }
 }

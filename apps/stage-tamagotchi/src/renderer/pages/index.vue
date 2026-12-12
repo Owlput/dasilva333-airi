@@ -29,6 +29,8 @@ import { useDiscordStore } from '@proj-airi/stage-ui/stores/modules/discord'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useLiveSessionStore } from '@proj-airi/stage-ui/stores/modules/live-session'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useSettings, useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
 import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { useBroadcastChannel } from '@vueuse/core'
@@ -752,7 +754,9 @@ function handleControlStripAction(e: Event) {
   }
   else if (action === 'gemini-session') {
     if (!liveSessionStore.isActive) {
-      const creds = providersStore.getProviderConfig('google-generative-ai')
+      // The provider that can hold a live audio session is the one this action needs.
+      const liveSessionProviderId = providerDeclaring(PROVIDER_SERVICES.liveAudioSession) ?? ''
+      const creds = providersStore.getProviderConfig(liveSessionProviderId)
       const hasGeminiKey = !!(typeof creds?.apiKey === 'string' && creds.apiKey.trim())
       if (!hasGeminiKey) {
         void requestNotice({

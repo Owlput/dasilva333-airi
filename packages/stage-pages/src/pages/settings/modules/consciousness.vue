@@ -5,6 +5,7 @@ import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { storeToRefs } from 'pinia'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,7 +30,10 @@ const {
 
 const { t } = useI18n()
 const { trackProviderClick } = useAnalytics()
-const isOpenAICompatibleProvider = computed(() => activeProvider.value === 'openai-compatible')
+// A provider that takes any model name needs a free-text field; one with a catalogue does not.
+const isOpenAICompatibleProvider = computed(() =>
+  Boolean(activeProvider.value) && getProviderDefinition(activeProvider.value)?.capabilities?.acceptsUnlistedVoiceIds === true,
+)
 
 watch(activeProvider, async (provider, oldProvider) => {
   if (!provider)

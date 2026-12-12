@@ -18,6 +18,7 @@
   "exports": {
     "./web-rwkv/worker.ts": "./src/web-rwkv/worker.ts",
     "./web-rwkv/client": "./src/web-rwkv/client.ts",
+    "./web-rwkv/store": "./src/web-rwkv/store.ts",
     "./safetensors": "./src/web-rwkv/safetensors.ts",
     "./stop": "./src/web-rwkv/stop.ts"
   },

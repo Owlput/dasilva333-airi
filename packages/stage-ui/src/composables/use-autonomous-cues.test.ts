@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
+import { useProvidersStore } from '../stores/providers'
 import { useSystemOneStore } from '../stores/modules/system-one'
 import {
   calculateWpmBudgetMs,
@@ -31,6 +32,9 @@ vi.mock('vue-i18n', () => ({
 describe('use-autonomous-cues', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    // A provider has to be configured before System-1 will run on it; nothing is assumed.
+    const providersStore = useProvidersStore()
+    providersStore.configuredProviders['laya-local'] = true
   })
 
   describe('sentence stride buffer & splitting', () => {

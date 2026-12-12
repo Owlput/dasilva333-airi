@@ -3,9 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { useProvidersStore } from './providers'
-
-const essentialProviderIds = ['openai', 'anthropic', 'google-generative-ai', 'openrouter-ai', 'ollama', 'deepseek', 'openai-compatible'] as const
-const credentialBasedEssentialProviderIds = ['openai', 'anthropic', 'google-generative-ai', 'openrouter-ai', 'deepseek'] as const
+import { listProviderDefinitions } from './providers/catalog'
 
 function hasNonEmptyText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0
@@ -21,23 +19,27 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   // Track if we should show the setup dialog
   const showingSetup = ref(false)
 
-  // Check if any essential provider is configured
+  // Check if any essential provider is configured. Which providers count is declared on
+  // the definitions, so a plugin added later is included without a list here.
   const hasEssentialProviderConfigured = computed(() => {
-    return essentialProviderIds.some(providerId => providersStore.configuredProviders[providerId])
+    return listProviderDefinitions()
+      .some(definition => definition.essential && providersStore.configuredProviders[definition.id])
   })
 
   // Fallback for app startup timing:
   // If configured state has not been revalidated yet, infer "configured"
   // from persisted essential credentials.
   const hasEssentialProviderCredentialConfigured = computed(() => {
-    return credentialBasedEssentialProviderIds.some((providerId) => {
-      const providerConfig = providersStore.providers[providerId] as Record<string, unknown> | undefined
-      if (!providerConfig) {
-        return false
-      }
+    return listProviderDefinitions()
+      .filter(definition => definition.essential)
+      .some((definition) => {
+        const providerConfig = providersStore.providers[definition.id] as Record<string, unknown> | undefined
+        if (!providerConfig) {
+          return false
+        }
 
-      return hasNonEmptyText(providerConfig.apiKey)
-    })
+        return hasNonEmptyText(providerConfig.apiKey)
+      })
   })
 
   // Check if first-time setup should be shown

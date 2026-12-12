@@ -1,6 +1,21 @@
 import { defineInvokeEventa } from '@moeru/eventa'
 
-export const artistryGenerateHeadless = defineInvokeEventa<{ imageUrl?: string, base64?: string, error?: string }, { prompt: string, model?: string, provider?: string, options?: Record<string, any>, globals?: Record<string, any> }>('eventa:invoke:electron:artistry:generate-headless')
+/**
+ * Ask the host to render one picture. `provider` is a driver id from the artistry
+ * catalogue; `settings` is that driver's own settings record. Nothing in the payload is
+ * vendor-shaped: the driver reads what it declared.
+ */
+export const artistryGenerateHeadless = defineInvokeEventa<
+  { imageUrl?: string, base64?: string, error?: string },
+  {
+    prompt: string
+    model?: string
+    provider?: string
+    options?: Record<string, any>
+    settings?: Record<string, unknown>
+    image?: string
+  }
+>('eventa:invoke:electron:artistry:generate-headless')
 
 export const artistryComfyHealthCheck = defineInvokeEventa<{ gpus: string, vramStr: string }, { url: string }>('eventa:invoke:electron:artistry:comfy-health-check')
 

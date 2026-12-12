@@ -27,6 +27,13 @@ export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
 
   fields: typeSafeFields,
 
+  taskModels: {
+    system1: [
+      { id: 'jev-latest', name: 'TypeSafe Jev Latest', description: 'Direct TypeSafe AI System-1 API' },
+      { id: 'jev-1.13', name: 'TypeSafe Jev 1.13', description: 'Direct TypeSafe AI System-1 API' },
+    ],
+  },
+
   createProvider(config) {
     const apiKey = config.apiKey ?? ''
     const endpoint = config.baseUrl || 'https://api.typesafe.ai/v1/systemone'

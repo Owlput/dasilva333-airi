@@ -109,6 +109,17 @@ export const providerBlipLocal = defineProvider<BlipConfig>({
 
   fields: blipFields,
 
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'blip',
+
+  /** The two tagger checkpoints the engine ships. */
+  taskModels: {
+    vision: [
+      { id: 'SmilingWolf/wd-swinv2-tagger-v3', name: 'WD SwinV2 Tagger v3 (~450MB)' },
+      { id: 'SmilingWolf/wd-v1-4-swinv2-tagger-v2', name: 'WD14 SwinV2 Tagger (~300MB)' },
+    ],
+  },
+
   /** The weights land in the shared transformers.js scope, keyed by repo id. */
   cache: { store: 'transformers' },
 

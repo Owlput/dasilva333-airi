@@ -72,13 +72,19 @@ export const providerMimo = defineProvider<MimoConfig>({
   business: () => ({
     pricing: 'free',
     deployment: 'cloud',
+    beginnerRecommended: true,
     consoleUrl: 'https://open.xiaomimimo.com/',
   }),
 
   fields: mimoFields,
 
-  /** The factory mind: no API key needed, so a fresh install can talk immediately. */
-  defaults: { primaryFor: ['consciousness'] },
+  /** The vendor serves one free router model. */
+  taskModels: {
+    consciousness: [
+      { id: 'mimo-auto', name: 'mimo-auto (Free Xiaomi Cloud)' },
+    ],
+  },
+
   createProvider(config) {
     const provider = createOpenAI('none', config.baseUrl || 'https://api.xiaomimimo.com') as any
 

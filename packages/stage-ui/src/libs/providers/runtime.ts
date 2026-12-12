@@ -56,7 +56,14 @@ export function getProviderRuntimeHooks(): ProviderRuntimeHooks {
     // static import would close the cycle at load time; resolving it on the first 401
     // cannot.
     refreshCredential: async (providerId) => {
-      if (providerId !== 'cloudflare-workers-ai')
+      // A provider whose key comes from an account session the app holds is renewed from
+      // that session; one that manages its own keys is left alone. Both modules are
+      // imported here for the same cycle reason as the stores below.
+      const [{ providerProvides }, { PROVIDER_SERVICES }] = await Promise.all([
+        import('../../stores/providers/derived'),
+        import('@proj-airi/inference-sdk/provider-services'),
+      ])
+      if (!providerProvides(providerId, PROVIDER_SERVICES.connectedAccount))
         return undefined
 
       const [{ useCloudflareStore }, { useProvidersStore }] = await Promise.all([
@@ -75,7 +82,7 @@ export function getProviderRuntimeHooks(): ProviderRuntimeHooks {
 
       // The refreshed token is this app's state, so persisting it is this app's job.
       const providers = useProvidersStore()
-      const row = providers.providers['cloudflare-workers-ai']
+      const row = providers.providers[providerId]
       if (row)
         row.apiKey = token
 
@@ -83,14 +90,11 @@ export function getProviderRuntimeHooks(): ProviderRuntimeHooks {
     },
 
     // Google AI Studio issues one key for both the chat and the speech API, so the
-    // speech vendor may run on the key the chat row already holds. The definition asks;
-    // the app answers from the store that owns the credential, because where a key
-    // lives is app knowledge and the definition must not read a storage of its own
-    // choosing.
+    // speech vendor may run on the key the chat row already holds. The definition asks
+    // for its parent by id; the app answers from the store that owns the credential,
+    // because where a key lives is app knowledge and the definition must not read a
+    // storage of its own choosing.
     sharedCredential: async (providerId) => {
-      if (providerId !== 'google-generative-ai')
-        return undefined
-
       try {
         const { useProvidersStore } = await import('../../stores/providers')
         const config = useProvidersStore().getProviderConfig(providerId) as Record<string, unknown> | undefined

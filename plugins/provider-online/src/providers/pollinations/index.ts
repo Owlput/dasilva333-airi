@@ -22,7 +22,7 @@ export const providerPollinations = defineProvider<PollinationsConfig>({
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.pollinations.title'),
   description: 'Zero Friction Free - Open-source, no key required chat completions',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.pollinations.description'),
-  tasks: ['chat', 'vision'],
+  tasks: ['chat', 'vision', 'image-generation'],
   icon: 'i-solar:cloud-bold',
   requiresCredentials: false,
   business: () => ({
@@ -33,8 +33,39 @@ export const providerPollinations = defineProvider<PollinationsConfig>({
 
   fields: pollinationsFields,
 
-  /** The factory image backend: zero-key and free, so artistry works unconfigured. */
-  defaults: { primaryFor: ['artistry'] },
+  /**
+   * This vendor answers image requests at a plain URL, so the definition owns the shape of
+   * that URL rather than leaving it in a component.
+   */
+  artistry: {
+    imageUrl: ({ prompt, width = 1024, height = 1024, model, seed, apiKey }) => {
+      const params = new URLSearchParams({
+        width: String(width),
+        height: String(height),
+        seed: String(seed ?? Math.floor(Math.random() * 1_000_000)),
+        nologo: 'true',
+      })
+      if (model)
+        params.set('model', model)
+      const headers: Record<string, string> = {}
+      if (apiKey)
+        headers.Authorization = `Bearer ${apiKey}`
+      return {
+        url: `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`,
+        headers,
+      }
+    },
+  },
+
+  /** The free text models the vendor routes to. */
+  taskModels: {
+    consciousness: [
+      { id: 'openai', name: 'GPT-4o Mini (Pollinations)', description: 'Standard smart conversationalist' },
+      { id: 'deepseek', name: 'DeepSeek V3 (Pollinations)', description: 'High-intelligence open weights' },
+      { id: 'mistral', name: 'Mistral Small (Pollinations)', description: 'Snappy reasoning & instruction following' },
+    ],
+  },
+
   createProvider(config) {
     return createOpenAI(config.apiKey || 'none', config.baseUrl)
   },

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -238,7 +239,9 @@ async function runVisualExtractionAndGenerate() {
   extractedVisualTags.value = ''
   modelLoadProgress.value = 0
 
-  const providerId = 'blip-local'
+  const providerId = imageCaptioningProviderId()
+  if (!providerId)
+    throw new Error('No image-captioning provider is installed.')
   try {
     const displayModelId = props.modelId || airiCardStore.activeCard?.extensions?.airi?.modules?.displayModelId
     if (displayModelId) {

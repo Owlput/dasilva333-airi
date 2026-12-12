@@ -20,6 +20,8 @@ const deepgramTranscriptionFields = {
 
 export const providerDeepgramTranscription = defineProvider<DeepgramTranscriptionConfig>({
   id: 'deepgram-transcription',
+  // The catalog calls this vendor "deepgram".
+  vendorAliases: ['deepgram'],
   name: 'Deepgram STT (Nova)',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.deepgram-transcription.title'),
   description: '50 Hours Free for New Signups - Ultra-fast, high-accuracy real-time transcription',
@@ -36,8 +38,46 @@ export const providerDeepgramTranscription = defineProvider<DeepgramTranscriptio
   // Deepgram's own host serves the OpenAI-shaped `/audio/transcriptions` route.
   fields: deepgramTranscriptionFields,
 
+  /** The two transcription models the vendor documents for this endpoint. */
+  taskModels: {
+    hearing: [
+      { id: 'nova-2', name: 'Nova-2' },
+      { id: 'nova-2-general', name: 'Nova-2 General' },
+    ],
+  },
+
   createProvider(config) {
     return createOpenAI(config.apiKey ?? '', config.baseUrl)
+  },
+
+  /**
+   * Deepgram's own `/listen` route takes the clip as the request body with a `Token`
+   * header, which the shared transcription path does not express. The request shape is
+   * this vendor's, so it lives here rather than in the hearing store.
+   */
+  transcribeAudio: async ({ file, model, config, signal }) => {
+    let baseUrl = (config.baseUrl as string) || 'https://api.deepgram.com/v1/'
+    if (baseUrl.includes('/openai')) {
+      baseUrl = baseUrl.replace(/\/openai\/?$/, '')
+      if (!baseUrl.endsWith('/'))
+        baseUrl += '/'
+    }
+
+    const res = await fetch(`${baseUrl}listen?model=${model}&smart_format=true`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Token ${config.apiKey}`,
+        'Content-Type': file.type || 'audio/webm',
+      },
+      body: await file.arrayBuffer(),
+      signal,
+    })
+
+    if (!res.ok)
+      throw new Error(`Deepgram API error: ${res.status} ${res.statusText}`)
+
+    const data = await res.json()
+    return { text: data.results?.channels?.[0]?.alternatives?.[0]?.transcript || '' }
   },
 
   extraMethods: {

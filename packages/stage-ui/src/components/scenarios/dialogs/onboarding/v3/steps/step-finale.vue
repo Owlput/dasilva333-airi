@@ -20,6 +20,8 @@ import { DisplayModelFormat, useDisplayModelsStore } from '../../../../../../sto
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useTextToMotionStore } from '../../../../../../stores/modules/text-to-motion'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
+import { providerDefaultModel } from '../../../../../../stores/providers/derived'
 import { useSettings } from '../../../../../../stores/settings'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
@@ -297,9 +299,12 @@ async function playGreetingVoice() {
 
   try {
     isPlayingAudio.value = true
-    const providerId = draft.state.ttsProvider || 'kokoro-local'
-    const modelId = draft.state.ttsModel || 'q4'
-    const voiceId = draft.state.ttsVoiceId || 'af_bella'
+    // Nothing is played on a provider the user never bound; the preview simply stays off.
+    const providerId = draft.state.ttsProvider || ''
+    if (!providerId)
+      return
+    const modelId = draft.state.ttsModel || providerDefaultModel(providerId, 'text-to-speech')
+    const voiceId = draft.state.ttsVoiceId || getProviderDefinition(providerId)?.taskVoices?.speech?.[0]?.id || ''
 
     const rawProvider = await providersStore.getProviderInstance(providerId)
     const providerConfig = {
@@ -396,7 +401,7 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
       id: 'hearing',
       title: t('onboarding.steps.finale.pillars.audio'),
       status: t('onboarding.steps.finale.status.ready'),
-      subtitle: `${d.sttProvider || 'whisper-local'} · Mic Active`,
+      subtitle: `${d.sttProvider || 'Not configured'} · Mic Active`,
       icon: 'i-solar:microphone-3-bold-duotone',
       theme: 'green',
     })
@@ -417,7 +422,7 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
     id: 'consciousness',
     title: t('onboarding.steps.finale.pillars.reasoning'),
     status: t('onboarding.steps.finale.status.ready'),
-    subtitle: `${d.llmModel || 'gpt-4o'} (${d.llmProvider || 'openai'})`,
+    subtitle: `${d.llmModel || 'No model'} (${d.llmProvider || 'Not configured'})`,
     icon: 'i-solar:cpu-bolt-bold-duotone',
     theme: 'green',
   })
@@ -428,7 +433,7 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
       id: 'speech',
       title: t('onboarding.steps.finale.pillars.speech'),
       status: t('onboarding.steps.finale.status.ready'),
-      subtitle: `${d.ttsVoiceId || 'af_bella'} (${d.ttsProvider || 'kokoro-local'})`,
+      subtitle: `${d.ttsVoiceId || 'No voice'} (${d.ttsProvider || 'Not configured'})`,
       icon: 'i-solar:soundwave-bold-duotone',
       theme: 'green',
     })
@@ -486,7 +491,7 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
       id: 'artistry',
       title: 'Visual Artistry',
       status: 'Art Engine Ready',
-      subtitle: `${d.artistryProvider || 'pollinations'}${d.artistryDirectorEnabled ? ' · Director Active' : ''}`,
+      subtitle: `${d.artistryProvider || 'Not configured'}${d.artistryDirectorEnabled ? ' · Director Active' : ''}`,
       icon: 'i-solar:gallery-bold-duotone',
       theme: 'green',
     })

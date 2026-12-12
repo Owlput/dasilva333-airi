@@ -5,6 +5,8 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { useProvidersStore } from '../providers'
+import { getProviderDefinition } from '../providers/catalog'
+import { ProviderNotConfiguredError } from '../providers/selection'
 
 export const JEV_TRIAGE_SCHEMA = {
   category: {
@@ -139,7 +141,9 @@ export const useSystemOneStore = defineStore('system-one', () => {
   const providersStore = useProvidersStore()
 
   // State
-  const activeProvider = useLocalStorageManualReset<string>('settings/system-one/active-provider', 'openrouter-ai')
+  // Blank means the user has not chosen a System-1 provider. Nothing preselects one, so a
+  // decision reports the gap instead of being answered by a provider nobody chose.
+  const activeProvider = useLocalStorageManualReset<string>('settings/system-one/active-provider', '')
   const activeModel = useLocalStorageManualReset<string>('settings/system-one/active-model', 'typesafe/jev-1.13')
   const systemOneCloudTokens = useLocalStorageManualReset<number>('settings/system-one/tokens-cloud', 0)
   const systemOneLocalTokens = useLocalStorageManualReset<number>('settings/system-one/tokens-local', 0)
@@ -152,56 +156,12 @@ export const useSystemOneStore = defineStore('system-one', () => {
   const configured = computed(() => {
     if (!activeProvider.value || activeProvider.value === 'none')
       return false
-    if (activeProvider.value === 'laya-local')
-      return true
     return !!providersStore.configuredProviders[activeProvider.value] || providersStore.persistedProvidersMetadata.some(p => p.id === activeProvider.value)
   })
 
-  const availableModels = computed(() => {
-    if (activeProvider.value === 'openrouter-ai') {
-      return [
-        {
-          id: 'typesafe/jev-1.13',
-          name: 'TypeSafe Jev 1.13 (Decisions)',
-          description: 'TypeSafe Jev 1.13 fast cognitive classifier via OpenRouter Decisions API',
-        },
-        {
-          id: 'typesafe/jev-latest',
-          name: 'TypeSafe Jev Latest',
-          description: 'Latest TypeSafe Jev release via OpenRouter Decisions API',
-        },
-      ]
-    }
-    if (activeProvider.value === 'typesafe-ai') {
-      return [
-        {
-          id: 'jev-latest',
-          name: 'TypeSafe Jev Latest',
-          description: 'Direct TypeSafe AI System-1 API',
-        },
-        {
-          id: 'jev-1.13',
-          name: 'TypeSafe Jev 1.13',
-          description: 'Direct TypeSafe AI System-1 API',
-        },
-      ]
-    }
-    if (activeProvider.value === 'laya-local') {
-      return [
-        {
-          id: 'tozp/laya-onnx',
-          name: 'Laya INT8 (424 MB, CPU Recommended)',
-          description: 'On-device ModernBERT quantized INT8 sequence classifier',
-        },
-        {
-          id: 'tozp/laya-onnx-fp16',
-          name: 'Laya FP16 (843 MB, CPU)',
-          description: 'On-device ModernBERT FP16 precision sequence classifier',
-        },
-      ]
-    }
-    return []
-  })
+  // The models a provider offers for System-1 are declared on its definition; the store
+  // holds no list of its own.
+  const availableModels = computed(() => getProviderDefinition(activeProvider.value)?.taskModels?.system1 ?? [])
 
   async function execute(
     state: string | object,
@@ -216,14 +176,22 @@ export const useSystemOneStore = defineStore('system-one', () => {
     const t0 = performance.now()
 
     try {
-      const providerId = activeProvider.value || 'openrouter-ai'
+      const providerId = activeProvider.value
+      if (!providerId)
+        throw new ProviderNotConfiguredError('system-1 decision')
+
       const instance = await providersStore.getProviderInstance(providerId) as unknown as System1Provider
 
       if (!instance || typeof instance.systemOne !== 'function') {
         throw new Error(`Provider ${providerId} does not implement the systemOne interface.`)
       }
 
-      const model = modelOverride || activeModel.value || 'typesafe/jev-1.13'
+      // The model is the user's choice; a provider that declares its System-1 models
+      // offers them, so an empty pick reads from the first declared one.
+      const model = modelOverride || activeModel.value || getProviderDefinition(providerId)?.taskModels?.system1?.[0]?.id
+      if (!model)
+        throw new ProviderNotConfiguredError('system-1 model')
+
       const res = await instance.systemOne(state, questions, model)
       options?.signal?.throwIfAborted?.()
       lastLatencyMs.value = Math.round(performance.now() - t0)
@@ -231,7 +199,10 @@ export const useSystemOneStore = defineStore('system-one', () => {
       const rawTokens = Number(res?.usage?.input_tokens ?? (res?.usage as any)?.prompt_tokens ?? 0)
       const inputTokens = Number.isFinite(rawTokens) && rawTokens > 0 ? rawTokens : 0
       systemOneDecisionsCount.value++
-      if (providerId === 'laya-local') {
+      // A provider that runs on the device spends no cloud tokens; its definition says
+      // which it is. Read at call time, so a plugin installed after this module imported
+      // still counts.
+      if (getProviderDefinition(providerId)?.business?.({ t: ((key: string) => key) as never }).deployment === 'local') {
         systemOneLocalTokens.value += inputTokens
       }
       else {

@@ -198,6 +198,19 @@ export const providerWebRwkv = defineProvider<WebRwkvConfig>({
 
   fields: webRwkvFields,
 
+  // The provider id and the engine id are the same here; declaring it keeps "the app
+  // loads this engine" one question with one answer.
+  engine: 'web-rwkv',
+
+  /** The checkpoints the engine ships, offered to the mind faculty's model picker. */
+  taskModels: {
+    consciousness: [
+      { id: 'RWKV-7-0.1B-World', name: 'RWKV-7 0.1B (Ultra-fast WebGPU)' },
+      { id: 'RWKV-7-0.4B-World', name: 'RWKV-7 0.4B (Balanced WebGPU)' },
+      { id: 'RWKV-7-1.5B-World', name: 'RWKV-7 1.5B (High-capacity WebGPU)' },
+    ],
+  },
+
   /** The engine answers `stateDelta` for turn salience while resident. */
   provides: [PROVIDER_SERVICES.salienceProbe],
 

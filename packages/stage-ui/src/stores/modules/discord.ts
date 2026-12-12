@@ -29,6 +29,7 @@ import { defineStore, storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 
 import { stripMarkers } from '../../composables/response-categoriser'
+import { getArtistryDriver } from '../../libs/artistry/catalog'
 import { useBackgroundStore } from '../background'
 import { useChatOrchestratorStore } from '../chat'
 import { useChatSessionStore } from '../chat/session-store'
@@ -36,6 +37,7 @@ import { useSettings } from '../settings'
 import { useAiriCardStore } from './airi-card'
 import { useArtistryStore } from './artistry'
 import { useAutonomousArtistryStore } from './artistry-autonomous'
+import { useArtistryProviderSettingsStore } from './artistry-provider-settings'
 import { useCloudflareStore } from './cloudflare'
 import { useConsciousnessStore } from './consciousness'
 import {
@@ -1473,9 +1475,13 @@ export const useDiscordStore = defineStore('discord', () => {
           const artModelId = artistryExt?.model || 'Unknown'
           let artModelName = artModelId
 
-          if (artProvider === 'comfyui') {
-            const wf = artistryStore.comfyuiSavedWorkflows?.find((w: any) => w.id === artModelId)
-            if (wf)
+          // The driver says what its "model" slot is called, and where a chosen one is named.
+          const artDriver = getArtistryDriver(artProvider)
+          const artModelLabel = artDriver?.modelLabel ?? 'Model'
+          if (artDriver?.workflows) {
+            const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
+            const wf = Array.isArray(saved) ? saved.find((w: any) => w.id === artModelId) : undefined
+            if (wf?.name)
               artModelName = wf.name
           }
 
@@ -1502,7 +1508,7 @@ export const useDiscordStore = defineStore('discord', () => {
 **🧠 Brains (LLM):** ${llmProvider} / ${llmModel}
 **👁️ Vision (VLM):** ${vlmProvider} / ${vlmModel}
 **🗣️ Voice (TTS):** ${ttsProvider} / ${ttsVoice}
-**🎨 Artistry:** ${artProvider} / ${artProvider === 'comfyui' ? 'Workflow' : 'Model'}: \`${artModelName}\`
+**🎨 Artistry:** ${artProvider} / ${artModelLabel}: \`${artModelName}\`
 
 **Active Modules:**
 - [${visionEnabled ? 'ON' : 'OFF'}] 👁️ **Vision:** Witness Mode ${visionEnabled ? 'active' : 'disabled'}
@@ -1582,9 +1588,13 @@ export const useDiscordStore = defineStore('discord', () => {
           const artModelId = artistryExt?.model || 'Unknown'
           let artModelName = artModelId
 
-          if (artProvider === 'comfyui') {
-            const wf = artistryStore.comfyuiSavedWorkflows?.find((w: any) => w.id === artModelId)
-            if (wf)
+          // The driver says what its "model" slot is called, and where a chosen one is named.
+          const artDriver = getArtistryDriver(artProvider)
+          const artModelLabel = artDriver?.modelLabel ?? 'Model'
+          if (artDriver?.workflows) {
+            const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
+            const wf = Array.isArray(saved) ? saved.find((w: any) => w.id === artModelId) : undefined
+            if (wf?.name)
               artModelName = wf.name
           }
 
@@ -1612,7 +1622,7 @@ export const useDiscordStore = defineStore('discord', () => {
 **🧠 Brains (LLM):** ${llmProvider} / ${llmModel}
 **👁️ Vision (VLM):** ${vlmProvider} / ${vlmModel} (Discord intake: ${visionEnabledDiscord ? 'ON' : 'OFF'})
 **🗣️ Voice (TTS):** ${ttsProvider} / ${ttsVoice}
-**🎨 Artistry:** ${artProvider} / ${artProvider === 'comfyui' ? 'Workflow' : 'Model'}: \`${artModelName}\`
+**🎨 Artistry:** ${artProvider} / ${artModelLabel}: \`${artModelName}\`
 
 **Active Modules:**
 - [${visionEnabledDiscord ? 'ON' : 'OFF'}] 👁️ **Vision Intake:** Discord VLM processing
@@ -1770,9 +1780,13 @@ export const useDiscordStore = defineStore('discord', () => {
           const artModelId = artistryExt?.model || 'Unknown'
           let artModelName = artModelId
 
-          if (artProvider === 'comfyui') {
-            const wf = artistryStore.comfyuiSavedWorkflows?.find((w: any) => w.id === artModelId)
-            if (wf)
+          // The driver says what its "model" slot is called, and where a chosen one is named.
+          const artDriver = getArtistryDriver(artProvider)
+          const artModelLabel = artDriver?.modelLabel ?? 'Model'
+          if (artDriver?.workflows) {
+            const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
+            const wf = Array.isArray(saved) ? saved.find((w: any) => w.id === artModelId) : undefined
+            if (wf?.name)
               artModelName = wf.name
           }
 
@@ -1800,7 +1814,7 @@ export const useDiscordStore = defineStore('discord', () => {
 **🧠 Brains (LLM):** ${llmProvider} / ${llmModel}
 **👁️ Vision (VLM):** ${vlmProvider} / ${vlmModel} (Discord intake: ${visionEnabledDiscord ? 'ON' : 'OFF'})
 **🗣️ Voice (TTS):** ${ttsProvider} / ${ttsVoice}
-**🎨 Artistry:** ${artProvider} / ${artProvider === 'comfyui' ? 'Workflow' : 'Model'}: \`${artModelName}\`
+**🎨 Artistry:** ${artProvider} / ${artModelLabel}: \`${artModelName}\`
 
 **Active Modules:**
 - [${visionEnabledDiscord ? 'ON' : 'OFF'}] 👁️ **Vision Intake:** Discord VLM processing

@@ -73,7 +73,7 @@ const FORMAT_VERSION = 1
 /** Footer is a single little-endian u64 holding the index JSON byte length. */
 const FOOTER_BYTES = 8
 /** OPFS subdirectory holding one file per cached model. */
-const CACHE_DIR = 'web-rwkv'
+export const WEB_RWKV_CACHE_DIR = 'web-rwkv'
 
 /**
  * Minimal synchronous access handle shape (worker-only OPFS API). Declared
@@ -103,7 +103,7 @@ function opfsAvailable(): boolean {
 /** Open (optionally creating) the model cache directory in OPFS. */
 async function openCacheDir(create: boolean): Promise<FileSystemDirectoryHandle> {
   const root = await navigator.storage.getDirectory()
-  return root.getDirectoryHandle(CACHE_DIR, { create })
+  return root.getDirectoryHandle(WEB_RWKV_CACHE_DIR, { create })
 }
 
 /** Cache filename for a model key. */

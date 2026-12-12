@@ -3,6 +3,8 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+
 import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 import { isUrl, normalizeProviderBaseUrl, toProviderRootBaseUrl, toV1SpeechBaseUrl } from './helpers'
@@ -55,6 +57,12 @@ export const providerChatterbox = defineProvider<ChatterboxConfig>({
   }),
 
   fields: chatterboxFields,
+
+  // The server normalises text itself, so the app sends the text as written.
+  provides: [PROVIDER_SERVICES.ownTextPreprocessing],
+
+  // The server answers a streaming synthesis request at this path under its base URL.
+  speechStreamPath: 'audio/speech',
 
   // Same split as `airi-audio-server`: synthesis keeps the configured prefix (xsai
   // appends `audio/speech`), while discovery probes the explicit `/v1/` root.

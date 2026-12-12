@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { useIdleAnimations } from '@proj-airi/stage-ui/composables'
-import { voicePresets } from '@proj-airi/stage-ui/constants/voices'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDeclaring, providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
 import { Button } from '@proj-airi/ui'
 import {
   DialogContent,
@@ -51,130 +53,29 @@ const isSystemOneConfigured = computed(() => {
   if (!systemOneStore.configured)
     return false
   const p = systemOneStore.activeProvider
-  return Boolean(p && p !== 'none' && (p === 'laya-local' || p === 'typesafe-ai' || p === 'openrouter-ai'))
+  // The sentinel engine is whichever provider declares the System-1 task.
+  return Boolean(p && p !== 'none' && getProviderDefinition(p)?.tasks?.includes('system1'))
 })
 
 const state = ref<'idle' | 'loading' | 'results' | 'error'>('idle')
 const errorMessage = ref('')
 
-const deepgramVoicePresets = [
-  { id: 'aura-2-amalthea-en', name: 'Amalthea', gender: 'Female', accent: 'PH', description: 'Young Adult, Filipino, Cheerful, engaging and natural.' },
-  { id: 'aura-2-andromeda-en', name: 'Andromeda', gender: 'Female', accent: 'US', description: 'Adult, American, Casual, expressive.' },
-  { id: 'aura-2-apollo-en', name: 'Apollo', gender: 'Male', accent: 'US', description: 'Adult, American, Confident, comfortable.' },
-  { id: 'aura-2-arcas-en', name: 'Arcas', gender: 'Male', accent: 'US', description: 'Adult, American, Natural, smooth, clear.' },
-  { id: 'aura-2-aries-en', name: 'Aries', gender: 'Male', accent: 'US', description: 'Adult, American, Warm, energetic, caring.' },
-  { id: 'aura-2-asteria-en', name: 'Asteria', gender: 'Female', accent: 'US', description: 'Adult, American, Clear, confident, energetic.' },
-  { id: 'aura-2-athena-en', name: 'Athena', gender: 'Female', accent: 'US', description: 'Mature, American, Calm, smooth, professional.' },
-  { id: 'aura-2-atlas-en', name: 'Atlas', gender: 'Male', accent: 'US', description: 'Mature, American, Enthusiastic, confident, friendly.' },
-  { id: 'aura-2-aurora-en', name: 'Aurora', gender: 'Female', accent: 'US', description: 'Adult, American, Cheerful, expressive, energetic.' },
-  { id: 'aura-2-callista-en', name: 'Callista', gender: 'Female', accent: 'US', description: 'Adult, American, Clear, energetic, smooth.' },
-  { id: 'aura-2-cora-en', name: 'Cora', gender: 'Female', accent: 'US', description: 'Adult, American, Smooth, melodic, caring.' },
-  { id: 'aura-2-cordelia-en', name: 'Cordelia', gender: 'Female', accent: 'US', description: 'Young Adult, American, Approachable, warm.' },
-  { id: 'aura-2-delia-en', name: 'Delia', gender: 'Female', accent: 'US', description: 'Young Adult, American, Casual, friendly, breathy.' },
-  { id: 'aura-2-draco-en', name: 'Draco', gender: 'Male', accent: 'UK', description: 'Adult, British, Warm, trustworthy, baritone.' },
-  { id: 'aura-2-electra-en', name: 'Electra', gender: 'Female', accent: 'US', description: 'Adult, American, Professional, engaging.' },
-  { id: 'aura-2-harmonia-en', name: 'Harmonia', gender: 'Female', accent: 'US', description: 'Adult, American, Empathetic, clear, calm.' },
-  { id: 'aura-2-helena-en', name: 'Helena', gender: 'Female', accent: 'US', description: 'Adult, American, Caring, natural, friendly, raspy.' },
-  { id: 'aura-2-hera-en', name: 'Hera', gender: 'Female', accent: 'US', description: 'Adult, American, Smooth, warm, professional.' },
-  { id: 'aura-2-hermes-en', name: 'Hermes', gender: 'Male', accent: 'US', description: 'Adult, American, Expressive, engaging, professional.' },
-  { id: 'aura-2-hyperion-en', name: 'Hyperion', gender: 'Male', accent: 'AU', description: 'Adult, Australian, Caring, warm, empathetic.' },
-  { id: 'aura-2-iris-en', name: 'Iris', gender: 'Female', accent: 'US', description: 'Young Adult, American, Cheerful, positive, approachable.' },
-  { id: 'aura-2-janus-en', name: 'Janus', gender: 'Female', accent: 'US', description: 'Adult, Southern American, Smooth, trustworthy.' },
-  { id: 'aura-2-juno-en', name: 'Juno', gender: 'Female', accent: 'US', description: 'Adult, American, Natural, engaging, breathy.' },
-  { id: 'aura-2-jupiter-en', name: 'Jupiter', gender: 'Male', accent: 'US', description: 'Adult, American, Expressive, baritone.' },
-  { id: 'aura-2-luna-en', name: 'Luna', gender: 'Female', accent: 'US', description: 'Young Adult, American, Friendly, natural, engaging.' },
-  { id: 'aura-2-mars-en', name: 'Mars', gender: 'Male', accent: 'US', description: 'Adult, American, Smooth, patient, trustworthy.' },
-  { id: 'aura-2-minerva-en', name: 'Minerva', gender: 'Female', accent: 'US', description: 'Adult, American, Positive, friendly, natural.' },
-  { id: 'aura-2-neptune-en', name: 'Neptune', gender: 'Male', accent: 'US', description: 'Adult, American, Professional, patient, polite.' },
-  { id: 'aura-2-odysseus-en', name: 'Odysseus', gender: 'Male', accent: 'US', description: 'Adult, American, Calm, smooth, comfortable.' },
-  { id: 'aura-2-ophelia-en', name: 'Ophelia', gender: 'Female', accent: 'US', description: 'Adult, American, Expressive, enthusiastic, cheerful.' },
-  { id: 'aura-2-orion-en', name: 'Orion', gender: 'Male', accent: 'US', description: 'Adult, American, Approachable, comfortable, calm.' },
-  { id: 'aura-2-orpheus-en', name: 'Orpheus', gender: 'Male', accent: 'US', description: 'Adult, American, Professional, clear, confident.' },
-  { id: 'aura-2-pandora-en', name: 'Pandora', gender: 'Female', accent: 'UK', description: 'Adult, British, Smooth, calm, breathy.' },
-  { id: 'aura-2-phoebe-en', name: 'Phoebe', gender: 'Female', accent: 'US', description: 'Adult, American, Energetic, warm, casual.' },
-  { id: 'aura-2-pluto-en', name: 'Pluto', gender: 'Male', accent: 'US', description: 'Adult, American, Smooth, calm, empathetic, baritone.' },
-  { id: 'aura-2-saturn-en', name: 'Saturn', gender: 'Male', accent: 'US', description: 'Adult, American, Knowledgeable, confident, baritone.' },
-  { id: 'aura-2-selene-en', name: 'Selene', gender: 'Female', accent: 'US', description: 'Adult, American, Expressive, engaging, energetic.' },
-  { id: 'aura-2-thalia-en', name: 'Thalia', gender: 'Female', accent: 'US', description: 'Adult, American, Clear, confident, energetic.' },
-  { id: 'aura-2-theia-en', name: 'Theia', gender: 'Female', accent: 'AU', description: 'Adult, Australian, Expressive, polite, sincere.' },
-  { id: 'aura-2-vesta-en', name: 'Vesta', gender: 'Female', accent: 'US', description: 'Adult, American, Natural, expressive, patient.' },
-  { id: 'aura-2-zeus-en', name: 'Zeus', gender: 'Male', accent: 'US', description: 'Adult, American, Deep, trustworthy, smooth.' },
-]
+/** The provider that replays a saved profile; its definition declares the service. */
+const wrapperProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '')
 
-const awsPollyVoicePresets = [
-  { id: 'Lisa', name: 'Lisa', gender: 'Female', accent: 'nl-BE', description: 'A soft, medium-pitched adult female voice with a warm, professional Flemish accent and smooth, gentle cadence.' },
-  { id: 'Laura', name: 'Laura', gender: 'Female', accent: 'nl-NL', description: 'A warm, mature, medium-to-low pitched adult female voice with a clear Dutch accent and calm, professional presence.' },
-  { id: 'Olivia', name: 'Olivia', gender: 'Female', accent: 'en-AU', description: 'A youthful, cheerful female voice with a bright Australian accent, clear timbre, and energetic, friendly cadence.' },
-  { id: 'Amy', name: 'Amy', gender: 'Female', accent: 'en-GB', description: 'A warm, clear, and professional adult female voice with a smooth British accent and a sincere, confident cadence.' },
-  { id: 'Brian', name: 'Brian', gender: 'Male', accent: 'en-GB', description: 'A deep, resonant, and calm baritone male voice with a polished British accent, sounding mature and authoritative yet reassuring.' },
-  { id: 'Kajal', name: 'Kajal', gender: 'Female', accent: 'en-IN', description: 'A gentle, medium-pitched adult female voice with a smooth Indian English accent, clear timbre, and a professional, sincere delivery.' },
-  { id: 'Niamh', name: 'Niamh', gender: 'Female', accent: 'en-IE', description: 'A warm, slightly breathy adult female voice with a soft Irish accent, friendly cadence, and gentle, comforting tone.' },
-  { id: 'Aria', name: 'Aria', gender: 'Female', accent: 'en-NZ', description: 'A bright, youthful adult female voice with a clear New Zealand accent, smooth timbre, and approachable, professional cadence.' },
-  { id: 'Jasmine', name: 'Jasmine', gender: 'Female', accent: 'en-SG', description: 'A calm, professional, and clear adult female voice with a subtle Singaporean accent, medium pitch, and a confident, steady delivery.' },
-  { id: 'Ayanda', name: 'Ayanda', gender: 'Female', accent: 'en-ZA', description: 'A rich, deep, and smooth mature female voice with a professional South African accent, confident presence, and warm cadence.' },
-  { id: 'Danielle', name: 'Danielle', gender: 'Female', accent: 'en-US', description: 'A clear, bright, and professional adult female voice with a standard American accent, friendly cadence, and warm timbre.' },
-  { id: 'Joanna', name: 'Joanna', gender: 'Female', accent: 'en-US', description: 'A smooth, confident, and professional adult female voice with a standard American accent and a clear, authoritative presence.' },
-  { id: 'Salli', name: 'Salli', gender: 'Female', accent: 'en-US', description: 'A youthful, bright, and cheerful female voice with a light American accent, energetic cadence, and friendly tone.' },
-  { id: 'Matthew', name: 'Matthew', gender: 'Male', accent: 'en-US', description: 'A warm, natural, medium-pitched adult male voice with a standard American accent, smooth timbre, and friendly, professional cadence.' },
-  { id: 'Ruth', name: 'Ruth', gender: 'Female', accent: 'en-US', description: 'A mature, warm, and comforting female voice with a standard American accent, smooth timbre, and a reassuring, professional presence.' },
-  { id: 'Stephen', name: 'Stephen', gender: 'Male', accent: 'en-US', description: 'A clear, confident, and professional adult male voice with a standard American accent, medium pitch, and energetic delivery.' },
-  { id: 'Tiffany', name: 'Tiffany', gender: 'Female', accent: 'en-US', description: 'A youthful, bright, and clear female voice with a standard American accent, friendly cadence, and cheerful, approachable tone.' },
-  { id: 'Lea', name: 'Lea', gender: 'Female', accent: 'fr-FR', description: 'A smooth, soft, and slightly breathy adult female voice with a clear French accent and a gentle, romantic cadence.' },
-  { id: 'Remi', name: 'Remi', gender: 'Male', accent: 'fr-FR', description: 'A warm, medium-pitched adult male voice with a smooth French accent, calm timbre, and professional, polite tone.' },
-  { id: 'Isabelle', name: 'Isabelle', gender: 'Female', accent: 'fr-BE', description: 'A soft, gentle, and warm adult female voice with a Belgian French accent, clear timbre, and a sincere, reassuring cadence.' },
-  { id: 'Gabrielle', name: 'Gabrielle', gender: 'Female', accent: 'fr-CA', description: 'A clear, confident, and expressive adult female voice with a Canadian French accent, medium pitch, and professional delivery.' },
-  { id: 'Liam', name: 'Liam', gender: 'Male', accent: 'fr-CA', description: 'A friendly, energetic, and youthful adult male voice with a Canadian French accent, clear timbre, and warm tone.' },
-  { id: 'Vicki', name: 'Vicki', gender: 'Female', accent: 'de-DE', description: 'A clear, precise, and professional adult female voice with a standard German accent, medium pitch, and confident presence.' },
-  { id: 'Hannah', name: 'Hannah', gender: 'Female', accent: 'de-AT', description: 'A warm, friendly, and smooth adult female voice with an Austrian German accent, clear timbre, and gentle cadence.' },
-  { id: 'Sabrina', name: 'Sabrina', gender: 'Female', accent: 'de-CH', description: 'A calm, professional, and slightly bright adult female voice with a Swiss German accent and a reassuring, clear delivery.' },
-  { id: 'Bianca', name: 'Bianca', gender: 'Female', accent: 'it-IT', description: 'A clear, medium-pitched adult female voice with a distinct Italian accent, smooth and warm timbre, and a professional, confident cadence.' },
-  { id: 'Seoyeon', name: 'Seoyeon', gender: 'Female', accent: 'ko-KR', description: 'A youthful, light, and bright adult female voice with a clear Korean accent, clear timbre, and a cheerful, friendly delivery.' },
-  { id: 'Ola', name: 'Ola', gender: 'Female', accent: 'pl-PL', description: 'A smooth, medium-pitched adult female voice with a clear Polish accent, warm and friendly timbre, and professional cadence.' },
-  { id: 'Camila', name: 'Camila', gender: 'Female', accent: 'pt-BR', description: 'A warm, expressive adult female voice with a smooth Brazilian Portuguese accent, clear timbre, and a confident, natural delivery.' },
-  { id: 'Lucia', name: 'Lucia', gender: 'Female', accent: 'es-ES', description: 'A clear, energetic, and professional adult female voice with a standard Spanish accent, medium pitch, and confident cadence.' },
-  { id: 'Sergio', name: 'Sergio', gender: 'Male', accent: 'es-ES', description: 'A warm, friendly, medium-pitched adult male voice with a standard Spanish accent, smooth timbre, and approachable delivery.' },
-  { id: 'Mia', name: 'Mia', gender: 'Female', accent: 'es-MX', description: 'A youthful, soft, and warm female voice with a clear Mexican Spanish accent, gentle timbre, and a sincere cadence.' },
-  { id: 'Andres', name: 'Andres', gender: 'Male', accent: 'es-MX', description: 'A clear, professional, and confident adult male voice with a standard Mexican Spanish accent, medium pitch, and steady cadence.' },
-  { id: 'Lupe', name: 'Lupe', gender: 'Female', accent: 'es-US', description: 'A mature, warm, and professional adult female voice with a standard US Spanish accent, smooth timbre, and reassuring presence.' },
-  { id: 'Pedro', name: 'Pedro', gender: 'Male', accent: 'es-US', description: 'A friendly, energetic, and medium-pitched adult male voice with a US Spanish accent, clear timbre, and dynamic delivery.' },
-]
-
-interface VoiceProviderConfig {
-  id: string
-  label: string
-  baseProvider: string
-  getDefaultModel: () => string
-  voices: Array<{ id: string, name: string, gender: string, accent: string, description: string }>
+/** The voices a provider declares for speech, with the metadata the picker filters on. */
+function declaredVoices(providerId: string) {
+  return getProviderDefinition(providerId)?.taskVoices?.speech ?? []
 }
 
-const voiceProvidersRegistry: Record<string, VoiceProviderConfig> = {
-  'kokoro-local': {
-    id: 'kokoro-local',
-    label: 'Kokoro (Local Engine)',
-    baseProvider: 'kokoro-local',
-    getDefaultModel: () => (providersStore.getProviderConfig('kokoro-local')?.model as string) || 'q4',
-    voices: voicePresets,
-  },
-  'deepgram-tts': {
-    id: 'deepgram-tts',
-    label: 'Deepgram Aura-2 (Remote TTS)',
-    baseProvider: 'deepgram-tts',
-    getDefaultModel: () => 'aura-2',
-    voices: deepgramVoicePresets,
-  },
-  'aws-polly-tts': {
-    id: 'aws-polly-tts',
-    label: 'Amazon Polly (Cloud Engine)',
-    baseProvider: 'aws-polly-tts',
-    getDefaultModel: () => 'generative',
-    voices: awsPollyVoicePresets,
-  },
-}
+/** The speech providers whose definitions declare voices. */
+const voiceProviders = computed(() => (providersStore.configuredSpeechProvidersMetadata || [])
+  .filter(meta => declaredVoices(meta.id).length > 0)
+  .map(meta => ({ id: meta.id, label: meta.localizedName || meta.name })))
 
-const selectedProvider = ref<string>('kokoro-local')
-const currentVoicePresets = computed(() => {
-  return voiceProvidersRegistry[selectedProvider.value]?.voices || []
-})
+// Nothing is chosen here: the user picks the provider this run should consider.
+const selectedProvider = ref<string>('')
+const currentVoicePresets = computed(() => declaredVoices(selectedProvider.value))
 
 const countdown = ref(15)
 const countdownTimer = ref<any>(null)
@@ -310,8 +211,8 @@ watch(() => props.modelValue, (isOpen) => {
     recommendations.value = []
     errorMessage.value = ''
     stopAudio()
-    // Start countdown timer instead of running instantly
-    selectedProvider.value = 'kokoro-local'
+    // The provider this run considers starts blank; the user picks it.
+    selectedProvider.value = ''
     countdown.value = 15
     isTimerPaused.value = false
     startCountdown()
@@ -434,7 +335,8 @@ Description/Traits: ${c.tags}`
             const chosenMotion = res.answers?.idle_motion?.choice
             const idleAnimations = chosenMotion ? [chosenMotion] : (motions.length > 0 ? [motions[0]] : [])
             const confidence = res.answers?.best_voice_id?.confidence
-            const provName = systemOneStore.activeProvider === 'typesafe-ai' ? 'TypeSafe Jev' : systemOneStore.activeProvider === 'openrouter-ai' ? 'OpenRouter Jev' : 'Laya Local'
+            const sentinelMetadata = providersStore.getProviderMetadata(systemOneStore.activeProvider)
+            const provName = sentinelMetadata?.localizedName || sentinelMetadata?.name || systemOneStore.activeProvider
 
             return {
               characterId: c.id,
@@ -558,17 +460,16 @@ async function playPreview(rec: Recommendation) {
   activePlayingId.value = rec.characterId
 
   try {
-    const provider = await providersStore.getProviderInstance('virtual-audio-studio')
+    const provider = await providersStore.getProviderInstance(wrapperProviderId.value)
     if (!provider) {
-      throw new Error('Virtual Audio Studio provider is not active.')
+      throw new Error('The saved-profile provider is not active.')
     }
 
-    const providerConfig = voiceProvidersRegistry[selectedProvider.value]
-    if (!providerConfig) {
-      throw new Error(`Voice provider configuration not found in registry: ${selectedProvider.value}`)
+    const baseProvider = selectedProvider.value
+    if (!baseProvider) {
+      throw new Error('Choose a speech provider first.')
     }
-    const baseProvider = providerConfig.baseProvider
-    const baseModel = providerConfig.getDefaultModel()
+    const baseModel = providerDefaultModel(baseProvider)
     const testText = `Hello, I am ${rec.name}. How does my voice sound?`
 
     // Save a temporary voice profile to speechStore to run pitch and rate effects via the proxy
@@ -643,12 +544,11 @@ async function playPreview(rec: Recommendation) {
 
 function handleApply() {
   const payload: Record<string, { baseProvider: string, baseModel: string, baseVoice: string, idleAnimations?: string[] }> = {}
-  const providerConfig = voiceProvidersRegistry[selectedProvider.value]
-  if (!providerConfig) {
-    throw new Error(`Voice provider configuration not found in registry: ${selectedProvider.value}`)
+  const baseProvider = selectedProvider.value
+  if (!baseProvider) {
+    throw new Error('Choose a speech provider first.')
   }
-  const baseProvider = providerConfig.baseProvider
-  const baseModel = providerConfig.getDefaultModel()
+  const baseModel = providerDefaultModel(baseProvider)
 
   const currentProfiles = [...(speechStore.savedVoiceProfiles || [])]
 
@@ -695,7 +595,7 @@ function handleApply() {
     }
 
     payload[rec.characterId] = {
-      baseProvider: 'virtual-audio-studio',
+      baseProvider: wrapperProviderId.value,
       baseModel: 'virtual',
       baseVoice: profileId,
       idleAnimations: [...rec.idleAnimations],
@@ -750,14 +650,11 @@ function handleApply() {
                   v-model="selectedProvider"
                   class="w-full border border-neutral-200 rounded-lg bg-white px-3 py-2 text-xs text-neutral-800 outline-none dark:border-neutral-800 focus:border-primary-500 dark:bg-neutral-900 dark:text-neutral-200"
                 >
-                  <option value="kokoro-local">
-                    Kokoro (Local Engine)
+                  <option value="">
+                    Choose a speech provider...
                   </option>
-                  <option value="deepgram-tts">
-                    Deepgram Aura-2 (Remote TTS)
-                  </option>
-                  <option value="aws-polly-tts">
-                    Amazon Polly (Cloud Engine)
+                  <option v-for="provider in voiceProviders" :key="provider.id" :value="provider.id">
+                    {{ provider.label }}
                   </option>
                 </select>
               </div>

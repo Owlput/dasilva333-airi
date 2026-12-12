@@ -4,8 +4,8 @@ import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { Capacitor } from '@capacitor/core'
-import { DEFAULT_WEB_LLM_FP32_MODEL, WEB_LLM_MODELS } from '@proj-airi/inference-sdk/constants'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 import { Button } from '@proj-airi/ui'
@@ -17,9 +17,11 @@ import { toast } from 'vue-sonner'
 import CloudflareConnectDialog from '../../../cloudflare/CloudflareConnectDialog.vue'
 
 import { NativeAI } from '../../../../../../libs/native-ai'
+import { connectedAccountProvider, getConnectedAccountSource } from '../../../../../../libs/providers/connected-account'
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
-import { useCloudflareStore } from '../../../../../../stores/modules/cloudflare'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
+import { providerDeclaring, providerProvides } from '../../../../../../stores/providers/derived'
 import { BrainModelPicker } from '../../../../chat'
 import { resolvePersona } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -38,11 +40,6 @@ const { t } = useI18n()
 // --- Stores & Draft ---
 const providersStore = useProvidersStore()
 
-/** The default model the `apple-core-ai` definition declares. */
-function defaultAppleCoreAIModel(): string {
-  return providersStore.getDefaultModelForProvider('apple-core-ai') || ''
-}
-const cloudflareStore = useCloudflareStore()
 const draft = useOnboardingV3Draft()
 
 const selectedProviderId = ref(draft.state.llmProvider ?? '')
@@ -51,114 +48,69 @@ const selectedModelId = ref(draft.state.llmModel ?? '')
 const isConnectModalOpen = ref(false)
 const activeTab = ref<'free' | 'local' | 'custom'>('free')
 
-const isCloudflareConnected = computed(() => {
-  return Boolean(cloudflareStore.activeAccountId && cloudflareStore.activeAccessToken)
+// The provider the app can configure from an account it already holds. Its definition
+// declares the service; nothing here names which vendor that is.
+const accountProviderId = computed(() => connectedAccountProvider())
+const accountSource = computed(() => {
+  const providerId = accountProviderId.value
+  return providerId ? getConnectedAccountSource(providerId) : null
 })
+const isAccountConnected = computed(() => accountSource.value?.isConnected() ?? false)
 
-const cloudflarePresets = [
-  {
-    id: '@cf/meta/llama-3.3-70b-instruct',
-    name: 'Meta LLaMA 3.3 70B',
-    description: 'Frontier capability, fast & versatile',
-    badge: 'Frontier',
-  },
-  {
-    id: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
-    name: 'DeepSeek R1 Distill 32B',
-    description: 'Deep chain-of-thought reasoning',
-    badge: 'Reasoning',
-  },
-  {
-    id: '@cf/zai-org/glm-4.7-flash',
-    name: 'GLM-4.7 Flash',
-    description: 'Fast thinking & bilingual dialogue',
-    badge: 'Fast CoT',
-  },
-  {
-    id: '@cf/qwen/qwen2.5-7b-instruct',
-    name: 'Qwen 2.5 7B Instruct',
-    description: 'Snappy everyday conversationalist',
-    badge: 'Snappy',
-  },
-]
-
-const pollinationsPresets = [
-  {
-    id: 'openai',
-    name: 'GPT-4o Mini (Pollinations)',
-    description: 'Standard smart conversationalist',
-  },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek V3 (Pollinations)',
-    description: 'High-intelligence open weights',
-  },
-  {
-    id: 'mistral',
-    name: 'Mistral Small (Pollinations)',
-    description: 'Snappy reasoning & instruction following',
-  },
-]
-
-function getCloudflareCredentials(): { apiKey: string, accountId: string } {
-  const apiKey = (cloudflareStore.activeAccessToken || cloudflareStore.cfApiToken || cloudflareStore.cfOAuthTokens?.accessToken || '').trim()
-  const accountId = (cloudflareStore.activeAccountId || cloudflareStore.cfAccountId || cloudflareStore.cfOAuthTokens?.accountId || '').trim()
-  return { apiKey, accountId }
+/** The models a provider declares for the mind, offered before it lists its own. */
+function declaredModels(providerId: string) {
+  return getProviderDefinition(providerId)?.taskModels?.consciousness ?? []
 }
 
-function selectCloudflareModel(modelId: string) {
-  selectedProviderId.value = 'cloudflare-workers-ai'
+/**
+ * The providers that run on this device: one the app loads itself (`engine`), or one the
+ * platform bridge downloads and holds (`nativeModelDownload`). Both declare which they are.
+ */
+
+/** The providers a first run can use without a key: free ones, or one tied to an account. */
+const freeProviders = computed(() =>
+  (providersStore.allChatProvidersMetadata || []).filter(provider =>
+    provider.requiresCredentials === false || provider.id === accountProviderId.value,
+  ),
+)
+
+function selectFreeModel(providerId: string, modelId: string) {
+  selectedProviderId.value = providerId
   selectedModelId.value = modelId
+  providersStore.markProviderAdded(providerId)
 
-  const { apiKey, accountId } = getCloudflareCredentials()
-
-  if (!providersStore.providers['cloudflare-workers-ai']) {
-    providersStore.providers['cloudflare-workers-ai'] = {}
-  }
-  if (apiKey)
-    providersStore.providers['cloudflare-workers-ai'].apiKey = apiKey
-  if (accountId)
-    providersStore.providers['cloudflare-workers-ai'].accountId = accountId
-
-  providersStore.markProviderAdded('cloudflare-workers-ai')
-  if (apiKey && accountId) {
-    void providersStore.validateProvider('cloudflare-workers-ai').catch(() => {})
+  // A provider configured from an account takes that account's credentials.
+  const source = getConnectedAccountSource(providerId)
+  if (source) {
+    providersStore.providers[providerId] = {
+      ...providersStore.providers[providerId],
+      ...source.credentials(),
+    }
+    if (source.isConnected())
+      void providersStore.validateProvider(providerId).catch(() => {})
   }
   recordDraft()
 }
 
-function selectPollinationsModel(modelId: string) {
-  selectedProviderId.value = 'pollinations'
-  selectedModelId.value = modelId
-  providersStore.markProviderAdded('pollinations')
-  recordDraft()
-}
-
-function handleCloudflareConnected() {
+function handleAccountConnected() {
   isConnectModalOpen.value = false
-  const { apiKey, accountId } = getCloudflareCredentials()
-  if (accountId && apiKey) {
-    selectCloudflareModel(selectedModelId.value || '@cf/meta/llama-3.3-70b-instruct')
-  }
+  const providerId = accountProviderId.value
+  if (!providerId || !accountSource.value?.isConnected())
+    return
+  selectFreeModel(providerId, selectedModelId.value || declaredModels(providerId)[0]?.id || '')
 }
 
-// Keep providersStore in sync if Cloudflare authenticates or changes accounts while on this step
-watch(isCloudflareConnected, (connected) => {
-  if (connected && selectedProviderId.value === 'cloudflare-workers-ai') {
-    const { apiKey, accountId } = getCloudflareCredentials()
-    if (!providersStore.providers['cloudflare-workers-ai']) {
-      providersStore.providers['cloudflare-workers-ai'] = {}
-    }
-    if (apiKey)
-      providersStore.providers['cloudflare-workers-ai'].apiKey = apiKey
-    if (accountId)
-      providersStore.providers['cloudflare-workers-ai'].accountId = accountId
-    providersStore.markProviderAdded('cloudflare-workers-ai')
-    if (apiKey && accountId) {
-      void providersStore.validateProvider('cloudflare-workers-ai').catch(() => {})
-    }
-    recordDraft()
+// Keep the stored config in sync if the account authenticates while this step is open.
+watch(isAccountConnected, (connected) => {
+  const providerId = accountProviderId.value
+  if (!connected || !providerId || selectedProviderId.value !== providerId)
+    return
+  providersStore.providers[providerId] = {
+    ...providersStore.providers[providerId],
+    ...accountSource.value!.credentials(),
   }
+  providersStore.markProviderAdded(providerId)
+  recordDraft()
 })
 
 const { allChatProvidersMetadata, configuredChatProvidersMetadata } = storeToRefs(providersStore)
@@ -177,49 +129,33 @@ const providerModels = computed(() => {
 
 const isLoadingActiveProviderModels = computed(() => providersStore.isLoadingModels[selectedProviderId.value] || false)
 
-// --- Hardware Detection (WebLLM needs WebGPU) ---
+// --- Hardware Detection (an on-device engine needs WebGPU) ---
 const webgpuSupported = ref(false)
 const fp16Supported = ref(true)
 
-const availableWebLlmModels = computed(() => {
-  return fp16Supported.value ? WEB_LLM_MODELS : WEB_LLM_MODELS.filter(m => !m.fp16)
-})
-
 onMounted(async () => {
-  if (selectedProviderId.value === 'web-llm' || selectedProviderId.value === 'apple-core-ai') {
-    activeTab.value = 'local'
-  }
-  else if (selectedProviderId.value && selectedProviderId.value !== 'cloudflare-workers-ai' && selectedProviderId.value !== 'pollinations') {
-    activeTab.value = 'custom'
-  }
-  else {
+  const selected = selectedProviderId.value
+  if (!selected) {
     activeTab.value = 'free'
   }
-
-  if (!selectedModelId.value && isCloudflareConnected.value) {
-    selectCloudflareModel('@cf/meta/llama-3.3-70b-instruct')
+  else if (getProviderDefinition(selected)?.engine) {
+    activeTab.value = 'local'
+  }
+  else if (freeProviders.value.some(provider => provider.id === selected)) {
+    activeTab.value = 'free'
+  }
+  else {
+    activeTab.value = 'custom'
   }
 
+  // Nothing is selected here: the tabs show what is available and the user picks.
   if (isIOSNative.value) {
     await checkCoreAiResident()
-    if (!selectedProviderId.value && !isCloudflareConnected.value) {
-      selectCoreAiModel()
-    }
   }
   else if (isWebLlmPlatform.value) {
     const caps = await detectWebGPU().catch(() => null)
     webgpuSupported.value = caps ? caps.supported : false
     fp16Supported.value = caps ? caps.fp16Supported : false
-    if (webgpuSupported.value && !fp16Supported.value) {
-      const current = WEB_LLM_MODELS.find(m => m.id === selectedLlmModel.value)
-      if (current?.fp16) {
-        selectedLlmModel.value = DEFAULT_WEB_LLM_FP32_MODEL
-        if (selectedProviderId.value === 'web-llm') {
-          selectedModelId.value = DEFAULT_WEB_LLM_FP32_MODEL
-          recordDraft()
-        }
-      }
-    }
     await checkModelResident()
   }
 })
@@ -232,13 +168,32 @@ const coreAiSpeedMBs = ref(0)
 const coreAiStatusText = ref('')
 const coreAiErrorMessage = ref('')
 
-const isCoreAiSelected = computed(() => selectedProviderId.value === 'apple-core-ai')
+/** A provider whose weights the platform bridge downloads and holds itself. */
+const nativeDownloadProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.nativeModelDownload))
+const isNativeDownloadSelected = computed(() =>
+  providerProvides(selectedProviderId.value, PROVIDER_SERVICES.nativeModelDownload),
+)
+
+/** The provider the local tab is currently showing, for its labels. */
+const localProviderLabel = computed(() => {
+  const metadata = providersStore.getProviderMetadata(selectedProviderId.value)
+  return metadata?.localizedName || metadata?.name || ''
+})
+
+/** The models the selected on-device provider declares. */
+const localModels = computed(() => declaredModels(selectedProviderId.value))
 
 async function checkCoreAiResident() {
   if (!isIOSNative.value)
     return
+  const providerId = selectedProviderId.value
+  if (!providerId || !isNativeDownloadSelected.value) {
+    coreAiState.value = 'idle'
+    coreAiProgress.value = 0
+    return
+  }
   try {
-    const isCached = await NativeAI.isModelCached(defaultAppleCoreAIModel())
+    const isCached = await NativeAI.isModelCached(declaredModels(providerId)[0]?.id || '')
     if (isCached) {
       coreAiState.value = 'ready'
       coreAiProgress.value = 100
@@ -253,29 +208,37 @@ async function checkCoreAiResident() {
   }
 }
 
-function selectCoreAiModel() {
-  selectedProviderId.value = 'apple-core-ai'
-  selectedModelId.value = defaultAppleCoreAIModel()
+function selectLocalModel(providerId: string, modelId: string) {
+  selectedProviderId.value = providerId
+  selectedModelId.value = modelId
   recordDraft()
-  void checkCoreAiResident()
+  if (isNativeDownloadSelected.value)
+    void checkCoreAiResident()
+  else
+    void checkModelResident()
 }
 
 async function startCoreAiDownload() {
+  const providerId = selectedProviderId.value
+  const modelId = providerId ? (declaredModels(providerId)[0]?.id || '') : ''
+  if (!providerId || !modelId)
+    return
+
   coreAiState.value = 'downloading'
   coreAiProgress.value = 0
-  coreAiStatusText.value = 'Preparing Apple Neural Engine model…'
+  coreAiStatusText.value = 'Preparing the on-device model…'
   coreAiErrorMessage.value = ''
   try {
     await NativeAI.downloadModel(
       {
-        modelId: defaultAppleCoreAIModel(),
-        repo: defaultAppleCoreAIModel(),
+        modelId,
+        repo: modelId,
       },
       (p) => {
         coreAiProgress.value = p.percentage || 0
         coreAiSpeedMBs.value = p.speedMBs || 0
         if (p.percentage >= 99 && !p.isCompleted) {
-          coreAiStatusText.value = 'Compiling neural graphs on Apple Neural Engine (takes ~60–90s on first run)…'
+          coreAiStatusText.value = 'Compiling the model for this device (takes ~60–90s on first run)…'
         }
         else {
           coreAiStatusText.value = p.speedMBs ? `Downloading model weights (${p.speedMBs.toFixed(1)} MB/s)…` : 'Downloading & compiling on-device model…'
@@ -283,7 +246,7 @@ async function startCoreAiDownload() {
         if (p.isCompleted) {
           coreAiState.value = 'ready'
           coreAiProgress.value = 100
-          toast.success('Apple Core AI Neural Engine model ready!')
+          toast.success('On-device model ready!')
         }
       },
     )
@@ -291,26 +254,28 @@ async function startCoreAiDownload() {
   catch (err: any) {
     coreAiState.value = 'error'
     coreAiErrorMessage.value = err?.message || String(err)
-    toast.error(`Core AI download failed: ${coreAiErrorMessage.value}`)
+    toast.error(`Model download failed: ${coreAiErrorMessage.value}`)
   }
 }
 
-// --- WebLLM In-Context Download (Desktop/Web) ---
+// --- On-device engine download (Desktop/Web) ---
 type DownloadState = 'idle' | 'downloading' | 'ready' | 'error'
 const downloadState = ref<DownloadState>('idle')
 const downloadProgress = ref(0)
 const downloadStatusText = ref('')
 const downloadAbort = ref<AbortController>()
-const selectedLlmModel = ref<string>(draft.state.llmModel || WEB_LLM_MODELS[0].id)
+const selectedLlmModel = ref<string>(draft.state.llmModel || '')
 
-const isWebLlmSelected = computed(() => selectedProviderId.value === 'web-llm')
+/** A provider that runs on a resident engine, which the app loads itself. */
+const isEngineSelected = computed(() => Boolean(getProviderDefinition(selectedProviderId.value)?.engine))
 
 async function checkModelResident() {
-  if (!isWebLlmSelected.value)
+  const engineId = getProviderDefinition(selectedProviderId.value)?.engine
+  if (!engineId)
     return
   try {
     const { resolveEngine } = await import('../../../../../../libs/inference')
-    const engine = await resolveEngine('web-llm') as Awaited<ReturnType<typeof resolveEngine>> & { loaded?: { model?: string } }
+    const engine = await resolveEngine(engineId) as Awaited<ReturnType<typeof resolveEngine>> & { loaded?: { model?: string } }
     if (engine.state === 'ready' && engine.loaded?.model === selectedLlmModel.value) {
       downloadState.value = 'ready'
       downloadProgress.value = 100
@@ -325,17 +290,6 @@ async function checkModelResident() {
   }
 }
 
-function selectWebLlmModel(modelId: string) {
-  if (downloadState.value === 'downloading') {
-    cancelWebLlmDownload()
-  }
-  selectedProviderId.value = 'web-llm'
-  selectedLlmModel.value = modelId
-  selectedModelId.value = modelId
-  recordDraft()
-  void checkModelResident()
-}
-
 function cancelWebLlmDownload() {
   downloadAbort.value?.abort()
   downloadState.value = 'idle'
@@ -344,7 +298,11 @@ function cancelWebLlmDownload() {
 
 const downloadErrorMessage = ref('')
 
-async function startWebLlmDownload() {
+async function startEngineDownload() {
+  const engineId = getProviderDefinition(selectedProviderId.value)?.engine
+  if (!engineId)
+    return
+
   downloadAbort.value?.abort()
   const controller = new AbortController()
   downloadAbort.value = controller
@@ -354,12 +312,10 @@ async function startWebLlmDownload() {
   downloadErrorMessage.value = ''
   try {
     const { activateEngine } = await import('../../../../../../libs/inference')
-    const curated = WEB_LLM_MODELS.find(m => m.id === selectedLlmModel.value)
 
-    await activateEngine('web-llm', {
+    await activateEngine(engineId, {
       profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: selectedLlmModel.value,
-      vramMB: curated?.vramMB,
       signal: controller.signal,
       onProgress: (p: ProgressPayload) => {
         const percent = typeof p?.percent === 'number' && p.percent >= 0
@@ -368,11 +324,11 @@ async function startWebLlmDownload() {
         downloadProgress.value = Math.min(100, Math.max(0, percent))
         downloadStatusText.value = (p as any)?.status || (p as any)?.file || 'Downloading weight shards…'
       },
-    } as Parameters<typeof activateEngine>[1] & { vramMB?: number })
+    })
     if (!controller.signal.aborted) {
       downloadState.value = 'ready'
       downloadProgress.value = 100
-      toast.success('Local WebLLM brain ready!')
+      toast.success('On-device brain ready!')
     }
   }
   catch (err) {
@@ -385,6 +341,18 @@ async function startWebLlmDownload() {
   }
 }
 
+// --- The download controls every on-device provider shares ---
+const activeDownloadState = computed(() => isNativeDownloadSelected.value ? coreAiState.value : downloadState.value)
+
+/** Start the download the selected provider needs: the bridge's, or the engine's. */
+async function startDownload() {
+  if (isNativeDownloadSelected.value) {
+    await startCoreAiDownload()
+    return
+  }
+  await startEngineDownload()
+}
+
 // --- Provider Selection & Inline Configuration State ---
 const apiKeyInput = ref('')
 const baseUrlInput = ref('')
@@ -393,7 +361,9 @@ const showBaseUrl = ref(false)
 const isSavingConfig = ref(false)
 
 const selectedChatProvider = computed<ProviderMetadata | null>(() => {
-  if (isWebLlmSelected.value || isCoreAiSelected.value)
+  // A provider the app drives itself (an on-device engine or the platform bridge) has no
+  // key to enter, so it reads as "no provider to configure".
+  if (isEngineSelected.value || isNativeDownloadSelected.value)
     return null
   return allChatProvidersMetadata.value.find(p => p.id === selectedProviderId.value) || null
 })
@@ -425,18 +395,9 @@ function scrollToTarget() {
 }
 
 function getApiKeyPlaceholder(providerId: string): string {
-  const map: Record<string, string> = {
-    'google-generative-ai': 'AIzaSy...',
-    'openrouter-ai': 'sk-or-v1-...',
-    'openai': 'sk-...',
-    'anthropic': 'sk-ant-api...',
-    'deepseek': 'sk-...',
-    'mistral-ai': 'mis-...',
-    'groq': 'gsk_...',
-    'together-ai': 'togetherapi-...',
-    'xai': 'xai-...',
-  }
-  return map[providerId] || 'Enter API Key'
+  // The definition names the form the key takes; the app does not keep a per-vendor map.
+  const spec = getProviderDefinition(providerId)?.fields as Record<string, { placeholder?: string }> | undefined
+  return spec?.apiKey?.placeholder || 'Enter API Key'
 }
 
 function onSelectProvider(provider: ProviderMetadata) {
@@ -451,14 +412,15 @@ function onSelectProvider(provider: ProviderMetadata) {
   baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as any).baseUrl || ''
   recordDraft()
 
-  if (provider.id === 'web-llm') {
+  // A provider the app loads itself starts its download; a bridged one asks the platform.
+  if (isEngineSelected.value) {
     if (downloadState.value === 'idle' && webgpuSupported.value)
-      void startWebLlmDownload()
+      void startEngineDownload()
     return
   }
 
-  if (provider.id === 'apple-core-ai') {
-    selectCoreAiModel()
+  if (isNativeDownloadSelected.value) {
+    selectLocalModel(provider.id, declaredModels(provider.id)[0]?.id || '')
     if (coreAiState.value === 'idle')
       void startCoreAiDownload()
     return
@@ -689,11 +651,12 @@ watch(selectedModelId, (val) => {
 })
 
 const verified = computed(() => {
-  if (isWebLlmSelected.value) {
-    return downloadState.value === 'ready'
+  // An on-device provider is ready once its weights are; a remote one once the probe passes.
+  if (isNativeDownloadSelected.value) {
+    return activeDownloadState.value === 'ready'
   }
-  if (isCoreAiSelected.value) {
-    return coreAiState.value === 'ready'
+  if (isEngineSelected.value) {
+    return downloadState.value === 'ready'
   }
   return probeState.value === 'verified' || (!!selectedProviderId.value && !!selectedModelId.value.trim())
 })
@@ -830,66 +793,58 @@ onBeforeUnmount(() => {
 
       <!-- TAB 1: FREE CLOUD AI (Zero Setup / Recommended) -->
       <div v-if="activeTab === 'free'" class="flex flex-col gap-4">
-        <!-- Cloudflare Workers AI Card -->
-        <div class="flex flex-col gap-3 border border-neutral-200/60 rounded-xl bg-white/40 p-4 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
+        <!-- Providers a first run can use without a key, straight from the catalogue. -->
+        <div
+          v-for="provider in freeProviders"
+          :key="provider.id"
+          class="flex flex-col gap-3 border border-neutral-200/60 rounded-xl bg-white/40 p-4 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40"
+        >
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <div class="i-simple-icons:cloudflare h-4.5 w-4.5 text-[#F38020]" />
-              <span class="text-xs text-neutral-700 font-bold tracking-wider uppercase dark:text-neutral-300">Cloudflare Workers AI</span>
+              <div :class="[provider.icon || 'i-solar:cloud-bold-duotone', 'h-4.5 w-4.5']" />
+              <span class="text-xs text-neutral-700 font-bold tracking-wider uppercase dark:text-neutral-300">{{ provider.localizedName || provider.name }}</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <span v-if="isCloudflareConnected" class="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">
-                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Connected
-              </span>
-              <span v-else class="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400">
-                Zero-Trust OAuth
+              <template v-if="provider.id === accountProviderId">
+                <span v-if="isAccountConnected" class="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">
+                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Connected
+                </span>
+                <span v-else class="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400">
+                  Connect your account
+                </span>
+              </template>
+              <span v-else class="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">
+                Free
               </span>
             </div>
           </div>
 
-          <!-- Connected State: 4 Model Presets Grid -->
-          <template v-if="isCloudflareConnected">
+          <template v-if="provider.id !== accountProviderId || isAccountConnected">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
-                v-for="preset in cloudflarePresets"
-                :key="preset.id"
+                v-for="model in declaredModels(provider.id)"
+                :key="model.id"
                 type="button"
                 :class="[
                   'relative flex items-start gap-3 border-2 rounded-xl p-3 text-left transition-all duration-200 cursor-pointer',
-                  selectedProviderId === 'cloudflare-workers-ai' && selectedModelId === preset.id
+                  selectedProviderId === provider.id && selectedModelId === model.id
                     ? 'border-primary-500 bg-primary-500/5 shadow-md shadow-primary-500/10 dark:border-primary-400'
                     : 'border-neutral-200/60 bg-white/50 dark:border-neutral-800/80 dark:bg-neutral-900/50 hover:border-primary-500/40',
                 ]"
-                @click="selectCloudflareModel(preset.id)"
+                @click="selectFreeModel(provider.id, model.id)"
               >
-                <div
-                  :class="[
-                    'h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5',
-                    selectedProviderId === 'cloudflare-workers-ai' && selectedModelId === preset.id
-                      ? 'bg-primary-500/15 text-primary-500'
-                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500',
-                  ]"
-                >
-                  <div class="i-solar:bolt-bold-duotone h-5 w-5" />
-                </div>
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center justify-between gap-1">
-                    <span class="truncate text-xs text-neutral-800 font-bold dark:text-neutral-100">{{ preset.name }}</span>
-                    <span class="flex-shrink-0 rounded bg-primary-500/10 px-1.5 py-0.2 text-[9px] text-primary-600 font-bold dark:text-primary-400">
-                      {{ preset.badge }}
-                    </span>
-                  </div>
-                  <p class="line-clamp-1 mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {{ preset.description }}
+                  <span class="truncate text-xs text-neutral-800 font-bold dark:text-neutral-100">{{ model.name }}</span>
+                  <p class="line-clamp-2 mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {{ model.description }}
                   </p>
                 </div>
               </button>
             </div>
 
-            <!-- Connected Account footer hint -->
-            <div class="flex items-center justify-between pt-1 text-[11px] text-neutral-400">
-              <span class="truncate">Account: <span class="text-neutral-600 font-mono dark:text-neutral-300">{{ cloudflareStore.activeAccountId }}</span></span>
+            <div v-if="provider.id === accountProviderId" class="flex items-center justify-between pt-1 text-[11px] text-neutral-400">
+              <span class="truncate">Account: <span class="text-neutral-600 font-mono dark:text-neutral-300">{{ accountSource?.credentials().accountId }}</span></span>
               <button
                 type="button"
                 class="cursor-pointer text-primary-500 hover:underline"
@@ -900,11 +855,10 @@ onBeforeUnmount(() => {
             </div>
           </template>
 
-          <!-- Disconnected State: Connect Button -->
           <template v-else>
             <div class="flex flex-col gap-3 border border-amber-500/20 rounded-xl bg-amber-500/5 p-3.5">
               <p class="text-xs text-neutral-600 leading-relaxed dark:text-neutral-300">
-                Connect your Cloudflare account to unlock high-speed LLaMA 3.3 70B, DeepSeek R1 32B, and GLM 4.7 Flash with generous free daily limits.
+                Connect the account this provider runs on to use it without pasting a key.
               </p>
               <div class="flex items-center gap-2">
                 <Button
@@ -912,45 +866,12 @@ onBeforeUnmount(() => {
                   class="h-[34px] flex cursor-pointer items-center gap-1.5 px-4 text-xs font-medium"
                   @click="isConnectModalOpen = true"
                 >
-                  <div class="i-simple-icons:cloudflare text-sm" />
-                  <span>Connect Cloudflare Account</span>
+                  <div class="i-solar:user-circle-bold-duotone text-sm" />
+                  <span>Connect account</span>
                 </Button>
               </div>
             </div>
           </template>
-        </div>
-
-        <!-- Pollinations AI Card -->
-        <div class="flex flex-col gap-3 border border-neutral-200/60 rounded-xl bg-white/40 p-4 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <div class="i-solar:magic-stick-3-bold-duotone h-4.5 w-4.5 text-purple-500" />
-              <span class="text-xs text-neutral-700 font-bold tracking-wider uppercase dark:text-neutral-300">Pollinations AI</span>
-            </div>
-            <span class="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">
-              100% Free · No Sign-in
-            </span>
-          </div>
-
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <button
-              v-for="preset in pollinationsPresets"
-              :key="preset.id"
-              type="button"
-              :class="[
-                'relative flex flex-col gap-1 border-2 rounded-xl p-3 text-left transition-all duration-200 cursor-pointer',
-                selectedProviderId === 'pollinations' && selectedModelId === preset.id
-                  ? 'border-primary-500 bg-primary-500/5 shadow-md shadow-primary-500/10 dark:border-primary-400'
-                  : 'border-neutral-200/60 bg-white/50 dark:border-neutral-800/80 dark:bg-neutral-900/50 hover:border-primary-500/40',
-              ]"
-              @click="selectPollinationsModel(preset.id)"
-            >
-              <span class="truncate text-xs text-neutral-800 font-bold dark:text-neutral-100">{{ preset.name }}</span>
-              <p class="line-clamp-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-                {{ preset.description }}
-              </p>
-            </button>
-          </div>
         </div>
 
         <!-- Free AI Hub Notice Banner -->
@@ -971,13 +892,13 @@ onBeforeUnmount(() => {
       <div v-if="activeTab === 'local'" class="flex flex-col gap-4">
         <!-- Apple Core AI Local Engine (iOS Native) -->
         <div
-          v-if="isIOSNative"
+          v-if="isIOSNative && nativeDownloadProviderId"
           :class="['p-4 rounded-xl', 'bg-white/40 dark:bg-neutral-900/40', 'border border-neutral-200/60 dark:border-neutral-800/80', 'backdrop-blur-md', 'flex flex-col gap-3']"
         >
           <div class="flex items-center gap-2">
             <div class="i-solar:cpu-bolt-bold-duotone h-4 w-4 text-primary-500" />
-            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase dark:text-neutral-400">Apple Core AI (Neural Engine)</span>
-            <span class="ml-auto rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">ANE ACCELERATED · 100% OFFLINE</span>
+            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase dark:text-neutral-400">{{ providersStore.getProviderMetadata(nativeDownloadProviderId)?.localizedName || providersStore.getProviderMetadata(nativeDownloadProviderId)?.name }}</span>
+            <span class="ml-auto rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">ACCELERATED · 100% OFFLINE</span>
           </div>
 
           <div class="grid grid-cols-1 gap-2">
@@ -985,37 +906,34 @@ onBeforeUnmount(() => {
               type="button"
               :class="[
                 'relative flex items-center gap-3 border-2 rounded-xl p-3.5 text-left transition-all duration-300 cursor-pointer',
-                isCoreAiSelected
+                isNativeDownloadSelected
                   ? 'border-primary-500 bg-primary-500/5 shadow-lg shadow-primary-500/10 dark:border-primary-400'
                   : 'border-neutral-200/60 bg-white/40 dark:border-neutral-800/80 dark:bg-neutral-900/40 hover:border-primary-500/50',
               ]"
-              @click="selectCoreAiModel"
+              @click="selectLocalModel(nativeDownloadProviderId, declaredModels(nativeDownloadProviderId)[0]?.id || '')"
             >
               <div
                 class="h-10 w-10 flex flex-shrink-0 items-center justify-center rounded-xl"
-                :class="[isCoreAiSelected ? 'bg-primary-500/15' : 'bg-neutral-100 dark:bg-neutral-800']"
+                :class="[isNativeDownloadSelected ? 'bg-primary-500/15' : 'bg-neutral-100 dark:bg-neutral-800']"
               >
-                <div class="i-solar:cpu-bolt-bold-duotone h-6 w-6" :class="isCoreAiSelected ? 'text-primary-500' : 'text-neutral-500'" />
+                <div class="i-solar:cpu-bolt-bold-duotone h-6 w-6" :class="isNativeDownloadSelected ? 'text-primary-500' : 'text-neutral-500'" />
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm text-neutral-800 font-bold dark:text-neutral-100">Gemma 4 E2B IT (Speculative CoreML)</span>
+                  <span class="text-sm text-neutral-800 font-bold dark:text-neutral-100">{{ declaredModels(nativeDownloadProviderId)[0]?.name }}</span>
                   <span class="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400">
                     ⭐ RECOMMENDED ON-DEVICE
                   </span>
                 </div>
                 <p class="mt-0.5 truncate text-xs text-neutral-500 dark:text-neutral-400">
-                  High-speed neural dialogue on Apple Neural Engine (~45+ tok/s). 100% offline & private.
+                  {{ declaredModels(nativeDownloadProviderId)[0]?.description }}
                 </p>
               </div>
-              <span class="flex-shrink-0 rounded-md bg-neutral-100 px-2 py-1 text-[10px] text-neutral-600 font-bold font-mono dark:bg-neutral-800 dark:text-neutral-300">
-                ~1.4 GB RAM
-              </span>
             </button>
           </div>
 
           <!-- Core AI In-Context Download & Action Controls -->
-          <div v-if="isCoreAiSelected" class="flex flex-col gap-2.5 border border-neutral-200/60 rounded-xl bg-white/40 p-3.5 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
+          <div v-if="isNativeDownloadSelected" class="flex flex-col gap-2.5 border border-neutral-200/60 rounded-xl bg-white/40 p-3.5 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0 flex-1 flex-col">
                 <span class="truncate text-xs text-neutral-800 font-semibold dark:text-neutral-200">
@@ -1105,64 +1023,53 @@ onBeforeUnmount(() => {
           <span>Legacy GPU / 32-bit WebGPU mode active (no <code>shader-f16</code> support). Showing universal FP32 models compatible with your hardware.</span>
         </div>
 
-        <!-- WebLLM Local Engine (Desktop / Web only) -->
+        <!-- On-device engine (Desktop / Web only) -->
         <div
           v-if="isWebLlmPlatform"
           :class="['p-4 rounded-xl', 'bg-white/40 dark:bg-neutral-900/40', 'border border-neutral-200/60 dark:border-neutral-800/80', 'backdrop-blur-md', 'flex flex-col gap-3', !webgpuSupported ? 'opacity-60' : '']"
         >
           <div class="flex items-center gap-2">
             <div class="i-solar:cpu-bolt-bold-duotone h-4 w-4 text-primary-500" />
-            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase dark:text-neutral-400">Local WebLLM (WebGPU Engine)</span>
+            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase dark:text-neutral-400">{{ localProviderLabel || 'On-device engine' }}</span>
             <span class="ml-auto rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">OFFLINE · LOCAL</span>
           </div>
 
           <div class="grid grid-cols-1 gap-2">
             <button
-              v-for="model in availableWebLlmModels"
+              v-for="model in localModels"
               :key="model.id"
               type="button"
               :disabled="!webgpuSupported"
               :class="[
                 'relative flex items-center gap-3 border-2 rounded-xl p-3.5 text-left transition-all duration-300 cursor-pointer',
-                isWebLlmSelected && selectedLlmModel === model.id
+                isEngineSelected && selectedLlmModel === model.id
                   ? 'border-primary-500 bg-primary-500/5 shadow-lg shadow-primary-500/10 dark:border-primary-400'
                   : 'border-neutral-200/60 bg-white/40 dark:border-neutral-800/80 dark:bg-neutral-900/40 hover:border-primary-500/50',
                 !webgpuSupported ? 'cursor-not-allowed opacity-50' : '',
               ]"
-              @click="selectWebLlmModel(model.id)"
+              @click="selectLocalModel(selectedProviderId, model.id)"
             >
               <div
                 class="h-10 w-10 flex flex-shrink-0 items-center justify-center rounded-xl"
-                :class="[isWebLlmSelected && selectedLlmModel === model.id ? 'bg-primary-500/15' : 'bg-neutral-100 dark:bg-neutral-800']"
+                :class="[isEngineSelected && selectedLlmModel === model.id ? 'bg-primary-500/15' : 'bg-neutral-100 dark:bg-neutral-800']"
               >
-                <div class="i-solar:cpu-bolt-bold-duotone h-6 w-6" :class="isWebLlmSelected && selectedLlmModel === model.id ? 'text-primary-500' : 'text-neutral-500'" />
+                <div class="i-solar:cpu-bolt-bold-duotone h-6 w-6" :class="isEngineSelected && selectedLlmModel === model.id ? 'text-primary-500' : 'text-neutral-500'" />
               </div>
               <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm text-neutral-800 font-bold dark:text-neutral-100">{{ model.name }}</span>
-                  <span
-                    v-if="model.id === 'Qwen3.5-4B-q4f16_1-MLC' || (!fp16Supported && model.id === 'Hermes-3-Llama-3.2-3B-q4f32_1-MLC')"
-                    class="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400"
-                  >
-                    ⭐ RECOMMENDED
-                  </span>
-                </div>
+                <span class="text-sm text-neutral-800 font-bold dark:text-neutral-100">{{ model.name }}</span>
                 <p class="mt-0.5 truncate text-xs text-neutral-500 dark:text-neutral-400">
                   {{ model.description }}
                 </p>
               </div>
-              <span class="flex-shrink-0 rounded-md bg-neutral-100 px-2 py-1 text-[10px] text-neutral-600 font-bold font-mono dark:bg-neutral-800 dark:text-neutral-300">
-                ~{{ (model.vramMB / 1024).toFixed(1) }} GB VRAM
-              </span>
             </button>
           </div>
 
           <!-- In-context download & action controls -->
-          <div v-if="isWebLlmSelected" class="flex flex-col gap-2.5 border border-neutral-200/60 rounded-xl bg-white/40 p-3.5 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
+          <div v-if="isEngineSelected" class="flex flex-col gap-2.5 border border-neutral-200/60 rounded-xl bg-white/40 p-3.5 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0 flex flex-1 flex-col">
                 <span class="truncate text-xs text-neutral-800 font-semibold dark:text-neutral-200">
-                  Selected: {{ WEB_LLM_MODELS.find(m => m.id === selectedLlmModel)?.name }}
+                  Selected: {{ localProviderLabel }}
                 </span>
                 <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
                   {{ downloadState === 'ready' ? 'Model is downloaded and ready to think.' : (downloadState === 'downloading' ? 'Downloading model shards into browser cache…' : 'Click to download and activate this model locally on WebGPU.') }}
@@ -1176,7 +1083,7 @@ onBeforeUnmount(() => {
                   variant="primary"
                   class="h-[34px] flex cursor-pointer items-center gap-1.5 px-3.5 text-xs font-medium"
                   :disabled="!webgpuSupported"
-                  @click="startWebLlmDownload"
+                  @click="startDownload"
                 >
                   <div class="i-solar:cloud-download-bold-duotone text-base" />
                   <span>Download & Activate</span>
@@ -1204,7 +1111,7 @@ onBeforeUnmount(() => {
                   v-else-if="downloadState === 'error'"
                   variant="primary"
                   class="h-[34px] flex cursor-pointer items-center gap-1.5 px-3.5 text-xs font-medium"
-                  @click="startWebLlmDownload"
+                  @click="startDownload"
                 >
                   <div class="i-solar:restart-bold-duotone text-base" />
                   <span>Retry Download</span>
@@ -1346,7 +1253,7 @@ onBeforeUnmount(() => {
 
           <!-- 4-Item Model Section: Input Box, Discovered Dropdown, Get Models Trigger, Live Probe -->
           <div
-            v-if="!isWebLlmSelected && !isCoreAiSelected && selectedProviderId && (isProviderConfigured || selectedChatProvider?.requiresCredentials === false)"
+            v-if="selectedProviderId && (isProviderConfigured || selectedChatProvider?.requiresCredentials === false)"
             :class="['p-4 rounded-xl', 'bg-white/40 dark:bg-neutral-900/40', 'border border-neutral-200/60 dark:border-neutral-800/80', 'backdrop-blur-md space-y-4']"
           >
             <!-- Section Header -->
@@ -1419,7 +1326,7 @@ onBeforeUnmount(() => {
 
       <!-- Universal Interactive Dialogue Simulator / Brain Verification (Active for ANY selected Model) -->
       <div
-        v-if="selectedModelId && (selectedProviderId === 'web-llm' || selectedProviderId === 'apple-core-ai' || selectedChatProvider?.requiresCredentials === false || isProviderConfigured)"
+        v-if="selectedModelId && (isEngineSelected || isNativeDownloadSelected || selectedChatProvider?.requiresCredentials === false || isProviderConfigured)"
         class="animate-fadeIn border border-neutral-200/60 rounded-xl bg-white/40 p-4 backdrop-blur-md space-y-3 dark:border-neutral-800/80 dark:bg-neutral-900/40"
       >
         <div class="flex items-center justify-between">
@@ -1610,10 +1517,10 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Cloudflare Connect Dialog -->
+    <!-- Connected-account sign-in dialog -->
     <CloudflareConnectDialog
       v-model="isConnectModalOpen"
-      @connected="handleCloudflareConnected"
+      @connected="handleAccountConnected"
     />
   </div>
 </template>

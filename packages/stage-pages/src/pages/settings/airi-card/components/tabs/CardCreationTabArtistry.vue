@@ -2,6 +2,7 @@
 import { POLLINATIONS_DEFAULT_MODELS, REPLICATE_IMAGEGEN_PRESETS } from '@proj-airi/stage-shared'
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { FieldInput } from '@proj-airi/ui'
 import { Select } from '@proj-airi/ui/components/form'
@@ -19,6 +20,11 @@ const emit = defineEmits<{
 }>()
 
 const selectedArtistryProvider = defineModel<string>('selectedArtistryProvider', { required: true })
+
+/** Whether this provider answers image requests at a URL its own definition builds. */
+function hasDirectImage(providerId: string): boolean {
+  return Boolean(providerId) && Boolean(getProviderDefinition(providerId)?.artistry?.imageUrl)
+}
 const selectedArtistryModel = defineModel<string>('selectedArtistryModel', { required: true })
 const selectedArtistryPromptPrefix = defineModel<string>('selectedArtistryPromptPrefix', { required: true })
 const selectedArtistryWidgetInstruction = defineModel<string>('selectedArtistryWidgetInstruction', { required: true })
@@ -451,9 +457,9 @@ function applyTokenTemplate() {
             />
           </div>
 
-          <!-- Pollinations AI Selector -->
+          <!-- Quick pick, for a provider whose models are fetched from a plain URL -->
           <div
-            v-if="selectedArtistryProvider === 'pollinations'"
+            v-if="hasDirectImage(selectedArtistryProvider)"
             class="flex flex-col gap-3 border border-neutral-100 rounded-xl bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-950/30"
           >
             <div class="flex items-center justify-between">

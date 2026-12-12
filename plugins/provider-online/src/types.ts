@@ -188,20 +188,88 @@ export interface ProviderDefinition<TConfig extends any = any> {
     key?: (modelId: string) => string | undefined
   }
   /**
-   * The faculty this provider is the factory choice for, and its factory config.
-   *
-   * Read by `factorySafeDefaults()` in `stores/faculty-defaults.ts`.
+   * What a fresh profile of this provider starts with. A faculty binding is never
+   * preseeded from it: the user chooses a provider, and the provider then chooses its
+   * own model and voice.
    */
   defaults?: {
-    /** Faculty ids this provider is the factory primary for (`consciousness`, `speech`, …). */
-    primaryFor?: string[]
-    /** Faculty ids this provider is the factory fallback for. */
-    fallbackFor?: string[]
     /** The model a fresh profile selects. Falls back to the form field's `default`. */
     model?: string
     /** The voice a fresh profile selects. */
     voice?: string
   }
+  /**
+   * The provider whose stored credentials this one may run on, when the vendor issues
+   * one key for several APIs. The host reads the parent's `apiKey` and nothing else.
+   */
+  credentialParent?: string
+  /** Selecting a model prefetches it and marks the provider added; until then it reads unconfigured. */
+  requiresActivation?: boolean
+  /**
+   * Whether configuring this provider is enough to say the app is set up. First-run
+   * onboarding stops asking once one of these answers configured.
+   */
+  essential?: boolean
+  /**
+   * Whether the user must choose a model before the provider can run. Defaults to true;
+   * a browser-native engine that has none declares `false`.
+   */
+  requiresModel?: boolean
+  /**
+   * The inference engine this provider runs on, when its id differs from the engine's.
+   * The host loads and activates engines by this id, never by guessing from the provider.
+   */
+  engine?: string
+  /**
+   * Zero-shot voice cloning, for a provider that can learn a voice from a sample.
+   * Either the localforage names its clones live under, or `viaServer` for a provider
+   * that accepts the reference clip at its configured endpoint.
+   */
+  voiceClone?: {
+    metaStore?: string
+    blobStore?: string
+    viaServer?: boolean
+  }
+  /**
+   * Whether this provider's voices are saved as named profiles carrying their own effects,
+   * rather than used as the raw provider + model + voice triple.
+   */
+  voiceProfiles?: boolean
+  /**
+   * The path a streaming synthesis request is made to, under the provider's configured
+   * base URL. Absent means this provider has no streaming endpoint.
+   */
+  speechStreamPath?: string
+  /**
+   * The names an external catalog may use for this vendor, when they differ from its id.
+   * Lets a catalog picker resolve a platform without naming providers in app code.
+   */
+  vendorAliases?: string[]
+  /**
+   * How this vendor serves generated images. A vendor that answers a plain HTTP GET
+   * declares `imageUrl`; one the app reaches another way (a local server, an SDK) omits it
+   * and the app uses that path instead.
+   */
+  artistry?: {
+    imageUrl?: (request: {
+      prompt: string
+      width?: number
+      height?: number
+      model?: string
+      seed?: number
+      apiKey?: string
+    }) => { url: string, headers?: Record<string, string> }
+  }
+  /**
+   * Models this provider offers for one task, when that list is fixed rather than served.
+   * Keyed by the settings category the picker belongs to (`system1`, `speech`, ...).
+   */
+  taskModels?: Record<string, Array<{ id: string, name: string, description?: string }>>
+  /**
+   * Voices this provider offers for one task, when that list is fixed rather than served.
+   * Same keys as `taskModels`.
+   */
+  taskVoices?: Record<string, Array<{ id: string, name: string, group?: string, gender?: string, accent?: string, description?: string }>>
   /**
    * Services from `PROVIDER_SERVICES` this provider offers.
    *
@@ -216,6 +284,17 @@ export interface ProviderDefinition<TConfig extends any = any> {
    * path. Typed structurally so this package need not depend on the transcription client.
    */
   streamTranscription?: (options: any) => any
+  /**
+   * One-shot transcription for a vendor whose HTTP shape differs from the shared path:
+   * the definition owns the request, the store only supplies the clip and reads the text
+   * back out. Absent means the store's own request applies.
+   */
+  transcribeAudio?: (request: {
+    file: Blob
+    model: string
+    config: Record<string, unknown>
+    signal?: AbortSignal
+  }) => Promise<{ text: string }>
   validationRequiredWhen?: (config: TConfig) => boolean
   validators?: {
     validateConfig?: Array<(contextOptions: { t: ProviderTranslationFn }) => ProviderConfigValidator<TConfig>>
@@ -231,12 +310,15 @@ export interface ProviderDefinition<TConfig extends any = any> {
     /**
      * What the vendor's speech synthesis accepts beyond plain text. The speech store
      * reads both flags to decide settings controls: `supportsSSML` gates the SSML textarea,
-     * `supportsPitch` gates the pitch slider.
+     * `supportsPitch` gates the pitch slider. Either may be a function of the selected
+     * model id, for a vendor whose models differ.
      */
     speech?: {
-      supportsSSML?: boolean
-      supportsPitch?: boolean
+      supportsSSML?: boolean | ((modelId: string) => boolean)
+      supportsPitch?: boolean | ((modelId: string) => boolean)
     }
+    /** The vendor accepts a voice id it does not list, so a typed id is a usable voice. */
+    acceptsUnlistedVoiceIds?: boolean
   }
   business?: (contextOptions: { t: ProviderTranslationFn }) => {
     pricing?: 'free' | 'paid'

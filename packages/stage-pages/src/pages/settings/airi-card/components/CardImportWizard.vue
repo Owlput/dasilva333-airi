@@ -2,6 +2,7 @@
 import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
+import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -355,20 +356,22 @@ async function generateImagePrompt() {
       if (displayModelId) {
         const model = await displayModelsStore.getDisplayModel(displayModelId)
         if (model && model.previewImage) {
-          const providerIdBlip = 'blip-local'
-          providersStore.initializeProvider(providerIdBlip)
-          if (!providersStore.addedProviders[providerIdBlip]) {
-            providersStore.markProviderAdded(providerIdBlip)
-          }
-          if (providersStore.providerRuntimeState[providerIdBlip]) {
-            providersStore.providerRuntimeState[providerIdBlip].isConfigured = true
-          }
+          const providerIdBlip = imageCaptioningProviderId()
+          if (providerIdBlip) {
+            providersStore.initializeProvider(providerIdBlip)
+            if (!providersStore.addedProviders[providerIdBlip]) {
+              providersStore.markProviderAdded(providerIdBlip)
+            }
+            if (providersStore.providerRuntimeState[providerIdBlip]) {
+              providersStore.providerRuntimeState[providerIdBlip].isConfigured = true
+            }
 
-          const providerInstance = await providersStore.getProviderInstance<any>(providerIdBlip)
-          if (providerInstance) {
-            await providerInstance.loadModel()
-            const tags = await providerInstance.captionImage(model.previewImage)
-            extractedVisualTags = tags
+            const providerInstance = await providersStore.getProviderInstance<any>(providerIdBlip)
+            if (providerInstance) {
+              await providerInstance.loadModel()
+              const tags = await providerInstance.captionImage(model.previewImage)
+              extractedVisualTags = tags
+            }
           }
         }
       }

@@ -9,6 +9,7 @@ import { getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../const
 import { activateEngine, isEngineLoaded } from '../../../../../../libs/inference'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { useOnboardingV2Draft } from '../draft-store'
 import { onboardingV2GateKey } from '../gate'
@@ -22,19 +23,10 @@ const userProfileStore = useSettingsUserProfile()
 
 const USER_TOKEN_REGEX = /(?<!\{)\{user\}(?!\})/g
 
-function normalizeProviderId(id: string) {
-  if (id === 'kokoro')
-    return 'kokoro-local'
-  if (id === 'pocket')
-    return 'pocket-tts-local'
-  if (id === 'moss')
-    return 'moss-nano-local'
-  return id
-}
-
-const selectedProvider = ref<string>(draftStore.state.speech.provider || 'pocket')
-const selectedModel = ref<string>(draftStore.state.speech.model || 'english_2026-04')
-const selectedVoice = ref<string>(draftStore.state.speech.voiceId || 'anna')
+// Nothing is chosen for the user: the step starts on whatever they stored, blank included.
+const selectedProvider = ref<string>(draftStore.state.speech.provider || '')
+const selectedModel = ref<string>(draftStore.state.speech.model || '')
+const selectedVoice = ref<string>(draftStore.state.speech.voiceId || '')
 
 const showApiKey = ref(false)
 const apiKeyInput = ref('')
@@ -59,24 +51,21 @@ function openHFTokenPage() {
   window.open('https://huggingface.co/settings/tokens', '_blank')
 }
 
-const isLocalProvider = computed(() => {
-  const norm = normalizeProviderId(selectedProvider.value)
-  return ['kokoro-local', 'pocket-tts-local', 'moss-nano-local'].includes(norm)
-})
+const isLocalProvider = computed(() =>
+  Boolean(selectedProvider.value) && providersStore.getProviderMetadata(selectedProvider.value)?.deployment === 'local',
+)
 
 // Dynamic models & listVoices queries from stores
-const providerModels = computed(() => providersStore.getModelsForProvider(normalizeProviderId(selectedProvider.value)) || [])
-const providerVoices = computed(() => speechStore.getVoicesForProvider(normalizeProviderId(selectedProvider.value)) || [])
+const providerModels = computed(() => providersStore.getModelsForProvider(selectedProvider.value) || [])
+const providerVoices = computed(() => speechStore.getVoicesForProvider(selectedProvider.value) || [])
 
 // Auto-fill API credentials from saved provider instances and trigger dynamic model/voice fetching
 watch(selectedProvider, async (providerId) => {
   if (!providerId)
     return
 
-  const normId = normalizeProviderId(providerId)
-
   // 1. Pre-fill API key from saved credentials
-  const config = providersStore.getProviderConfig(normId)
+  const config = providersStore.getProviderConfig(providerId)
   if (config?.apiKey) {
     apiKeyInput.value = String(config.apiKey)
   }
@@ -86,8 +75,8 @@ watch(selectedProvider, async (providerId) => {
 
   // 2. Fetch models and listVoices dynamically if non-local cloud provider
   if (!isLocalProvider.value) {
-    void providersStore.fetchModelsForProvider(normId)
-    void speechStore.loadVoicesForProvider(normId)
+    void providersStore.fetchModelsForProvider(providerId)
+    void speechStore.loadVoicesForProvider(providerId)
   }
   else {
     void checkEngineReadiness()
@@ -96,9 +85,8 @@ watch(selectedProvider, async (providerId) => {
 
 watch(apiKeyInput, (val) => {
   if (!isLocalProvider.value && val.trim()) {
-    const normId = normalizeProviderId(selectedProvider.value)
-    providersStore.providers[normId] = {
-      ...providersStore.providers[normId],
+    providersStore.providers[selectedProvider.value] = {
+      ...providersStore.providers[selectedProvider.value],
       apiKey: val.trim(),
     }
   }
@@ -167,7 +155,7 @@ watch([resolvedPersona, userName], ([p, uName]) => {
 // Synchronize with transient onboarding draft store
 if (!draftStore.state.speech.provider) {
   draftStore.setSpeech({
-    provider: normalizeProviderId(selectedProvider.value),
+    provider: selectedProvider.value,
     model: selectedModel.value,
     voiceId: selectedVoice.value,
   })
@@ -175,203 +163,81 @@ if (!draftStore.state.speech.provider) {
 
 watch([selectedProvider, selectedModel, selectedVoice], () => {
   draftStore.setSpeech({
-    provider: normalizeProviderId(selectedProvider.value),
+    provider: selectedProvider.value,
     model: selectedModel.value,
     voiceId: selectedVoice.value,
   })
 })
 
-// 1. Local Engine Hero Cards
-const localEngines = [
-  {
-    id: 'pocket',
-    name: 'Pocket-TTS Local',
-    icon: 'i-solar:microphone-3-bold-duotone',
-    accent: 'text-emerald-500',
-    tag: 'RECOMMENDED · CPU',
-    desc: 'Low-latency ~100M multilingual CPU engine with zero-shot voice synthesis.',
-    badges: ['🇺🇸 EN', '🇫🇷 FR', '🇪🇸 ES', '🇩🇪 DE', '🇮🇹 IT'],
-  },
-  {
-    id: 'kokoro',
-    name: 'Kokoro Local TTS',
-    icon: 'i-solar:heart-bold-duotone',
-    accent: 'text-pink-500',
-    tag: 'NEURAL AUDIO',
-    desc: 'High-quality 82M neural TTS with expressive multilingual voices.',
-    badges: ['🇺🇸 EN', '🇯🇵 JP', '🇨🇳 ZH', '🇪🇸 ES', '🇫🇷 FR'],
-  },
-  {
-    id: 'moss',
-    name: 'Moss-Nano Local',
-    icon: 'i-solar:bolt-bold-duotone',
-    accent: 'text-amber-500',
-    tag: 'ULTRA-FAST',
-    desc: 'Tiny low-resource voice engine for instant speech on any hardware.',
-    badges: ['🇺🇸 EN', '🇨🇳 ZH'],
-  },
-]
-
-const PROVIDER_DISPLAY_NAMES: Record<string, { name: string, icon?: string, consoleUrl?: string }> = {
-  'elevenlabs': { name: 'ElevenLabs', icon: 'i-simple-icons:elevenlabs', consoleUrl: 'https://elevenlabs.io/app/settings/api-keys' },
-  'openai-audio-speech': { name: 'OpenAI Audio', icon: 'i-simple-icons:openai', consoleUrl: 'https://platform.openai.com/api-keys' },
-  'openai-audio': { name: 'OpenAI Audio', icon: 'i-simple-icons:openai', consoleUrl: 'https://platform.openai.com/api-keys' },
-  'deepgram-tts': { name: 'Deepgram Aura', icon: 'i-solar:soundwave-bold-duotone', consoleUrl: 'https://console.deepgram.com' },
-  'microsoft-speech': { name: 'Azure Speech', icon: 'i-simple-icons:microsoftazure', consoleUrl: 'https://portal.azure.com' },
-  'azure-speech': { name: 'Azure Speech', icon: 'i-simple-icons:microsoftazure', consoleUrl: 'https://portal.azure.com' },
-  'aws-polly-tts': { name: 'AWS Polly', icon: 'i-simple-icons:amazonaws', consoleUrl: 'https://console.aws.amazon.com/polly' },
-  'fish-speech': { name: 'Fish Speech', icon: 'i-solar:fish-bold-duotone', consoleUrl: 'https://fish.audio' },
-  'airi-audio-server': { name: 'AIRI Audio Server', icon: 'i-solar:server-square-bold-duotone', consoleUrl: 'https://github.com/dasilva333/airi-audio-server' },
-  'chatterbox': { name: 'Chatterbox', icon: 'i-solar:chat-round-bold-duotone' },
-  'index-tts-vllm': { name: 'Index TTS', icon: 'i-solar:server-square-bold-duotone' },
-  'alibaba-cloud-model-studio': { name: 'Alibaba Qwen TTS', icon: 'i-simple-icons:alibabacloud', consoleUrl: 'https://dashscope.console.aliyun.com' },
-  'volcengine': { name: 'Volcengine', icon: 'i-solar:fire-bold-duotone', consoleUrl: 'https://console.volcengine.com' },
-  'openrouter-audio-speech': { name: 'OpenRouter Audio', icon: 'i-solar:route-bold-duotone', consoleUrl: 'https://openrouter.ai/keys' },
-  'xai-audio-speech': { name: 'xAI Audio', icon: 'i-simple-icons:x', consoleUrl: 'https://console.x.ai' },
-  'player2-speech': { name: 'Player2 Speech', icon: 'i-solar:gamepad-bold-duotone' },
-  'comet-api-speech': { name: 'Comet API', icon: 'i-solar:rocket-bold-duotone' },
+/** The speech providers the catalogue offers, split the way the step's tabs are. */
+function speechProvidersFor(tab: 'local' | 'cloud') {
+  return (providersStore.allAudioSpeechProvidersMetadata || [])
+    .filter(provider => (provider.deployment === 'local') === (tab === 'local'))
 }
 
-const INTERNAL_PROVIDERS = [
-  'speech-noop',
-  'virtual-audio-studio',
-  'kokoro',
-  'pocket',
-  'moss',
-  'kokoro-local',
-  'pocket-tts-local',
-  'moss-nano-local',
-]
+// 1. Local engine cards: one per on-device provider the catalogue declares.
+const localEngines = computed(() => speechProvidersFor('local').map(provider => ({
+  id: provider.id,
+  name: provider.localizedName || provider.name,
+  icon: provider.icon || 'i-solar:microphone-bold-duotone',
+  desc: provider.localizedDescription || provider.description,
+})))
 
-// 2. Query registry dynamically for remote cloud providers
-const cloudProviders = computed(() => {
-  const allMap = providersStore.allProvidersMetadata || {}
-  const items = Object.values(allMap).filter(p => p.category === 'speech' && !INTERNAL_PROVIDERS.includes(p.id))
+// 2. Remote providers, likewise from the catalogue.
+const cloudProviders = computed(() => speechProvidersFor('cloud').map(provider => ({
+  id: provider.id,
+  name: provider.localizedName || provider.name,
+  icon: provider.icon || 'i-solar:cloud-bold-duotone',
+  consoleUrl: provider.consoleUrl || '',
+})))
 
-  if (items.length > 0) {
-    return items.map((p) => {
-      const known = PROVIDER_DISPLAY_NAMES[p.id]
-      return {
-        id: p.id,
-        name: known?.name || (p as any).name || p.id,
-        icon: known?.icon || p.icon || 'i-solar:cloud-bold-duotone',
-        consoleUrl: known?.consoleUrl || (p as any).consoleUrl || (p as any).websiteUrl || '',
-      }
-    })
-  }
-
-  // Seeded fallback list if store is uninitialized during static render
-  return Object.entries(PROVIDER_DISPLAY_NAMES).slice(0, 5).map(([id, info]) => ({
-    id,
-    name: info.name,
-    icon: info.icon || 'i-solar:cloud-bold-duotone',
-    consoleUrl: info.consoleUrl || '',
-  }))
-})
-
-const activeConsoleUrl = computed(() => {
-  const match = cloudProviders.value.find(p => p.id === selectedProvider.value)
-  return match?.consoleUrl || ''
-})
+const activeConsoleUrl = computed(() =>
+  providersStore.getProviderMetadata(selectedProvider.value)?.consoleUrl || '',
+)
 
 const availableModels = computed(() => {
-  const normId = normalizeProviderId(selectedProvider.value)
-  if (normId === 'pocket-tts-local') {
-    return [
-      { id: 'english_2026-04', label: 'Pocket TTS English (100M CPU)' },
-      { id: 'french_24l', label: 'Pocket TTS French (24L)' },
-      { id: 'spanish_24l', label: 'Pocket TTS Spanish (24L)' },
-      { id: 'german_24l', label: 'Pocket TTS German (24L)' },
-      { id: 'italian_24l', label: 'Pocket TTS Italian (24L)' },
-    ]
-  }
-  if (normId === 'kokoro-local') {
-    return [
-      { id: 'q4', label: 'Kokoro Q4 (Fast CPU WASM)' },
-      { id: 'q8', label: 'Kokoro Q8 (High Quality WASM)' },
-      { id: 'q4-webgpu', label: 'Kokoro Q4 (WebGPU)' },
-    ]
-  }
-  if (normId === 'moss-nano-local') {
-    return [{ id: 'moss-tts-nano-100m', label: 'Moss-Nano Fast Engine (100M)' }]
-  }
+  const providerId = selectedProvider.value
+  if (!providerId)
+    return []
 
-  if (providerModels.value.length > 0) {
-    return providerModels.value.map((m: any) => ({
-      id: m.id,
-      label: m.name || m.id,
-    }))
-  }
+  const declared = getProviderDefinition(providerId)?.taskModels?.speech ?? []
+  if (declared.length > 0)
+    return declared.map(model => ({ id: model.id, label: model.name }))
 
-  if (selectedProvider.value === 'elevenlabs')
-    return [{ id: 'eleven_multilingual_v2', label: 'Eleven Multilingual v2' }, { id: 'eleven_turbo_v2_5', label: 'Eleven Turbo v2.5' }]
-  if (selectedProvider.value === 'openai-audio' || selectedProvider.value === 'openai-audio-speech')
-    return [{ id: 'tts-1', label: 'OpenAI TTS-1' }, { id: 'tts-1-hd', label: 'OpenAI TTS-1 HD' }]
-  return [{ id: 'default', label: 'Standard Voice Model' }]
+  return providerModels.value.map((model: any) => ({ id: model.id, label: model.name || model.id }))
 })
-
 const availableVoices = computed(() => {
-  const normId = normalizeProviderId(selectedProvider.value)
-  if (normId === 'pocket-tts-local') {
-    return [
-      { id: 'anna', label: 'Anna (Female · Conversational)' },
-      { id: 'eve', label: 'Eve (Female · Conversational)' },
-      { id: 'jane', label: 'Jane (Female · Conversational)' },
-      { id: 'mary', label: 'Mary (Female · Conversational)' },
-      { id: 'vera', label: 'Vera (Female · Conversational)' },
-      { id: 'alba', label: 'Alba (Female · Reading)' },
-      { id: 'charles', label: 'Charles (Male · Conversational)' },
-      { id: 'george', label: 'George (Male · Conversational)' },
-      { id: 'michael', label: 'Michael (Male · Conversational)' },
-    ]
-  }
-  if (normId === 'kokoro-local') {
-    return [
-      { id: 'af_heart', label: 'Heart (Female · Warm)' },
-      { id: 'af_bella', label: 'Bella (Female · Soft)' },
-      { id: 'af_nicole', label: 'Nicole (Female · Energetic)' },
-      { id: 'af_sky', label: 'Sky (Female · Sweet)' },
-      { id: 'am_adam', label: 'Adam (Male · Natural)' },
-      { id: 'am_michael', label: 'Michael (Male · Deep)' },
-    ]
-  }
-  if (normId === 'moss-nano-local') {
-    return [
-      { id: 'Trump', label: 'Trump (Preset)' },
-      { id: 'LJS', label: 'LJ Speech (Female Preset)' },
-    ]
-  }
+  const providerId = selectedProvider.value
+  if (!providerId)
+    return []
 
+  // The voices the provider has listed win: they include its cloned and remote voices.
   if (providerVoices.value.length > 0) {
-    return providerVoices.value.map((v: any) => ({
-      id: v.id,
-      label: v.name ? `${v.name}${v.lang ? ` (${v.lang})` : ''}` : v.id,
+    return providerVoices.value.map((voice: any) => ({
+      id: voice.id,
+      label: voice.name ? `${voice.name}${voice.lang ? ` (${voice.lang})` : ''}` : voice.id,
     }))
   }
 
-  return [
-    { id: 'cloud_voice_1', label: 'Rachel (Expressive · Conversational)' },
-    { id: 'cloud_voice_2', label: 'Domi (Confident · Energetic)' },
-    { id: 'cloud_voice_3', label: 'Bella (Soft · Empathetic)' },
-    { id: 'cloud_voice_4', label: 'Antoni (Smooth · Warm)' },
-  ]
+  return (getProviderDefinition(providerId)?.taskVoices?.speech ?? [])
+    .map(voice => ({ id: voice.id, label: voice.name }))
 })
 
+// Clear a pick the provider no longer offers; never choose one on the user's behalf.
 watch(availableModels, (models) => {
-  if (models.length > 0 && (!selectedModel.value || !models.some((m: any) => m.id === selectedModel.value))) {
-    selectedModel.value = models[0].id
+  if (selectedModel.value && models.length > 0 && !models.some(m => m.id === selectedModel.value)) {
+    selectedModel.value = ''
   }
 }, { immediate: true })
 
 watch(availableVoices, (voices) => {
-  if (voices.length > 0) {
-    if (!selectedVoice.value || !voices.some((v: any) => v.id === selectedVoice.value)) {
-      selectedVoice.value = voices[0].id
-    }
-    if (!selectedUserVoice.value || !voices.some((v: any) => v.id === selectedUserVoice.value)) {
-      const alt = voices.find((v: any) => v.id !== selectedVoice.value) || voices[0]
-      selectedUserVoice.value = alt.id
-    }
+  if (voices.length === 0)
+    return
+  if (selectedVoice.value && !voices.some(v => v.id === selectedVoice.value)) {
+    selectedVoice.value = ''
+  }
+  if ((selectedUserVoice.value && !voices.some(v => v.id === selectedUserVoice.value)) || selectedUserVoice.value === selectedVoice.value) {
+    selectedUserVoice.value = ''
   }
 }, { immediate: true })
 
@@ -387,16 +253,9 @@ watch([selectedUserVoice, userSpeed, userPitch], ([val, rate, pitch]) => {
 }, { immediate: true })
 
 async function checkEngineReadiness() {
-  const normId = normalizeProviderId(selectedProvider.value)
-  // Engine handle from the SDK directory; the ids below are catalogue data.
-  if (normId === 'pocket-tts-local')
-    isEngineReady.value = await isEngineLoaded('pocket-tts')
-  else if (normId === 'kokoro-local')
-    isEngineReady.value = await isEngineLoaded('kokoro')
-  else if (normId === 'moss-nano-local')
-    isEngineReady.value = await isEngineLoaded('moss')
-  else
-    isEngineReady.value = true
+  // The definition names the engine; a provider with none needs no weights.
+  const engineId = getProviderDefinition(selectedProvider.value)?.engine
+  isEngineReady.value = engineId ? await isEngineLoaded(engineId) : true
 }
 
 async function activateAndDownloadEngine() {
@@ -409,41 +268,18 @@ async function activateAndDownloadEngine() {
   downloadError.value = ''
 
   try {
-    const normId = normalizeProviderId(selectedProvider.value)
+    const engineId = getProviderDefinition(selectedProvider.value)?.engine
+    if (!engineId)
+      throw new Error('The selected provider does not run on this device.')
 
-    if (normId === 'pocket-tts-local') {
-      await activateEngine('pocket-tts', {
-        profileId: DEFAULT_PROVIDER_PROFILE_ID,
-        model: selectedModel.value || 'english_2026-04',
-        onProgress: (p: any) => {
-          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-          downloadStatusText.value = p.file || p.name || p.message || 'Downloading Pocket TTS weights...'
-        },
-      })
-    }
-    else if (normId === 'kokoro-local') {
-      // The definition owns the device-appropriate default.
-      const modelId = selectedModel.value
-        || providersStore.getDefaultModelForProvider('kokoro-local')
-        || ''
-      await activateEngine('kokoro', {
-        profileId: DEFAULT_PROVIDER_PROFILE_ID,
-        model: modelId,
-        onProgress: (p: any) => {
-          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-          downloadStatusText.value = p.file || p.name || 'Downloading Kokoro weights...'
-        },
-      })
-    }
-    else if (normId === 'moss-nano-local') {
-      await activateEngine('moss', {
-        profileId: DEFAULT_PROVIDER_PROFILE_ID,
-        onProgress: (p: any) => {
-          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
-          downloadStatusText.value = p.file || p.name || 'Downloading MOSS weights...'
-        },
-      })
-    }
+    await activateEngine(engineId, {
+      profileId: DEFAULT_PROVIDER_PROFILE_ID,
+      model: selectedModel.value,
+      onProgress: (p: any) => {
+        downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
+        downloadStatusText.value = p.file || p.name || p.message || 'Downloading voice weights...'
+      },
+    })
 
     isEngineReady.value = true
     downloadProgress.value = 100
@@ -461,10 +297,9 @@ async function activateAndDownloadEngine() {
 }
 
 async function refreshVoices() {
-  const normId = normalizeProviderId(selectedProvider.value)
   toast.info('Refreshing voice list...')
   try {
-    const voices = await speechStore.loadVoicesForProvider(normId)
+    const voices = await speechStore.loadVoicesForProvider(selectedProvider.value)
     if (voices && voices.length > 0) {
       toast.success(`Discovered ${voices.length} voices`)
     }
@@ -479,9 +314,8 @@ async function refreshVoices() {
 
 async function handleApiKeyBlur() {
   if (!isLocalProvider.value && apiKeyInput.value.trim()) {
-    const normId = normalizeProviderId(selectedProvider.value)
-    providersStore.providers[normId] = {
-      ...providersStore.providers[normId],
+    providersStore.providers[selectedProvider.value] = {
+      ...providersStore.providers[selectedProvider.value],
       apiKey: apiKeyInput.value.trim(),
     }
     await refreshVoices()
@@ -531,11 +365,16 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
     const textToSpeak = target === 'user'
       ? (userSampleText.value || `Hello ${companionName.value}! I am ${userName.value}.`)
       : (sampleText.value || `Hello ${userName.value}! I am ${companionName.value}. Everything is ready — how do I sound?`)
-    const providerId = normalizeProviderId(selectedProvider.value)
+    const providerId = selectedProvider.value
+    if (!providerId) {
+      toast.error('Choose a speech provider first.')
+      isTargetPlaying.value = false
+      return
+    }
     const voiceId = target === 'user'
-      ? (selectedUserVoice.value || availableVoices.value[1]?.id || availableVoices.value[0]?.id || 'adam')
-      : (selectedVoice.value || availableVoices.value[0]?.id || 'anna')
-    const modelId = selectedModel.value || availableModels.value[0]?.id || 'english_2026-04'
+      ? (selectedUserVoice.value || availableVoices.value[1]?.id || availableVoices.value[0]?.id || '')
+      : (selectedVoice.value || availableVoices.value[0]?.id || '')
+    const modelId = selectedModel.value || availableModels.value[0]?.id || ''
 
     const providerInstance = await providersStore.getProviderInstance(providerId)
     if (!providerInstance) {
@@ -639,24 +478,13 @@ onBeforeUnmount(() => {
                   class="h-8 w-8 flex items-center justify-center rounded-lg"
                   :class="[selectedProvider === engine.id ? 'bg-primary-500/15' : 'bg-neutral-100 dark:bg-neutral-800']"
                 >
-                  <div class="h-5 w-5" :class="[engine.icon, engine.accent]" />
+                  <div class="h-5 w-5" :class="engine.icon" />
                 </div>
-                <span class="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[9px] text-neutral-500 font-bold dark:bg-neutral-800 dark:text-neutral-400">{{ engine.tag }}</span>
               </div>
               <span class="mt-2 block text-xs text-neutral-800 font-bold dark:text-neutral-100">{{ engine.name }}</span>
               <p class="mt-1 text-[11px] text-neutral-500 leading-snug dark:text-neutral-400">
                 {{ engine.desc }}
               </p>
-            </div>
-
-            <div class="mt-3 flex flex-wrap gap-1 border-t border-neutral-200/40 pt-2 dark:border-neutral-800/40">
-              <span
-                v-for="badge in engine.badges"
-                :key="badge"
-                class="rounded bg-neutral-100 px-1.5 py-0.5 text-[9px] text-neutral-600 font-semibold dark:bg-neutral-800 dark:text-neutral-300"
-              >
-                {{ badge }}
-              </span>
             </div>
           </button>
         </div>

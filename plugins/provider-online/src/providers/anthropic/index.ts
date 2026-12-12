@@ -54,6 +54,9 @@ export const providerAnthropic = defineProvider<AnthropicConfig>({
   iconColor: 'i-lobe-icons:claude-color',
 
   fields: anthropicFields,
+
+  /** Configuring this vendor is enough to count the app as set up. */
+  essential: true,
   createProvider(config) {
     return createAnthropic(config.apiKey ?? '', config.baseUrl)
   },

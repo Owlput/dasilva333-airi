@@ -2,7 +2,7 @@ import type { Tool } from '@xsai/shared-chat'
 
 import { defineInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
-import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
+import { resolveArtistryConfigFromStore, useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
 import { tool } from '@xsai/tool'
 import { z } from 'zod'
 
@@ -118,15 +118,8 @@ function getArtistryConfig() {
       model: store.activeModel,
       promptPrefix: store.defaultPromptPrefix,
       options: store.providerOptions,
-      Globals: {
-        comfyuiServerUrl: store.comfyuiServerUrl,
-        comfyuiSavedWorkflows: store.comfyuiSavedWorkflows,
-        comfyuiActiveWorkflow: store.comfyuiActiveWorkflow,
-        replicateApiKey: store.replicateApiKey,
-        replicateDefaultModel: store.replicateDefaultModel,
-        replicateAspectRatio: store.replicateAspectRatio,
-        replicateInferenceSteps: store.replicateInferenceSteps,
-      },
+      // Whatever the chosen driver declared as its settings, and nothing vendor-shaped.
+      settings: resolveArtistryConfigFromStore(store).settings ?? {},
     }
     return JSON.parse(JSON.stringify(config))
   }

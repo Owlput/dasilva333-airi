@@ -10,6 +10,9 @@ import {
 import { useProcessSpawner } from '@proj-airi/stage-ui/composables'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { FieldRange, FieldSelect } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import {
@@ -21,6 +24,7 @@ import {
 } from 'reka-ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 
 export interface AudioServerVoice {
@@ -47,9 +51,13 @@ const speechStore = useSpeechStore()
 const providersStore = useProvidersStore()
 const { providers } = storeToRefs(providersStore)
 
-const providerId = 'airi-audio-server'
-const defaultModel = 'omnivoice-tts'
-const defaultBaseUrl = 'http://127.0.0.1:8095/v1/'
+// This page is mounted under the provider it configures, so the id comes from the route
+// and the defaults from that provider's own definition.
+const route = useRoute()
+const providerId = String(route.params.providerId ?? route.path.split('/').filter(Boolean).pop() ?? '')
+const defaultModel = providerDefaultModel(providerId, 'text-to-speech')
+const fields = getProviderDefinition(providerId)?.fields
+const defaultBaseUrl = (fields ? defaultsFromFields(fields as any) : ({} as any))?.baseUrl || ''
 
 const defaultVoiceSettings = {
   speed: 1.0,

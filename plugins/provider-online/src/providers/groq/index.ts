@@ -32,6 +32,14 @@ export const providerGroq = defineProvider<GroqConfig>({
 
   fields: groqFields,
 
+  /** The two transcription models this endpoint serves. */
+  taskModels: {
+    hearing: [
+      { id: 'whisper-large-v3', name: 'Whisper Large v3' },
+      { id: 'whisper-large-v3-turbo', name: 'Whisper Large v3 Turbo' },
+    ],
+  },
+
   createProvider(config) {
     return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },

@@ -64,9 +64,9 @@ const activeValidationStepId = ref<string | undefined>(undefined)
 const validationSteps = ref<ProviderValidationStep[]>([])
 const hasValidationFailures = computed(() => validationSteps.value.some(step => step.status === 'invalid'))
 
-const isOllamaProvider = computed(() => providerDefinition.value?.id === 'ollama')
-const shouldShowTroubleshootingOllamaConnectivity = computed(() => {
-  return isOllamaProvider.value && validationSteps.value.some(step => step.id === 'openai-compatible:check-connectivity' && step.status === 'invalid')
+// Any provider whose connectivity check failed offers the hint its definition carries.
+const shouldShowTroubleshootingConnectivity = computed(() => {
+  return validationSteps.value.some(step => step.id.endsWith(':check-connectivity') && step.status === 'invalid')
 })
 
 /**
@@ -450,7 +450,7 @@ function handleDeleteProvider() {
 
           <div :class="['flex', 'flex-col', 'gap-3']">
             <Callout
-              v-if="shouldShowTroubleshootingOllamaConnectivity && providerDefinition.business?.({ t }).troubleshooting?.validators?.openaiCompatibleCheckConnectivity"
+              v-if="shouldShowTroubleshootingConnectivity && providerDefinition.business?.({ t }).troubleshooting?.validators?.openaiCompatibleCheckConnectivity"
               :label="providerDefinition.business?.({ t }).troubleshooting?.validators?.openaiCompatibleCheckConnectivity?.label"
             >
               <div v-html="providerDefinition.business?.({ t }).troubleshooting?.validators?.openaiCompatibleCheckConnectivity?.content" />

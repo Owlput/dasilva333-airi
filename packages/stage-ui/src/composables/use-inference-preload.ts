@@ -7,11 +7,12 @@
  * provider store, not from an engine import.
  */
 
-import { DEFAULT_WEB_RWKV_MODEL } from '@proj-airi/inference-sdk/constants'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 
 import { activateEngine, findProviderManifests, probeDeviceCapabilities } from '../libs/inference'
 import { useProvidersStore } from '../stores/providers'
+import { getProviderDefinition } from '../stores/providers/catalog'
+import { providerDefaultModel } from '../stores/providers/derived'
 import { useModelPreload } from './use-model-preload'
 
 /**
@@ -55,54 +56,50 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
     const availableEngines = await availableEngineIds()
     const tasks: { modelId: string, loader: (signal: AbortSignal) => Promise<void> }[] = []
 
-    // Check if Kokoro TTS is configured
-    if (providersStore.configuredProviders['kokoro-local'] && availableEngines.has('kokoro')) {
-      const config = providersStore.getProviderConfig('kokoro-local')
+    // Every configured provider that declares an on-device engine is worth warming, and
+    // its own declaration says which engine and which checkpoint to load.
+    for (const metadata of providersStore.allProvidersMetadata || []) {
+      const definition = getProviderDefinition(metadata.id)
+      if (!definition?.engine)
+        continue
+      if (!providersStore.configuredProviders[metadata.id])
+        continue
+      if (!availableEngines.has(definition.engine))
+        continue
+
+      const config = providersStore.getProviderConfig(metadata.id)
 
       // The definition owns the catalogue and the device-appropriate default;
       // the store is how the app reads both without importing the engine.
-      await providersStore.fetchModelsForProvider('kokoro-local')
-      const models = providersStore.getModelsForProvider('kokoro-local')
+      await providersStore.fetchModelsForProvider(metadata.id)
+      const models = providersStore.getModelsForProvider(metadata.id)
       const modelId = (config?.model as string)
-        || providersStore.getDefaultModelForProvider('kokoro-local')
+        || providersStore.getDefaultModelForProvider(metadata.id)
+        || providerDefaultModel(metadata.id, 'text-to-speech')
         || ''
       const modelDef = models.find(model => model.id === modelId)
+      if (!modelDef)
+        continue
 
-      if (modelDef) {
-        tasks.push({
-          modelId: `kokoro-${modelDef.id}`,
-          loader: async (signal) => {
-            await activateEngine('kokoro', { profileId: DEFAULT_PROVIDER_PROFILE_ID, model: modelDef.id, signal })
-          },
-        })
-      }
-    }
-
-    // Check if RWKV (local, WebGPU) is configured. Its manifest requires WebGPU
-    // (`requirements: { webgpu: true, opfs: true }`) and it has no WASM/CPU
-    // fallback, so the capability gate above drops it where WebGPU is
-    // unavailable rather than spawning a worker that can only fail. Preloading
-    // here loads the model outside any chat request — so it completes, populates
-    // the OPFS weight cache, and reaches `ready` before the first message instead
-    // of loading lazily mid-request.
-    if (providersStore.configuredProviders['web-rwkv'] && availableEngines.has('web-rwkv')) {
-      const config = providersStore.getProviderConfig('web-rwkv')
-      const modelUrl = (config?.model as string) || DEFAULT_WEB_RWKV_MODEL
-      const vocab = (config?.vocab as string) || undefined
+      // Any other declared config variable travels with the load (a vocab path, say).
+      const { model: _model, ...extraConfig } = (config ?? {}) as Record<string, unknown>
 
       tasks.push({
-        modelId: `web-rwkv-${modelUrl}`,
+        modelId: `${definition.engine}-${modelDef.id}`,
         loader: async (signal) => {
-          await activateEngine('web-rwkv', { profileId: DEFAULT_PROVIDER_PROFILE_ID, model: modelUrl, vocab, signal } as Parameters<typeof activateEngine>[1] & { vocab?: string })
+          await activateEngine(definition.engine!, {
+            profileId: DEFAULT_PROVIDER_PROFILE_ID,
+            model: modelDef.id,
+            ...extraConfig,
+            signal,
+          } as Parameters<typeof activateEngine>[1])
         },
       })
     }
 
-    // NOTICE: Whisper preloading is intentionally omitted here.
-    // Whisper's model (~800 MB) is too large to preload eagerly —
-    // it should only be loaded when the user explicitly enables ASR.
-    // If this changes in the future, add a similar block checking
-    // for a configured 'whisper-local' provider.
+    // NOTICE: Speech-to-text engines are intentionally not preloaded here. Their
+    // weights are large enough that warming them eagerly costs more than the first
+    // request it would save, so they load when the user enables transcription.
 
     if (tasks.length > 0) {
       preload.schedulePreload(tasks)

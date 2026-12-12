@@ -4,6 +4,7 @@ import type { StreamTranscriptionDelta, StreamTranscriptionResult } from '@xsai/
 
 import type { ModelInfo } from '../../types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 
 import { defineProvider } from '../registry'
@@ -467,6 +468,8 @@ export function streamWebSpeechAPITranscription(
  */
 export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPIConfig>({
   id: 'browser-web-speech-api',
+  // The browser itself implements this one: no weights, no endpoint, no setup.
+  provides: [PROVIDER_SERVICES.browserSpeech],
   name: 'Web Speech API (Browser)',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.browser-web-speech-api.title'),
   description: 'Browser-native dictation (OS-dependent)',
@@ -474,6 +477,8 @@ export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPICon
   tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt', 'streaming-transcription'],
   icon: 'i-solar:microphone-bold-duotone',
   requiresCredentials: false,
+  // The recogniser is the browser's; there is no model to choose.
+  requiresModel: false,
 
   isAvailableBy: async () => {
     // Browser contexts only: Electron's Chromium lacks the vendor-embedded API keys.
@@ -490,8 +495,15 @@ export const providerBrowserWebSpeechAPI = defineProvider<BrowserWebSpeechAPICon
   // The config form: four pre-filled recognition options.
   fields: browserWebSpeechAPIFields,
 
-  /** Fallback for both speech and hearing. */
-  defaults: { fallbackFor: ['speech', 'hearing'] },
+  /** The browser picks the voice and the recogniser, so there is one nameless entry. */
+  taskModels: {
+    speech: [{ id: '', name: 'System Default Voice' }],
+    hearing: [{ id: '', name: 'System Default Speech Recognition' }],
+  },
+
+  taskVoices: {
+    speech: [{ id: '', name: 'System Default Browser Voice', group: 'Web Speech API' }],
+  },
 
   createProvider() {
     // Web Speech API needs no config; the options are applied per recognition call.

@@ -1,3 +1,4 @@
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { useBroadcastChannel } from '@vueuse/core'
 import { ref } from 'vue'
@@ -5,6 +6,7 @@ import { toast } from 'vue-sonner'
 
 import { useSpeechStore } from '../stores/modules/speech'
 import { useProvidersStore } from '../stores/providers'
+import { providerDeclaring } from '../stores/providers/derived'
 import { useSettingsUserProfile } from '../stores/settings/user-profile'
 
 interface CaptionSegment {
@@ -81,9 +83,12 @@ export function useSpeechCaptionPlayer() {
     callbacks?.onLoading?.()
 
     try {
-      const provider = await providersStore.getProviderInstance('virtual-audio-studio')
+      const wrapperProviderId = providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles)
+      if (!wrapperProviderId)
+        throw new Error('No provider replays saved voice profiles in this build.')
+      const provider = await providersStore.getProviderInstance(wrapperProviderId)
       if (!provider)
-        throw new Error('Virtual Audio Studio provider is not active.')
+        throw new Error('The saved-profile provider is not active.')
       if (signal.aborted)
         return
 

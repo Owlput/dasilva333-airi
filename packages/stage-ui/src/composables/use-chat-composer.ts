@@ -1,5 +1,6 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
@@ -11,6 +12,7 @@ import { useAutonomousArtistryStore } from '../stores/modules/artistry-autonomou
 import { useConsciousnessStore } from '../stores/modules/consciousness'
 import { useHearingSpeechInputPipeline, useHearingStore } from '../stores/modules/hearing'
 import { useProvidersStore } from '../stores/providers'
+import { providerDeclaring } from '../stores/providers/derived'
 import { useSettingsAudioDevice } from '../stores/settings'
 
 export interface ChatComposerOptions {
@@ -195,7 +197,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
 
   // Principal Send Command
   async function handleSend() {
-    if (!messageInput.value.trim() && !attachments.value.length || isComposing.value) {
+    if ((!messageInput.value.trim() && !attachments.value.length) || isComposing.value) {
       return
     }
 
@@ -254,11 +256,14 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
     autoSendDispatched = false
     try {
       if (!hearingConfigured.value) {
-        const isWebSpeechAvailable = typeof window !== 'undefined'
+        // The browser's own recogniser is available only where it ships; the provider
+        // that declares it is the one to hand the microphone to.
+        const browserSpeechId = providerDeclaring(PROVIDER_SERVICES.browserSpeech)
+        const isWebSpeechAvailable = Boolean(browserSpeechId) && typeof window !== 'undefined'
           && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
-        if (isWebSpeechAvailable) {
-          providersStore.initializeProvider('browser-web-speech-api')
-          hearingStore.activeTranscriptionProvider = 'browser-web-speech-api'
+        if (isWebSpeechAvailable && browserSpeechId) {
+          providersStore.initializeProvider(browserSpeechId)
+          hearingStore.activeTranscriptionProvider = browserSpeechId
           await nextTick()
         }
         else {

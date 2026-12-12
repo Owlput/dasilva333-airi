@@ -15,6 +15,8 @@ import { useVAD } from '@proj-airi/stage-ui/stores/ai/models/vad'
 import { useAudioContext } from '@proj-airi/stage-ui/stores/audio'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import { Button, FieldCheckbox, FieldInput, FieldRange, FieldSelect } from '@proj-airi/ui'
 import { until } from '@vueuse/core'
@@ -278,23 +280,17 @@ function updateCustomModelName(value: string | undefined) {
   activeTranscriptionModel.value = modelValue
 }
 
-// Sync OpenAI Compatible model from provider config
+// Sync the model the chosen provider's own config declares
 function syncOpenAICompatibleSettings() {
-  if (activeTranscriptionProvider.value !== 'openai-compatible-audio-transcription')
+  const providerId = activeTranscriptionProvider.value
+  if (!providerId || !getProviderDefinition(providerId)?.capabilities?.acceptsUnlistedVoiceIds)
     return
 
-  const providerConfig = providersStore.getProviderConfig(activeTranscriptionProvider.value)
+  const providerConfig = providersStore.getProviderConfig(providerId)
   // Always sync model from provider config (override any existing value from previous provider)
-  if (providerConfig?.model) {
-    activeTranscriptionModel.value = providerConfig.model as string
-    updateCustomModelName(providerConfig.model as string)
-  }
-  else {
-    // If no model in provider config, use default
-    const defaultModel = 'whisper-1'
-    activeTranscriptionModel.value = defaultModel
-    updateCustomModelName(defaultModel)
-  }
+  const modelId = (providerConfig?.model as string) || providerDefaultModel(providerId, 'transcription')
+  activeTranscriptionModel.value = modelId
+  updateCustomModelName(modelId)
 }
 
 onStopRecord(async (recording) => {
@@ -503,12 +499,12 @@ watch(activeTranscriptionProvider, async (provider) => {
   await hearingStore.loadModelsForProvider(provider)
   syncOpenAICompatibleSettings()
 
-  // Auto-select first model for Web Speech API if no model is selected
-  if (provider === 'browser-web-speech-api' && !activeTranscriptionModel.value) {
+  // A provider with no model list still needs one chosen; take the first it exposes.
+  if (!activeTranscriptionModel.value) {
     const models = providerModels.value
     if (models.length > 0) {
       activeTranscriptionModel.value = models[0].id
-      console.info('Auto-selected Web Speech API model:', models[0].id)
+      console.info('Auto-selected transcription model:', models[0].id)
     }
   }
 }, { immediate: true })
@@ -658,10 +654,10 @@ onUnmounted(() => {
                 :error="activeProviderModelError"
               />
 
-              <div v-if="activeTranscriptionProvider === 'openai-compatible-audio-transcription'" class="mt-2">
+              <div v-if="activeTranscriptionProvider && getProviderDefinition(activeTranscriptionProvider)?.capabilities?.acceptsUnlistedVoiceIds" class="mt-2">
                 <FieldInput
                   :model-value="activeTranscriptionModel || activeCustomModelName || ''"
-                  placeholder="whisper-1"
+                  :placeholder="providerDefaultModel(activeTranscriptionProvider, 'transcription')"
                   @update:model-value="updateCustomModelName"
                 />
               </div>
@@ -669,12 +665,12 @@ onUnmounted(() => {
 
             <!-- Manual input for providers without model listing or when no models are available -->
             <div
-              v-else-if="!supportsModelListing || (activeTranscriptionProvider === 'openai-compatible-audio-transcription' && providerModels.length === 0 && !isLoadingActiveProviderModels)"
+              v-else-if="!supportsModelListing || (activeTranscriptionProvider && getProviderDefinition(activeTranscriptionProvider)?.capabilities?.acceptsUnlistedVoiceIds && providerModels.length === 0 && !isLoadingActiveProviderModels)"
               class="mt-2"
             >
               <FieldInput
                 :model-value="activeTranscriptionModel || activeCustomModelName || ''"
-                placeholder="whisper-1"
+                :placeholder="activeTranscriptionProvider ? providerDefaultModel(activeTranscriptionProvider, 'transcription') : ''"
                 @update:model-value="updateCustomModelName"
               />
             </div>

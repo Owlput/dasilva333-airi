@@ -164,6 +164,8 @@ export function convertProviderDefinitionToMetadata(
     pricing,
     deployment,
     requiresCredentials: definition.requiresCredentials ?? (deployment === 'local' ? false : undefined),
+    credentialParent: definition.credentialParent,
+    requiresActivation: definition.requiresActivation,
     beginnerRecommended,
     consoleUrl,
     defaultOptions: () => {
@@ -245,6 +247,7 @@ export function convertProviderDefinitionToMetadata(
       // these two flags to gate the SSML textarea and the pitch slider.
       supportsSSML: definition.capabilities?.speech?.supportsSSML,
       supportsPitch: definition.capabilities?.speech?.supportsPitch,
+      acceptsUnlistedVoiceIds: definition.capabilities?.acceptsUnlistedVoiceIds,
     },
     validators: {
       validateProviderConfig: async (config) => {

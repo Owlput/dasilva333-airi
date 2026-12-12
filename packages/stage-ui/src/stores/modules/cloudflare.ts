@@ -1,4 +1,5 @@
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import {
   cloudflareServiceDeployCorsProxy,
   cloudflareServiceFetchEdgeVault,
@@ -11,6 +12,8 @@ import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
+import { registerConnectedAccountProvider } from '../../libs/providers/connected-account'
+import { providerDeclaring } from '../providers/derived'
 import { useSyncEngineStore } from '../sync-engine'
 import {
   base64UrlEncode,
@@ -168,6 +171,23 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
   const isAuthenticated = computed(() => Boolean(cfOAuthTokens.value?.accessToken || cfApiToken.value.trim()))
   const activeAccessToken = computed(() => cfOAuthTokens.value?.accessToken || cfApiToken.value.trim() || '')
   const activeAccountId = computed(() => cfAccountId.value || cfOAuthTokens.value?.accountId || '')
+
+  // The provider that can be configured from this account declares the service on its own
+  // definition; this store supplies the account for it, and nothing here names a provider.
+  registerConnectedAccountProvider(
+    () => providerDeclaring(PROVIDER_SERVICES.connectedAccount),
+    {
+      isConnected: () => Boolean(activeAccessToken.value && activeAccountId.value),
+      credentials: () => {
+        const credentials: Record<string, string> = {}
+        if (activeAccessToken.value)
+          credentials.apiKey = activeAccessToken.value
+        if (activeAccountId.value)
+          credentials.accountId = activeAccountId.value
+        return credentials
+      },
+    },
+  )
 
   const isHubOpen = ref(false)
   const isConnectOpen = ref(false)

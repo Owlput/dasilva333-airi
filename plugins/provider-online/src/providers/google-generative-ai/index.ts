@@ -1,5 +1,6 @@
 import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createChatProvider, createEmbedProvider, createModelProvider, merge } from '@xsai-ext/providers/utils'
 
 import { apiKeyField, baseUrlField } from '../../fields'
@@ -128,6 +129,14 @@ export const providerGoogleGenerativeAI = defineProvider<GoogleGenerativeConfig>
   iconColor: 'i-lobe-icons:gemini-color',
 
   fields: googleGenerativeFields,
+
+  /** Configuring this vendor is enough to count the app as set up. */
+  essential: true,
+
+  // This vendor is the one that holds a bidirectional audio session the app speaks over
+  // directly, so the live-session surface finds it by service rather than by id.
+  provides: [PROVIDER_SERVICES.liveAudioSession],
+
   createProvider(config) {
     const options = {
       apiKey: config.apiKey,

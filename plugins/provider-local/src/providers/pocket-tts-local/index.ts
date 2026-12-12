@@ -61,6 +61,26 @@ export const providerPocketTtsLocal = defineProvider<PocketTtsLocalConfig>({
 
   fields: pocketTtsLocalFields,
 
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'pocket-tts',
+
+  /** Cloned voices live in this browser, under these two localforage instances. */
+  voiceClone: {
+    metaStore: 'pocket-voice-profiles-metadata',
+    blobStore: 'pocket-voice-profiles-blobs',
+  },
+
+  /** The voices the picker offers. */
+  taskVoices: {
+    speech: [
+      { id: 'anna', name: 'Anna (Female · Conversational)', group: 'Pocket Voices' },
+      { id: 'eve', name: 'Eve (Female · Conversational)', group: 'Pocket Voices' },
+      { id: 'jane', name: 'Jane (Female · Conversational)', group: 'Pocket Voices' },
+      { id: 'charles', name: 'Charles (Male · Conversational)', group: 'Pocket Voices' },
+      { id: 'george', name: 'George (Male · Conversational)', group: 'Pocket Voices' },
+    ],
+  },
+
   /** CoreML assets, held by the platform rather than a browser cache. */
   cache: { store: 'native' },
 

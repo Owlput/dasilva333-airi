@@ -8,6 +8,7 @@ import type { ModelInfo, VoiceInfo } from '../../types'
 import { getKokoroProvider } from '@proj-airi/inference-kokoro'
 import { getDefaultKokoroModel, getKokoroVoiceList, KOKORO_MODELS, kokoroModelsToModelInfo } from '@proj-airi/inference-kokoro/models'
 import { MODEL_IDS } from '@proj-airi/inference-sdk/constants'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
@@ -71,11 +72,46 @@ export const providerKokoroLocal = defineProvider<KokoroLocalConfig>({
   icon: 'i-lobe-icons:speaker',
   requiresCredentials: false,
 
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'kokoro',
+
   fields: kokoroLocalFields,
 
-  /** Factory primary for speech; `voice` is the default `voiceId`. */
+  /** A on-device engine that needs no setup, so it leads the speech picker. */
+  business: () => ({
+    pricing: 'free',
+    deployment: 'local',
+    beginnerRecommended: true,
+  }),
+
+  // This engine's voices are chosen as named profiles that carry their own pitch and rate.
+  voiceProfiles: true,
+
+  // Synthesis takes no pitch parameter, so the app re-times playback to raise or lower it.
+  provides: [PROVIDER_SERVICES.playbackRatePitch],
+
+  /** The one voice model the engine ships. */
+  taskModels: {
+    speech: [
+      { id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro 82M v1.0 (WebGPU)' },
+    ],
+  },
+
+  /** The voices the picker offers before the engine has listed them. */
+  taskVoices: {
+    speech: [
+      { id: 'af_heart', name: 'Heart (Female · Warm)', group: 'Kokoro Voices' },
+      { id: 'af_bella', name: 'Bella (Female · Soft)', group: 'Kokoro Voices' },
+      { id: 'af_nicole', name: 'Nicole (Female · Energetic)', group: 'Kokoro Voices' },
+      { id: 'af_sky', name: 'Sky (Female · Sweet)', group: 'Kokoro Voices' },
+      { id: 'af_sarah', name: 'Sarah (Female · Professional)', group: 'Kokoro Voices' },
+      { id: 'am_adam', name: 'Adam (Male · Natural)', group: 'Kokoro Voices' },
+      { id: 'am_michael', name: 'Michael (Male · Deep)', group: 'Kokoro Voices' },
+    ],
+  },
+
+  /** `voice` is the default `voiceId` for a fresh profile. */
   defaults: {
-    primaryFor: ['speech'],
     voice: 'af_heart',
   },
 

@@ -1,4 +1,6 @@
 export * from './artistry'
+export * from './artistry-registry'
+export * from './artistry-runtime'
 export * from './audio'
 export * from './cors'
 export * from './discord'

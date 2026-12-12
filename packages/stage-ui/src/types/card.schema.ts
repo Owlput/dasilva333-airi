@@ -69,7 +69,9 @@ export const AiriCognitionSchema = looseObject({
   searchEngine: optional(looseObject({
     universeRagEnabled: optional(boolean()),
     rerankerEnabled: optional(boolean()),
-    rerankerProvider: optional(union([literal('laya-local'), literal('typesafe-ai'), literal('openrouter-ai')])),
+    // Any provider id: the catalogue decides which ones can rerank, so a card written
+    // against a provider this build dropped still loads instead of failing validation.
+    rerankerProvider: optional(string()),
     system2EscalationEnabled: optional(boolean()),
     reasoningModel: optional(string()),
     evidenceLimit: optional(number()),

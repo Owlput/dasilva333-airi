@@ -64,9 +64,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
   const speechProviderSettings = useLocalStorageManualReset<Record<string, { deviceId: string, sampleRate: number }>>('settings/hearing/speech-provider-settings', {
     'app-local-audio-speech': { deviceId: 'default', sampleRate: 16000 },
   })
-  const transcriptionProviderSettings = useLocalStorageManualReset<Record<string, { deviceId: string, sampleRate: number }>>('settings/hearing/transcription-provider-settings', {
-    'whisper-local': { deviceId: 'default', sampleRate: 16000 },
-  })
+  const transcriptionProviderSettings = useLocalStorageManualReset<Record<string, { deviceId: string, sampleRate: number }>>('settings/hearing/transcription-provider-settings', {})
 
   // Computed properties
   const availableProvidersMetadata = computed(() => allAudioTranscriptionProvidersMetadata.value)
@@ -103,20 +101,18 @@ export const useHearingStore = defineStore('hearing-store', () => {
   }
 
   const configured = computed(() => {
-    if (!activeTranscriptionProvider.value)
+    const providerId = activeTranscriptionProvider.value
+    if (!providerId)
       return false
 
-    // Web Speech API has a default model, but readiness still requires the provider.
-    if (activeTranscriptionProvider.value === 'browser-web-speech-api') {
-      return true // Web Speech API is ready if provider is selected and available
+    // A browser-native engine has no model to choose, so selecting it is enough.
+    if (getProviderDefinition(providerId)?.requiresModel === false) {
+      return true
     }
 
-    // For OpenAI Compatible providers, check provider config as fallback
-    let hasProviderModel = false
-    if (activeTranscriptionProvider.value === 'openai-compatible-audio-transcription') {
-      const providerConfig = providersStore.getProviderConfig(activeTranscriptionProvider.value)
-      hasProviderModel = !!providerConfig?.model
-    }
+    // A model the provider holds in its own options is as good as one picked here.
+    const providerConfig = providersStore.getProviderConfig(providerId)
+    const hasProviderModel = !!providerConfig?.model
 
     return !!activeTranscriptionModel.value || hasProviderModel
   })
@@ -200,41 +196,20 @@ export const useHearingStore = defineStore('hearing-store', () => {
       throw new Error('File input is required for transcription.')
     }
 
-    if (providerId === 'deepgram-transcription') {
-      const providerConfig = providersStore.getProviderConfig(providerId)
-      let baseUrl = (providerConfig.baseUrl as string) || 'https://api.deepgram.com/v1/'
-
-      if (baseUrl.includes('/openai')) {
-        baseUrl = baseUrl.replace(/\/openai\/?$/, '')
-        if (!baseUrl.endsWith('/'))
-          baseUrl += '/'
-      }
-
-      const res = await fetch(`${baseUrl}listen?model=${model}&smart_format=true`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Token ${providerConfig.apiKey}`,
-          'Content-Type': normalizedInput.file.type || 'audio/webm',
-        },
-        body: await normalizedInput.file.arrayBuffer(),
+    // A vendor whose request shape differs from the shared path does it through its own
+    // definition, so this store never has to know which vendor that is.
+    const transcribeAudio = getProviderDefinition(providerId)?.transcribeAudio
+    if (transcribeAudio) {
+      const result = await transcribeAudio({
+        file: normalizedInput.file,
+        model,
+        config: (providersStore.getProviderConfig(providerId) ?? {}) as Record<string, unknown>,
         signal: options?.providerOptions?.abortSignal as AbortSignal | undefined,
-      })
-
-      if (!res.ok) {
-        throw new Error(`Deepgram API error: ${res.status} ${res.statusText}`)
-      }
-
-      const data = await res.json()
-      const text = data.results?.channels?.[0]?.alternatives?.[0]?.transcript || ''
-
-      console.info('[Hearing Store] Deepgram native response received', {
-        text: text.substring(0, 50),
       })
 
       return {
         mode: 'generate',
-        text,
-        raw: data,
+        ...result,
       } as any
     }
 

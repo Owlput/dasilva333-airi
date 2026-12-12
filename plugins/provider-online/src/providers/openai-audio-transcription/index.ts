@@ -20,6 +20,8 @@ const openaiAudioTranscriptionFields = {
 
 export const providerOpenAIAudioTranscription = defineProvider<OpenAIAudioTranscriptionConfig>({
   id: 'openai-audio-transcription',
+  // The catalog calls this vendor "openai"; the task keeps it apart from the chat provider.
+  vendorAliases: ['openai'],
   name: 'OpenAI',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.openai.title'),
   description: 'Industry Standard - Reliable and widely compatible Whisper API',

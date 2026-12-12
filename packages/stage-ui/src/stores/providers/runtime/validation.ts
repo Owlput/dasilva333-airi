@@ -3,7 +3,10 @@ import type { ComposerTranslation } from 'vue-i18n'
 
 import type { ProviderMetadata, ProviderRuntimeState } from '../types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { toast } from 'vue-sonner'
+
+import { providerProvides } from '../derived'
 
 export interface ProviderValidationDeps {
   providerCredentials: Ref<Record<string, Record<string, unknown>>>
@@ -39,7 +42,9 @@ export function createProviderValidation(deps: ProviderValidationDeps) {
 
   // Configuration validation functions
   async function validateProvider(providerId: string, options: { force?: boolean } = {}): Promise<boolean> {
-    if (providerId === 'virtual-audio-studio' || providerId === 'speech-noop') {
+    // A provider that synthesises nothing has nothing to validate: `speech-noop` answers
+    // with silence and a virtual voice profile names another provider.
+    if (providerProvides(providerId, PROVIDER_SERVICES.silentSpeech) || providerProvides(providerId, PROVIDER_SERVICES.virtualVoiceProfiles)) {
       if (providerRuntimeState.value[providerId]) {
         providerRuntimeState.value[providerId].isConfigured = true
       }
@@ -50,12 +55,12 @@ export function createProviderValidation(deps: ProviderValidationDeps) {
     if (!metadata)
       return false
 
-    if (!providerCredentials.value[providerId] && (metadata.requiresCredentials === false || metadata.deployment === 'local' || providerId === 'browser-web-speech-api')) {
+    if (!providerCredentials.value[providerId] && (metadata.requiresCredentials === false || metadata.deployment === 'local')) {
       providerCredentials.value[providerId] = getDefaultProviderConfig(providerId)
     }
 
     const config = providerCredentials.value[providerId]
-    if (!config && metadata.requiresCredentials !== false && metadata.deployment !== 'local' && providerId !== 'browser-web-speech-api')
+    if (!config && metadata.requiresCredentials !== false && metadata.deployment !== 'local')
       return false
 
     const configString = JSON.stringify(config || {})

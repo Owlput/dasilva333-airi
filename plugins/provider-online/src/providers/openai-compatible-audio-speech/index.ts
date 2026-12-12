@@ -115,6 +115,18 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
 
   fields: openAICompatibleAudioSpeechFields,
 
+  // The OpenAI speech surface answers a streaming synthesis request at this path.
+  speechStreamPath: 'audio/speech',
+
+  /** The voice ids the OpenAI speech surface defines, offered as a starting point. */
+  taskVoices: {
+    speech: ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map(id => ({
+      id,
+      name: id.charAt(0).toUpperCase() + id.slice(1),
+      group: 'OpenAI Voices',
+    })),
+  },
+
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
     return createOpenAI(apiKey, resolveBaseUrl(config))
@@ -181,5 +193,7 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
       supportsSSML: false,
       supportsPitch: false,
     },
+    // The endpoint takes whatever voice string its model knows, which is not listable.
+    acceptsUnlistedVoiceIds: true,
   },
 })

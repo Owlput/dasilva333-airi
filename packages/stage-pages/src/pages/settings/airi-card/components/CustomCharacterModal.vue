@@ -2,6 +2,7 @@
 import type { CustomCharacterEntry } from '@proj-airi/stage-ui/stores/custom-characters'
 
 import { useCustomCharactersStore } from '@proj-airi/stage-ui/stores/custom-characters'
+import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button } from '@proj-airi/ui'
 import {
@@ -66,7 +67,11 @@ async function runTagExtraction() {
   }
 
   isTaggingImage.value = true
-  const providerId = 'blip-local'
+  const providerId = imageCaptioningProviderId()
+  if (!providerId) {
+    toast.error('No image-captioning provider is installed.')
+    return
+  }
   let tempObjectUrl = ''
 
   try {

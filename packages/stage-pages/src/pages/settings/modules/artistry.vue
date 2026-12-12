@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { formatCorsProxyUrl, POLLINATIONS_DEFAULT_MODELS, REPLICATE_IMAGEGEN_PRESETS } from '@proj-airi/stage-shared'
+import { runArtistryJob } from '@proj-airi/stage-shared'
+import { ArtistryDriverSettings } from '@proj-airi/stage-ui/components'
+import { getArtistryDriver, listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
-import { Select } from '@proj-airi/ui/components/form'
+import { useArtistryProviderSettingsStore } from '@proj-airi/stage-ui/stores/modules/artistry-provider-settings'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -13,63 +15,41 @@ import { artistryGenerateHeadless } from '../../../../../../apps/stage-tamagotch
 
 const router = useRouter()
 const artistryStore = useArtistryStore()
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 const backgroundStore = useBackgroundStore()
 const airiCardStore = useAiriCardStore()
 
 const {
   activeProvider,
-  pollinationsApiKey,
-  pollinationsModel,
-  pollinationsWidth,
-  pollinationsHeight,
-  pollinationsCachedModels,
-  nanobananaModel,
-  replicateDefaultModel,
-  replicateAspectRatio,
-  comfyuiActiveWorkflow,
-  comfyuiSavedWorkflows,
+  activeModel,
+  providerOptions,
 } = storeToRefs(artistryStore)
 
 const generateInvoke = useElectronEventaInvoke(artistryGenerateHeadless)
 
 // --- Provider Options ---
-const providers = [
-  {
-    id: 'pollinations',
-    name: 'Pollinations AI',
-    badge: '100% Free / Zero-Config',
-    badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-    description: 'Instant cloud image generation without API keys or accounts.',
-    icon: 'i-solar:magic-stick-3-bold-duotone',
-    configRoute: '/settings/providers/artistry/pollinations',
-  },
-  {
-    id: 'comfyui',
-    name: 'ComfyUI (Local)',
-    badge: 'Local Node',
-    badgeColor: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-    description: 'Execute local workflows via WSL or dedicated ComfyUI server.',
-    icon: 'i-solar:monitor-camera-bold-duotone',
-    configRoute: '/settings/providers/artistry/comfyui',
-  },
-  {
-    id: 'nanobanana',
-    name: 'Nano Banana',
-    badge: 'Google AI Studio',
-    badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-    description: 'Native Google Gemini image preview models.',
-    icon: 'i-solar:gallery-round-bold-duotone',
-    configRoute: '/settings/providers/artistry/nanobanana',
-  },
-  {
-    id: 'replicate',
-    name: 'Replicate.ai',
-    badge: 'Cloud API',
-    badgeColor: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
-    description: 'Cloud inference API with high-resolution LoRAs and Flux.',
-    icon: 'i-solar:cloud-upload-bold-duotone',
-    configRoute: '/settings/providers/artistry/replicate',
-  },
+// The tiles the studio offers: every driver this build ships, described by its own
+// declaration. Nothing here knows which vendors exist.
+const driverTiles = computed(() => listArtistryDrivers().map((driver) => {
+  const settings = artistrySettingsStore.get(driver.id)
+  const required = (driver.fields ?? []).filter(field => field.required)
+  const configured = required.every(field => String(settings[field.key] ?? '').trim().length > 0)
+
+  return {
+    id: driver.id,
+    name: driver.name,
+    badge: configured ? 'Ready' : 'Needs setup',
+    badgeColor: configured
+      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+      : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+    description: driver.description || '',
+    icon: driver.icon || 'i-solar:gallery-round-bold-double',
+    configRoute: `/settings/providers/artistry/${driver.id}`,
+  }
+}))
+
+const providers = computed(() => [
+  ...driverTiles.value,
   {
     id: 'none',
     name: 'None (Disabled)',
@@ -79,79 +59,7 @@ const providers = [
     icon: 'i-solar:forbidden-circle-bold-duotone',
     configRoute: '/settings/modules/artistry',
   },
-]
-
-// --- Pollinations Model List ---
-const isLoadingPollinationsModels = ref(false)
-
-const pollinationsModelOptions = computed(() => {
-  const list = pollinationsCachedModels.value.length > 0
-    ? pollinationsCachedModels.value
-    : POLLINATIONS_DEFAULT_MODELS
-  return list.map(m => ({
-    label: m.id === ''
-      ? 'Free Router (Pollinations Auto)'
-      : (m.price ? `${m.name} (${m.price})` : m.name),
-    value: m.id,
-  }))
-})
-
-async function refreshPollinationsCatalog() {
-  isLoadingPollinationsModels.value = true
-  try {
-    await artistryStore.fetchPollinationsModels(true)
-  }
-  finally {
-    isLoadingPollinationsModels.value = false
-  }
-}
-
-// --- Nano Banana Models ---
-const nanobananaModelOptions = [
-  { label: 'Nano Banana 2 (Gemini 3.1 Flash Image)', value: 'gemini-3.1-flash-image-preview' },
-  { label: 'Nano Banana Pro (Gemini 3 Pro Image)', value: 'gemini-3-pro-image-preview' },
-  { label: 'Nano Banana (Gemini 2.5 Flash Image)', value: 'gemini-2.5-flash-image' },
-]
-
-// --- Replicate Models ---
-const replicateModelOptions = computed(() => {
-  return REPLICATE_IMAGEGEN_PRESETS.map(p => ({
-    label: `${p.label} (${p.cost})`,
-    value: p.id,
-  }))
-})
-
-// --- ComfyUI Workflows ---
-const comfyuiWorkflowOptions = computed(() => {
-  if (!comfyuiSavedWorkflows.value || comfyuiSavedWorkflows.value.length === 0) {
-    return [
-      { label: 'No workflows uploaded (Configure in Settings)', value: '' },
-    ]
-  }
-  return comfyuiSavedWorkflows.value.map(wf => ({
-    label: `${wf.name} (${Object.values(wf.exposedFields || {}).reduce((n, arr) => n + (arr?.length || 0), 0)} exposed fields)`,
-    value: wf.id,
-  }))
-})
-
-// --- Resolution Options ---
-const resolutionOptions = [
-  { label: '1024 × 1024 (Square 1:1)', value: '1024x1024' },
-  { label: '1280 × 720 (Landscape 16:9)', value: '1280x720' },
-  { label: '720 × 1280 (Portrait 9:16)', value: '720x1280' },
-  { label: '512 × 512 (Fast Preview 1:1)', value: '512x512' },
-]
-
-const currentResolution = computed({
-  get: () => `${pollinationsWidth.value}x${pollinationsHeight.value}`,
-  set: (val: string) => {
-    const [w, h] = val.split('x').map(Number)
-    if (w && h) {
-      pollinationsWidth.value = w
-      pollinationsHeight.value = h
-    }
-  },
-})
+])
 
 // --- Playground State ---
 interface GeneratedPreviewItem {
@@ -213,35 +121,53 @@ function applyPresetPrompt(promptText: string) {
   testPrompt.value = promptText
 }
 
-async function fetchDirectPollinations(prompt: string, model: string, width: number, height: number) {
-  const modelParam = model ? `&model=${encodeURIComponent(model)}` : ''
-  const seed = Math.floor(Math.random() * 1000000)
-  const rawUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${width}&height=${height}&seed=${seed}${modelParam}&nologo=true`
-  const url = formatCorsProxyUrl(rawUrl)
+/** The driver behind the current selection, if this build ships one. */
+const activeDriver = computed(() => getArtistryDriver(activeProvider.value))
 
-  const headers: Record<string, string> = {}
-  if (pollinationsApiKey.value) {
-    headers.Authorization = `Bearer ${pollinationsApiKey.value}`
-  }
+/**
+ * Render one picture in the browser through the same declaration the Electron main
+ * process runs. There is no per-vendor branch here and no separate preview path: the
+ * driver decides how its vendor is asked.
+ */
+async function renderInBrowser(providerId: string, prompt: string) {
+  const driver = getArtistryDriver(providerId)
+  if (!driver)
+    throw new Error(`No artistry provider named '${providerId}' is installed.`)
 
-  const response = await fetch(url, { headers })
-  if (!response.ok)
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+  const result = await runArtistryJob(
+    driver.job,
+    {
+      prompt,
+      model: activeModel.value || undefined,
+      options: JSON.parse(JSON.stringify(providerOptions.value ?? {})),
+    },
+    artistrySettingsStore.get(providerId),
+  )
 
-  const arrayBuffer = await response.arrayBuffer()
-  const bytes = new Uint8Array(arrayBuffer)
-  let binary = ''
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i])
-  }
-  const base64 = btoa(binary)
-  const imageUrl = `data:image/jpeg;base64,${base64}`
-  return { imageUrl, base64 }
+  if (!result.ok)
+    throw new Error(result.error)
+
+  const bytes = result.artifact?.base64
+  const url = bytes
+    ? (bytes.startsWith('data:image/') ? bytes : `data:image/png;base64,${bytes}`)
+    : result.artifact?.url
+
+  if (!url)
+    throw new Error('No image output was returned from the generator.')
+
+  return { url, base64: bytes ?? '' }
 }
 
 // --- Live Generation Runner ---
 async function generatePreviewImage() {
-  if (activeProvider.value === 'none') {
+  const selectedProvider = activeProvider.value
+
+  if (!selectedProvider) {
+    generationError.value = 'No artistry provider is selected. Pick one of the providers above to generate.'
+    return
+  }
+
+  if (selectedProvider === 'none') {
     generationError.value = 'Image generation is currently set to None (Disabled). Please select an active provider.'
     return
   }
@@ -267,86 +193,39 @@ async function generatePreviewImage() {
     let resultImageUrl = ''
     let resultBase64 = ''
 
-    const providerId = activeProvider.value
-    let modelId = ''
-    let width = 1024
-    let height = 1024
+    const providerId = selectedProvider
+    const modelId = activeModel.value || ''
 
-    if (providerId === 'pollinations') {
-      modelId = pollinationsModel.value
-      width = pollinationsWidth.value
-      height = pollinationsHeight.value
-    }
-    else if (providerId === 'nanobanana') {
-      modelId = nanobananaModel.value
-    }
-    else if (providerId === 'replicate') {
-      modelId = replicateDefaultModel.value
-    }
-    else if (providerId === 'comfyui') {
-      modelId = comfyuiActiveWorkflow.value
-    }
+    generationStatusLabel.value = `Dispatching to ${activeDriver.value?.name ?? providerId}...`
 
-    generationStatusLabel.value = `Dispatching to ${providerId.toUpperCase()}...`
-
-    // Electron Eventa Dispatch with Renderer Fallback
     if (generateInvoke) {
-      try {
-        const optionsPayload = JSON.parse(JSON.stringify({
-          width,
-          height,
-          aspect_ratio: replicateAspectRatio.value,
-        }))
-        const globalsPayload = JSON.parse(JSON.stringify(artistryStore.artistryGlobals || {}))
+      // The main process runs the driver declaration; the browser path below runs the
+      // very same one, so a preview cannot behave differently from the real thing.
+      const res = await generateInvoke({
+        prompt: testPrompt.value,
+        model: modelId || undefined,
+        provider: providerId,
+        options: JSON.parse(JSON.stringify(providerOptions.value ?? {})),
+        settings: JSON.parse(JSON.stringify(artistrySettingsStore.get(providerId))),
+      })
 
-        const res = await generateInvoke({
-          prompt: testPrompt.value,
-          model: modelId,
-          provider: providerId,
-          options: optionsPayload,
-          globals: globalsPayload,
-        })
+      if (res?.error)
+        throw new Error(res.error)
 
-        if (res?.error) {
-          if (providerId === 'pollinations') {
-            console.warn('[Artistry Studio] Main process threw error, falling back to direct Pollinations fetch:', res.error)
-            const fallbackRes = await fetchDirectPollinations(testPrompt.value, modelId, width, height)
-            resultImageUrl = fallbackRes.imageUrl
-            resultBase64 = fallbackRes.base64
-          }
-          else {
-            throw new Error(res.error)
-          }
-        }
-        else if (res?.base64) {
-          resultBase64 = res.base64
-          resultImageUrl = res.base64.startsWith('data:image/')
-            ? res.base64
-            : `data:image/jpeg;base64,${res.base64}`
-        }
-        else if (res?.imageUrl) {
-          resultImageUrl = res.imageUrl
-        }
+      if (res?.base64) {
+        resultBase64 = res.base64
+        resultImageUrl = res.base64.startsWith('data:image/')
+          ? res.base64
+          : `data:image/png;base64,${res.base64}`
       }
-      catch (ipcErr: any) {
-        if (providerId === 'pollinations') {
-          console.warn('[Artistry Studio] IPC error, falling back to direct Pollinations fetch:', ipcErr)
-          const fallbackRes = await fetchDirectPollinations(testPrompt.value, modelId, width, height)
-          resultImageUrl = fallbackRes.imageUrl
-          resultBase64 = fallbackRes.base64
-        }
-        else {
-          throw ipcErr
-        }
+      else if (res?.imageUrl) {
+        resultImageUrl = res.imageUrl
       }
-    }
-    else if (providerId === 'pollinations') {
-      const fallbackRes = await fetchDirectPollinations(testPrompt.value, modelId, width, height)
-      resultImageUrl = fallbackRes.imageUrl
-      resultBase64 = fallbackRes.base64
     }
     else {
-      throw new Error(`Direct browser testing for '${providerId}' is not supported. Please run inside the AIRI Electron app.`)
+      const rendered = await renderInBrowser(providerId, testPrompt.value)
+      resultImageUrl = rendered.url
+      resultBase64 = rendered.base64
     }
 
     if (!resultImageUrl)
@@ -360,7 +239,7 @@ async function generatePreviewImage() {
       prompt: testPrompt.value,
       provider: providerId,
       model: modelId || 'Auto / Default',
-      dimensions: `${width}×${height}`,
+      dimensions: 'provider default',
       duration,
       timestamp: Date.now(),
     }
@@ -442,9 +321,7 @@ function downloadImage(item: GeneratedPreviewItem) {
 }
 
 onMounted(() => {
-  if (pollinationsCachedModels.value.length === 0) {
-    artistryStore.fetchPollinationsModels()
-  }
+  // Nothing to prefetch: a driver's model list is read on demand from its own settings page.
 })
 </script>
 
@@ -520,89 +397,10 @@ onMounted(() => {
           </div>
 
           <!-- Provider Inline Quick Config -->
-          <!-- Pollinations -->
-          <div v-if="activeProvider === 'pollinations'" class="border-t border-neutral-100 pt-3 space-y-3 dark:border-neutral-800">
-            <div class="w-full flex flex-col gap-1.5">
-              <div class="flex items-center justify-between">
-                <label class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
-                  Pollinations Model
-                </label>
-                <button
-                  type="button"
-                  class="flex items-center gap-1 text-[10px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-                  :disabled="isLoadingPollinationsModels"
-                  @click="refreshPollinationsCatalog"
-                >
-                  <div class="i-solar:refresh-bold-duotone text-xs" :class="{ 'animate-spin': isLoadingPollinationsModels }" />
-                  <span>Refresh</span>
-                </button>
-              </div>
-
-              <Select
-                v-model="pollinationsModel"
-                :options="pollinationsModelOptions"
-                placeholder="Free Router (Pollinations Auto)"
-                class="w-full text-xs"
-              />
-            </div>
-
-            <div class="w-full flex flex-col gap-1.5">
-              <label class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
-                Resolution
-              </label>
-              <Select
-                v-model="currentResolution"
-                :options="resolutionOptions"
-                class="w-full text-xs"
-              />
-            </div>
-          </div>
-
-          <!-- Nano Banana -->
-          <div v-else-if="activeProvider === 'nanobanana'" class="border-t border-neutral-100 pt-3 space-y-3 dark:border-neutral-800">
-            <div class="w-full flex flex-col gap-1.5">
-              <label class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
-                Gemini Model
-              </label>
-              <Select
-                v-model="nanobananaModel"
-                :options="nanobananaModelOptions"
-                class="w-full text-xs"
-              />
-            </div>
-          </div>
-
-          <!-- Replicate -->
-          <div v-else-if="activeProvider === 'replicate'" class="border-t border-neutral-100 pt-3 space-y-3 dark:border-neutral-800">
-            <div class="w-full flex flex-col gap-1.5">
-              <label class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
-                Replicate Model
-              </label>
-              <Select
-                v-model="replicateDefaultModel"
-                :options="replicateModelOptions"
-                class="w-full text-xs"
-              />
-            </div>
-          </div>
-
-          <!-- ComfyUI -->
-          <div v-else-if="activeProvider === 'comfyui'" class="border-t border-neutral-100 pt-3 space-y-3 dark:border-neutral-800">
-            <div class="w-full flex flex-col gap-1.5">
-              <label class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
-                Active Workflow Template
-              </label>
-              <Select
-                v-model="comfyuiActiveWorkflow"
-                :options="comfyuiWorkflowOptions"
-                placeholder="Select a workflow..."
-                class="w-full text-xs"
-              />
-            </div>
-          </div>
-
+          <!-- Quick config: rendered from the active driver's own declaration -->
+          <ArtistryDriverSettings v-if="activeProvider !== 'none'" :driver-id="activeProvider" />
           <!-- Deep Provider Settings Link -->
-          <div v-if="activeProvider !== 'none'" class="border-t border-neutral-100 pt-3 dark:border-neutral-800">
+          <div v-if="activeProvider && activeProvider !== 'none'" class="border-t border-neutral-100 pt-3 dark:border-neutral-800">
             <button
               type="button"
               class="w-full flex items-center justify-between rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-700 font-medium transition-colors dark:bg-neutral-800 hover:bg-neutral-200 dark:text-neutral-200 dark:hover:bg-neutral-700"
@@ -655,12 +453,12 @@ onMounted(() => {
           <!-- Generation Trigger Bar -->
           <div class="mt-3 flex items-center justify-between gap-3">
             <div class="text-[11px] text-neutral-400">
-              Target: <span class="text-neutral-600 font-semibold dark:text-neutral-300">{{ activeProvider.toUpperCase() }}</span>
+              Target: <span class="text-neutral-600 font-semibold dark:text-neutral-300">{{ activeProvider ? activeProvider.toUpperCase() : 'NO PROVIDER SELECTED' }}</span>
             </div>
 
             <button
               type="button"
-              :disabled="isGenerating || activeProvider === 'none'"
+              :disabled="isGenerating || !activeProvider || activeProvider === 'none'"
               class="flex items-center gap-2 rounded-xl bg-primary-500 px-5 py-2.5 text-xs text-white font-bold shadow-sm transition-all active:scale-98 disabled:cursor-not-allowed hover:bg-primary-600 disabled:opacity-50"
               @click="generatePreviewImage"
             >

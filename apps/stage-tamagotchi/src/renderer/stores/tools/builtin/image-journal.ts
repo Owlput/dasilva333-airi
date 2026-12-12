@@ -97,7 +97,7 @@ export async function executeCreateImageJournalEntry(params: {
       model: cardArtistry?.model || globalArtistryConfig.model,
       promptPrefix: cardArtistry?.promptPrefix || globalArtistryConfig.promptPrefix,
       options: cardArtistry?.options || globalArtistryConfig.options,
-      Globals: globalArtistryConfig.Globals,
+      settings: globalArtistryConfig.settings,
     }
 
     const title = params.title || `Generation ${new Date().toLocaleString()}`
@@ -111,7 +111,7 @@ export async function executeCreateImageJournalEntry(params: {
       model: artistryConfig.model as string,
       provider: artistryConfig.provider as string,
       options: JSON.parse(JSON.stringify(artistryConfig.options || {})),
-      globals: JSON.parse(JSON.stringify(artistryConfig.Globals || {})),
+      settings: JSON.parse(JSON.stringify(artistryConfig.settings || {})),
     })
 
     if (artistryResult.error || (!artistryResult.base64 && !artistryResult.imageUrl)) {

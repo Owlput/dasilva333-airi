@@ -211,7 +211,13 @@ export const providerMoondreamLocal = defineProvider<MoondreamConfig>({
 
   fields: moondreamFields,
 
-  defaults: { primaryFor: ['vision'] },
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'moondream',
+
+  /** The one vision-language checkpoint the engine ships. */
+  taskModels: {
+    vision: [{ id: 'Xenova/moondream2', name: 'Moondream2 (1.6B ~700MB)' }],
+  },
 
   /** The weights land in the shared transformers.js scope, keyed by repo id. */
   cache: { store: 'transformers' },

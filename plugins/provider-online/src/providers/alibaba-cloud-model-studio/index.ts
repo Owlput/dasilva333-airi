@@ -87,4 +87,11 @@ export const providerAlibabaCloudModelStudio = defineProvider<AlibabaCloudModelS
   validators: {
     ...createOpenAICompatibleValidators({ checks: [] }),
   },
+
+  capabilities: {
+    // Only the v2 CosyVoice model accepts SSML; v1 does not.
+    speech: {
+      supportsSSML: modelId => modelId === 'cosyvoice-v2',
+    },
+  },
 })

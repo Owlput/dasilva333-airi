@@ -225,6 +225,10 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
   /** Downloaded by the platform bridge; selecting a model prefetches it. */
   provides: [PROVIDER_SERVICES.nativeModelDownload],
 
+  // The weights are not on the device until the user picks a model, so this provider
+  // reads unconfigured before that.
+  requiresActivation: true,
+
   /** CoreML assets, held by the platform rather than a browser cache. */
   cache: { store: 'native' },
 

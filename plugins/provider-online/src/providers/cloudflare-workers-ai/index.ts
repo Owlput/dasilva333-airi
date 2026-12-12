@@ -2,6 +2,7 @@ import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
 import type { ModelInfo } from '../../types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createWorkersAI } from '@xsai-ext/providers/special/create'
 
 import { apiKeyField, providerTextField } from '../../fields'
@@ -23,6 +24,8 @@ const cloudflareWorkersAIFields = {
 
 export const providerCloudflareWorkersAI = defineProvider<CloudflareWorkersAIConfig>({
   id: 'cloudflare-workers-ai',
+  // The catalog calls this vendor "cloudflare".
+  vendorAliases: ['cloudflare'],
   name: 'Cloudflare Workers AI',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.cloudflare-workers-ai.title'),
   description: 'AI on the Edge - 10k free Neurons/day across many models',
@@ -37,6 +40,25 @@ export const providerCloudflareWorkersAI = defineProvider<CloudflareWorkersAICon
   }),
 
   fields: cloudflareWorkersAIFields,
+
+  // The app already holds a Cloudflare account session, so this provider can be configured
+  // from it without the user pasting a key.
+  provides: [PROVIDER_SERVICES.connectedAccount],
+
+  /** The models the vendor offers on its free tier. */
+  taskModels: {
+    consciousness: [
+      { id: '@cf/meta/llama-3.3-70b-instruct', name: 'Meta LLaMA 3.3 70B', description: 'Frontier capability, fast & versatile' },
+      { id: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b', name: 'DeepSeek R1 Distill 32B', description: 'Deep chain-of-thought reasoning' },
+      { id: '@cf/zai-org/glm-4.7-flash', name: 'GLM-4.7 Flash', description: 'Fast thinking & bilingual dialogue' },
+      { id: '@cf/qwen/qwen2.5-7b-instruct', name: 'Qwen 2.5 7B Instruct', description: 'Snappy everyday conversationalist' },
+    ],
+    vision: [
+      { id: '@cf/meta/llama-4-scout-17b-16e-instruct', name: 'Llama 4 Scout 17B (CF)', description: 'Frontier 17B MoE (16 experts). Ultra-fast visual perception & high reasoning depth. 131k context.' },
+      { id: '@cf/mistralai/mistral-small-3.1-24b-instruct', name: 'Mistral Small 3.1 24B (CF)', description: 'Deep conversational wit, high reasoning intelligence & in-character visual banter. 128k context.' },
+      { id: '@cf/qwen/qwen3.8-27b', name: 'Qwen 3.8 27B (CF)', description: 'Alibaba Qwen visual reasoning with step-by-step visual chain-of-thought analysis. 32k context.' },
+    ],
+  },
 
   createProvider(config) {
     const baseAI = createWorkersAI(config.apiKey ?? '', config.accountId ?? '') as any

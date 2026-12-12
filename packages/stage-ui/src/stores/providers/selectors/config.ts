@@ -80,25 +80,23 @@ export function createProvidersConfigSelectors(state: ProvidersConfigSelectorsSt
     if (!metadata)
       return false
 
-    // Local on-device model providers with required weights must be explicitly activated by the user
-    if (providerId === 'apple-core-ai')
+    // A provider whose weights are not on the device yet reads unconfigured until the
+    // user activates a model for it.
+    if (metadata.requiresActivation)
       return !!state.addedProviders.value[providerId]
 
-    // Providers that require no credentials are always configured.
-    // `browser-web-speech-api` is special-cased for upstream parity (its
-    // metadata already flags `requiresCredentials: false`, so this branch is
-    // intentionally redundant — kept for backward compatibility with the
-    // legacy single-slot store call sites that inject `isProviderConfigured`
-    // into raw credential checks elsewhere).
-    if (metadata.requiresCredentials === false || metadata.deployment === 'local' || providerId === 'browser-web-speech-api')
+    // Providers that require no credentials are always configured. A local engine and a
+    // browser-native API both declare `requiresCredentials: false`.
+    if (metadata.requiresCredentials === false || metadata.deployment === 'local')
       return true
 
     const config = state.providerInstanceOptions?.(providerId, instanceId)
       ?? state.providerCredentials.value[providerId]
 
-    // Key inheritance for Google Gemini Audio Speech from Google Gemini chat provider
-    if (providerId === 'google-gemini-audio-speech') {
-      const parentConfig = state.providerCredentials.value['google-generative-ai'] as Record<string, any> | undefined
+    // A provider may run on the key its declared parent holds, when the vendor issues one
+    // key for several APIs.
+    if (metadata.credentialParent) {
+      const parentConfig = state.providerCredentials.value[metadata.credentialParent] as Record<string, any> | undefined
       const parentHasKey = typeof parentConfig?.apiKey === 'string' && parentConfig.apiKey.trim().length > 0
       if (parentHasKey)
         return true

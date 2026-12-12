@@ -8,6 +8,7 @@ import type { UnElevenLabsOptions } from 'unspeech'
 import type { EmotionPayload } from '../../constants/emotions'
 
 import { useElectronWindowResizeStateEvent } from '@proj-airi/electron-vueuse'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createLive2DLipSync } from '@proj-airi/model-driver-lipsync'
 import { wlipsyncProfile } from '@proj-airi/model-driver-lipsync/shared/wlipsync'
 import { alignSpokenSentences, createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
@@ -47,6 +48,8 @@ import { useConsciousnessStore } from '../../stores/modules/consciousness'
 import { useDiscordStore } from '../../stores/modules/discord'
 import { useSpeechStore } from '../../stores/modules/speech'
 import { useProvidersStore } from '../../stores/providers'
+import { getProviderDefinition } from '../../stores/providers/catalog'
+import { providerDeclaring, providerDefaultModel, providerProvides } from '../../stores/providers/derived'
 import { useSettings } from '../../stores/settings'
 import { useSettingsControlStrip } from '../../stores/settings/control-strip'
 import { useSettingsUserProfile } from '../../stores/settings/user-profile'
@@ -206,6 +209,14 @@ const driverHost = useModelDriverHost()
 const driverAdapter = computed(() => driverHost?.adapter.value)
 const speechStore = useSpeechStore()
 const { ssmlEnabled, activeSpeechProvider, activeSpeechModel, activeSpeechVoice, activeSpeechVoiceId, pitch } = storeToRefs(speechStore)
+
+/** The provider that replays a saved voice profile; its definition declares the service. */
+const wrapperProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '')
+
+/** The first voice a provider declares, for a request that arrives without one. */
+function defaultVoiceFor(providerId: string): string {
+  return getProviderDefinition(providerId)?.taskVoices?.speech?.[0]?.id ?? ''
+}
 const { activeProvider: activeChatProvider } = storeToRefs(consciousnessStore)
 const activeCardId = computed(() => activeCard.value?.name ?? 'default')
 const speechRuntimeStore = useSpeechRuntimeStore()
@@ -573,8 +584,8 @@ const autonomousCues = useAutonomousCues({
   actuateEmotion: (rawKey, meta) => {
     debug('[Stage] Autonomous System-1 cue firing (evaporates):', { rawKey, meta })
 
-    // If speech provider is noop (silent / text-only) or playback suppressed, actuate immediately
-    if (activeSpeechProvider.value === 'speech-noop' || isPlaybackSuppressed.value) {
+    // A silent provider (or suppressed playback) has no audio to wait for.
+    if (providerProvides(activeSpeechProvider.value, PROVIDER_SERVICES.silentSpeech) || isPlaybackSuppressed.value) {
       emitAutonomousSpecialToken(rawKey, meta?.intensity)
       return
     }
@@ -863,7 +874,7 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
     }
   }
 
-  if (provider === 'virtual-audio-studio' && voice) {
+  if (provider === wrapperProviderId.value && voice) {
     const profile = speechStore.savedVoiceProfiles.find(p => p.id === voice.id || p.name === voice.id)
     if (profile) {
       const effectsResult = applyVoiceProfileEffects(audioContext, source, profile.effects)
@@ -871,8 +882,8 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
       effectsCleanup = effectsResult.cleanup
     }
   }
-  else if (provider === 'kokoro-local') {
-    // Apply pitch & rate adjustments via playbackRate for Kokoro Local
+  else if (providerProvides(provider, PROVIDER_SERVICES.playbackRatePitch)) {
+    // The engine takes no pitch parameter, so playback speed carries the pitch change.
     const pitchFactor = 1 + (pitchVal / 100) * 0.5
     const speedFactor = rateVal || 1.0
     source.playbackRate.value = speedFactor * pitchFactor
@@ -1059,7 +1070,7 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
   if (targetVoice?.id !== voiceId || targetVoice?.provider !== targetProviderId)
     targetVoice = undefined
 
-  if (targetProviderId === 'virtual-audio-studio') {
+  if (targetProviderId === wrapperProviderId.value) {
     let profile = speechStore.savedVoiceProfiles.find(p => p.id === voiceId || p.name === voiceId)
     if (!profile && activeCard.value?.extensions?.airi?.voice_profiles) {
       const cardProfile = activeCard.value.extensions.airi.voice_profiles.find((p: any) => p.id === voiceId || p.name === voiceId)
@@ -1070,7 +1081,7 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
       }
     }
 
-    if (profile && profile.baseProvider && profile.baseProvider !== 'virtual-audio-studio' && profile.baseProvider !== 'speech-noop' && profile.baseVoice) {
+    if (profile && profile.baseProvider && !providerProvides(profile.baseProvider, PROVIDER_SERVICES.virtualVoiceProfiles) && !providerProvides(profile.baseProvider, PROVIDER_SERVICES.silentSpeech) && profile.baseVoice) {
       profileId = profile.id
       targetProviderId = profile.baseProvider
       targetModel = profile.baseModel || (providersStore.getProviderConfig(profile.baseProvider)?.model as string) || ''
@@ -1101,18 +1112,13 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
   if (!provider)
     throw new Error(`Speech provider "${targetProviderId}" is not available for pacing synthesis`)
 
-  let model = targetModel || (targetProviderConfig?.model as string) || ''
-  voiceId = voiceId || targetVoice?.id || (targetProviderConfig?.voice as string) || 'alloy'
-
-  if (targetProviderId === 'openai-compatible-audio-speech') {
-    model = model || (targetProviderConfig?.model as string) || 'tts-1'
-    voiceId = voiceId || 'alloy'
-  }
+  const model = targetModel || (targetProviderConfig?.model as string) || providerDefaultModel(targetProviderId)
+  voiceId = voiceId || targetVoice?.id || (targetProviderConfig?.voice as string) || defaultVoiceFor(targetProviderId)
 
   if (signal.aborted)
     throw new Error('Pacing synthesis aborted')
 
-  const transformedText = speechStore.transformTextForSpeech(text, profileId ? 'virtual-audio-studio' : targetProviderId, profileId)
+  const transformedText = speechStore.transformTextForSpeech(text, profileId ? wrapperProviderId.value : targetProviderId, profileId)
   if (!transformedText.trim())
     throw new Error('Pacing text is empty after speech transformation')
   targetVoice ??= { id: voiceId, name: voiceId, provider: targetProviderId, languages: [{ code: speechStore.selectedLanguage || 'en-US', title: '' }] }
@@ -1196,7 +1202,7 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
     }
   }
 
-  if (activeSpeechProvider.value === 'speech-noop')
+  if (providerProvides(activeSpeechProvider.value, PROVIDER_SERVICES.silentSpeech))
     return null
 
   if (!activeSpeechProvider.value)
@@ -1238,11 +1244,11 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
       const userProfileStore = useSettingsUserProfile()
       const userVoiceId = userProfileStore.voiceProfileId
       if (userVoiceId) {
-        targetProviderId = 'virtual-audio-studio'
+        targetProviderId = wrapperProviderId.value
         targetVoice = {
           id: userVoiceId,
           name: userVoiceId,
-          provider: 'virtual-audio-studio',
+          provider: wrapperProviderId.value,
           languages: [{ code: 'en', title: 'English' }],
         }
       }
@@ -1251,7 +1257,7 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
 
   let profileId: string | undefined
 
-  if (targetProviderId === 'virtual-audio-studio' && targetVoice) {
+  if (targetProviderId === wrapperProviderId.value && targetVoice) {
     let profile = speechStore.savedVoiceProfiles.find(p => p.id === targetVoice?.id || p.name === targetVoice?.id)
     if (!profile && activeCard.value?.extensions?.airi?.voice_profiles) {
       const cardProfile = activeCard.value.extensions.airi.voice_profiles.find((p: any) => p.id === targetVoice?.id || p.name === targetVoice?.id)
@@ -1301,8 +1307,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
   let model = targetModel || (targetProviderId ? (providersStore.getProviderConfig(targetProviderId)?.model as string) : '') || ''
   let voice = targetVoice
 
-  if (targetProviderId === 'openai-compatible-audio-speech') {
-    model = model || targetProviderConfig?.model as string || 'tts-1'
+  // A provider that takes any voice name also names its own model and voice here.
+  if (targetProviderId && getProviderDefinition(targetProviderId)?.capabilities?.acceptsUnlistedVoiceIds) {
+    model = model || (targetProviderConfig?.model as string) || providerDefaultModel(targetProviderId, 'text-to-speech')
 
     if (!voice) {
       if (targetProviderConfig?.voice) {
@@ -1335,7 +1342,7 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
   if (!model || !voice)
     return null
 
-  const transformedText = speechStore.transformTextForSpeech(request.text, profileId ? 'virtual-audio-studio' : targetProviderId, profileId)
+  const transformedText = speechStore.transformTextForSpeech(request.text, profileId ? wrapperProviderId.value : targetProviderId, profileId)
 
   if (!transformedText.trim())
     return null
@@ -1383,7 +1390,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
  * local airi-audio-server exposing OpenAI-style `stream_format: "sse"`.
  */
 function resolveStreamingSpeechEndpoint(): { url: string, apiKey: string, model: string } | null {
-  if (activeSpeechProvider.value !== 'chatterbox' && activeSpeechProvider.value !== 'airi-audio-server' && activeSpeechProvider.value !== 'openai-compatible-audio-speech')
+  // A provider that declares a streaming path has one; the app does not decide by name.
+  const streamPath = getProviderDefinition(activeSpeechProvider.value)?.speechStreamPath
+  if (!streamPath)
     return null
 
   const config = providersStore.getProviderConfig(activeSpeechProvider.value) as Record<string, any>
@@ -1393,9 +1402,9 @@ function resolveStreamingSpeechEndpoint(): { url: string, apiKey: string, model:
 
   const baseUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`
   return {
-    url: `${baseUrl}audio/speech`,
+    url: `${baseUrl}${streamPath}`,
     apiKey: typeof config?.apiKey === 'string' ? config.apiKey.trim() : '',
-    model: (activeSpeechModel.value as string) || (config?.model as string) || 'tts-1',
+    model: (activeSpeechModel.value as string) || (config?.model as string) || providerDefaultModel(activeSpeechProvider.value),
   }
 }
 

@@ -2,6 +2,8 @@
 import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import { formatBytes } from '@proj-airi/inference-sdk/cache-utils'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
 import { Progress } from '@proj-airi/ui'
 import { Select } from '@proj-airi/ui/components/form'
 import { computed, onMounted, ref } from 'vue'
@@ -11,14 +13,9 @@ const props = defineProps<{
   defaultConsciousnessModelPlaceholder: string
 }>()
 
-/** The INT8 checkpoint the reranker runs unless a page selects FP16. */
-const LAYA_INT8_MODEL_ID = 'tozp/laya-onnx'
-
-export type RerankerProviderId = 'laya-local' | 'typesafe-ai' | 'openrouter-ai' | 'laya' | 'typesafe_jev' | 'openrouter'
-
 const universeRagGroundingEnabled = defineModel<boolean>('universeRagGroundingEnabled', { default: true })
 const precisionRerankerEnabled = defineModel<boolean>('precisionRerankerEnabled', { default: true })
-const selectedRerankerProvider = defineModel<RerankerProviderId>('selectedRerankerProvider', { default: 'laya-local' })
+const selectedRerankerProvider = defineModel<string>('selectedRerankerProvider', { default: '' })
 const system2EscalationEnabled = defineModel<boolean>('system2EscalationEnabled', { default: true })
 const deepMemoryReasoningModel = defineModel<string>('deepMemoryReasoningModel', { default: 'inherit' })
 const evidenceLimit = defineModel<number>('evidenceLimit', { default: 4 })
@@ -27,70 +24,91 @@ const turn1AnaphoraEnabled = defineModel<boolean>('turn1AnaphoraEnabled', { defa
 const timelineDatePriorityEnabled = defineModel<boolean>('timelineDatePriorityEnabled', { default: true })
 
 const providersStore = useProvidersStore()
-const isLayaCached = ref(false)
-const layaCacheSize = ref(0)
-const isDownloadingLaya = ref(false)
-const layaProgress = ref(0)
-const layaDownloadError = ref('')
+const isRerankerCached = ref(false)
+const rerankerCacheSize = ref(0)
+const isDownloadingReranker = ref(false)
+const rerankerProgress = ref(0)
+const rerankerDownloadError = ref('')
 
-const isTypeSafeConfigured = computed(() => Boolean(providersStore.configuredProviders['typesafe-ai']))
-const isOpenRouterConfigured = computed(() => Boolean(providersStore.configuredProviders['openrouter-ai']))
+/** The providers that can rank: those declaring the System-1 task. */
+const rerankerProviders = computed(() => (providersStore.allProvidersMetadata || [])
+  .filter(provider => getProviderDefinition(provider.id)?.tasks?.includes('system1')))
 
-const activeReranker = computed<'laya-local' | 'typesafe-ai' | 'openrouter-ai'>({
-  get() {
-    if (selectedRerankerProvider.value === 'laya' || selectedRerankerProvider.value === 'laya-local')
-      return 'laya-local'
-    if (selectedRerankerProvider.value === 'typesafe_jev' || selectedRerankerProvider.value === 'typesafe-ai')
-      return 'typesafe-ai'
-    return 'openrouter-ai'
-  },
-  set(val) {
-    selectedRerankerProvider.value = val
-  },
-})
+// The panel shows one on-device engine and up to two remote ones, in catalogue order.
+const onDeviceRerankers = computed(() => rerankerProviders.value.filter(provider => provider.deployment === 'local'))
+const remoteRerankers = computed(() => rerankerProviders.value.filter(provider => provider.deployment !== 'local'))
+const localReranker = computed(() => onDeviceRerankers.value[0])
+const primaryRemoteReranker = computed(() => remoteRerankers.value[0])
+const secondaryRemoteReranker = computed(() => remoteRerankers.value[1])
 
-async function checkLayaCache() {
+function selectReranker(providerId: string | undefined) {
+  selectedRerankerProvider.value = providerId ?? ''
+  void checkRerankerCache()
+}
+
+/** The checkpoint a reranker runs unless a page selects another: the first one it declares. */
+const selectedRerankerModel = computed(() =>
+  providerDefaultModel(selectedRerankerProvider.value, 'system1'),
+)
+
+/** Whether this provider keeps its weights in a scope the app can check and fill. */
+const rerankerStoreId = computed(() => getProviderDefinition(selectedRerankerProvider.value)?.cache?.store)
+
+async function checkRerankerCache() {
+  const storeId = rerankerStoreId.value
+  if (!storeId || !selectedRerankerModel.value) {
+    isRerankerCached.value = false
+    rerankerCacheSize.value = 0
+    return
+  }
   try {
-    const store = getModelStore('laya')
-    isLayaCached.value = await store?.has(LAYA_INT8_MODEL_ID) ?? false
-    layaCacheSize.value = await store?.measure() ?? 0
+    const store = getModelStore(storeId)
+    isRerankerCached.value = await store?.has(selectedRerankerModel.value) ?? false
+    rerankerCacheSize.value = await store?.measure() ?? 0
   }
   catch (e) {
     console.warn('[CognitionSubTabMemory] Cache check error:', e)
   }
 }
 
-async function handleDownloadLaya() {
-  if (isDownloadingLaya.value)
+async function handleDownloadReranker() {
+  if (isDownloadingReranker.value)
     return
 
-  isDownloadingLaya.value = true
-  layaProgress.value = 0
-  layaDownloadError.value = ''
+  const storeId = rerankerStoreId.value
+  const modelId = selectedRerankerModel.value
+  if (!storeId || !modelId) {
+    rerankerDownloadError.value = 'This provider does not declare downloadable weights.'
+    return
+  }
+
+  isDownloadingReranker.value = true
+  rerankerProgress.value = 0
+  rerankerDownloadError.value = ''
 
   try {
-    const store = getModelStore('laya')
+    const store = getModelStore(storeId)
     if (!store?.download)
-      throw new TypeError('This host did not register a Laya model store.')
-    await store.download(LAYA_INT8_MODEL_ID, {
+      throw new TypeError(`This host did not register the "${storeId}" model store.`)
+    await store.download(modelId, {
       onProgress: (p) => {
-        layaProgress.value = p.percentage
+        rerankerProgress.value = p.percentage
       },
     })
-    await checkLayaCache()
-    providersStore.forceProviderConfigured('laya-local')
+    await checkRerankerCache()
+    providersStore.forceProviderConfigured(selectedRerankerProvider.value)
   }
   catch (err: any) {
-    console.error('[CognitionSubTabMemory] Failed to download Laya:', err)
-    layaDownloadError.value = err?.message || 'Download failed'
+    console.error('[CognitionSubTabMemory] Failed to download reranker weights:', err)
+    rerankerDownloadError.value = err?.message || 'Download failed'
   }
   finally {
-    isDownloadingLaya.value = false
+    isDownloadingReranker.value = false
   }
 }
 
 onMounted(() => {
-  checkLayaCache()
+  checkRerankerCache()
 })
 
 const deepMemoryModelOptions = computed(() => [
@@ -160,36 +178,37 @@ const deepMemoryModelOptions = computed(() => [
               Select Precision Reranking Engine:
             </span>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <!-- Provider 1: Local Laya (ONNX) -->
+              <!-- On-device engine -->
               <button
+                v-if="localReranker"
                 type="button"
                 :class="[
                   'flex flex-col items-start gap-2 rounded-xl border p-3.5 text-left transition-all duration-150',
-                  activeReranker === 'laya-local'
+                  selectedRerankerProvider === localReranker.id
                     ? 'border-primary-500 bg-primary-50/40 text-primary-900 shadow-sm dark:bg-primary-950/30 dark:text-primary-200'
                     : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300',
                 ]"
-                @click="activeReranker = 'laya-local'"
+                @click="selectReranker(localReranker.id)"
               >
                 <div class="w-full flex items-center justify-between">
                   <div class="flex items-center gap-1.5 text-xs font-semibold">
                     <span class="i-solar:laptop-bold-duotone text-primary-500" />
-                    <span>Local Laya</span>
+                    <span>{{ localReranker.localizedName || localReranker.name }}</span>
                   </div>
                   <span class="rounded bg-emerald-500/10 px-1.5 py-0.2 text-[9px] text-emerald-600 font-bold font-mono dark:text-emerald-400">100% PRIVATE</span>
                 </div>
                 <p class="text-[10px] text-neutral-500 leading-snug dark:text-neutral-400">
-                  High-speed on-device ModernBERT ONNX model running locally via WebGPU/WASM.
+                  {{ localReranker.localizedDescription || localReranker.description }}
                 </p>
 
                 <!-- Dynamic Cache / Download Status Area -->
                 <div class="mt-auto w-full border-t border-neutral-100 pt-2 dark:border-neutral-800">
                   <span
-                    v-if="isLayaCached"
+                    v-if="isRerankerCached"
                     class="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-600 font-medium dark:text-emerald-400"
                   >
                     <span class="i-solar:check-circle-bold text-emerald-500" />
-                    Ready Offline ({{ formatBytes(layaCacheSize) }})
+                    Ready Offline ({{ formatBytes(rerankerCacheSize) }})
                   </span>
 
                   <div v-else class="flex flex-col gap-1.5">
@@ -201,48 +220,49 @@ const deepMemoryModelOptions = computed(() => [
                       <button
                         type="button"
                         class="inline-flex items-center gap-1 rounded bg-primary-600 px-2 py-0.5 text-[10px] text-white font-medium hover:bg-primary-700 disabled:opacity-50"
-                        :disabled="isDownloadingLaya"
-                        @click.stop="handleDownloadLaya"
+                        :disabled="isDownloadingReranker"
+                        @click.stop="handleDownloadReranker"
                       >
-                        <span v-if="isDownloadingLaya" class="i-solar:restart-bold animate-spin text-[10px]" />
+                        <span v-if="isDownloadingReranker" class="i-solar:restart-bold animate-spin text-[10px]" />
                         <span v-else class="i-solar:download-square-bold text-[10px]" />
-                        <span>{{ isDownloadingLaya ? `${layaProgress}%` : 'Download Weights' }}</span>
+                        <span>{{ isDownloadingReranker ? `${rerankerProgress}%` : 'Download Weights' }}</span>
                       </button>
                     </div>
-                    <Progress v-if="isDownloadingLaya" :progress="layaProgress" class="h-1.5" />
-                    <span v-if="layaDownloadError" class="text-[9px] text-red-500">
-                      {{ layaDownloadError }}
+                    <Progress v-if="isDownloadingReranker" :progress="rerankerProgress" class="h-1.5" />
+                    <span v-if="rerankerDownloadError" class="text-[9px] text-red-500">
+                      {{ rerankerDownloadError }}
                     </span>
                   </div>
                 </div>
               </button>
 
-              <!-- Provider 2: TypeSafe Jev (Cloud) -->
+              <!-- First remote provider -->
               <button
+                v-if="primaryRemoteReranker"
                 type="button"
                 :class="[
                   'flex flex-col items-start gap-2 rounded-xl border p-3.5 text-left transition-all duration-150',
-                  activeReranker === 'typesafe-ai'
+                  selectedRerankerProvider === primaryRemoteReranker.id
                     ? 'border-primary-500 bg-primary-50/40 text-primary-900 shadow-sm dark:bg-primary-950/30 dark:text-primary-200'
                     : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300',
                 ]"
-                @click="activeReranker = 'typesafe-ai'"
+                @click="selectReranker(primaryRemoteReranker.id)"
               >
                 <div class="w-full flex items-center justify-between">
                   <div class="flex items-center gap-1.5 text-xs font-semibold">
                     <span class="i-solar:bolt-bold-duotone text-amber-500" />
-                    <span>TypeSafe Jev</span>
+                    <span>{{ primaryRemoteReranker.localizedName || primaryRemoteReranker.name }}</span>
                   </div>
-                  <span class="rounded bg-amber-500/10 px-1.5 py-0.2 text-[9px] text-amber-600 font-bold font-mono dark:text-amber-400">FAST CLOUD</span>
+                  <span class="rounded bg-amber-500/10 px-1.5 py-0.2 text-[9px] text-amber-600 font-bold font-mono dark:text-amber-400">CLOUD</span>
                 </div>
                 <p class="text-[10px] text-neutral-500 leading-snug dark:text-neutral-400">
-                  High-speed decision classifier via REST API endpoint (~440ms p50).
+                  {{ primaryRemoteReranker.localizedDescription || primaryRemoteReranker.description }}
                 </p>
 
-                <!-- Dynamic TypeSafe AI Configured Status -->
+                <!-- Configured status -->
                 <div class="mt-auto w-full border-t border-neutral-100 pt-2 dark:border-neutral-800">
                   <span
-                    v-if="isTypeSafeConfigured"
+                    v-if="providersStore.configuredProviders[primaryRemoteReranker.id]"
                     class="inline-flex items-center gap-1 rounded bg-neutral-100 px-2 py-1 text-[10px] text-neutral-700 font-medium dark:bg-neutral-800 dark:text-neutral-200"
                   >
                     <span class="i-solar:key-minimalistic-bold text-amber-500" />
@@ -250,7 +270,7 @@ const deepMemoryModelOptions = computed(() => [
                   </span>
                   <router-link
                     v-else
-                    to="/settings/providers/system1/typesafe-ai"
+                    :to="`/settings/providers/system1/${primaryRemoteReranker.id}`"
                     class="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-1 text-[10px] text-amber-600 font-medium dark:text-amber-400 hover:underline"
                     @click.stop
                   >
@@ -260,32 +280,33 @@ const deepMemoryModelOptions = computed(() => [
                 </div>
               </button>
 
-              <!-- Provider 3: OpenRouter (Cloud) -->
+              <!-- Second remote provider -->
               <button
+                v-if="secondaryRemoteReranker"
                 type="button"
                 :class="[
                   'flex flex-col items-start gap-2 rounded-xl border p-3.5 text-left transition-all duration-150',
-                  activeReranker === 'openrouter-ai'
+                  selectedRerankerProvider === secondaryRemoteReranker.id
                     ? 'border-primary-500 bg-primary-50/40 text-primary-900 shadow-sm dark:bg-primary-950/30 dark:text-primary-200'
                     : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300',
                 ]"
-                @click="activeReranker = 'openrouter-ai'"
+                @click="selectReranker(secondaryRemoteReranker.id)"
               >
                 <div class="w-full flex items-center justify-between">
                   <div class="flex items-center gap-1.5 text-xs font-semibold">
                     <span class="i-solar:cloud-bold-duotone text-indigo-500" />
-                    <span>OpenRouter</span>
+                    <span>{{ secondaryRemoteReranker.localizedName || secondaryRemoteReranker.name }}</span>
                   </div>
                   <span class="rounded bg-indigo-500/10 px-1.5 py-0.2 text-[9px] text-indigo-600 font-bold font-mono dark:text-indigo-400">UNIVERSAL</span>
                 </div>
                 <p class="text-[10px] text-neutral-500 leading-snug dark:text-neutral-400">
-                  Universal cloud gateway connecting to any hosted cross-encoder model.
+                  {{ secondaryRemoteReranker.localizedDescription || secondaryRemoteReranker.description }}
                 </p>
 
-                <!-- Dynamic OpenRouter Configured Status -->
+                <!-- Configured status -->
                 <div class="mt-auto w-full border-t border-neutral-100 pt-2 dark:border-neutral-800">
                   <span
-                    v-if="isOpenRouterConfigured"
+                    v-if="providersStore.configuredProviders[secondaryRemoteReranker.id]"
                     class="inline-flex items-center gap-1 rounded bg-neutral-100 px-2 py-1 text-[10px] text-neutral-700 font-medium dark:bg-neutral-800 dark:text-neutral-200"
                   >
                     <span class="i-solar:shield-check-bold text-indigo-500" />
@@ -293,7 +314,7 @@ const deepMemoryModelOptions = computed(() => [
                   </span>
                   <router-link
                     v-else
-                    to="/settings/providers/openrouter-ai"
+                    :to="`/settings/providers/system1/${secondaryRemoteReranker.id}`"
                     class="inline-flex items-center gap-1 rounded bg-indigo-500/10 px-2 py-1 text-[10px] text-indigo-600 font-medium dark:text-indigo-400 hover:underline"
                     @click.stop
                   >

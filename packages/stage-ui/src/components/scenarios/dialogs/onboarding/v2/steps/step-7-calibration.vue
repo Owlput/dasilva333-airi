@@ -238,13 +238,13 @@ const compiledCardPayload = computed(() => {
           modules: {
             displayModelId: draft.vessel.displayModelId || 'preset-live2d-2',
             consciousness: {
-              provider: draft.consciousness.provider || 'openai',
-              model: draft.consciousness.model || 'gpt-4o',
+              provider: draft.consciousness.provider || '',
+              model: draft.consciousness.model || '',
             },
             speech: {
-              provider: draft.speech.provider || 'pocket-tts-local',
-              model: draft.speech.model || 'english_2026-04',
-              voice_id: draft.speech.voiceId || 'anna',
+              provider: draft.speech.provider || '',
+              model: draft.speech.model || '',
+              voice_id: draft.speech.voiceId || '',
             },
           },
         },
@@ -283,8 +283,8 @@ async function handleFinish() {
     if (draft.userProfile.voiceProfileId) {
       try {
         const rawVoice = draft.userProfile.voiceProfileId
-        const baseProvider = draft.speech.provider || 'pocket-tts-local'
-        const baseModel = draft.speech.model || 'english_2026-04'
+        const baseProvider = draft.speech.provider || ''
+        const baseModel = draft.speech.model || ''
         const userVoiceRate = draft.userProfile.rate ?? 1.0
         const userVoicePitch = draft.userProfile.pitch ?? 1.0
         const userNameStr = draft.userProfile.name || 'User'
@@ -332,9 +332,9 @@ async function handleFinish() {
     let charProfileId = 'anna'
     try {
       const charName = resolvedPersona.value.name || 'Companion'
-      const charRawVoice = draft.speech.voiceId || 'anna'
-      const charBaseProvider = draft.speech.provider || 'pocket-tts-local'
-      const charBaseModel = draft.speech.model || 'english_2026-04'
+      const charRawVoice = draft.speech.voiceId || ''
+      const charBaseProvider = draft.speech.provider || ''
+      const charBaseModel = draft.speech.model || ''
       charProfileId = `voice_profile_${charName.toLowerCase().replace(/\s+/g, '_')}`
 
       const charVoiceProfile = {

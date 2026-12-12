@@ -19,7 +19,8 @@ import { computed } from 'vue'
 export type OnboardingPersonaSource = 'preset' | 'import'
 
 export interface OnboardingV2DraftState {
-  consciousness: { provider?: string, model?: string, engine?: 'web-llm' | 'cloud' }
+  /** The engine a provider runs on: its own declaration, or `cloud` for a remote one. */
+  consciousness: { provider?: string, model?: string, engine?: string }
   hearing: { provider?: string, model?: string }
   speech: { provider?: string, model?: string, voiceId?: string }
   persona: { cardId?: string, source?: OnboardingPersonaSource, importedCardDraft?: Card | ccv3.CharacterCardV3 }

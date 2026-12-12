@@ -3,6 +3,8 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+
 import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 import { isUrl, normalizeProviderBaseUrl, toProviderRootBaseUrl, toV1SpeechBaseUrl } from './helpers'
@@ -102,6 +104,15 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
   }),
 
   fields: airiAudioServerFields,
+
+  // The server normalises text itself, so the app sends the text as written.
+  provides: [PROVIDER_SERVICES.ownTextPreprocessing],
+
+  // The server answers a streaming synthesis request at this path under its base URL.
+  speechStreamPath: 'audio/speech',
+
+  /** The server keeps the cloned voices; the app uploads the reference clip to it. */
+  voiceClone: { viaServer: true },
 
   // Synthesis keeps the prefix the user configured — the server's OpenAI-shaped route is
   // `/audio/speech`, appended by xsai — while the discovery probes need the explicit `/v1/` root.

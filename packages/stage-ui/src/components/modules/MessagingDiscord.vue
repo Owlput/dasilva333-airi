@@ -76,8 +76,8 @@ const deployNewSessionName = ref('Cloud Relay Session')
 
 // Step 2: Review & Inspect Details Modal State
 const inspectModalOpen = ref(false)
-const selectedConsciousnessProvider = ref(consciousnessStore.activeProvider || 'openai')
-const selectedConsciousnessModel = ref(consciousnessStore.activeModel || 'gpt-4o-mini')
+const selectedConsciousnessProvider = ref(consciousnessStore.activeProvider || '')
+const selectedConsciousnessModel = ref(consciousnessStore.activeModel || '')
 const selectedHistoryDepth = ref<'prompt' | '10' | '50' | 'all'>('prompt')
 const showSystemPromptPreview = ref(false)
 

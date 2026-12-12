@@ -25,6 +25,22 @@ export const providerSpeechNoop = defineProvider<SpeechNoopConfig>({
 
   fields: speechNoopFields,
 
+  /** Silence needs no configuration, so it leads the speech picker. */
+  business: () => ({
+    pricing: 'free',
+    deployment: 'local',
+    beginnerRecommended: true,
+  }),
+
+  /** A silent provider has one entry, and it names nothing. */
+  taskModels: {
+    speech: [{ id: '', name: 'Mute / Silent' }],
+  },
+
+  taskVoices: {
+    speech: [{ id: '', name: 'Mute / Silent', group: 'Mute' }],
+  },
+
   provides: [PROVIDER_SERVICES.silentSpeech],
 
   createProvider() {

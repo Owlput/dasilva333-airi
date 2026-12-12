@@ -9,6 +9,8 @@ import { useLLM } from '../../../../../../stores/llm'
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
+import { providerDefaultModel } from '../../../../../../stores/providers/derived'
 import { DEFAULT_PACING_FILLERS } from '../../../../../../types/pacing'
 import { resolvePersona } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
@@ -164,15 +166,15 @@ const prewarmSuccessCount = ref<number | null>(null)
 const showPrewarmPrompt = ref(false)
 
 const ttsVoiceLabel = computed(() => {
-  const provider = draftStore.state.ttsProvider || 'pocket-tts-local'
-  const voiceId = draftStore.state.ttsVoiceId || 'anna'
-  return `${voiceId} · ${provider}`
+  const provider = draftStore.state.ttsProvider || ''
+  const voiceId = draftStore.state.ttsVoiceId || ''
+  return provider ? `${voiceId} · ${provider}` : 'Not configured'
 })
 
 onMounted(async () => {
-  const ttsProvider = draftStore.state.ttsProvider || 'pocket-tts-local'
-  const ttsModel = draftStore.state.ttsModel || 'english_2026-04'
-  const ttsVoiceId = draftStore.state.ttsVoiceId || 'anna'
+  const ttsProvider = draftStore.state.ttsProvider || ''
+  const ttsModel = draftStore.state.ttsModel || providerDefaultModel(ttsProvider, 'text-to-speech')
+  const ttsVoiceId = draftStore.state.ttsVoiceId || getProviderDefinition(ttsProvider)?.taskVoices?.speech?.[0]?.id || ''
   const ttsRate = draftStore.state.ttsRate ?? 1.0
   const ttsPitch = draftStore.state.ttsPitch ?? 1.0
 
@@ -422,9 +424,9 @@ async function handlePrewarmAudioCache() {
   if (isPrewarming.value)
     return
 
-  const ttsProvider = draftStore.state.ttsProvider || 'pocket-tts-local'
-  const ttsModel = draftStore.state.ttsModel || 'english_2026-04'
-  const ttsVoiceId = draftStore.state.ttsVoiceId || 'anna'
+  const ttsProvider = draftStore.state.ttsProvider || ''
+  const ttsModel = draftStore.state.ttsModel || providerDefaultModel(ttsProvider, 'text-to-speech')
+  const ttsVoiceId = draftStore.state.ttsVoiceId || getProviderDefinition(ttsProvider)?.taskVoices?.speech?.[0]?.id || ''
   const ttsRate = draftStore.state.ttsRate ?? 1.0
   const ttsPitch = draftStore.state.ttsPitch ?? 1.0
 

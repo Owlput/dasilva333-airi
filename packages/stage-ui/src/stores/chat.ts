@@ -1482,9 +1482,6 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
             try {
               const firstHopConfig = providersStore.getProviderConfig(firstHopProviderId)
               const headers = { ...(firstHopConfig?.headers as Record<string, string> | undefined) }
-              if (firstHopProviderId === 'opencode-go' && sessionId && !headers['x-opencode-session']) {
-                headers['x-opencode-session'] = sessionId
-              }
 
               if (processorMode === 'local_nan0' || processorMode === 'nan0') {
                 const nan0Store = useNan0Store()
@@ -1644,9 +1641,6 @@ Format your output as a raw thought log.`
         await hooks.emitBeforeSendHooks(sendingMessage, streamingMessageContext)
 
         const headers = { ...(effectiveConfig?.headers as Record<string, string> | undefined) }
-        if (effectiveProviderId === 'opencode-go' && sessionId && !headers['x-opencode-session']) {
-          headers['x-opencode-session'] = sessionId
-        }
         const generationConfig = activeCard.value?.extensions?.airi?.generation
         const generationKnown = generationConfig?.enabled ? generationConfig.known : undefined
         const abortController = new AbortController()

@@ -5,6 +5,7 @@ import { useChatStreamStore } from '@proj-airi/stage-ui/stores/chat/stream-store
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
@@ -112,11 +113,15 @@ const isCheckingServer = ref(false)
 const serverStatus = ref<'checking' | 'online' | 'offline'>('checking')
 const serverStatusMessage = ref('Connecting to AIRI Audio Server...')
 const serverBaseUrl = computed(() => {
-  const custom = (providersStore.providers['airi-audio-server']?.baseUrl as string)?.trim()
+  // The local server that answers streaming speech, found by the path its definition
+  // declares rather than by its name.
+  const streamProviderId = listProviderDefinitions()
+    .find(definition => definition.speechStreamPath && definition.business?.({ t: (key: string) => key }).deployment === 'local')?.id ?? ''
+  const custom = (providersStore.providers[streamProviderId]?.baseUrl as string)?.trim()
   if (custom) {
     return custom.endsWith('/') ? custom : `${custom}/`
   }
-  return 'http://127.0.0.1:8095/v1/'
+  return ''
 })
 
 async function checkServerHealth() {

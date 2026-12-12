@@ -72,14 +72,16 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
     // Providers that require no credentials (local engines, browser-native APIs) may
     // construct with an empty config; everything else must present a non-empty credential
     // before the SDK is instantiated, or the caller only sees a raw 401 at network time.
-    const noCredentials = metadata.requiresCredentials === false || metadata.deployment === 'local' || providerId === 'browser-web-speech-api'
+    const noCredentials = metadata.requiresCredentials === false || metadata.deployment === 'local'
 
     let config = deps.providerInstanceOptions?.(providerId, targetInstanceId)
       ?? deps.getProviderCredentials()[providerId]
 
-    // Key inheritance for Google Gemini Audio Speech from Google Gemini chat provider
-    if (!config && providerId === 'google-gemini-audio-speech') {
-      const parentConfig = deps.getProviderCredentials()['google-generative-ai']
+    // A provider may declare a parent whose key it runs on when the vendor issues one key
+    // for several APIs. The app reads the parent's `apiKey`; it does not know the vendor.
+    const credentialParent = metadata.credentialParent
+    if (!config && credentialParent) {
+      const parentConfig = deps.getProviderCredentials()[credentialParent]
       const parentKey = parentConfig?.apiKey
       if (typeof parentKey === 'string' && parentKey.trim().length > 0) {
         config = { apiKey: parentKey.trim() }
@@ -105,8 +107,8 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
       // yields an unauthenticated SDK that fails with a raw 401 at network time.
       const anyCfg = config as Record<string, any>
       let hasKey = typeof anyCfg.apiKey === 'string' && anyCfg.apiKey.trim().length > 0
-      if (!hasKey && providerId === 'google-gemini-audio-speech') {
-        const parentKey = deps.getProviderCredentials()['google-generative-ai']?.apiKey
+      if (!hasKey && credentialParent) {
+        const parentKey = deps.getProviderCredentials()[credentialParent]?.apiKey
         if (typeof parentKey === 'string' && parentKey.trim().length > 0)
           hasKey = true
       }

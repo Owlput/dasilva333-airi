@@ -1,7 +1,4 @@
-/**
- * Catalogue queries for provider services: `providerProvides(providerId,
- * PROVIDER_SERVICES.silentSpeech)` and `providerOffering(PROVIDER_SERVICES.salienceProbe)`.
- */
+/** Catalogue queries for provider services: `providerProvides(providerId, PROVIDER_SERVICES.silentSpeech)`. */
 
 import type { ProviderService } from '@proj-airi/inference-sdk/provider-services'
 
@@ -14,10 +11,24 @@ export function providerProvides(providerId: string | undefined, service: Provid
   return getProviderDefinition(providerId)?.provides?.includes(service) ?? false
 }
 
-/** The lowest-`order` provider declaring `service`, or `undefined`. */
-export function providerOffering(service: ProviderService): string | undefined {
-  return listProviderDefinitions()
-    .filter(definition => definition.provides?.includes(service) ?? false)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]
-    ?.id
+/**
+ * The only provider declaring `service`, or `undefined` when none or several do.
+ *
+ * A service is a fact about a provider, not a preference, so this never ranks: an
+ * ambiguous service answers `undefined` rather than a first match.
+ */
+export function providerDeclaring(service: ProviderService): string | undefined {
+  const declared = listProviderDefinitions().filter(definition => definition.provides?.includes(service) ?? false)
+  return declared.length === 1 ? declared[0].id : undefined
+}
+
+/**
+ * The model a provider starts on: the one it declares for a fresh profile, else the first
+ * it lists for the task. Answers `''` when it declares neither.
+ */
+export function providerDefaultModel(providerId: string | undefined, task = 'speech'): string {
+  if (!providerId)
+    return ''
+  const definition = getProviderDefinition(providerId)
+  return definition?.defaults?.model || definition?.taskModels?.[task]?.[0]?.id || ''
 }

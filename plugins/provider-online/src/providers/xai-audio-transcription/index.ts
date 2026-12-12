@@ -20,6 +20,8 @@ const xaiAudioTranscriptionFields = {
 
 export const providerXAIAudioTranscription = defineProvider<XaiAudioTranscriptionConfig>({
   id: 'xai-audio-transcription',
+  // The catalog calls this vendor "xai".
+  vendorAliases: ['xai'],
   name: 'xAI',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.xai-audio-transcription.title'),
   description: 'Grok Native - Real-time access to X/Twitter data',

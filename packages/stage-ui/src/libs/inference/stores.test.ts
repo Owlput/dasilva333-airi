@@ -1,4 +1,6 @@
-import { getModelStore } from '@proj-airi/inference-sdk/cache-registry'
+import type { ModelStore } from '@proj-airi/inference-sdk/cache-contract'
+
+import { getModelStore, registerModelStore, unregisterModelStore } from '@proj-airi/inference-sdk/cache-registry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import './stores'
@@ -51,21 +53,41 @@ afterEach(() => {
 describe('registered stores', () => {
   it('registers the scopes this host owns', () => {
     expect(getModelStore('transformers')?.id).toBe('transformers')
-    expect(getModelStore('laya')?.id).toBe('laya')
-    expect(getModelStore('needle')?.id).toBe('needle')
-    expect(getModelStore('web-llm')?.id).toBe('web-llm')
-    expect(getModelStore('moss')?.id).toBe('moss')
-    expect(getModelStore('web-rwkv')?.id).toBe('web-rwkv')
     expect(getModelStore('native')?.id).toBe('native')
   })
 
+  it('leaves an engine scope to the engine that registers it', () => {
+    // `./stores` names no engine: whatever a plugin registered is the answer.
+    expect(getModelStore('laya')).toBeNull()
+    expect(getModelStore('web-llm')).toBeNull()
+  })
+
   it('answers only for the model ids each store owns', () => {
-    expect(getModelStore('laya')?.owns('laya-int8')).toBe(true)
-    expect(getModelStore('transformers')?.owns('laya-int8')).toBe(false)
     expect(getModelStore('transformers')?.owns('Xenova/whisper-small')).toBe(true)
     expect(getModelStore('native')?.owns('coreml-gemma')).toBe(true)
     expect(getModelStore('transformers')?.owns('coreml-gemma')).toBe(false)
-    expect(getModelStore('web-rwkv')?.owns('https://huggingface.co/x/y.onnx')).toBe(true)
+    expect(getModelStore('transformers')?.owns('https://huggingface.co/x/y.onnx')).toBe(false)
+  })
+
+  it('defers to a store another package registers', () => {
+    // The shared scope holds whatever no other store claims, so a scope registered
+    // later is answered by its owner without this host knowing its name.
+    const engine: ModelStore = {
+      id: 'engine-scope',
+      owns: modelId => modelId.includes('laya'),
+      measure: async () => 0,
+      has: async () => false,
+      clear: async () => {},
+    }
+
+    registerModelStore(engine)
+    try {
+      expect(getModelStore('transformers')?.owns('laya-int8')).toBe(false)
+      expect(getModelStore('transformers')?.owns('Xenova/whisper-small')).toBe(true)
+    }
+    finally {
+      unregisterModelStore(engine.id)
+    }
   })
 })
 

@@ -9,6 +9,8 @@ import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { providerDeclaring, providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { Button } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
@@ -70,6 +72,11 @@ const consciousnessStore = useConsciousnessStore()
 const providersStore = useProvidersStore()
 const displayModelsStore = useDisplayModelsStore()
 const speechStore = useSpeechStore()
+
+/** Whether a character's voice binding points at a saved profile rather than a raw voice. */
+function isProfileBound(binding: { baseProvider?: string }): boolean {
+  return Boolean(binding.baseProvider) && providerProvides(binding.baseProvider!, PROVIDER_SERVICES.virtualVoiceProfiles)
+}
 const userProfileStore = useSettingsUserProfile()
 
 const {
@@ -370,9 +377,10 @@ function prefillRosterBindings() {
         wizardStore.bindVoiceToCharacter(c.id, binding.voice)
       }
       else if (binding.voiceProfileId) {
+        // A saved profile is replayed by the provider that declares profile playback.
         const isVirtual = binding.voiceProfileId.startsWith('voice_profile_')
         wizardStore.bindVoiceToCharacter(c.id, {
-          baseProvider: isVirtual ? 'virtual-audio-studio' : 'kokoro-local',
+          baseProvider: isVirtual ? (providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '') : '',
           baseModel: isVirtual ? 'virtual' : '',
           baseVoice: binding.voiceProfileId,
         })
@@ -1623,7 +1631,7 @@ async function confirmCreateCard() {
                   <div class="min-w-0 flex flex-1 items-center gap-2 border border-neutral-200 rounded-xl bg-neutral-50/70 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/40">
                     <div i-solar:music-bold class="shrink-0 text-sm text-neutral-400 dark:text-neutral-600" />
                     <span class="truncate text-xs text-neutral-700 dark:text-neutral-300">
-                      {{ boundVoices[char.id] ? (boundVoices[char.id].baseProvider === 'virtual-audio-studio' ? (speechStore.savedVoiceProfiles.find(p => p.id === boundVoices[char.id].baseVoice)?.name || 'Default Voice') : boundVoices[char.id].baseVoice) : 'Inherit Default' }}
+                      {{ boundVoices[char.id] ? (isProfileBound(boundVoices[char.id]) ? (speechStore.savedVoiceProfiles.find(p => p.id === boundVoices[char.id].baseVoice)?.name || 'Default Voice') : boundVoices[char.id].baseVoice) : 'Inherit Default' }}
                     </span>
                   </div>
 

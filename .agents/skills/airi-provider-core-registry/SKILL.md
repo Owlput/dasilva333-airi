@@ -87,7 +87,10 @@ Every provider page renders `provider-cache-section.vue` through `ProviderSettin
 
 Three more members keep the app from comparing provider ids. Add to them instead of adding a branch:
 
-- `defaults?: { primaryFor?, fallbackFor?, model?, voice? }` — the factory choice for a faculty. `stores/faculty-defaults.ts` resolves `FACTORY_SAFE_DEFAULTS`-style defaults from it (`factorySafeDefaults()`), so "speech defaults to Kokoro" is a fact about Kokoro. A missing `model` falls back to the form field's own `default`, which is device-aware.
+- `defaults?: { model?, voice? }` — the values a fresh profile starts on. There is deliberately **no** `primaryFor`/`fallbackFor`: no provider is preselected for a capability, and no fallback exists unless the user defines one. `stores/faculty-defaults.ts` keeps only policy (`factorySafeDefaults()` returns blank bindings), and `requireFaculty()` throws when a capability was never bound.
+- `taskModels?: Record<task, ModelInfo[]>` / `taskVoices?: Record<task, VoiceInfo[]>` — the catalogue a task picker renders, so the vendor's list lives with the vendor instead of a Vue file. Falls back to the provider's own `listModels`/`listVoices` when absent.
+- `engine?: 'web-llm' | 'native'` — this provider is an on-device engine; the onboarding steps branch on it instead of comparing ids.
+- `defaults.model` / `taskModels[task][0]` are read through `providerDefaultModel(id, task)`.
 - `provides?: ProviderService[]` — named services beyond `tasks`, with the vocabulary in `@proj-airi/inference-sdk/provider-services` (`silentSpeech`, `virtualVoiceProfiles`, `singleSystemMessage`, `nativeModelDownload`, `salienceProbe`). Read them with `providerProvides()` / `providerOffering()` from `stores/providers/derived.ts`.
 - `streamTranscription?: (options) => result` — a vendor that holds its own socket. The hearing store reads it from the catalogue, so no app file names the vendor module.
 
@@ -151,7 +154,7 @@ export const providerMyAi = defineProvider<MyAiConfig>({
 
   // Only the members that apply; see §2.3–2.5.
   // cache: { store: 'transformers' },
-  // defaults: { primaryFor: ['vision'], model: 'Xenova/moondream2' },
+  // defaults: { model: 'Xenova/moondream2' },
   // provides: [PROVIDER_SERVICES.singleSystemMessage],
 
   validationRequiredWhen: config => !!config.apiKey?.trim(),

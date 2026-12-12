@@ -4,6 +4,7 @@ import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/stage-ui/composables'
 import { Button, FieldSelect } from '@proj-airi/ui'
@@ -21,6 +22,7 @@ import { resolveResidentEngine } from '../../../../../../libs/inference'
 import { useAudioContext } from '../../../../../../stores/audio'
 import { useHearingSpeechInputPipeline, useHearingStore } from '../../../../../../stores/modules/hearing'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { providerDeclaring } from '../../../../../../stores/providers/derived'
 import { useSettingsAudioDevice } from '../../../../../../stores/settings'
 import { useOnboardingV2Draft } from '../draft-store'
 import { onboardingV2GateKey } from '../gate'
@@ -95,17 +97,23 @@ const initialWhisperModel = draft.state.hearing.model && (isTamagotchi || !draft
   : DEFAULT_ONBOARDING_WHISPER_MODEL
 const selectedWhisperModel = ref<string>(initialWhisperModel)
 
+/** The provider whose weights this device downloads and runs itself. */
+const nativeDownloadProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.nativeModelDownload) ?? '')
+/** The provider the browser itself implements, with no model to fetch. */
+const browserSpeechProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.browserSpeech) ?? '')
+
 function isLocalWhisperProvider(providerId?: string) {
-  return providerId === 'whisper-local'
+  return Boolean(providerId) && providerId === nativeDownloadProviderId.value
 }
 
 const isWhisperSelected = computed(() => isLocalWhisperProvider(activeTranscriptionProvider.value))
-const isWebSpeechSelected = computed(() => activeTranscriptionProvider.value === 'browser-web-speech-api')
+const isWebSpeechSelected = computed(() => Boolean(activeTranscriptionProvider.value) && activeTranscriptionProvider.value === browserSpeechProviderId.value)
 
-const heroProviderIds = ['browser-web-speech-api', 'whisper-local']
+/** The two zero-setup engines the panel leads with. */
+const heroProviderIds = computed(() => [browserSpeechProviderId.value, nativeDownloadProviderId.value].filter(Boolean))
 
 const cloudProviders = computed(() => {
-  return allAudioTranscriptionProvidersMetadata.value.filter(p => !heroProviderIds.includes(p.id))
+  return allAudioTranscriptionProvidersMetadata.value.filter(p => !heroProviderIds.value.includes(p.id))
 })
 
 const selectedModelInfo = computed(() => {
@@ -115,17 +123,9 @@ const selectedModelInfo = computed(() => {
 })
 
 function selectWebSpeech() {
-  const meta = allAudioTranscriptionProvidersMetadata.value.find(p => p.id === 'browser-web-speech-api')
+  const meta = allAudioTranscriptionProvidersMetadata.value.find(p => p.id === browserSpeechProviderId.value)
   if (meta) {
     onSelectProvider(meta)
-  }
-  else {
-    onSelectProvider({
-      id: 'browser-web-speech-api',
-      name: 'Web Speech API',
-      category: 'transcription',
-      tasks: ['speech-to-text'],
-    } as any)
   }
 }
 
@@ -133,14 +133,6 @@ function selectLocalWhisper() {
   const meta = allAudioTranscriptionProvidersMetadata.value.find(p => isLocalWhisperProvider(p.id))
   if (meta) {
     onSelectProvider(meta)
-  }
-  else {
-    onSelectProvider({
-      id: 'whisper-local',
-      name: 'Whisper (Local)',
-      category: 'transcription',
-      tasks: ['speech-to-text'],
-    } as any)
   }
 }
 
@@ -231,7 +223,7 @@ async function startWhisperDownload(force = false) {
 watch(selectedWhisperModel, async (newModel) => {
   if (isWhisperSelected.value) {
     hearingStore.activeTranscriptionModel = newModel
-    draft.setHearing({ provider: 'whisper-local', model: newModel })
+    draft.setHearing({ provider: nativeDownloadProviderId.value, model: newModel })
     try {
       const engine = await resolveResidentEngine('whisper')
       if (engine.state === 'ready' && engine.loaded?.model === newModel) {

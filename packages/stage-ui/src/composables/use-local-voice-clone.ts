@@ -1,10 +1,20 @@
+/**
+ * Local zero-shot voice cloning, driven by the provider's own declaration.
+ *
+ * A provider that can clone a voice says so with `voiceClone` on its definition: either
+ * the localforage names its clones live under, or `viaServer` for a provider that accepts
+ * the reference clip at its own endpoint. Nothing here names a provider.
+ */
+
 import type { MaybeRef } from 'vue'
 
 import localforage from 'localforage'
 
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { computed, ref, toValue } from 'vue'
 
 import { useProvidersStore } from '../stores/providers'
+import { getProviderDefinition } from '../stores/providers/catalog'
 
 export interface LocalVoiceCloneItem {
   id: string
@@ -19,97 +29,96 @@ export interface CloneVoiceOptions {
   referenceText?: string
 }
 
-export function normalizeCloneProviderId(providerId: string): string {
-  if (providerId === 'pocket' || providerId === 'pocket-tts-local')
-    return 'pocket-tts-local'
-  if (providerId === 'moss' || providerId === 'moss-nano-local')
-    return 'moss-nano-local'
-  if (providerId === 'chatterbox' || providerId === 'airi-audio-server')
-    return 'airi-audio-server'
-  return providerId
+/** What a definition declares about cloning. Read by `useLocalVoiceClone`. */
+export interface ProviderVoiceCloneDeclaration {
+  /** The localforage instance the clone metadata lives under. */
+  metaStore?: string
+  /** The localforage instance the reference audio lives under. */
+  blobStore?: string
+  /** The provider accepts the reference clip at its configured endpoint. */
+  viaServer?: boolean
+}
+
+interface CloneStores {
+  metaStore: LocalForage
+  blobStore: LocalForage
+  provider: string
 }
 
 /**
- * Stores mapping for local voice cloning engines.
- *
- * Pocket-TTS uses `pocket-voice-profiles-metadata` and `pocket-voice-profiles-blobs`.
- * MOSS-TTS uses `moss-voice-profiles-metadata` and `voice-profile-blobs`.
+ * The stores a provider's clones live in, from its declaration, or `null` when the
+ * provider does not keep clones in this browser.
  */
-function getCloneStores(providerId: string) {
-  const norm = normalizeCloneProviderId(providerId)
-  if (norm === 'pocket-tts-local') {
-    return {
-      metaStore: localforage.createInstance({ name: 'pocket-voice-profiles-metadata' }),
-      blobStore: localforage.createInstance({ name: 'pocket-voice-profiles-blobs' }),
-      provider: norm,
-    }
+function getCloneStores(providerId: string): CloneStores | null {
+  const declaration = getProviderDefinition(providerId)?.voiceClone
+  if (!declaration?.metaStore || !declaration.blobStore)
+    return null
+
+  return {
+    metaStore: localforage.createInstance({ name: declaration.metaStore }),
+    blobStore: localforage.createInstance({ name: declaration.blobStore }),
+    provider: providerId,
   }
-  if (norm === 'moss-nano-local') {
-    return {
-      metaStore: localforage.createInstance({ name: 'moss-voice-profiles-metadata' }),
-      blobStore: localforage.createInstance({ name: 'voice-profile-blobs' }),
-      provider: norm,
-    }
+}
+
+/** The endpoint and credential of a provider that clones server-side. */
+function getServerConfig(providerId: string): { baseUrl: string, apiKey?: string } {
+  const definition = getProviderDefinition(providerId)
+  // The definition's own field default is the endpoint a fresh profile would use.
+  const fromFields = definition ? defaultsFromFields(definition.fields) : {}
+  let baseUrl = typeof fromFields.baseUrl === 'string' ? fromFields.baseUrl : ''
+  let apiKey: string | undefined
+
+  try {
+    const providersStore = useProvidersStore()
+    const configured = providersStore.getProviderConfig(providerId)
+    if (typeof configured?.baseUrl === 'string' && configured.baseUrl)
+      baseUrl = configured.baseUrl
+    if (typeof configured?.apiKey === 'string')
+      apiKey = configured.apiKey.trim()
   }
-  throw new Error(`Provider "${providerId}" does not support local zero-shot voice cloning.`)
+  catch {
+    // Called outside an active Pinia context: the definition's defaults still answer.
+  }
+
+  if (baseUrl && !baseUrl.endsWith('/'))
+    baseUrl = `${baseUrl}/`
+  return { baseUrl, apiKey }
+}
+
+/** The Authorization header a configured key produces. */
+function authHeaders(apiKey: string | undefined): Record<string, string> {
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
 }
 
 /**
- * Unified composable for local zero-shot voice cloning across Pocket-TTS, MOSS-TTS, and AIRI Audio Server.
+ * Zero-shot voice cloning for whichever provider the caller is looking at.
+ *
+ * The provider's `voiceClone` declaration decides every branch: absent means the provider
+ * cannot clone a voice, and `supportsVoiceCloning` is false so the surface offers nothing.
  */
 export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
   const isCloning = ref(false)
   const cloneError = ref<string | null>(null)
 
-  const activeProviderId = computed(() => normalizeCloneProviderId(toValue(providerIdSource)))
+  const activeProviderId = computed(() => toValue(providerIdSource))
+  const declaration = computed(() => getProviderDefinition(activeProviderId.value)?.voiceClone)
+  const supportsVoiceCloning = computed(() => Boolean(declaration.value))
 
-  const supportsVoiceCloning = computed(() => {
-    return (
-      activeProviderId.value === 'pocket-tts-local'
-      || activeProviderId.value === 'moss-nano-local'
-      || activeProviderId.value === 'airi-audio-server'
-    )
-  })
-
-  function getAiriAudioServerConfig() {
-    let baseUrl = 'http://127.0.0.1:8095/v1/'
-    let apiKey: string | undefined
-    try {
-      const providersStore = useProvidersStore()
-      const cfg = providersStore.getProviderConfig('airi-audio-server')
-      if (cfg?.baseUrl && typeof cfg.baseUrl === 'string') {
-        baseUrl = cfg.baseUrl.endsWith('/') ? cfg.baseUrl : `${cfg.baseUrl}/`
-      }
-      if (cfg?.apiKey && typeof cfg.apiKey === 'string') {
-        apiKey = cfg.apiKey.trim()
-      }
-    }
-    catch {
-      // Gracefully fall back if called outside active Pinia context
-    }
-    return { baseUrl, apiKey }
-  }
-
-  /**
-   * Clone a voice from an audio File or Blob and persist to localforage or airi-audio-server.
-   */
   async function cloneVoiceFromFile(file: File | Blob, options?: CloneVoiceOptions): Promise<LocalVoiceCloneItem> {
     isCloning.value = true
     cloneError.value = null
 
     try {
       const provider = activeProviderId.value
-      if (!supportsVoiceCloning.value) {
+      if (!declaration.value)
         throw new Error(`Provider "${provider}" does not support zero-shot voice cloning.`)
-      }
 
-      if (!file || file.size === 0) {
+      if (!file || file.size === 0)
         throw new Error('Audio file is empty or missing.')
-      }
 
-      if (file.size > 30 * 1024 * 1024) {
+      if (file.size > 30 * 1024 * 1024)
         throw new Error('Audio file exceeds maximum size limit of 30MB.')
-      }
 
       const timestamp = Date.now()
       const randomSuffix = Math.random().toString(36).substring(2, 8)
@@ -119,39 +128,30 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
 
       if ('name' in file && typeof file.name === 'string' && file.name) {
         filename = file.name
-        if (!name) {
+        if (!name)
           name = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
-        }
       }
 
-      if (!name) {
+      if (!name)
         name = `Cloned Voice (${new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
-      }
 
-      // If airi-audio-server: upload directly via POST /v1/voices
-      if (provider === 'airi-audio-server') {
-        const { baseUrl, apiKey } = getAiriAudioServerConfig()
+      if (declaration.value.viaServer) {
+        const { baseUrl, apiKey } = getServerConfig(provider)
         const formData = new FormData()
         formData.append('audio', file, filename)
         formData.append('name', name)
-        if (options?.referenceText?.trim()) {
+        if (options?.referenceText?.trim())
           formData.append('reference_text', options.referenceText.trim())
-        }
-
-        const headers: Record<string, string> = {}
-        if (apiKey) {
-          headers.Authorization = `Bearer ${apiKey}`
-        }
 
         const response = await fetch(`${baseUrl}voices`, {
           method: 'POST',
           body: formData,
-          headers,
+          headers: authHeaders(apiKey),
         })
 
         if (!response.ok) {
           const errData = await response.json().catch(() => ({}))
-          throw new Error(errData?.error || `Upload to airi-audio-server failed with HTTP ${response.status}`)
+          throw new Error(errData?.error || `Upload to "${provider}" failed with HTTP ${response.status}`)
         }
 
         const resData = await response.json()
@@ -159,17 +159,19 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
           id: resData.voice_id || resData.id,
           name: resData.name || name,
           createdAt: timestamp,
-          provider: 'airi-audio-server',
+          provider,
           sourceFilename: filename,
         }
       }
 
-      // Otherwise Pocket-TTS or MOSS-TTS localforage storage
-      const { metaStore, blobStore } = getCloneStores(provider)
+      const stores = getCloneStores(provider)
+      if (!stores)
+        throw new Error(`Provider "${provider}" does not declare where its voices live.`)
+
       const id = `voice-profile-${timestamp}-${randomSuffix}`
 
-      // 1. Save audio binary into localforage blob store
-      await blobStore.setItem(id, file)
+      // 1. Save audio binary into the declared blob store
+      await stores.blobStore.setItem(id, file)
 
       // 2. Save voice metadata
       const metaItem: LocalVoiceCloneItem = {
@@ -179,13 +181,12 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
         provider,
         sourceFilename: filename,
       }
-      await metaStore.setItem(id, metaItem)
+      await stores.metaStore.setItem(id, metaItem)
 
       return metaItem
     }
     catch (err: any) {
-      const msg = err?.message || 'Failed to clone voice from audio sample.'
-      cloneError.value = msg
+      cloneError.value = err?.message || 'Failed to clone voice from audio sample.'
       throw err
     }
     finally {
@@ -193,46 +194,42 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
     }
   }
 
-  /**
-   * List custom cloned voices for the active provider.
-   */
+  /** List the clones the active provider holds, wherever it holds them. */
   async function listClonedVoices(): Promise<LocalVoiceCloneItem[]> {
-    if (!supportsVoiceCloning.value)
+    if (!declaration.value)
       return []
 
     try {
-      if (activeProviderId.value === 'airi-audio-server') {
-        const { baseUrl, apiKey } = getAiriAudioServerConfig()
-        const headers: Record<string, string> = {}
-        if (apiKey) {
-          headers.Authorization = `Bearer ${apiKey}`
-        }
-        const response = await fetch(`${baseUrl}voices`, { headers }).catch(() => null)
+      if (declaration.value.viaServer) {
+        const { baseUrl, apiKey } = getServerConfig(activeProviderId.value)
+        const response = await fetch(`${baseUrl}voices`, { headers: authHeaders(apiKey) }).catch(() => null)
         if (!response || !response.ok)
           return []
         const data = await response.json()
         const voices = Array.isArray(data?.voices) ? data.voices : []
         return voices
-          .filter((v: any) => v.type === 'cloned' || v.type === 'custom')
-          .map((v: any) => ({
-            id: v.voice_id || v.id,
-            name: v.name,
+          .filter((voice: any) => voice.type === 'cloned' || voice.type === 'custom')
+          .map((voice: any) => ({
+            id: voice.voice_id || voice.id,
+            name: voice.name,
             createdAt: 0,
-            provider: 'airi-audio-server',
-            sourceFilename: v.id,
+            provider: activeProviderId.value,
+            sourceFilename: voice.id,
           }))
       }
 
-      const { metaStore, provider } = getCloneStores(activeProviderId.value)
-      const items: LocalVoiceCloneItem[] = []
+      const stores = getCloneStores(activeProviderId.value)
+      if (!stores)
+        return []
 
-      await metaStore.iterate((val: any) => {
+      const items: LocalVoiceCloneItem[] = []
+      await stores.metaStore.iterate((val: any) => {
         if (val && val.id && val.name) {
           items.push({
             id: val.id,
             name: val.name,
             createdAt: val.createdAt || 0,
-            provider,
+            provider: stores.provider,
             sourceFilename: val.sourceFilename,
           })
         }
@@ -246,35 +243,32 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
     }
   }
 
-  /**
-   * Remove a custom voice clone and its associated audio blob.
-   */
+  /** Remove one clone and the reference audio it was made from. */
   async function removeClonedVoice(id: string): Promise<void> {
-    if (!supportsVoiceCloning.value || !id)
+    if (!declaration.value || !id)
       return
 
     try {
-      if (activeProviderId.value === 'airi-audio-server') {
-        const { baseUrl, apiKey } = getAiriAudioServerConfig()
-        const headers: Record<string, string> = {}
-        if (apiKey) {
-          headers.Authorization = `Bearer ${apiKey}`
-        }
+      if (declaration.value.viaServer) {
+        const { baseUrl, apiKey } = getServerConfig(activeProviderId.value)
         const response = await fetch(`${baseUrl}voices/${encodeURIComponent(id)}`, {
           method: 'DELETE',
-          headers,
+          headers: authHeaders(apiKey),
         })
         if (!response.ok) {
           const errData = await response.json().catch(() => ({}))
-          throw new Error(errData?.error || `Failed to delete voice from server with HTTP ${response.status}`)
+          throw new Error(errData?.error || `Failed to delete voice from the provider with HTTP ${response.status}`)
         }
         return
       }
 
-      const { metaStore, blobStore } = getCloneStores(activeProviderId.value)
+      const stores = getCloneStores(activeProviderId.value)
+      if (!stores)
+        return
+
       await Promise.all([
-        metaStore.removeItem(id),
-        blobStore.removeItem(id),
+        stores.metaStore.removeItem(id),
+        stores.blobStore.removeItem(id),
       ])
     }
     catch (err) {

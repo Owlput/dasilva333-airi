@@ -1,9 +1,19 @@
-import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
+/**
+ * Per-faculty provider bindings and failover policy.
+ *
+ * - a binding starts blank: this store never picks a provider, and `requireFaculty` is how
+ *   a caller reports the gap instead of guessing
+ * - a fallback is the user's own choice (`setFallback`); nothing derives one
+ * - the policy half (failover triggers, notification style, recovery interval) has a factory default
+ * - a legacy key migrates only when the provider it names is still shipped
+ */
+
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
-import { getProviderDefinition, listProviderDefinitions } from './providers/catalog'
+import { getProviderDefinition } from './providers/catalog'
+import { ProviderNotConfiguredError } from './providers/selection'
 
 export type FacultyName = 'consciousness' | 'speech' | 'hearing' | 'artistry' | 'vision'
 
@@ -30,9 +40,17 @@ export interface GlobalFacultyDefaultsState {
   vision: FacultyConfig
 }
 
+/** A binding for one faculty: `provider: ''` means the user has not chosen one. */
+export interface FacultyBinding {
+  provider: string
+  model: string
+  voiceId?: string
+  isFallback: boolean
+}
+
 const FACULTIES = ['consciousness', 'speech', 'hearing', 'artistry', 'vision'] as const satisfies ReadonlyArray<FacultyName>
 
-/** Per-faculty failover policy. Provider and model come from `ProviderDefinition.defaults`. */
+/** Per-faculty failover policy. Nothing here names a provider. */
 const FACULTY_POLICY: Record<FacultyName, Pick<FacultyConfig, 'autoFailover' | 'failoverTriggers' | 'notificationStyle' | 'recoveryIntervalMinutes'>> = {
   consciousness: {
     autoFailover: true,
@@ -66,55 +84,37 @@ const FACULTY_POLICY: Record<FacultyName, Pick<FacultyConfig, 'autoFailover' | '
   },
 }
 
-/** The lowest-`order` provider declaring `role` for `faculty`, or `''`. */
-function declaredProvider(faculty: FacultyName, role: 'primaryFor' | 'fallbackFor'): string {
-  const declared = listProviderDefinitions()
-    .filter(definition => definition.defaults?.[role]?.includes(faculty) ?? false)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-  return declared[0]?.id ?? ''
-}
-
-/**
- * Model and voice from `defaults`, else from the form field defaults (which may be
- * device-dependent, e.g. Kokoro's quantization).
- */
-function providerConfig(providerId: string): { model: string, voice?: string } {
-  const definition = getProviderDefinition(providerId)
-  if (!definition)
-    return { model: '' }
-  const fromFields = defaultsFromFields(definition.fields)
+/** A faculty with no choice made: blank binding, factory policy. */
+function blankFaculty(faculty: FacultyName): FacultyConfig {
   return {
-    model: definition.defaults?.model ?? String(fromFields.model ?? ''),
-    voice: definition.defaults?.voice,
-  }
-}
-
-function facultyConfig(faculty: FacultyName): FacultyConfig {
-  const primaryProvider = declaredProvider(faculty, 'primaryFor')
-  const fallbackProvider = declaredProvider(faculty, 'fallbackFor')
-  const primary = providerConfig(primaryProvider)
-  const fallback = providerConfig(fallbackProvider)
-
-  return {
-    primaryProvider,
-    primaryModel: primary.model,
-    ...(primary.voice !== undefined ? { primaryVoiceId: primary.voice } : {}),
-    fallbackProvider,
-    fallbackModel: fallback.model,
-    ...(fallback.voice !== undefined ? { fallbackVoiceId: fallback.voice } : {}),
+    primaryProvider: '',
+    primaryModel: '',
+    fallbackProvider: '',
+    fallbackModel: '',
     ...FACULTY_POLICY[faculty],
   }
 }
 
-/** Factory config per faculty, read from the catalogue at call time. */
+/** Factory state per faculty: the policy, with no provider and no fallback chosen. */
 export function factorySafeDefaults(): GlobalFacultyDefaultsState {
   return {
-    consciousness: facultyConfig('consciousness'),
-    speech: facultyConfig('speech'),
-    hearing: facultyConfig('hearing'),
-    artistry: facultyConfig('artistry'),
-    vision: facultyConfig('vision'),
+    consciousness: blankFaculty('consciousness'),
+    speech: blankFaculty('speech'),
+    hearing: blankFaculty('hearing'),
+    artistry: blankFaculty('artistry'),
+    vision: blankFaculty('vision'),
   }
+}
+
+/** A stored value as a plain id: the vision keys were written bare, the rest JSON-quoted. */
+function unquote(raw: string | null): string {
+  return raw?.replace(/^"|"$/g, '') ?? ''
+}
+
+/** The id a legacy key names, or `''` when blank or no longer shipped by this build. */
+function migratedProvider(raw: string | null): string {
+  const id = unquote(raw)
+  return id && getProviderDefinition(id) ? id : ''
 }
 
 function getInitialStateWithMigration(): GlobalFacultyDefaultsState {
@@ -136,48 +136,39 @@ function getInitialStateWithMigration(): GlobalFacultyDefaultsState {
       }
     }
 
-    // Migrate from legacy individual localStorage keys if present
-    const legacyConsciousnessProvider = window.localStorage.getItem('settings/consciousness/active-provider')
-    const legacyConsciousnessModel = window.localStorage.getItem('settings/consciousness/active-model')
-    if (legacyConsciousnessProvider && legacyConsciousnessProvider !== '""') {
-      base.consciousness.primaryProvider = legacyConsciousnessProvider.replace(/^"|"$/g, '')
-      if (legacyConsciousnessModel)
-        base.consciousness.primaryModel = legacyConsciousnessModel.replace(/^"|"$/g, '')
+    // Legacy per-faculty keys. A value migrates only when this build still ships the
+    // provider it names: a dead id would read as configured and fail on first use.
+    const consciousnessProvider = migratedProvider(window.localStorage.getItem('settings/consciousness/active-provider'))
+    if (consciousnessProvider) {
+      base.consciousness.primaryProvider = consciousnessProvider
+      base.consciousness.primaryModel = unquote(window.localStorage.getItem('settings/consciousness/active-model'))
     }
 
-    const legacySpeechProvider = window.localStorage.getItem('settings/speech/active-provider')
-    const legacySpeechModel = window.localStorage.getItem('settings/speech/active-model')
-    const legacySpeechVoice = window.localStorage.getItem('settings/speech/voice')
-    if (legacySpeechProvider && legacySpeechProvider !== '""' && !legacySpeechProvider.includes('speech-noop')) {
-      base.speech.primaryProvider = legacySpeechProvider.replace(/^"|"$/g, '')
-      if (legacySpeechModel)
-        base.speech.primaryModel = legacySpeechModel.replace(/^"|"$/g, '')
-      if (legacySpeechVoice && legacySpeechVoice !== '""')
-        base.speech.primaryVoiceId = legacySpeechVoice.replace(/^"|"$/g, '')
+    const speechProvider = migratedProvider(window.localStorage.getItem('settings/speech/active-provider'))
+    if (speechProvider) {
+      base.speech.primaryProvider = speechProvider
+      base.speech.primaryModel = unquote(window.localStorage.getItem('settings/speech/active-model'))
+      const voice = unquote(window.localStorage.getItem('settings/speech/voice'))
+      if (voice)
+        base.speech.primaryVoiceId = voice
     }
 
-    const legacyHearingProvider = window.localStorage.getItem('settings/hearing/active-provider')
-    const legacyHearingModel = window.localStorage.getItem('settings/hearing/active-model')
-    if (legacyHearingProvider && legacyHearingProvider !== '""') {
-      base.hearing.primaryProvider = legacyHearingProvider.replace(/^"|"$/g, '')
-      if (legacyHearingModel)
-        base.hearing.primaryModel = legacyHearingModel.replace(/^"|"$/g, '')
+    const hearingProvider = migratedProvider(window.localStorage.getItem('settings/hearing/active-provider'))
+    if (hearingProvider) {
+      base.hearing.primaryProvider = hearingProvider
+      base.hearing.primaryModel = unquote(window.localStorage.getItem('settings/hearing/active-model'))
     }
 
-    const legacyArtistryProvider = window.localStorage.getItem('artistry-provider')
-    const legacyArtistryModel = window.localStorage.getItem('artistry-model')
-    if (legacyArtistryProvider && legacyArtistryProvider !== '""' && !legacyArtistryProvider.includes('comfyui')) {
-      base.artistry.primaryProvider = legacyArtistryProvider.replace(/^"|"$/g, '')
-      if (legacyArtistryModel)
-        base.artistry.primaryModel = legacyArtistryModel.replace(/^"|"$/g, '')
+    const artistryProvider = migratedProvider(window.localStorage.getItem('artistry-provider'))
+    if (artistryProvider) {
+      base.artistry.primaryProvider = artistryProvider
+      base.artistry.primaryModel = unquote(window.localStorage.getItem('artistry-model'))
     }
 
-    const legacyVisionProvider = window.localStorage.getItem('settings/vision/active-provider')
-    const legacyVisionModel = window.localStorage.getItem('settings/vision/active-model')
-    if (legacyVisionProvider && legacyVisionProvider !== '""') {
-      base.vision.primaryProvider = legacyVisionProvider.replace(/^"|"$/g, '')
-      if (legacyVisionModel)
-        base.vision.primaryModel = legacyVisionModel.replace(/^"|"$/g, '')
+    const visionProvider = migratedProvider(window.localStorage.getItem('settings/vision/active-provider'))
+    if (visionProvider) {
+      base.vision.primaryProvider = visionProvider
+      base.vision.primaryModel = unquote(window.localStorage.getItem('settings/vision/active-model'))
     }
   }
   catch (e) {
@@ -340,42 +331,48 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
     )
   }
 
+  /**
+   * The binding the user configured, or blank. A card override wins over the stored
+   * binding; nothing is guessed, so a faculty the user has not chosen answers
+   * `provider: ''`.
+   */
   function resolveFaculty(
     faculty: FacultyName,
     cardOverride?: { provider?: string, model?: string, voiceId?: string },
-  ): { provider: string, model: string, voiceId?: string, isFallback: boolean } {
+  ): FacultyBinding {
     const cardProvider = cardOverride?.provider?.trim()
-    const cardModel = cardOverride?.model?.trim()
-    const cardVoiceId = cardOverride?.voiceId?.trim()
 
     if (cardProvider && cardProvider !== 'inherit' && cardProvider !== 'default') {
       return {
         provider: cardProvider,
-        model: cardModel || '',
-        voiceId: cardVoiceId,
+        model: cardOverride?.model?.trim() || '',
+        voiceId: cardOverride?.voiceId?.trim(),
         isFallback: false,
       }
     }
 
-    // Stored config first; the catalogue when the store has not been seeded yet or
-    // names a provider this build no longer ships.
     const stored = defaults.value[faculty]
-    if (stored?.primaryProvider && getProviderDefinition(stored.primaryProvider)) {
-      return {
-        provider: stored.primaryProvider,
-        model: stored.primaryModel,
-        voiceId: stored.primaryVoiceId,
-        isFallback: false,
-      }
-    }
-
-    const factory = factorySafeDefaults()[faculty]
     return {
-      provider: factory.primaryProvider,
-      model: factory.primaryModel,
-      voiceId: factory.primaryVoiceId,
+      provider: stored?.primaryProvider ?? '',
+      model: stored?.primaryModel ?? '',
+      voiceId: stored?.primaryVoiceId,
       isFallback: false,
     }
+  }
+
+  /**
+   * The binding a call needs to run. Rejects with {@link ProviderNotConfiguredError} when
+   * the user has not chosen one, so the caller reports the gap instead of picking a
+   * provider on the user's behalf.
+   */
+  function requireFaculty(
+    faculty: FacultyName,
+    cardOverride?: { provider?: string, model?: string, voiceId?: string },
+  ): FacultyBinding {
+    const resolved = resolveFaculty(faculty, cardOverride)
+    if (!resolved.provider)
+      throw new ProviderNotConfiguredError(faculty)
+    return resolved
   }
 
   return {
@@ -394,5 +391,6 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
     resetToFactorySafe,
     resetFaculty,
     resolveFaculty,
+    requireFaculty,
   }
 })

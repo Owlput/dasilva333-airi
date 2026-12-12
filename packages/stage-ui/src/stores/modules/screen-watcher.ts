@@ -1,5 +1,6 @@
 import type { ScreenWatchingConfig } from './airi-card'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isWithinSchedule } from '@proj-airi/stage-shared'
 import { nanoid } from 'nanoid'
 import { defineStore, storeToRefs } from 'pinia'
@@ -12,6 +13,7 @@ import { useEventLogStore } from '../event-log'
 import { useLLM } from '../llm'
 import { useProactivityStore } from '../proactivity'
 import { useProvidersStore } from '../providers'
+import { providerProvides } from '../providers/derived'
 import { useAiriCardStore } from './airi-card'
 import { useConsciousnessStore } from './consciousness'
 import { useLiveSessionStore } from './live-session'
@@ -229,7 +231,10 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     }Cross-reference these visual cues with your current [ENVIRONMENTAL AWARENESS] (active window, recent window transitions, dwell time, and system telemetry).\n`
     + `Synthesize what the user has been working on or switching between rather than merely reading isolated text fragments, and give a brief, natural, in-character reaction or comment (1-2 sentences). Do not announce that you are analyzing the screen.`
 
-    const hasActiveSpeech = Boolean(speechStore.activeSpeechProvider && speechStore.activeSpeechProvider !== 'speech-noop')
+    // Speech is "active" only when the user chose a provider that speaks; a silent provider
+    // and an unconfigured faculty both mean there is nothing to hear.
+    const hasActiveSpeech = Boolean(speechStore.activeSpeechProvider)
+      && !providerProvides(speechStore.activeSpeechProvider, PROVIDER_SERVICES.silentSpeech)
 
     if (deliveryMode === 'both' && hasActiveSpeech) {
       console.log('[ScreenWatcher:Reaction] 🔊 Ingesting into Chat Orchestrator (Voice + Bubble)...')
@@ -242,7 +247,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     }
     else {
       if (deliveryMode === 'both' && !hasActiveSpeech) {
-        console.warn(`[ScreenWatcher:Reaction] ⚠️ Delivery mode is "both" but active speech provider is "${speechStore.activeSpeechProvider || 'speech-noop'}". Falling back to silent chunked bubble commentary.`)
+        console.warn(`[ScreenWatcher:Reaction] ⚠️ Delivery mode is "both" but active speech provider is "${speechStore.activeSpeechProvider || 'unconfigured'}". Falling back to silent chunked bubble commentary.`)
       }
 
       const activeProviderId = consciousnessStore.activeProvider
@@ -501,7 +506,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         vlmTier: config.vlmTier || (config.enableVlm ? 'moondream' : 'lightweight'),
         timestamp: snapshot.timestamp || Date.now(),
         gatingMode: config.gatingMode || 'trigger_tags',
-        sentinelProvider: config.sentinelProvider || 'laya-local',
+        sentinelProvider: config.sentinelProvider,
         sentinelModel: config.sentinelModel,
         sentinelQuestions: config.sentinelQuestions ? toRaw(config.sentinelQuestions) : undefined,
         sentinelPolicy: config.sentinelPolicy || 'any',

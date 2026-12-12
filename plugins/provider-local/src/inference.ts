@@ -13,10 +13,12 @@ import type { ProviderRegistration } from '@proj-airi/inference-sdk/provider-con
 
 import { getKokoroProvider, KOKORO_PROVIDER_MANIFEST } from '@proj-airi/inference-kokoro'
 import { getNeedleProvider, NEEDLE_PROVIDER_MANIFEST } from '@proj-airi/inference-needle/needle/client'
+import { registerNeedleStore } from '@proj-airi/inference-needle/needle/store'
 import { FLOWMDM_PROVIDER_MANIFEST, getFlowMdmProvider } from '@proj-airi/inference-onnxruntime/flowmdm'
 import { getLayaProvider, LAYA_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/laya/client'
 import { registerLayaStore } from '@proj-airi/inference-onnxruntime/laya/store'
 import { MOSS_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/moss/client'
+import { registerMossStore } from '@proj-airi/inference-onnxruntime/moss/store'
 import { POCKET_TTS_PROVIDER_MANIFEST } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
 import { registerProviders } from '@proj-airi/inference-sdk/provider-contract'
 import { ATTENTION_GUARD_PROVIDER_MANIFEST, getAttentionGuardProvider } from '@proj-airi/inference-transformers/attention-guard/client'
@@ -25,7 +27,9 @@ import { LOCAL_VISION_PROVIDER_MANIFEST } from '@proj-airi/inference-transformer
 import { getMoondreamProvider, MOONDREAM_PROVIDER_MANIFEST } from '@proj-airi/inference-transformers/moondream/client'
 import { getWhisperProvider, WHISPER_PROVIDER_MANIFEST } from '@proj-airi/inference-transformers/whisper/client'
 import { getWebLlmProvider, WEB_LLM_PROVIDER_MANIFEST } from '@proj-airi/inference-web-llm/web-llm/client'
+import { registerWebLlmStore } from '@proj-airi/inference-web-llm/web-llm/store'
 import { getWebRwkvProvider, WEB_RWKV_PROVIDER_MANIFEST } from '@proj-airi/inference-web-rwkv/web-rwkv/client'
+import { registerWebRwkvStore } from '@proj-airi/inference-web-rwkv/web-rwkv/store'
 import { getVADProvider, VAD_PROVIDER_MANIFEST } from '@proj-airi/vad/client'
 
 import { getMossProvider } from './audio/moss'
@@ -65,11 +69,16 @@ export const LOCAL_ENGINE_REGISTRATIONS: ReadonlyArray<ProviderRegistration> = [
   { manifest: VAD_PROVIDER_MANIFEST, load: () => getVADProvider() },
 ]
 
-/** Register every local engine with the SDK directory. Idempotent. */
+/** Register every local engine with the SDK directory, and the cache scope each one owns. Idempotent. */
 export function registerLocalEngines(): void {
   registerProviders(LOCAL_ENGINE_REGISTRATIONS)
-  // Laya's cache download is offered by a settings page, so its store is registered here.
+  // An engine with its own cache scope registers it here; the app reads the registry and
+  // never names a scope.
   registerLayaStore()
+  registerWebLlmStore()
+  registerWebRwkvStore()
+  registerNeedleStore()
+  registerMossStore()
 }
 
 /**

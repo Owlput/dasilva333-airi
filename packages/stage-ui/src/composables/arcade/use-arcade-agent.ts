@@ -8,6 +8,7 @@ import { useLLM } from '../../stores/llm'
 import { useAiriCardStore } from '../../stores/modules/airi-card'
 import { useVisionStore } from '../../stores/modules/vision'
 import { useProvidersStore } from '../../stores/providers'
+import { ProviderNotConfiguredError } from '../../stores/providers/selection'
 import { resolveArcadeProfile } from './profiles'
 
 export interface ArcadeTurnMemory {
@@ -219,25 +220,15 @@ Return ONLY a JSON object with this exact structure:
 }
 \`\`\``
 
-      // 1. Resolve from global faculty defaults (with card override or Hub matrix)
+      // The vision faculty is the user's choice, and the vision module's own setting is the
+      // other one. Both are user-defined; neither is invented here, so an unconfigured
+      // faculty is reported instead of being answered by a provider picked for the user.
       const resolvedFaculty = facultyDefaultsStore.resolveFaculty('vision')
+      const vlmProviderId = resolvedFaculty.provider || visionStore.activeProvider
+      const vlmModelId = resolvedFaculty.model || visionStore.activeModel
 
-      // Use the global faculty default unless visionStore has an explicit non-tagger override
-      let vlmProviderId = resolvedFaculty.provider
-      let vlmModelId = resolvedFaculty.model
-
-      // If faculty default was unconfigured or points to an image tagger (blip-local), fall back to visionStore or deepseek
-      if (!vlmProviderId || vlmProviderId === 'blip-local') {
-        vlmProviderId = (visionStore.activeProvider && visionStore.activeProvider !== 'blip-local')
-          ? visionStore.activeProvider
-          : 'deepseek'
-      }
-
-      if (!vlmModelId || vlmModelId.includes('wd-swinv2') || vlmModelId.includes('wd-v1-4')) {
-        vlmModelId = (visionStore.activeModel && !visionStore.activeModel.includes('wd-'))
-          ? visionStore.activeModel
-          : 'deepseek-v4-flash-vision-exp'
-      }
+      if (!vlmProviderId || !vlmModelId)
+        throw new ProviderNotConfiguredError('vision')
 
       const maxHistoryTurns = 5
       const recentHistory = turnHistory.value.slice(-maxHistoryTurns)

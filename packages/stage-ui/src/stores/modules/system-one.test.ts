@@ -1,7 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useProvidersStore } from '../providers'
+import { setProviderDefinitionSource, resetProviderDefinitionSource } from '../providers/catalog'
 import {
   JEV_AFFECT_SCHEMA,
   JEV_RERANK_CRITERIA,
@@ -97,6 +98,17 @@ describe('system 1 coprocessor architecture', () => {
   describe('token and usage tracking', () => {
     beforeEach(() => {
       setActivePinia(createPinia())
+      // Which providers run on this device is a fact their definitions declare, so the
+      // catalogue has to hold the two this suite routes between.
+      setProviderDefinitionSource(() => [
+        { id: 'openrouter-ai', name: 'OpenRouter', description: 'Cloud', tasks: ['chat'], fields: {}, nameLocalize: () => 'OpenRouter', descriptionLocalize: () => 'Cloud', business: () => ({ deployment: 'cloud' }) },
+        { id: 'laya-local', name: 'Laya', description: 'Local', tasks: ['system1'], fields: {}, nameLocalize: () => 'Laya', descriptionLocalize: () => 'Local', business: () => ({ deployment: 'local' }) },
+      ] as never)
+    })
+
+    afterEach(() => {
+      // The catalogue is module-global; leaving the fixture behind would leak into other suites.
+      resetProviderDefinitionSource()
     })
 
     it('initializes token counters at 0 and tracks cloud vs local decisions', async () => {

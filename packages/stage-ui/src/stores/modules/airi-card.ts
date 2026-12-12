@@ -160,7 +160,8 @@ export interface ScreenWatchingConfig {
   pauseWhenAfk?: boolean
   afkThresholdMinutes?: number
   gatingMode?: 'trigger_tags' | 'system1_sentinel'
-  sentinelProvider?: 'laya-local' | 'typesafe-ai' | 'openrouter-ai'
+  /** The provider the card selected for the sentinel; blank means the card chose none. */
+  sentinelProvider?: string
   sentinelModel?: string
   sentinelQuestions?: SentinelQuestionConfig[]
   sentinelPolicy?: 'any' | 'all'
@@ -177,17 +178,19 @@ export interface EventLedgerConfig {
 export interface AiriExtension {
   modules: {
     consciousness: {
-      provider: string // Example: "openai"
-      model: string // Example: "gpt-4o"
+      /** The provider id the card pinned, or blank to inherit the user's faculty binding. */
+      provider: string
+      model: string
       moduleConfigs?: Record<string, any>
     }
 
     cognition?: AiriCognition
 
     speech: {
-      provider: string // Example: "elevenlabs"
-      model: string // Example: "eleven_multilingual_v2"
-      voice_id: string // Example: "alloy"
+      /** The provider id the card pinned, or blank to inherit the user's faculty binding. */
+      provider: string
+      model: string
+      voice_id: string
 
       pitch?: number
       rate?: number

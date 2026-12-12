@@ -26,6 +26,8 @@ import { useAiriCardStore } from '../../../stores/modules/airi-card'
 import { useConsciousnessStore } from '../../../stores/modules/consciousness'
 import { useSystemOneStore } from '../../../stores/modules/system-one'
 import { useProvidersStore } from '../../../stores/providers'
+import { getProviderDefinition } from '../../../stores/providers/catalog'
+import { providerDefaultModel } from '../../../stores/providers/derived'
 import { useSettings } from '../../../stores/settings'
 
 export interface CueAllowlist {
@@ -902,34 +904,34 @@ const shouldShowAutoCuesPitch = computed(() => {
   return props.finishContext !== 'onboarding' && !isCardAutoCuesInitiallyEnabled.value
 })
 
-const isOpenRouterConfigured = computed(() => {
-  return Boolean(providersStore.configuredProviders['openrouter-ai'])
-})
+/** The providers that can run the sentinel: those declaring the System-1 task. */
+const sentinelProviders = computed(() => (providersStore.allProvidersMetadata || [])
+  .filter(provider => getProviderDefinition(provider.id)?.tasks?.includes('system1')))
+
+/** The provider the sentinel currently runs on, and its declared model. */
+const sentinelProviderMetadata = computed(() =>
+  providersStore.getProviderMetadata(systemOneStore.activeProvider),
+)
 
 const systemOneProviderBadge = computed(() => {
-  if (systemOneStore.activeProvider === 'laya-local') {
-    return { label: 'On-Device Laya', tone: 'emerald' as const }
+  const metadata = sentinelProviderMetadata.value
+  if (!systemOneStore.activeProvider)
+    return { label: 'None', tone: 'neutral' as const }
+  return {
+    label: metadata?.localizedName || metadata?.name || systemOneStore.activeProvider,
+    tone: metadata?.deployment === 'local' ? 'emerald' as const : 'sky' as const,
   }
-  if (systemOneStore.activeProvider === 'openrouter-ai') {
-    return { label: 'OpenRouter Jev', tone: 'sky' as const }
-  }
-  return { label: systemOneStore.activeProvider || 'Default', tone: 'neutral' as const }
 })
 
-function selectSystemOneProvider(providerId: 'laya-local' | 'openrouter-ai') {
+function selectSystemOneProvider(providerId: string) {
   systemOneStore.activeProvider = providerId
-  if (providerId === 'openrouter-ai') {
-    systemOneStore.activeModel = 'typesafe/jev-1.13'
-  }
-  else if (providerId === 'laya-local') {
-    systemOneStore.activeModel = 'tozp/laya-onnx'
-  }
+  systemOneStore.activeModel = providerDefaultModel(providerId, 'system1')
 }
 
 watch(enableAutoCues, (enabled) => {
+  // Nothing is armed on the user's behalf: an unconfigured sentinel stays unconfigured.
   if (enabled && !systemOneStore.configured) {
-    // Zero-friction: auto-select on-device Laya so System-1 is immediately armed without requiring an API key
-    selectSystemOneProvider('laya-local')
+    systemOneStore.activeProvider = ''
   }
 })
 
@@ -1972,66 +1974,42 @@ onBeforeUnmount(() => {
               </div>
 
               <div :class="['grid grid-cols-2 gap-2']">
-                <!-- Option 1: On-Device (Laya) -->
+                <!-- One entry per provider that declares the System-1 task. -->
                 <button
+                  v-for="provider in sentinelProviders"
+                  :key="provider.id"
                   type="button"
                   :class="[
                     'p-2 rounded-lg border text-left flex flex-col gap-1 transition-all cursor-pointer',
-                    systemOneStore.activeProvider === 'laya-local'
+                    systemOneStore.activeProvider === provider.id
                       ? 'border-primary-500 bg-primary-500/10 ring-1 ring-primary-500 text-neutral-900 dark:text-white'
                       : 'border-neutral-200 dark:border-neutral-700/80 bg-white dark:bg-neutral-900 hover:border-neutral-300 dark:hover:border-neutral-600 text-neutral-600 dark:text-neutral-300',
                   ]"
-                  @click="selectSystemOneProvider('laya-local')"
+                  @click="selectSystemOneProvider(provider.id)"
                 >
                   <div :class="['flex items-center justify-between']">
                     <div :class="['flex items-center gap-1.5 text-xs font-semibold']">
-                      <div :class="['i-solar:laptop-minimalistic-bold-duotone text-primary-500 w-3.5 h-3.5']" />
-                      <span>On-Device</span>
+                      <div :class="[provider.deployment === 'local' ? 'i-solar:laptop-minimalistic-bold-duotone' : 'i-solar:cloud-bold-duotone', 'text-primary-500 w-3.5 h-3.5']" />
+                      <span>{{ provider.localizedName || provider.name }}</span>
                     </div>
-                    <div v-if="systemOneStore.activeProvider === 'laya-local'" :class="['i-solar:check-circle-bold text-primary-500 text-xs']" />
+                    <div v-if="systemOneStore.activeProvider === provider.id" :class="['i-solar:check-circle-bold text-primary-500 text-xs']" />
                   </div>
-                  <span :class="['text-[10px] text-emerald-600 dark:text-emerald-400 font-medium']">
-                    100% Offline · Free
+                  <span :class="['text-[10px] font-medium', providersStore.configuredProviders[provider.id] ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500']">
+                    {{ providersStore.configuredProviders[provider.id] ? 'Configured' : 'Needs setup' }}
                   </span>
                   <span :class="['text-[9px] text-neutral-400 leading-tight']">
-                    No API key needed
-                  </span>
-                </button>
-
-                <!-- Option 2: Cloud (OpenRouter) -->
-                <button
-                  type="button"
-                  :class="[
-                    'p-2 rounded-lg border text-left flex flex-col gap-1 transition-all cursor-pointer',
-                    systemOneStore.activeProvider === 'openrouter-ai'
-                      ? 'border-primary-500 bg-primary-500/10 ring-1 ring-primary-500 text-neutral-900 dark:text-white'
-                      : 'border-neutral-200 dark:border-neutral-700/80 bg-white dark:bg-neutral-900 hover:border-neutral-300 dark:hover:border-neutral-600 text-neutral-600 dark:text-neutral-300',
-                  ]"
-                  @click="selectSystemOneProvider('openrouter-ai')"
-                >
-                  <div :class="['flex items-center justify-between']">
-                    <div :class="['flex items-center gap-1.5 text-xs font-semibold']">
-                      <div :class="['i-solar:cloud-bold-duotone text-primary-500 w-3.5 h-3.5']" />
-                      <span>Cloud Jev</span>
-                    </div>
-                    <div v-if="systemOneStore.activeProvider === 'openrouter-ai'" :class="['i-solar:check-circle-bold text-primary-500 text-xs']" />
-                  </div>
-                  <span :class="['text-[10px] font-medium', isOpenRouterConfigured ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500']">
-                    {{ isOpenRouterConfigured ? 'Key Configured' : 'Needs Key' }}
-                  </span>
-                  <span :class="['text-[9px] text-neutral-400 leading-tight']">
-                    Via OpenRouter API
+                    {{ provider.deployment === 'local' ? 'Runs on this device' : 'Runs in the cloud' }}
                   </span>
                 </button>
               </div>
 
-              <!-- Helper note if OpenRouter was selected but has no key -->
+              <!-- Helper note for a chosen provider that still needs its settings -->
               <p
-                v-if="systemOneStore.activeProvider === 'openrouter-ai' && !isOpenRouterConfigured"
+                v-if="systemOneStore.activeProvider && !providersStore.configuredProviders[systemOneStore.activeProvider]"
                 :class="['text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-1 mt-0.5']"
               >
                 <span :class="['i-solar:info-circle-bold w-3 h-3 shrink-0']" />
-                <span>You can add an OpenRouter key in Settings → Providers.</span>
+                <span>Finish setting up {{ systemOneProviderBadge.label }} in Settings → Providers.</span>
               </p>
             </div>
           </div>

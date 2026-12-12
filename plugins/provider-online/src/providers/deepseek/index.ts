@@ -34,6 +34,9 @@ export const providerDeepSeek = defineProvider<DeepSeekConfig>({
 
   fields: deepSeekFields,
 
+  /** Configuring this vendor is enough to count the app as set up. */
+  essential: true,
+
   createProvider(config) {
     return createDeepSeek(config.apiKey ?? '', config.baseUrl)
   },

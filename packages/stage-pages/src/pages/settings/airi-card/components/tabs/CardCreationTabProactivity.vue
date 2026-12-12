@@ -7,6 +7,8 @@ import { useProactivityStore, useScreenWatcherStore } from '@proj-airi/stage-ui/
 import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { useVisionOrchestratorStore } from '@proj-airi/stage-ui/stores/modules/vision/orchestrator'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
 import { Progress } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import {
@@ -26,9 +28,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'sparkle-click', fieldId: string): void
 }>()
-
-/** The INT8 checkpoint the proactivity reranker runs. */
-const LAYA_INT8_MODEL_ID = 'tozp/laya-onnx'
 
 const proactivityStore = useProactivityStore()
 const screenWatcherStore = useScreenWatcherStore()
@@ -88,7 +87,7 @@ const activeSubTab = ref<SubTabId>('schedule')
 watch(activeSubTab, (subTab) => {
   if (subTab === 'screen') {
     void checkModelCaches()
-    void checkLayaCache()
+    void checkSentinelCache()
   }
   else if (subTab === 'ledger') {
     void refreshTelemetry()
@@ -98,7 +97,7 @@ watch(activeSubTab, (subTab) => {
 onMounted(() => {
   if (activeSubTab.value === 'screen') {
     void checkModelCaches()
-    void checkLayaCache()
+    void checkSentinelCache()
   }
   else if (activeSubTab.value === 'ledger') {
     void refreshTelemetry()
@@ -169,7 +168,7 @@ export interface SentinelQuestionConfig {
 }
 
 const screenWatchingGatingMode = defineModel<'trigger_tags' | 'system1_sentinel'>('screenWatchingGatingMode', { default: 'trigger_tags' })
-const screenWatchingSentinelProvider = defineModel<'laya-local' | 'typesafe-ai' | 'openrouter-ai'>('screenWatchingSentinelProvider', { default: 'laya-local' })
+const screenWatchingSentinelProvider = defineModel<string>('screenWatchingSentinelProvider', { default: '' })
 const screenWatchingSentinelQuestions = defineModel<SentinelQuestionConfig[]>('screenWatchingSentinelQuestions', {
   default: () => [
     {
@@ -203,52 +202,76 @@ const screenWatchingSentinelThreshold = defineModel<number>('screenWatchingSenti
 const screenWatchingSentinelEvidenceEnabled = defineModel<boolean>('screenWatchingSentinelEvidenceEnabled', { default: true })
 
 const providersStore = useProvidersStore()
-const isLayaCached = ref(false)
-const layaCacheSize = ref(0)
-const isDownloadingLaya = ref(false)
-const layaProgress = ref(0)
-const layaDownloadError = ref('')
+const isSentinelCached = ref(false)
+const sentinelCacheSize = ref(0)
+const isDownloadingSentinel = ref(false)
+const sentinelProgress = ref(0)
+const sentinelDownloadError = ref('')
 
-const isTypeSafeConfigured = computed(() => Boolean(providersStore.configuredProviders['typesafe-ai']))
-const isOpenRouterConfigured = computed(() => Boolean(providersStore.configuredProviders['openrouter-ai']))
+/** The providers that can make a screen-watching call: those declaring the System-1 task. */
+const sentinelProviders = computed(() => (providersStore.allProvidersMetadata || [])
+  .filter(provider => getProviderDefinition(provider.id)?.tasks?.includes('system1')))
 
-async function checkLayaCache() {
+// The panel shows one on-device engine and up to two remote ones, in catalogue order.
+const localSentinel = computed(() => sentinelProviders.value.find(provider => provider.deployment === 'local'))
+const remoteSentinels = computed(() => sentinelProviders.value.filter(provider => provider.deployment !== 'local'))
+
+/** The checkpoint the chosen sentinel runs: the first one it declares. */
+const sentinelModelId = computed(() => providerDefaultModel(screenWatchingSentinelProvider.value, 'system1'))
+
+/** The scope the chosen sentinel keeps its weights in, when it declares one. */
+const sentinelStoreId = computed(() => getProviderDefinition(screenWatchingSentinelProvider.value)?.cache?.store)
+
+async function checkSentinelCache() {
+  const storeId = sentinelStoreId.value
+  if (!storeId || !sentinelModelId.value) {
+    isSentinelCached.value = false
+    sentinelCacheSize.value = 0
+    return
+  }
   try {
-    const store = getModelStore('laya')
-    isLayaCached.value = await store?.has(LAYA_INT8_MODEL_ID) ?? false
-    layaCacheSize.value = await store?.measure() ?? 0
+    const store = getModelStore(storeId)
+    isSentinelCached.value = await store?.has(sentinelModelId.value) ?? false
+    sentinelCacheSize.value = await store?.measure() ?? 0
   }
   catch (e) {
-    console.warn('[CardCreationTabProactivity] Laya cache check error:', e)
+    console.warn('[CardCreationTabProactivity] Sentinel cache check error:', e)
   }
 }
 
-async function handleDownloadLaya() {
-  if (isDownloadingLaya.value)
+async function handleDownloadSentinel() {
+  if (isDownloadingSentinel.value)
     return
 
-  isDownloadingLaya.value = true
-  layaProgress.value = 0
-  layaDownloadError.value = ''
+  const storeId = sentinelStoreId.value
+  const modelId = sentinelModelId.value
+  if (!storeId || !modelId) {
+    sentinelDownloadError.value = 'This provider does not declare downloadable weights.'
+    return
+  }
+
+  isDownloadingSentinel.value = true
+  sentinelProgress.value = 0
+  sentinelDownloadError.value = ''
 
   try {
-    const store = getModelStore('laya')
+    const store = getModelStore(storeId)
     if (!store?.download)
-      throw new TypeError('This host did not register a Laya model store.')
-    await store.download(LAYA_INT8_MODEL_ID, {
+      throw new TypeError(`This host did not register the "${storeId}" model store.`)
+    await store.download(modelId, {
       onProgress: (p) => {
-        layaProgress.value = p.percentage
+        sentinelProgress.value = p.percentage
       },
     })
-    await checkLayaCache()
-    providersStore.forceProviderConfigured('laya-local')
+    await checkSentinelCache()
+    providersStore.forceProviderConfigured(screenWatchingSentinelProvider.value)
   }
   catch (err: any) {
-    console.error('[CardCreationTabProactivity] Failed to download Laya:', err)
-    layaDownloadError.value = err?.message || 'Download failed'
+    console.error('[CardCreationTabProactivity] Failed to download sentinel weights:', err)
+    sentinelDownloadError.value = err?.message || 'Download failed'
   }
   finally {
-    isDownloadingLaya.value = false
+    isDownloadingSentinel.value = false
   }
 }
 
@@ -1432,36 +1455,37 @@ const intervalPresets = [2, 5, 10, 20]
                 </div>
 
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <!-- Provider 1: Local Laya (ONNX) -->
+                  <!-- On-device engine -->
                   <button
+                    v-if="localSentinel"
                     type="button"
                     :class="[
                       'flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all duration-150',
-                      screenWatchingSentinelProvider === 'laya-local'
+                      screenWatchingSentinelProvider === localSentinel.id
                         ? 'border-primary-500 bg-primary-50/40 text-primary-900 shadow-sm dark:bg-primary-950/30 dark:text-primary-200'
                         : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300',
                     ]"
-                    @click="screenWatchingSentinelProvider = 'laya-local'"
+                    @click="screenWatchingSentinelProvider = localSentinel.id"
                   >
                     <div class="w-full flex items-center justify-between">
                       <div class="flex items-center gap-1.5 text-xs font-semibold">
                         <span class="i-solar:laptop-bold-duotone text-primary-500" />
-                        <span>Local Laya</span>
+                        <span>{{ localSentinel.localizedName || localSentinel.name }}</span>
                       </div>
                       <span class="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-600 font-medium dark:text-emerald-400">
                         Zero Cost
                       </span>
                     </div>
                     <p class="text-[11px] text-neutral-500 leading-snug dark:text-neutral-400">
-                      Local ModernBERT ONNX. 100% private, on-device screening.
+                      {{ localSentinel.localizedDescription || localSentinel.description }}
                     </p>
                     <div class="mt-auto w-full pt-1">
                       <span
-                        v-if="isLayaCached"
+                        v-if="isSentinelCached"
                         class="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-medium dark:text-emerald-400"
                       >
                         <span class="i-solar:check-circle-bold text-emerald-500" />
-                        Ready Offline ({{ formatBytes(layaCacheSize) }})
+                        Ready Offline ({{ formatBytes(sentinelCacheSize) }})
                       </span>
                       <div v-else class="flex flex-col gap-1.5">
                         <div class="flex items-center justify-between gap-1">
@@ -1472,89 +1496,50 @@ const intervalPresets = [2, 5, 10, 20]
                           <button
                             type="button"
                             class="inline-flex items-center gap-1 rounded bg-primary-600 px-2 py-0.5 text-[10px] text-white font-medium hover:bg-primary-500 disabled:opacity-50"
-                            :disabled="isDownloadingLaya"
-                            @click.stop="handleDownloadLaya"
+                            :disabled="isDownloadingSentinel"
+                            @click.stop="handleDownloadSentinel"
                           >
-                            <span v-if="isDownloadingLaya" class="i-solar:restart-bold animate-spin text-[10px]" />
+                            <span v-if="isDownloadingSentinel" class="i-solar:restart-bold animate-spin text-[10px]" />
                             <span v-else class="i-solar:download-square-bold text-[10px]" />
-                            <span>{{ isDownloadingLaya ? `${layaProgress}%` : 'Download' }}</span>
+                            <span>{{ isDownloadingSentinel ? `${sentinelProgress}%` : 'Download' }}</span>
                           </button>
                         </div>
-                        <Progress v-if="isDownloadingLaya" :progress="layaProgress" class="h-1.5" />
-                        <span v-if="layaDownloadError" class="text-[9px] text-red-500">
-                          {{ layaDownloadError }}
+                        <Progress v-if="isDownloadingSentinel" :progress="sentinelProgress" class="h-1.5" />
+                        <span v-if="sentinelDownloadError" class="text-[9px] text-red-500">
+                          {{ sentinelDownloadError }}
                         </span>
                       </div>
                     </div>
                   </button>
 
-                  <!-- Provider 2: TypeSafe Jev (Cloud) -->
+                  <!-- Remote sentinels -->
                   <button
+                    v-for="provider in remoteSentinels"
+                    :key="provider.id"
                     type="button"
                     :class="[
                       'flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all duration-150',
-                      screenWatchingSentinelProvider === 'typesafe-ai'
+                      screenWatchingSentinelProvider === provider.id
                         ? 'border-primary-500 bg-primary-50/40 text-primary-900 shadow-sm dark:bg-primary-950/30 dark:text-primary-200'
                         : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300',
                     ]"
-                    @click="screenWatchingSentinelProvider = 'typesafe-ai'"
+                    @click="screenWatchingSentinelProvider = provider.id"
                   >
                     <div class="w-full flex items-center justify-between">
                       <div class="flex items-center gap-1.5 text-xs font-semibold">
                         <span class="i-solar:cloud-bold-duotone text-violet-500" />
-                        <span>TypeSafe Jev</span>
+                        <span>{{ provider.localizedName || provider.name }}</span>
                       </div>
                       <span class="rounded bg-violet-500/10 px-1.5 py-0.5 text-[9px] text-violet-600 font-medium dark:text-violet-400">
                         Cloud Fast
                       </span>
                     </div>
                     <p class="text-[11px] text-neutral-500 leading-snug dark:text-neutral-400">
-                      Ultra-fast discrete logits triage. Sub-120ms latency.
+                      {{ provider.localizedDescription || provider.description }}
                     </p>
                     <div class="mt-auto w-full pt-1">
                       <span
-                        v-if="isTypeSafeConfigured"
-                        class="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-medium dark:text-emerald-400"
-                      >
-                        <span class="i-solar:check-circle-bold text-emerald-500" />
-                        Configured
-                      </span>
-                      <span
-                        v-else
-                        class="inline-flex items-center gap-1 text-[10px] text-amber-600 font-medium dark:text-amber-400"
-                      >
-                        <span class="i-solar:danger-triangle-bold text-amber-500" />
-                        API Key Required in Providers
-                      </span>
-                    </div>
-                  </button>
-
-                  <!-- Provider 3: OpenRouter Decisions -->
-                  <button
-                    type="button"
-                    :class="[
-                      'flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all duration-150',
-                      screenWatchingSentinelProvider === 'openrouter-ai'
-                        ? 'border-primary-500 bg-primary-50/40 text-primary-900 shadow-sm dark:bg-primary-950/30 dark:text-primary-200'
-                        : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300',
-                    ]"
-                    @click="screenWatchingSentinelProvider = 'openrouter-ai'"
-                  >
-                    <div class="w-full flex items-center justify-between">
-                      <div class="flex items-center gap-1.5 text-xs font-semibold">
-                        <span class="i-solar:server-square-bold-duotone text-sky-500" />
-                        <span>OpenRouter</span>
-                      </div>
-                      <span class="rounded bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-600 font-medium dark:text-sky-400">
-                        Alpha Decisions
-                      </span>
-                    </div>
-                    <p class="text-[11px] text-neutral-500 leading-snug dark:text-neutral-400">
-                      OpenRouter alpha decisions endpoint using Jev models.
-                    </p>
-                    <div class="mt-auto w-full pt-1">
-                      <span
-                        v-if="isOpenRouterConfigured"
+                        v-if="providersStore.configuredProviders[provider.id]"
                         class="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-medium dark:text-emerald-400"
                       >
                         <span class="i-solar:check-circle-bold text-emerald-500" />

@@ -5,6 +5,7 @@ import type { ModelInfo } from '../../types'
 
 import { DEFAULT_PROVIDER_PROFILE_ID, settle, unwrapContractResult } from '@proj-airi/inference-sdk'
 import { DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { getWhisperProvider } from '@proj-airi/inference-transformers/whisper/client'
 import { isWebGPUSupported } from '@proj-airi/stage-shared/webgpu'
 
@@ -132,6 +133,8 @@ export function createWhisperLocalTranscriptionProvider(config: WhisperLocalProv
  */
 export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
   id: 'whisper-local',
+  // The app fetches these weights itself and keeps them on this device.
+  provides: [PROVIDER_SERVICES.nativeModelDownload],
   name: 'Whisper (Local)',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.whisper-local.title'),
   description: 'Private & Secure - In-browser transcription via WebGPU',
@@ -144,7 +147,17 @@ export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
   // The config form: two pre-filled selects.
   fields: whisperLocalFields,
 
-  defaults: { primaryFor: ['hearing'] },
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'whisper',
+
+  /** The three checkpoints the engine ships. */
+  taskModels: {
+    hearing: [
+      { id: 'openai/whisper-tiny', name: 'Whisper Tiny (~39MB WebGPU)' },
+      { id: 'openai/whisper-base', name: 'Whisper Base (~74MB WebGPU)' },
+      { id: 'openai/whisper-small', name: 'Whisper Small (~244MB WebGPU)' },
+    ],
+  },
 
   /** The weights land in the shared transformers.js scope, keyed by repo id. */
   cache: { store: 'transformers' },

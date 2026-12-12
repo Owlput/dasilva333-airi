@@ -17,7 +17,8 @@
   },
   "exports": {
     "./needle/worker.ts": "./src/needle/worker.ts",
-    "./needle/client": "./src/needle/client.ts"
+    "./needle/client": "./src/needle/client.ts",
+    "./needle/store": "./src/needle/store.ts"
   },
   "scripts": {
     "test": "vitest run",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { artistryGenerateHeadless, formatCorsProxyUrl } from '@proj-airi/stage-shared'
+import { artistryGenerateHeadless, runArtistryJob } from '@proj-airi/stage-shared'
 import {
   DialogContent,
   DialogOverlay,
@@ -10,18 +10,22 @@ import {
 } from 'reka-ui'
 import { ref, watch } from 'vue'
 
+import { getArtistryDriver } from '../../../../../../libs/artistry/catalog'
+import { useArtistryProviderSettingsStore } from '../../../../../../stores/modules/artistry-provider-settings'
+
 const props = defineProps<{
   open: boolean
   prompt: string
   provider: string
   model?: string
-  apiKey?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'close'): void
 }>()
+
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 
 const isGenerating = ref(false)
 const generationStatus = ref('Initiating synthesis...')
@@ -31,29 +35,31 @@ const generatedImageUrl = ref('')
 
 const generateInvoke = (window as any)?.electron ? useElectronEventaInvoke(artistryGenerateHeadless) : null
 
-async function fetchDirectPollinations(promptText: string, modelId?: string) {
-  const modelParam = modelId ? `&model=${encodeURIComponent(modelId)}` : ''
-  const seed = Math.floor(Math.random() * 1000000)
-  const rawUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=1024&height=1024&seed=${seed}${modelParam}&nologo=true`
-  const targetUrl = formatCorsProxyUrl(rawUrl)
+/** Render one sample in the browser through the driver the selection names. */
+async function renderInBrowser() {
+  const driver = getArtistryDriver(props.provider)
+  if (!driver)
+    throw new Error(`No artistry provider named '${props.provider}' is installed.`)
 
-  const headers: Record<string, string> = {}
-  if (props.apiKey) {
-    headers.Authorization = `Bearer ${props.apiKey}`
-  }
+  const result = await runArtistryJob(
+    driver.job,
+    {
+      prompt: props.prompt,
+      model: props.model,
+      options: { width: 1024, height: 1024 },
+    },
+    artistrySettingsStore.get(props.provider),
+  )
 
-  const response = await fetch(targetUrl, { headers })
-  if (!response.ok)
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+  if (!result.ok)
+    throw new Error(result.error)
 
-  const arrayBuffer = await response.arrayBuffer()
-  const bytes = new Uint8Array(arrayBuffer)
-  let binary = ''
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i])
-  }
-  const base64 = btoa(binary)
-  return `data:image/jpeg;base64,${base64}`
+  const bytes = result.artifact?.base64
+  if (bytes)
+    return bytes.startsWith('data:image/') ? bytes : `data:image/png;base64,${bytes}`
+  if (result.artifact?.url)
+    return result.artifact.url
+  throw new Error('No image was returned from generator.')
 }
 
 async function runGeneration() {
@@ -64,60 +70,36 @@ async function runGeneration() {
 
   isGenerating.value = true
   generationError.value = ''
-  generationStatus.value = `Dispatching to ${props.provider.toUpperCase()}...`
+  generationStatus.value = `Dispatching to ${props.provider}...`
   const startTime = Date.now()
 
   try {
     let resultUrl = ''
 
     if (generateInvoke) {
-      generationStatus.value = `Synthesizing via ${props.provider.toUpperCase()}...`
-      try {
-        const res = await Promise.race([
-          generateInvoke({
-            prompt: props.prompt,
-            model: props.model,
-            provider: props.provider,
-            options: { width: 1024, height: 1024 },
-          }),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Timeout waiting for Electron generation response')), 35000),
-          ),
-        ])
-        if (res?.error) {
-          if (props.provider === 'pollinations') {
-            console.warn('[ArtPreviewModal] Main process error, falling back to CORS proxy:', res.error)
-            resultUrl = await fetchDirectPollinations(props.prompt, props.model)
-          }
-          else {
-            throw new Error(res.error)
-          }
-        }
-        else if (res?.base64) {
-          resultUrl = res.base64.startsWith('data:image/')
-            ? res.base64
-            : `data:image/jpeg;base64,${res.base64}`
-        }
-        else if (res?.imageUrl) {
-          resultUrl = res.imageUrl
-        }
+      generationStatus.value = `Synthesizing via ${props.provider}...`
+      const res = await generateInvoke({
+        prompt: props.prompt,
+        model: props.model,
+        provider: props.provider,
+        options: { width: 1024, height: 1024 },
+        settings: JSON.parse(JSON.stringify(artistrySettingsStore.get(props.provider))),
+      })
+
+      if (res?.error)
+        throw new Error(res.error)
+
+      if (res?.base64) {
+        resultUrl = res.base64.startsWith('data:image/')
+          ? res.base64
+          : `data:image/png;base64,${res.base64}`
       }
-      catch (ipcErr: any) {
-        if (props.provider === 'pollinations') {
-          console.warn('[ArtPreviewModal] IPC throw or timeout, falling back to CORS proxy:', ipcErr)
-          resultUrl = await fetchDirectPollinations(props.prompt, props.model)
-        }
-        else {
-          throw ipcErr
-        }
+      else if (res?.imageUrl) {
+        resultUrl = res.imageUrl
       }
-    }
-    else if (props.provider === 'pollinations') {
-      generationStatus.value = 'Synthesizing with Pollinations AI...'
-      resultUrl = await fetchDirectPollinations(props.prompt, props.model)
     }
     else {
-      throw new Error(`Direct browser testing for '${props.provider}' is not supported. Please run inside the AIRI Electron app.`)
+      resultUrl = await renderInBrowser()
     }
 
     if (!resultUrl)

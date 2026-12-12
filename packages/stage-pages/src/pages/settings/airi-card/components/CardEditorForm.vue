@@ -20,6 +20,7 @@ import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consci
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { DEFAULT_PACING_FILLERS } from '@proj-airi/stage-ui/types/pacing'
 import { Button } from '@proj-airi/ui'
@@ -209,7 +210,7 @@ const triggerOverrides = ref<Record<string, { enabled: boolean }>>({})
 // Cognition - Memory State (Universe RAG++)
 const universeRagGroundingEnabled = ref<boolean>(true)
 const precisionRerankerEnabled = ref<boolean>(true)
-const selectedRerankerProvider = ref<'laya-local' | 'typesafe-ai' | 'openrouter-ai'>('laya-local')
+const selectedRerankerProvider = ref<string>('')
 const system2EscalationEnabled = ref<boolean>(true)
 const deepMemoryReasoningModel = ref<string>('inherit')
 const evidenceLimit = ref<number>(4)
@@ -437,7 +438,7 @@ const DEFAULT_SENTINEL_QUESTIONS: SentinelQuestionItem[] = [
 ]
 
 const screenWatchingGatingMode = ref<'trigger_tags' | 'system1_sentinel'>('trigger_tags')
-const screenWatchingSentinelProvider = ref<'laya-local' | 'typesafe-ai' | 'openrouter-ai'>('laya-local')
+const screenWatchingSentinelProvider = ref<string>('')
 const screenWatchingSentinelQuestions = ref<SentinelQuestionItem[]>(JSON.parse(JSON.stringify(DEFAULT_SENTINEL_QUESTIONS)))
 const screenWatchingSentinelPolicy = ref<'any' | 'all'>('any')
 const screenWatchingSentinelThreshold = ref<number>(0.75)
@@ -488,9 +489,14 @@ const consciousnessProviderOptions = computed(() => {
 })
 
 const artistryProviderOptions = computed(() => {
+  // Catalogue entries come from the catalogue; the rest are listed until they are declared.
+  const declared = listProviderDefinitions()
+    .filter(definition => definition.tasks?.includes('image-generation'))
+    .map(definition => ({ value: definition.id, label: definition.name }))
+
   return [
     { value: 'none', label: 'None (Disabled)' },
-    { value: 'pollinations', label: 'Pollinations AI (Free)' },
+    ...declared,
     { value: 'comfyui', label: 'ComfyUI (Local)' },
     { value: 'nanobanana', label: 'Nano Banana (Google AI Studio)' },
     { value: 'replicate', label: 'Replicate (Cloud)' },
@@ -1327,7 +1333,7 @@ function initializeCard(): Card {
     // Cognition - Memory State (Universe RAG++)
     universeRagGroundingEnabled.value = cognitionData?.searchEngine?.universeRagEnabled ?? true
     precisionRerankerEnabled.value = cognitionData?.searchEngine?.rerankerEnabled ?? true
-    selectedRerankerProvider.value = cognitionData?.searchEngine?.rerankerProvider ?? 'laya-local'
+    selectedRerankerProvider.value = cognitionData?.searchEngine?.rerankerProvider ?? ''
     system2EscalationEnabled.value = cognitionData?.searchEngine?.system2EscalationEnabled ?? true
     deepMemoryReasoningModel.value = cognitionData?.searchEngine?.reasoningModel ?? 'inherit'
     evidenceLimit.value = cognitionData?.searchEngine?.evidenceLimit ?? 4
@@ -1451,7 +1457,7 @@ function initializeCard(): Card {
       ?? (screenWatchingEnableVlm.value ? 'moondream' : 'lightweight')
     screenWatchingRespectSchedule.value = airiExt?.screenWatching?.respectSchedule ?? true
     screenWatchingGatingMode.value = airiExt?.screenWatching?.gatingMode ?? 'trigger_tags'
-    screenWatchingSentinelProvider.value = airiExt?.screenWatching?.sentinelProvider ?? 'laya-local'
+    screenWatchingSentinelProvider.value = airiExt?.screenWatching?.sentinelProvider ?? ''
     screenWatchingSentinelQuestions.value = airiExt?.screenWatching?.sentinelQuestions
       ? JSON.parse(JSON.stringify(airiExt.screenWatching.sentinelQuestions))
       : JSON.parse(JSON.stringify(DEFAULT_SENTINEL_QUESTIONS))
@@ -1914,13 +1920,13 @@ function handleGeneratorSave(newValue: string) {
         v-model:pacing-fillers="pacingFillers"
         v-model:pacing-dynamic-asides-enabled="pacingDynamicAsidesEnabled"
         v-model:pacing-semantic-extractor-enabled="pacingSemanticExtractorEnabled"
-        :card-id="props.cardId"
         v-model:pacing-dynamic-after-ms="pacingDynamicAfterMs"
         v-model:pacing-candidate-ttl-ms="pacingCandidateTtlMs"
         v-model:pacing-max-filler-synthesis-budget-ms="pacingMaxFillerSynthesisBudgetMs"
         v-model:pacing-max-synthesis-budget-ms="pacingMaxSynthesisBudgetMs"
         v-model:pacing-profile="pacingProfile"
         v-model:pacing-experimental-organic-pivots="pacingExperimentalOrganicPivots"
+        :card-id="props.cardId"
         :acting-idle-animation-options="actingIdleAnimationOptions"
         :acting-model-emotion-options="actingModelEmotionOptions"
         :acting-model-motion-options="actingModelMotionOptions"

@@ -18,6 +18,8 @@ const lmStudioFields = {
 
 export const providerLmStudio = defineProvider<LMStudioConfig>({
   id: 'lm-studio',
+  // The catalog calls this vendor "lmstudio".
+  vendorAliases: ['lmstudio'],
   order: 3,
   requiresCredentials: false,
   name: 'LM Studio',

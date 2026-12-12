@@ -18,6 +18,8 @@ const openAIFields = {
 
 export const providerOpenAI = defineProvider<OpenAICompatibleConfig>({
   id: 'openai',
+  // The catalog calls this vendor "openai"; the task keeps it apart from its audio sibling.
+  vendorAliases: ['openai'],
   order: 5,
   name: 'OpenAI',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.openai.title'),
@@ -32,6 +34,14 @@ export const providerOpenAI = defineProvider<OpenAICompatibleConfig>({
   }),
 
   fields: openAIFields,
+
+  /** One transcription model, listed so the hearing picker offers it without a request. */
+  taskModels: {
+    hearing: [{ id: 'whisper-1', name: 'Whisper-1' }],
+  },
+
+  /** Configuring this vendor is enough to count the app as set up. */
+  essential: true,
   createProvider(config) {
     return createOpenAI(config.apiKey ?? '', config.baseUrl)
   },

@@ -5,6 +5,8 @@ import JSZip from 'jszip'
 import { exportToJSON } from '@proj-airi/ccc'
 import { useDataMaintenance } from '@proj-airi/stage-ui/composables/use-data-maintenance'
 import { getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+import { providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -104,20 +106,22 @@ export function useCardExport() {
   const { stageModelSelected } = storeToRefs(stageModelStore)
 
   /**
-   * Collects virtual-audio-studio voice IDs referenced by the card's speech
-   * module and visual-asset manifestations.
+   * Collects the saved voice-profile IDs referenced by the card's speech module and
+   * visual-asset manifestations, so the profiles they name travel with the card.
    */
   function collectVirtualVoiceIds(card: AiriCard): Set<string> {
     const voiceIds = new Set<string>()
+    const isProfileProvider = (providerId: string | undefined) =>
+      Boolean(providerId) && providerProvides(providerId!, PROVIDER_SERVICES.virtualVoiceProfiles)
     const speechConfig = (card as any).extensions?.airi?.modules?.speech
-    if (speechConfig && speechConfig.provider === 'virtual-audio-studio' && speechConfig.voice_id) {
+    if (speechConfig && isProfileProvider(speechConfig.provider) && speechConfig.voice_id) {
       voiceIds.add(speechConfig.voice_id)
     }
     const assets = (card as any).extensions?.airi?.visual_assets
     if (assets) {
       for (const key of Object.keys(assets)) {
         const concept = assets[key] as any
-        if (concept.speech && concept.speech.provider === 'virtual-audio-studio' && concept.speech.voice_id) {
+        if (concept.speech && isProfileProvider(concept.speech.provider) && concept.speech.voice_id) {
           voiceIds.add(concept.speech.voice_id)
         }
       }

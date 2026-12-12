@@ -11,6 +11,7 @@ import { toast } from 'vue-sonner'
 
 import { requireInferenceHostCapability } from '../../libs/inference'
 import { useProvidersStore } from '../providers'
+import { getProviderDefinition } from '../providers/catalog'
 import { useHearingStore } from './hearing-store'
 import { useLiveSessionStore } from './live-session'
 
@@ -54,12 +55,8 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
     if (!providerId)
       return false
 
-    // Web Speech API always supports stream input when available
-    if (providerId === 'browser-web-speech-api') {
-      return typeof window !== 'undefined'
-        && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
-    }
-
+    // What the provider declares is the answer; a provider that streams input through its
+    // own executor says so in `capabilities.transcription`.
     return providersStore.getTranscriptionFeatures(providerId).supportsStreamInput
   })
 
@@ -127,8 +124,8 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
     if (!session)
       return
 
-    // Special handling for Web Speech API
-    if (session.providerId === 'browser-web-speech-api') {
+    // A provider that brings its own input path owns the teardown too.
+    if (session.providerId && getProviderDefinition(session.providerId)?.streamTranscription) {
       try {
         const reason = new DOMException(abort ? 'Aborted' : 'Stopped', 'AbortError')
         if (!session.abortController.signal.aborted) {
@@ -234,9 +231,9 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
     onError?: (error: string) => void
   }) {
     const providerId = options?.providerId ?? activeTranscriptionProvider.value
-    const isStreamSupported = providerId === 'browser-web-speech-api'
-      ? (typeof window !== 'undefined' && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window))
-      : (providerId ? providersStore.getTranscriptionFeatures(providerId).supportsStreamInput : supportsStreamInput.value)
+    const isStreamSupported = providerId
+      ? providersStore.getTranscriptionFeatures(providerId).supportsStreamInput
+      : supportsStreamInput.value
 
     console.info('[Hearing Pipeline] transcribeForMediaStream called', {
       supportsStreamInput: isStreamSupported,
@@ -344,8 +341,8 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
 
       console.info('[Hearing Pipeline] Using provider:', providerId)
 
-      // Special handling for Web Speech API - it works directly with MediaStream
-      if (providerId === 'browser-web-speech-api') {
+      // A provider that brings its own input path works directly with the MediaStream.
+      if (getProviderDefinition(providerId)?.streamTranscription) {
         // Check if Web Speech API is available
         const isAvailable = typeof window !== 'undefined'
           && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
@@ -359,7 +356,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
 
         // Check if session already exists and reuse it
         const existingSession = streamingSession.value
-        if (existingSession && existingSession.providerId === 'browser-web-speech-api') {
+        if (existingSession && existingSession.providerId && getProviderDefinition(existingSession.providerId)?.streamTranscription) {
           // For Web Speech API, if callbacks are provided and different, we need to restart
           // because recognition instance callbacks are set once and can't be changed
           // However, if no new callbacks are provided, we can just reuse the session

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { Button, Checkbox } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -57,7 +59,8 @@ onBeforeUnmount(async () => {
 const providersStore = useProvidersStore()
 
 const hasGeminiKey = computed(() => {
-  const creds = providersStore.getProviderConfig('google-generative-ai')
+  const liveSessionProviderId = providerDeclaring(PROVIDER_SERVICES.liveAudioSession) ?? ''
+  const creds = providersStore.getProviderConfig(liveSessionProviderId)
   return !!(typeof creds?.apiKey === 'string' && creds.apiKey.trim())
 })
 

@@ -2,6 +2,7 @@ import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
 import type { ModelInfo } from '../../types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createOpenAI } from '@xsai-ext/providers/create'
 import { listModels } from '@xsai/model'
 
@@ -29,6 +30,8 @@ interface RemoteModel {
 
 export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAICompatibleAudioTranscriptionConfig>({
   id: 'openai-compatible-audio-transcription',
+  // This is the provider that transcribes for any vendor speaking the OpenAI wire format.
+  provides: [PROVIDER_SERVICES.genericOpenAiEndpoint],
   name: 'OpenAI Compatible',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.openai-compatible.title'),
   description: 'Bring Your Own Endpoint - Custom OpenAI-compatible STT endpoint',
@@ -94,6 +97,8 @@ export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAIC
     }),
   },
   capabilities: {
+    // This vendor takes any model name the endpoint accepts, so no list bounds it.
+    acceptsUnlistedVoiceIds: true,
     transcription: {
       protocol: 'http',
       generateOutput: true,

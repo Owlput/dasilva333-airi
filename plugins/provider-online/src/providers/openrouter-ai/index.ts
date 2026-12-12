@@ -29,6 +29,18 @@ export const providerOpenRouterAI = defineProvider<OpenRouterConfig>({
   icon: 'i-lobe-icons:openrouter',
 
   fields: openRouterFields,
+
+  /** Configuring this vendor is enough to count the app as set up. */
+  essential: true,
+
+  // The Decisions API serves a fixed pair of Jev classifiers, whatever else the vendor lists.
+  taskModels: {
+    system1: [
+      { id: 'typesafe/jev-1.13', name: 'TypeSafe Jev 1.13 (Decisions)', description: 'TypeSafe Jev 1.13 fast cognitive classifier via OpenRouter Decisions API' },
+      { id: 'typesafe/jev-latest', name: 'TypeSafe Jev Latest', description: 'Latest TypeSafe Jev release via OpenRouter Decisions API' },
+    ],
+  },
+
   createProvider(config) {
     const provider = createOpenRouter(config.apiKey ?? '', config.baseUrl)
     return Object.assign(provider, {

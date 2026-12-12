@@ -4,13 +4,14 @@ import type { DirectorNote } from '../../types/director'
 
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
-import { artistryGenerateHeadless, isStageTamagotchi } from '@proj-airi/stage-shared'
+import { artistryGenerateHeadless, isStageTamagotchi, runArtistryJob } from '@proj-airi/stage-shared'
 import { useBroadcastChannel } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { nextTick, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import { directorNotesRepo } from '../../database/repos/director-notes.repo'
+import { getArtistryDriver } from '../../libs/artistry/catalog'
 import { logMemoryProbe } from '../../utils/memory-sentinel'
 import { useBackgroundStore } from '../background'
 import { useChatSessionStore } from '../chat/session-store'
@@ -20,6 +21,7 @@ import { useProvidersStore } from '../providers'
 import { useStageWidgetsStore } from '../stage-widgets'
 import { useAiriCardStore } from './airi-card'
 import { useArtistryStore } from './artistry'
+import { useArtistryProviderSettingsStore } from './artistry-provider-settings'
 import { resolveConceptStack } from './artistry-template'
 import { useConsciousnessStore } from './consciousness'
 import { useLiveSessionStore } from './live-session'
@@ -253,106 +255,38 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
   }
 
   /**
-   * Browser-safe ComfyUI generator fallback
+   * Browser execution: the same declaration the Electron main process runs, through the
+   * same runner. A driver that cannot run here says so with its own error rather than by
+   * the app guessing at vendor names.
    */
-  async function generateComfyUIWeb(params: {
+  async function generateInBrowser(payload: {
     prompt: string
     model?: string
     provider?: string
     options?: Record<string, any>
-    globals?: any
+    settings?: Record<string, unknown>
+    image?: string
   }): Promise<{ imageUrl?: string, base64?: string, error?: string }> {
-    const serverUrl = (params.globals?.comfyuiServerUrl || 'http://localhost:8188').replace(/\/+$/, '')
-    const savedWorkflows = params.globals?.comfyuiSavedWorkflows || []
-    const activeWorkflowId = params.globals?.comfyuiActiveWorkflow || ''
+    const driver = getArtistryDriver(payload.provider ?? '')
+    if (!driver)
+      return { error: payload.provider ? `No artistry provider named '${payload.provider}' is installed.` : 'No artistry provider is selected.' }
 
-    const templateId = params.model || activeWorkflowId
-    const template = savedWorkflows.find((w: any) => w.id === templateId)
+    artistLog(`Running ${driver.name} in the browser...`)
+    const result = await runArtistryJob(
+      driver.job,
+      {
+        prompt: payload.prompt,
+        model: payload.model,
+        options: payload.options,
+        image: payload.image,
+      },
+      payload.settings ?? {},
+    )
 
-    if (!template) {
-      return { error: 'No ComfyUI workflow template found.' }
-    }
+    if (!result.ok)
+      return { error: result.error }
 
-    try {
-      // 1. Prepare Workflow (standard injection)
-      const prompt = JSON.parse(JSON.stringify(template.workflow))
-      const overrides: Record<string, any> = {}
-
-      // Inject prompt into first exposed text field
-      for (const [nodeTitle, fields] of Object.entries(template.exposedFields as Record<string, string[]>)) {
-        if (fields.includes('text')) {
-          overrides[nodeTitle] = { text: params.prompt }
-          break
-        }
-      }
-
-      // Apply overrides
-      for (const nodeId in prompt) {
-        const node = prompt[nodeId]
-        const title = node._meta?.title
-        if (title && overrides[title]) {
-          for (const [field, value] of Object.entries(overrides[title])) {
-            if ((template.exposedFields as any)[title]?.includes(field)) {
-              node.inputs[field] = value
-            }
-          }
-        }
-        // Randomize seed
-        if (node.inputs && 'seed' in node.inputs && (template.exposedFields as any)[title]?.includes('seed')) {
-          node.inputs.seed = Math.floor(Math.random() * 1e15)
-        }
-      }
-
-      // 2. Queue Prompt
-      const queueResp = await fetch(`${serverUrl}/prompt`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
-      })
-
-      if (!queueResp.ok)
-        throw new Error(`ComfyUI Error: ${await queueResp.text()}`)
-
-      const { prompt_id } = await queueResp.json()
-
-      // 3. Poll for result
-      const start = Date.now()
-      while (Date.now() - start < 1000 * 60 * 5) { // 5 min timeout
-        await new Promise(r => setTimeout(r, 3000))
-        const histResp = await fetch(`${serverUrl}/history/${prompt_id}`)
-        if (!histResp.ok)
-          continue
-
-        const histData = await histResp.json()
-        if (histData[prompt_id]) {
-          const outputs = histData[prompt_id].outputs
-          for (const nodeId in outputs) {
-            const nodeOutput = outputs[nodeId]
-            if (nodeOutput.images && nodeOutput.images.length > 0) {
-              const img = nodeOutput.images[0]
-              const imageUrl = `${serverUrl}/view?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`
-
-              // Download as base64 for the journal
-              const imgResp = await fetch(imageUrl)
-              const blob = await imgResp.blob()
-              const reader = new FileReader()
-              const base64Promise = new Promise<string>((resolve) => {
-                reader.onloadend = () => resolve(reader.result as string)
-                reader.readAsDataURL(blob)
-              })
-              const base64 = await base64Promise
-
-              return { imageUrl, base64 }
-            }
-          }
-          break
-        }
-      }
-      throw new Error('Timeout waiting for ComfyUI result.')
-    }
-    catch (err: any) {
-      return { error: err.message }
-    }
+    return { imageUrl: result.artifact?.url, base64: result.artifact?.base64 }
   }
 
   /**
@@ -372,15 +306,9 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
       }
     }
 
-    // Web Fallback
+    // Web Fallback: the same driver declarations, executed in the browser.
     return {
-      generate: async (payload: any) => {
-        if (payload.provider === 'comfyui') {
-          artistLog('Using Web Fallback for ComfyUI generation...')
-          return await generateComfyUIWeb(payload)
-        }
-        return { error: `Web generation not supported for ${payload.provider}. Please use Electron for Replicate/OpenAI.` }
-      },
+      generate: generateInBrowser,
       addWidget: async (payload: any) => {
         artistLog('Spawning in-DOM Stage Widget in Web environment.', payload)
         stageWidgetsStore.spawnWidget({
@@ -749,13 +677,17 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
         const resolvedModel = folded.model
         const resolvedOptions = folded.options
 
-        const artistryGlobals = artistryStore.artistryGlobals
+        // The chosen driver's own settings, and nothing vendor-shaped: the driver
+        // declared what it needs and the settings store holds exactly that.
+        const artistrySettings = resolvedProvider
+          ? useArtistryProviderSettingsStore().get(resolvedProvider)
+          : {}
         const generationPayload = {
           prompt: artistry.promptPrefix ? `${artistry.promptPrefix} ${finalPrompt}` : finalPrompt,
           model: resolvedModel,
           provider: resolvedProvider,
           options: resolvedOptions,
-          globals: artistryGlobals,
+          settings: artistrySettings,
         }
 
         artistLog('Triggering Headless Generation with payload:', generationPayload)

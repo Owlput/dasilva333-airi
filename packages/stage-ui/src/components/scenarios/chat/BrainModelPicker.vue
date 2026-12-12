@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
@@ -9,6 +10,7 @@ import { NativeAI } from '../../../libs/native-ai'
 import { useAiriCardStore } from '../../../stores/modules/airi-card'
 import { useConsciousnessStore } from '../../../stores/modules/consciousness'
 import { useProvidersStore } from '../../../stores/providers'
+import { providerProvides } from '../../../stores/providers/derived'
 
 const props = withDefaults(defineProps<Props>(), {
   title: 'Model & Provider',
@@ -242,8 +244,9 @@ function handleSelectFavorite(fav: FavoriteModel) {
     }
   }
 
-  // If selecting on-device Apple Core AI, proactively ensure background download starts
-  if (fav.provider === 'apple-core-ai' && fav.model && NativeAI.isNative()) {
+  // A provider that fetches its own weights gets its checkpoint warmed as soon as it is
+  // chosen, so the first reply does not wait on a download.
+  if (providerProvides(fav.provider, PROVIDER_SERVICES.nativeModelDownload) && fav.model && NativeAI.isNative()) {
     NativeAI.isModelCached(fav.model).then((cached) => {
       if (!cached) {
         toast.info(`Preparing on-device ${fav.model.split('/').pop() || 'Core AI'} in background...`, {
@@ -261,7 +264,7 @@ function handleSelectFavorite(fav: FavoriteModel) {
 
 // Proactively check current selection
 watch([currentProvider, currentModel], async ([provider, model]) => {
-  if (provider === 'apple-core-ai' && model && NativeAI.isNative()) {
+  if (providerProvides(provider, PROVIDER_SERVICES.nativeModelDownload) && model && NativeAI.isNative()) {
     const cached = await NativeAI.isModelCached(model)
     if (!cached) {
       NativeAI.downloadModel({ modelId: model, repo: model }).catch((err) => {

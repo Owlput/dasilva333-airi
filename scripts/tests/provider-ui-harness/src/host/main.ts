@@ -19,6 +19,11 @@ import '@unocss/reset/tailwind.css'
 import 'uno.css'
 
 import messages from '@proj-airi/i18n/locales'
+import { registerNeedleStore } from '@proj-airi/inference-needle/needle/store'
+import { registerLayaStore } from '@proj-airi/inference-onnxruntime/laya/store'
+import { registerMossStore } from '@proj-airi/inference-onnxruntime/moss/store'
+import { registerWebLlmStore } from '@proj-airi/inference-web-llm/web-llm/store'
+import { registerWebRwkvStore } from '@proj-airi/inference-web-rwkv/web-rwkv/store'
 // Side effect: the local engines register into the shared table read below.
 import '@proj-airi/provider-local'
 import { listProviders } from '@proj-airi/provider-online'
@@ -43,6 +48,15 @@ import transcriptionPage from '@stage-pages/pages/settings/providers/transcripti
 import visionPage from '@stage-pages/pages/settings/providers/vision/[providerId].vue'
 
 captureConsole(log)
+
+// Each engine ships its own cache scope and a real plugin registers it in `install`; this
+// fake host has no plugins, so it registers the same stores directly. The app's own
+// scopes (`transformers`, `native`) register as a side effect of mounting the panel.
+registerLayaStore()
+registerWebLlmStore()
+registerWebRwkvStore()
+registerNeedleStore()
+registerMossStore()
 
 const i18n = createI18n({
   legacy: false,

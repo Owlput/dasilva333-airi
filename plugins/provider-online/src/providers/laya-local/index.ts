@@ -39,8 +39,18 @@ export const providerLayaLocal = defineProvider<LayaLocalConfig>({
 
   fields: layaLocalFields,
 
-  /** The two precision builds share one Cache Storage scope, which the store can fetch. */
+  // The provider id and the engine id differ; the host activates the engine by this.
+  engine: 'laya',
+
+  // The two precision builds share one Cache Storage scope, which the store can fetch.
   cache: { store: 'laya' },
+
+  taskModels: {
+    system1: [
+      { id: 'tozp/laya-onnx', name: 'Laya INT8 (424 MB, CPU Recommended)', description: 'On-device ModernBERT quantized INT8 sequence classifier' },
+      { id: 'tozp/laya-onnx-fp16', name: 'Laya FP16 (843 MB, CPU)', description: 'On-device ModernBERT FP16 precision sequence classifier' },
+    ],
+  },
 
   createProvider(config) {
     return {

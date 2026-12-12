@@ -1,17 +1,24 @@
 import type { WidgetsWindowManager } from '../../../windows/widgets'
-import type { ArtistryProvider, ArtistryRequest } from './providers/base'
 
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
 import { useLogg } from '@guiiai/logg'
-
-import { ComfyUIProvider } from './providers/comfyui'
-import { NanoBananaProvider } from './providers/nanobanana'
-import { PollinationsProvider } from './providers/pollinations'
-import { ReplicateProvider } from './providers/replicate'
+import { artistryDrivers, runArtistryJob } from '@proj-airi/stage-shared'
 
 const log = useLogg('artistry-bridge').useGlobalConfig()
+
+/**
+ * The drivers this build ships, discovered from the provider plugin packages.
+ *
+ * NOTICE: the relative path leaves the app for the plugin packages, because a driver is
+ * source TypeScript bundled into main rather than a published package. The renderer globs
+ * the same files (`packages/stage-ui/src/libs/artistry/catalog.ts`), so the settings page
+ * and the headless path can never disagree about which vendors exist.
+ */
+const drivers = artistryDrivers(
+  import.meta.glob('../../../../../../../plugins/provider-*/src/artistry/*.ts', { eager: true }),
+)
 
 function robustParse(input: any): any {
   if (typeof input === 'object' && input !== null)
@@ -39,53 +46,43 @@ async function downloadImageAsBase64(url: string): Promise<string> {
     const commaIndex = url.indexOf(',')
     return commaIndex >= 0 ? url.slice(commaIndex + 1) : url
   }
-  try {
-    log.log(`[Artistry Bridge] Downloading image from: ${url}`)
-    const response = await fetch(url)
-    if (!response.ok)
-      throw new Error(`Failed to fetch image: ${response.statusText}`)
-    const bufferArray = await response.arrayBuffer()
-    return Buffer.from(bufferArray).toString('base64')
-  }
-  catch (error: any) {
-    log.error(`[Artistry Bridge] Failed to download image: ${error.message}`)
-    throw error
-  }
+  log.log(`[Artistry Bridge] Downloading image from: ${url}`)
+  const response = await fetch(url)
+  if (!response.ok)
+    throw new Error(`Failed to fetch image: ${response.statusText}`)
+  return Buffer.from(await response.arrayBuffer()).toString('base64')
 }
 
-// Maintaining a registry of providers
-export const artistryProviders = new Map<string, ArtistryProvider>()
-artistryProviders.set('comfyui', new ComfyUIProvider())
-artistryProviders.set('replicate', new ReplicateProvider())
-artistryProviders.set('nanobanana', new NanoBananaProvider())
-artistryProviders.set('pollinations', new PollinationsProvider())
+type HeadlessResult = { imageUrl?: string, base64?: string, error?: string }
 
 // Deduplication map for headless requests
-const pendingHeadlessRequests = new Map<string, Promise<{ imageUrl?: string, base64?: string, error?: string }>>()
+const pendingHeadlessRequests = new Map<string, Promise<HeadlessResult>>()
 
 // Concurrency cap: only one headless generation job at a time
 let activeHeadlessCount = 0
 const MAX_CONCURRENT_HEADLESS = 1
+
+function noDriverMessage(providerId: string) {
+  return providerId
+    ? `No artistry provider named '${providerId}' is installed.`
+    : 'No artistry provider is selected. Choose one in Settings → Modules → Artistry, or set it on the card.'
+}
 
 export async function generateHeadless(params: {
   prompt: string
   model?: string
   provider?: string
   options?: Record<string, any>
-  globals?: any
-}): Promise<{ imageUrl?: string, base64?: string, error?: string }> {
+  settings?: Record<string, unknown>
+  image?: string
+}): Promise<HeadlessResult> {
   // Create a fingerprint for deduplication
   const fingerprint = JSON.stringify({
     p: params.prompt,
     m: params.model,
     pr: params.provider,
     o: params.options,
-    g: {
-      ...params.globals,
-      image: params.globals?.image
-        ? createHash('sha256').update(params.globals.image.slice(0, 1024)).digest('hex')
-        : undefined,
-    },
+    i: params.image ? createHash('sha256').update(params.image.slice(0, 1024)).digest('hex') : undefined,
   })
 
   if (pendingHeadlessRequests.has(fingerprint)) {
@@ -98,102 +95,41 @@ export async function generateHeadless(params: {
     return { error: 'Concurrency cap reached. A generation is already in progress.' }
   }
 
-  const executionPromise = (async () => {
-    const requestedProvider = (params.provider || 'replicate').trim().toLowerCase()
-    const provider = artistryProviders.get(requestedProvider)
-    if (!provider) {
-      log.error(`[Headless] CRITICAL: Provider '${requestedProvider}' not found in registry!`)
-      throw new Error(`Provider '${requestedProvider}' not found.`)
+  const executionPromise = (async (): Promise<HeadlessResult> => {
+    // The caller owns the choice. There is no default driver: an unconfigured capability
+    // is an error the user can act on, not a silent guess.
+    const providerId = (params.provider ?? '').trim().toLowerCase()
+    const driver = providerId ? drivers.get(providerId) : undefined
+    if (!driver) {
+      log.error(`[Headless] ${noDriverMessage(providerId)}`)
+      return { error: noDriverMessage(providerId) }
     }
 
-    // Initialize the provider if globals are provided
-    if (provider.initialize && params.globals) {
-      log.log(`[Headless] Initializing provider ${requestedProvider} with globals...`)
-      await provider.initialize(params.globals)
-    }
-
-    log.log(`[Headless] Globals keys: ${Object.keys(params.globals || {}).join(', ')}`)
-    if (params.globals?.image)
-      log.log(`[Headless] Source image length: ${params.globals.image.length}`)
-
-    const request: ArtistryRequest = {
-      prompt: params.prompt,
-      negativePrompt: params.options?.negativePrompt,
-      width: params.options?.width,
-      height: params.options?.height,
-      model: params.model,
-      extra: {
-        ...params.options,
-        image: params.globals?.image,
-        internalJobId: createRunId('headless'),
+    const result = await runArtistryJob(
+      driver.job,
+      {
+        prompt: params.prompt,
+        model: params.model,
+        options: params.options,
+        image: params.image,
       },
-    }
+      params.settings ?? {},
+      {
+        onSettlement: settlement => log.log(`[Headless] ${driver.name}: ${settlement.state}${settlement.actionLabel ? ` (${settlement.actionLabel})` : ''}`),
+      },
+    )
 
-    log.log(`[Headless] Starting generation with provider: ${requestedProvider}, model: ${params.model || 'default'}`)
-    const job = await provider.generate(request)
-    log.log(`[Headless] Job created: ${job.jobId}`)
+    if (!result.ok)
+      return { error: result.error }
 
-    // Polling/Wait for result
-    if (!('setJobCallback' in provider)) {
-      let isDone = false
-      let lastStatus: any = {}
-      const start = Date.now()
-      const timeout = 1000 * 60 * 10 // 10 minutes timeout
+    // A driver answers an address or the bytes; the caller wants both when it can have them.
+    const url = result.artifact?.url
+    if (result.artifact?.base64)
+      return { imageUrl: url, base64: result.artifact.base64 }
+    if (!url)
+      return { error: 'The provider finished without returning an image.' }
 
-      while (!isDone) {
-        if (Date.now() - start > timeout) {
-          log.error(`[Headless] Job ${job.jobId} timed out after 10 minutes.`)
-          throw new Error('Image generation timed out after 10 minutes.')
-        }
-
-        log.log(`[Headless] Polling status for job: ${job.jobId}...`)
-        lastStatus = await provider.getStatus(job.jobId)
-        log.log(`[Headless] Status for job ${job.jobId}: ${lastStatus.status}`)
-
-        if (lastStatus.status === 'succeeded' || lastStatus.status === 'failed') {
-          isDone = true
-        }
-        if (!isDone) {
-          await new Promise(resolve => setTimeout(resolve, 2000))
-        }
-      }
-
-      if (lastStatus.status === 'failed') {
-        log.error(`[Headless] Job ${job.jobId} failed: ${lastStatus.error || 'Unknown error'}`)
-        throw new Error(lastStatus.error || 'Generation failed')
-      }
-
-      log.log(`[Headless] Job ${job.jobId} succeeded. Image URL: ${lastStatus.imageUrl}`)
-      const base64 = lastStatus.imageUrl ? await downloadImageAsBase64(lastStatus.imageUrl) : undefined
-      return { imageUrl: lastStatus.imageUrl, base64 }
-    }
-    else {
-      // For providers with callbacks (like ComfyUI), we wait for the result via the callback
-      log.log(`[Headless] Using callback-based wait logic for provider: ${requestedProvider}`)
-      return new Promise<{ imageUrl?: string, base64?: string }>((resolve, reject) => {
-        const timeout = 1000 * 60 * 10 // 10 minutes timeout
-        const timer = setTimeout(() => {
-          reject(new Error('Image generation timed out after 10 minutes.'))
-        }, timeout)
-
-        ;(provider as any).setJobCallback(request.extra?.internalJobId, async (status: any) => {
-          if (status.status === 'succeeded') {
-            clearTimeout(timer)
-            try {
-              const base64 = status.imageUrl ? await downloadImageAsBase64(status.imageUrl) : undefined
-              resolve({ imageUrl: status.imageUrl, base64 })
-            }
-            catch (e) {
-              reject(e)
-            }
-          }
-          else if (status.status === 'failed') {
-            clearTimeout(timer)
-            reject(new Error(status.error || 'Generation failed'))
-          }
-        })
-      })
-    }
+    return { imageUrl: url, base64: await downloadImageAsBase64(url) }
   })()
 
   activeHeadlessCount++
@@ -207,7 +143,6 @@ export async function generateHeadless(params: {
   }
   finally {
     activeHeadlessCount--
-    // Remove from map after completion so it can be re-triggered later
     pendingHeadlessRequests.delete(fingerprint)
   }
 }
@@ -230,13 +165,14 @@ async function handleArtistryTrigger(params: {
   const prompt = props.payload?.prompt || props.prompt
 
   const config = props._artistryConfig || {}
-  if (Object.keys(config).length > 0) {
+  if (Object.keys(config).length > 0)
     cachedArtistryConfig = config
-  }
   const configToUse = Object.keys(config).length > 0 ? config : (cachedArtistryConfig || {})
 
-  const providerId = configToUse.provider || configToUse.Globals?.artistryProvider || 'comfyui'
+  // The user's choice, and only the user's choice.
+  const providerId = (configToUse.provider || '').trim()
 
+  // `none` is the explicit off switch offered by the settings UI, not a driver.
   if (providerId === 'none')
     return
 
@@ -253,100 +189,69 @@ async function handleArtistryTrigger(params: {
     const runId = createRunId(params.id)
     activeRunMap.set(params.id, runId)
 
-    const provider = artistryProviders.get(providerId)
-    if (!provider) {
-      log.error(`🔴 Provider '${providerId}' not found.`)
+    const driver = providerId ? drivers.get(providerId) : undefined
+    if (!driver) {
+      const reason = providerId ? `Provider '${providerId}' not available` : 'No artistry provider is selected'
+      log.error(`🔴 ${reason}.`)
       params.widgetsManager.updateWidget({
         id: params.id,
-        componentProps: { status: 'error', actionLabel: `Provider '${providerId}' not available` },
+        componentProps: { status: 'error', actionLabel: reason },
       })
       return
     }
 
-    const globalsToUse = configToUse.Globals
+    const updateIfActive = (statusUpdate: Record<string, any>) => {
+      // NOTICE: the same widget can kick off another generation before the previous one
+      // fully settles. Only the most recent run may keep updating the widget state.
+      if (activeRunMap.get(params.id) !== runId)
+        return
 
-    // Initialize the provider with global config
-    if (provider.initialize && globalsToUse) {
-      await provider.initialize(globalsToUse)
+      params.widgetsManager.updateWidget({
+        id: params.id,
+        componentProps: statusUpdate,
+      })
     }
 
     try {
-      // Build the abstract request
-      const request: ArtistryRequest = {
-        prompt: configToUse.promptPrefix ? `${configToUse.promptPrefix} ${prompt}` : prompt,
-        model: configToUse.model,
-        extra: {
-          ...props.payload,
-          ...options,
-          internalJobId: runId, // Track each generation independently, even on the same widget.
-          remixId,
+      const result = await runArtistryJob(
+        driver.job,
+        {
+          prompt: configToUse.promptPrefix ? `${configToUse.promptPrefix} ${prompt}` : prompt,
+          model: configToUse.model,
+          options: remixId ? { ...props.payload, ...options, remixId } : { ...props.payload, ...options },
+          image: props.payload?.image,
         },
+        configToUse.settings ?? {},
+        {
+          onSettlement: settlement => updateIfActive({
+            status: settlement.state === 'running' ? 'generating' : settlement.state,
+            progress: settlement.progress,
+            actionLabel: settlement.error ?? settlement.actionLabel,
+          }),
+        },
+      )
+
+      if (!result.ok) {
+        updateIfActive({ status: 'error', actionLabel: result.error })
+        return
       }
 
-      const updateIfActive = (statusUpdate: Record<string, any>) => {
-        // NOTICE: the same widget can kick off another generation before the previous one fully
-        // settles. Only the most recent run is allowed to keep updating the widget state.
-        if (activeRunMap.get(params.id) !== runId)
-          return
+      const url = result.artifact?.url
+      const base64 = result.artifact?.base64
+        ?? (url ? await downloadImageAsBase64(url) : undefined)
 
-        params.widgetsManager.updateWidget({
-          id: params.id,
-          componentProps: statusUpdate,
-        })
-      }
-
-      let isDone = false
-
-      if ('setJobCallback' in provider) {
-        const callbackPromise = new Promise<void>((resolve) => {
-          ;(provider as any).setJobCallback(runId, (statusUpdate: any) => {
-            updateIfActive(statusUpdate)
-            if (statusUpdate.status === 'succeeded' || statusUpdate.status === 'failed') {
-              isDone = true
-              resolve()
-            }
-          })
-        })
-
-        await provider.generate(request)
-        const timeoutPromise = new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Generation timed out')), 1000 * 60 * 10))
-        await Promise.race([callbackPromise, timeoutPromise])
-      }
-      else {
-        const job = await provider.generate(request)
-
-        // Polling loop for providers that don't do callbacks (like Replicate)
-        const pollStart = Date.now()
-        const POLL_TIMEOUT = 1000 * 60 * 10 // 10 minutes
-        while (!isDone) {
-          if (Date.now() - pollStart > POLL_TIMEOUT) {
-            updateIfActive({ status: 'error', actionLabel: 'Generation timed out' })
-            break
-          }
-          const status = await provider.getStatus(job.jobId)
-          if (status.status === 'succeeded' || status.status === 'failed') {
-            isDone = true
-          }
-
-          updateIfActive(status)
-
-          if (!isDone) {
-            await new Promise(resolve => setTimeout(resolve, 2000))
-          }
-        }
-      }
-
-      log.log(`🎉 Job complete for ${params.id}. Sending final status: done`)
-      updateIfActive({ status: 'done', progress: 100, actionLabel: undefined })
+      updateIfActive({
+        status: 'done',
+        progress: 100,
+        actionLabel: undefined,
+        imageUrl: url,
+        base64,
+      })
+      log.log(`🎉 Job complete for ${params.id}.`)
     }
     catch (error: any) {
       log.error(`🔴 Generation failed: ${error.message}`)
-      if (activeRunMap.get(params.id) === runId) {
-        params.widgetsManager.updateWidget({
-          id: params.id,
-          componentProps: { status: 'error', actionLabel: error.message },
-        })
-      }
+      updateIfActive({ status: 'error', actionLabel: error.message })
     }
   }
 }

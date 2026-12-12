@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VoiceProfile } from '../../../../stores/providers/types'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import {
   FieldCheckbox,
@@ -16,6 +17,8 @@ import { applyVoiceProfileEffects } from '../../../../composables/audio/audio-ef
 import { useAudioContext } from '../../../../stores/audio'
 import { useSpeechStore } from '../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../stores/providers'
+import { getProviderDefinition } from '../../../../stores/providers/catalog'
+import { providerDeclaring, providerProvides } from '../../../../stores/providers/derived'
 
 const providersStore = useProvidersStore()
 const speechStore = useSpeechStore()
@@ -23,6 +26,21 @@ const { audioContext } = useAudioContext()
 
 const { savedVoiceProfiles } = storeToRefs(speechStore)
 const { allAudioSpeechProvidersMetadata } = storeToRefs(providersStore)
+
+/** The provider that replays a saved profile; its definition declares the service. */
+const wrapperProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '')
+
+/**
+ * Whether a profile has no provider bound to it: nothing chosen, a provider this build
+ * dropped, or one that only exists to stay silent.
+ */
+function isUnbound(providerId: string | undefined): boolean {
+  if (!providerId)
+    return true
+  if (!getProviderDefinition(providerId))
+    return true
+  return providerProvides(providerId, PROVIDER_SERVICES.silentSpeech)
+}
 
 // Active selected profile
 const activeProfileId = ref<string>('')
@@ -48,7 +66,7 @@ const filteredVoiceProfiles = computed(() => {
 const form = ref<VoiceProfile>({
   id: '',
   name: '',
-  baseProvider: 'speech-noop',
+  baseProvider: '',
   baseModel: '',
   baseVoice: '',
   effects: {
@@ -87,7 +105,7 @@ const isLoadingVoices = ref(false)
 
 async function loadBaseProviderModelsAndVoices() {
   const providerId = form.value.baseProvider
-  if (!providerId || providerId === 'speech-noop') {
+  if (isUnbound(providerId)) {
     availableModels.value = []
     availableVoices.value = []
     return
@@ -159,7 +177,7 @@ function createNewProfile() {
   const newProfile: VoiceProfile = {
     id,
     name: 'New Custom Voice',
-    baseProvider: 'speech-noop',
+    baseProvider: '',
     baseModel: '',
     baseVoice: '',
     effects: {
@@ -259,7 +277,7 @@ async function playTestVoice() {
     const model = form.value.baseModel
     const voiceId = form.value.baseVoice
 
-    if (providerId === 'speech-noop' || !model || !voiceId) {
+    if (isUnbound(providerId) || !model || !voiceId) {
       console.warn('Sandbox requires provider, model, and voice options to be set')
       isGenerating.value = false
       return
@@ -269,7 +287,7 @@ async function playTestVoice() {
     const providerConfig = providersStore.getProviderConfig(providerId)
 
     // Apply the UST text stripping rules configured in our form to the text
-    const transformedText = speechStore.transformTextForSpeech(testText.value, 'virtual-audio-studio')
+    const transformedText = speechStore.transformTextForSpeech(testText.value, wrapperProviderId.value)
 
     const response = await generateSpeech({
       ...provider.speech(model, providerConfig),
@@ -389,7 +407,7 @@ onUnmounted(() => {
         >
           <div flex="~ col gap-0.5">
             <span class="font-semibold">{{ profile.name }}</span>
-            <span class="text-xs opacity-60">{{ profile.baseProvider !== 'speech-noop' ? `${profile.baseProvider} / ${profile.baseVoice}` : 'Not bound' }}</span>
+            <span class="text-xs opacity-60">{{ !isUnbound(profile.baseProvider) ? `${profile.baseProvider} / ${profile.baseVoice}` : 'Not bound' }}</span>
           </div>
 
           <div class="flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
@@ -443,11 +461,11 @@ onUnmounted(() => {
               class="w-full border border-neutral-300 rounded-xl bg-white px-3 py-2 text-sm outline-none dark:border-neutral-800 focus:border-primary-500 dark:bg-neutral-900"
               @change="saveProfile"
             >
-              <option value="speech-noop">
+              <option value="">
                 None (No-op)
               </option>
               <option
-                v-for="provider in allAudioSpeechProvidersMetadata.filter(p => p.id !== 'virtual-audio-studio' && p.id !== 'speech-noop')"
+                v-for="provider in allAudioSpeechProvidersMetadata.filter(p => p.id !== wrapperProviderId && !isUnbound(p.id))"
                 :key="provider.id"
                 :value="provider.id"
               >
@@ -456,7 +474,7 @@ onUnmounted(() => {
             </select>
           </div>
 
-          <div v-if="form.baseProvider !== 'speech-noop'" class="flex flex-col gap-1.5">
+          <div v-if="!isUnbound(form.baseProvider)" class="flex flex-col gap-1.5">
             <label class="text-sm text-neutral-500 font-medium dark:text-neutral-400">Model</label>
             <div v-if="isLoadingModels" class="animate-pulse text-xs text-neutral-400">
               Loading models...
@@ -480,7 +498,7 @@ onUnmounted(() => {
             </select>
           </div>
 
-          <div v-if="form.baseProvider !== 'speech-noop'" class="flex flex-col gap-1.5">
+          <div v-if="!isUnbound(form.baseProvider)" class="flex flex-col gap-1.5">
             <label class="text-sm text-neutral-500 font-medium dark:text-neutral-400">Voice</label>
             <div v-if="isLoadingVoices" class="animate-pulse text-xs text-neutral-400">
               Loading voices...
@@ -916,8 +934,8 @@ onUnmounted(() => {
         <div flex="~ row gap-3">
           <button
             class="flex items-center gap-2 border border-primary-500 rounded-xl bg-primary-500 px-4 py-2 text-sm text-white font-semibold transition-opacity"
-            :disabled="isGenerating || form.baseProvider === 'speech-noop' || !form.baseVoice"
-            :class="{ 'opacity-50 cursor-not-allowed': isGenerating || form.baseProvider === 'speech-noop' || !form.baseVoice }"
+            :disabled="isGenerating || isUnbound(form.baseProvider) || !form.baseVoice"
+            :class="{ 'opacity-50 cursor-not-allowed': isGenerating || isUnbound(form.baseProvider) || !form.baseVoice }"
             @click="playTestVoice"
           >
             <div v-if="isGenerating" class="mr-1 animate-spin">

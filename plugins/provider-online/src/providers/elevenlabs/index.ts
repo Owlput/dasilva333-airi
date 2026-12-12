@@ -145,6 +145,15 @@ export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
 
   fields: elevenLabsFields,
 
+  /** The synthesis models the vendor offers, so the picker does not hardcode them. */
+  taskModels: {
+    'text-to-speech': [
+      { id: 'eleven_multilingual_v2', name: 'Multilingual v2' },
+      { id: 'eleven_multilingual_v1', name: 'Multilingual v1' },
+      { id: 'eleven_monolingual_v1', name: 'Monolingual v1' },
+    ],
+  },
+
   createProvider(config) {
     const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
     const baseUrl = (typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : elevenLabsBaseUrl).replace(/\/$/, '')

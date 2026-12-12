@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { Button, Select } from '@proj-airi/ui'
 import { computed, ref } from 'vue'
@@ -10,6 +12,9 @@ import VoiceCreatorModal from '../airi-card/components/VoiceCreatorModal.vue'
 const router = useRouter()
 const userProfileStore = useSettingsUserProfile()
 const speechStore = useSpeechStore()
+
+/** The provider that replays saved voice profiles; its definition declares the service. */
+const profileWrapperProviderId = providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles)
 
 const showVoiceCreator = ref(false)
 
@@ -33,7 +38,7 @@ const selectedVoiceProfile = computed(() => {
 })
 
 function openAudioStudio() {
-  router.push('/settings/providers/speech/virtual-audio-studio')
+  router.push(`/settings/providers/speech/${providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? ''}`)
 }
 </script>
 
@@ -129,7 +134,7 @@ function openAudioStudio() {
     <VoiceCreatorModal
       v-model="showVoiceCreator"
       character-name="User"
-      :initial-provider="selectedVoiceProfile ? 'virtual-audio-studio' : undefined"
+      :initial-provider="selectedVoiceProfile ? (profileWrapperProviderId ?? undefined) : undefined"
       :initial-voice="selectedVoiceProfile ? selectedVoiceProfile.id : (userProfileStore.voiceProfileId || undefined)"
       :initial-model="selectedVoiceProfile ? 'virtual' : undefined"
       @save="(payload) => {

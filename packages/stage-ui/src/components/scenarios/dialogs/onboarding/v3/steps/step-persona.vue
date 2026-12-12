@@ -2,6 +2,7 @@
 import type { SynthesisProposal } from '../../../../../../composables/use-card-synthesis'
 import type { StoryProposalItem } from '../stores/useOnboardingV3Draft'
 
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants'
 import { STARTER_CHARACTERS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { Button } from '@proj-airi/ui'
@@ -24,6 +25,8 @@ import { useAnimaDexWizardStore } from '../../../../../../stores/animadex-wizard
 import { useDisplayModelsStore } from '../../../../../../stores/display-models'
 import { useConsciousnessStore } from '../../../../../../stores/modules/consciousness'
 import { useProvidersStore } from '../../../../../../stores/providers'
+import { listProviderDefinitions } from '../../../../../../stores/providers/catalog'
+import { providerProvides } from '../../../../../../stores/providers/derived'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 import { buildArtistryPromptFromPersona } from '../types'
@@ -275,10 +278,10 @@ function extractSpeechFromCard(card: any) {
   if (!airi)
     return null
   const speech = airi.modules?.speech
-  if (!speech || speech.provider === 'speech-noop')
+  if (!speech || !speech.provider || providerProvides(speech.provider, PROVIDER_SERVICES.silentSpeech))
     return null
 
-  if (speech.provider === 'virtual-audio-studio') {
+  if (providerProvides(speech.provider, PROVIDER_SERVICES.virtualVoiceProfiles)) {
     const profiles = airi.voice_profiles || []
     const profile = profiles.find((p: any) => p && p.id === speech.voice_id)
     if (profile) {
@@ -856,8 +859,14 @@ async function runBlipAutoTag() {
   }
   isTaggingImage.value = true
   try {
-    providersStore.initializeProvider('blip-local')
-    const providerInstance = await providersStore.getProviderInstance<any>('blip-local')
+    // The provider that captions images is whichever declares that task.
+    const captionProviderId = listProviderDefinitions()
+      .find(definition => definition.tasks?.includes('image-to-text'))
+      ?.id
+    if (!captionProviderId)
+      throw new Error('No image-captioning provider is installed.')
+    providersStore.initializeProvider(captionProviderId)
+    const providerInstance = await providersStore.getProviderInstance<any>(captionProviderId)
     if (providerInstance) {
       await providerInstance.loadModel?.()
       const extracted = await providerInstance.captionImage?.(customAvatar.value)

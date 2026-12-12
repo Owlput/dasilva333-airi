@@ -3,8 +3,9 @@ import { IconStatusItem, RippleGrid } from '@proj-airi/stage-ui/components'
 import { ModelCacheManager } from '@proj-airi/stage-ui/components/scenarios/settings'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useRippleGridState } from '@proj-airi/stage-ui/composables/use-ripple-grid-state'
+import { listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { formatBytes, getModelCacheSize } from '@proj-airi/stage-ui/libs/inference'
-import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
+import { useArtistryProviderSettingsStore } from '@proj-airi/stage-ui/stores/modules/artistry-provider-settings'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSyncEngineStore } from '@proj-airi/stage-ui/stores/sync-engine'
 import { storeToRefs } from 'pinia'
@@ -16,7 +17,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const providersStore = useProvidersStore()
-const artistryStore = useArtistryStore()
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 const syncEngineStore = useSyncEngineStore()
 const { lastClickedIndex, setLastClickedIndex } = useRippleGridState()
 const { trackProviderClick } = useAnalytics()
@@ -68,72 +69,52 @@ const allCloudProvidersMetadata = computed(() => {
 })
 
 const allArtistryProvidersMetadata = computed(() => {
-  return [
-    {
-      id: 'pollinations',
+  const declared = (providersStore.allProvidersMetadata || [])
+    .filter(provider => provider.tasks?.includes('image-generation'))
+    .map(provider => ({
+      id: provider.id,
       category: 'artistry',
-      icon: 'i-solar:magic-stick-3-bold-duotone',
+      icon: provider.icon || 'i-solar:magic-stick-3-bold-duotone',
       iconColor: 'text-emerald-500',
-      name: 'Pollinations AI',
-      localizedName: 'Pollinations AI',
-      description: 'Zero-config free cloud image generator with optional Pollen key.',
-      localizedDescription: 'Zero-config free cloud image generator with optional Pollen key.',
+      name: provider.localizedName || provider.name,
+      localizedName: provider.localizedName || provider.name,
+      description: provider.localizedDescription || provider.description || '',
+      localizedDescription: provider.localizedDescription || provider.description || '',
       configured: true,
-      to: '/settings/providers/artistry/pollinations',
-      pricing: 'free',
-      deployment: 'cloud',
-      beginnerRecommended: true,
+      to: `/settings/providers/artistry/${provider.id}`,
+      pricing: 'free' as const,
+      deployment: provider.deployment || 'cloud',
+      beginnerRecommended: provider.beginnerRecommended === true,
       iconImage: undefined,
-    },
-    {
-      id: 'comfyui',
+    }))
+
+  // Artistry drivers are their own catalogue: the settings page lists whatever this build
+  // ships, and asks each driver whether it is configured instead of knowing its fields.
+  const drivers = listArtistryDrivers().map((driver) => {
+    const settings = artistrySettingsStore.get(driver.id)
+    const configured = (driver.fields ?? [])
+      .filter(field => field.required)
+      .every(field => String(settings[field.key] ?? '').trim().length > 0)
+
+    return {
+      id: driver.id,
       category: 'artistry',
-      icon: 'i-solar:gallery-bold-duotone',
-      iconColor: 'text-indigo-500',
-      name: 'ComfyUI',
-      localizedName: 'ComfyUI',
-      description: 'Local image generation runner.',
-      localizedDescription: 'Local image generation runner.',
-      configured: !!artistryStore.comfyuiServerUrl,
-      to: '/settings/providers/artistry/comfyui',
-      pricing: 'free',
-      deployment: 'local',
-      beginnerRecommended: true,
-      iconImage: undefined,
-    },
-    {
-      id: 'replicate',
-      category: 'artistry',
-      icon: 'i-lobe-icons:replicate',
-      iconColor: 'i-lobe-icons:replicate-color',
-      name: 'Replicate',
-      localizedName: 'Replicate',
-      description: 'Cloud-based model inference service.',
-      localizedDescription: 'Cloud-based model inference service.',
-      configured: !!artistryStore.replicateApiKey,
-      to: '/settings/providers/artistry/replicate',
-      pricing: 'paid',
+      icon: driver.icon || 'i-solar:gallery-round-bold-duotone',
+      iconColor: 'text-emerald-500',
+      name: driver.name,
+      localizedName: driver.name,
+      description: driver.description || '',
+      localizedDescription: driver.description || '',
+      configured,
+      to: `/settings/providers/artistry/${driver.id}`,
+      pricing: 'free' as const,
       deployment: 'cloud',
       beginnerRecommended: false,
       iconImage: undefined,
-    },
-    {
-      id: 'nanobanana',
-      category: 'artistry',
-      icon: 'i-solar:gallery-round-bold-duotone',
-      iconColor: 'text-amber-500',
-      name: 'Nano Banana',
-      localizedName: 'Nano Banana',
-      description: 'Google AI Studio Image Preview.',
-      localizedDescription: 'Google AI Studio Image Preview.',
-      configured: !!artistryStore.nanobananaApiKey,
-      to: '/settings/providers/artistry/nanobanana',
-      pricing: 'free',
-      deployment: 'cloud',
-      beginnerRecommended: false,
-      iconImage: undefined,
-    },
-  ]
+    }
+  })
+
+  return [...declared, ...drivers]
 })
 
 const allMotionProvidersMetadata = computed(() => {

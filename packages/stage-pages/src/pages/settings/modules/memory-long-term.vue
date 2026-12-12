@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { MarkdownRenderer } from '@proj-airi/stage-ui/components'
 import { useAiriCardStore, useEntityLedgerStore, useTextJournalStore } from '@proj-airi/stage-ui/stores'
+import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button, FieldInput, FieldSelect } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -25,6 +26,7 @@ function formatTimestamp(timestamp: number) {
 const cardStore = useAiriCardStore()
 const textJournalStore = useTextJournalStore()
 const entityLedgerStore = useEntityLedgerStore()
+const providersStore = useProvidersStore()
 
 const { cards, activeCardId } = storeToRefs(cardStore)
 const { entries, loading, lastSearchTriage, lastSearchMode } = storeToRefs(textJournalStore)
@@ -77,13 +79,9 @@ const rerankerProviderLabel = computed(() => {
   const prov = cognitionConfig.value?.searchEngine?.rerankerProvider
   if (!prov || prov === 'none')
     return 'None (BM25 + BGE Baseline)'
-  if (prov === 'laya-local' || prov === 'laya')
-    return 'Local Laya ONNX (On-Device)'
-  if (prov === 'typesafe-ai' || prov === 'typesafe_jev')
-    return 'TypeSafe Jev API'
-  if (prov === 'openrouter-ai' || prov === 'openrouter')
-    return 'OpenRouter Jev Decisions'
-  return prov
+  // The catalogue answers what this provider is; an unknown id is shown as stored.
+  const metadata = providersStore.getProviderMetadata(prov)
+  return metadata?.localizedName || metadata?.name || prov
 })
 
 async function handleRebuildGraph() {

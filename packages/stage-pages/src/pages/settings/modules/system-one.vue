@@ -2,6 +2,7 @@
 import { Alert } from '@proj-airi/stage-ui/components'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -40,20 +41,15 @@ const affectTarget = ref('I actually lied earlier, I was just playing video game
 const affectResult = ref<any>(null)
 const isRunningAffect = ref(false)
 
-// Ensure valid model when provider changes
+// A provider change moves the model to the checkpoint that provider declares; it never
+// invents a value the definition did not name.
 watch(activeProvider, (newProv) => {
-  if (newProv === 'openrouter-ai') {
-    activeModel.value = 'typesafe/jev-1.13'
+  if (!newProv) {
+    activeModel.value = ''
+    return
   }
-  else if (newProv === 'typesafe-ai') {
-    activeModel.value = 'jev-latest'
-  }
-  else if (newProv === 'laya-local') {
-    const configuredModel = providersStore.getProviderConfig('laya-local')?.model as string | undefined
-    if (activeModel.value !== 'tozp/laya-onnx' && activeModel.value !== 'tozp/laya-onnx-fp16') {
-      activeModel.value = configuredModel || 'tozp/laya-onnx'
-    }
-  }
+  const configuredModel = providersStore.getProviderConfig(newProv)?.model as string | undefined
+  activeModel.value = configuredModel || providerDefaultModel(newProv, 'system1')
 })
 
 async function runPing() {
@@ -172,7 +168,8 @@ function setAffectExample(type: 'apology' | 'roast' | 'lie' | 'neutral') {
 }
 
 const isCurrentProviderConfigured = computed(() => {
-  if (activeProvider.value === 'laya-local')
+  // An on-device provider needs no account; a remote one is configured once added.
+  if (providersStore.getProviderMetadata(activeProvider.value)?.deployment === 'local')
     return true
   return !!configuredProviders.value[activeProvider.value]
 })
@@ -270,7 +267,7 @@ const isCurrentProviderConfigured = computed(() => {
           <div :class="['flex items-center justify-between text-[10px] text-neutral-400 mt-1']">
             <span>{{ provider.deployment === 'local' ? '100% Offline' : 'Cloud REST API' }}</span>
             <span v-if="configuredProviders[provider.id]" :class="['text-emerald-500 font-medium']">Configured</span>
-            <span v-else-if="provider.id !== 'laya-local'" :class="['text-amber-500 font-medium']">Needs Key</span>
+            <span v-else-if="provider.deployment !== 'local'" :class="['text-amber-500 font-medium']">Needs Key</span>
           </div>
         </div>
       </div>

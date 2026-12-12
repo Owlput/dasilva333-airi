@@ -8,6 +8,8 @@ import { useCloudflareStore } from '@proj-airi/stage-ui/stores/modules/cloudflar
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
+import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { connectedAccountProvider } from '@proj-airi/stage-ui/libs/providers/connected-account'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
@@ -83,17 +85,32 @@ interface TestResult {
 
 const testResult = ref<TestResult | null>(null)
 
+/**
+ * Whether a catalog platform is served by the provider the app holds an account for,
+ * asked of that provider's declared aliases rather than by naming the vendor here.
+ */
+function isAccountPlatform(platform: string | undefined): boolean {
+  if (!platform)
+    return false
+  const providerId = connectedAccountProvider()
+  if (!providerId)
+    return false
+  const aliases = getProviderDefinition(providerId)?.vendorAliases ?? []
+  return aliases.some(alias => alias.toLowerCase() === platform.toLowerCase())
+    || providerId.toLowerCase() === platform.toLowerCase()
+}
+
 function resolvePlatformBaseUrl(rawUrl: string): string {
   if (!rawUrl)
     return ''
-  if (selectedModelDetail.value?.platform.toLowerCase() === 'cloudflare' && cloudflareStore.activeAccountId) {
+  if (isAccountPlatform(selectedModelDetail.value?.platform) && cloudflareStore.activeAccountId) {
     return rawUrl.replace(/\{account_id\}/gi, cloudflareStore.activeAccountId)
   }
   return rawUrl
 }
 
 const isUsingCloudflareOAuth = computed(() => {
-  if (!selectedModelDetail.value || selectedModelDetail.value.platform.toLowerCase() !== 'cloudflare')
+  if (!isAccountPlatform(selectedModelDetail.value?.platform))
     return false
   return !savedApiKeys.value.cloudflare && Boolean(cloudflareStore.activeAccessToken)
 })
@@ -107,7 +124,7 @@ const currentApiKey = computed({
     const saved = savedApiKeys.value[platform]
     if (saved !== undefined && saved !== '')
       return saved
-    if (platform === 'cloudflare' && cloudflareStore.activeAccessToken)
+    if (isAccountPlatform(selectedModelDetail.value.platform) && cloudflareStore.activeAccessToken)
       return cloudflareStore.activeAccessToken
     return ''
   },
@@ -158,41 +175,30 @@ function isPlatformConfigured(platform: string, modality?: string): boolean {
   return Boolean(providersStore.configuredProviders[pid])
 }
 
+/**
+ * Builds the config the chosen provider's form declares, filled from this page.
+ *
+ * An account the app already holds supplies the key when the user has not typed one, and
+ * a Cloudflare-hosted catalog entry derives its base URL from the account it runs under.
+ */
 function getTargetProviderConfig(pid: string) {
   const key = currentApiKey.value.trim()
   const rawBase = customBaseUrl.value.trim() || selectedModelDetail.value?.platformBaseUrl || ''
   const baseUrl = resolvePlatformBaseUrl(rawBase).replace(/\/+$/, '')
 
-  if (pid === 'cloudflare-workers-ai') {
-    return {
-      apiKey: key || cloudflareStore.activeAccessToken,
-      accountId: cloudflareStore.activeAccountId,
-    }
-  }
+  const fields = Object.keys(getProviderDefinition(pid)?.fields ?? {})
+  const connectedKey = connectedAccountProvider() === pid ? cloudflareStore.activeAccessToken : ''
 
-  if (pid === 'openai-compatible-audio-transcription') {
-    const isCloudflare = selectedModelDetail.value?.platform.toLowerCase() === 'cloudflare'
-    return {
-      apiKey: key || (isCloudflare ? cloudflareStore.activeAccessToken : ''),
-      baseUrl: baseUrl || (isCloudflare
-        ? `https://api.cloudflare.com/client/v4/accounts/${cloudflareStore.activeAccountId}/ai/v1`
-        : ''),
-    }
-  }
-
-  if (pid === 'openai-compatible') {
-    return {
-      apiKey: key,
-      baseUrl,
-    }
-  }
-
-  // Other native providers
-  const config: Record<string, any> = {
-    apiKey: key,
-  }
-  if (baseUrl) {
+  const config: Record<string, any> = {}
+  if (fields.includes('apiKey'))
+    config.apiKey = key || connectedKey
+  if (fields.includes('accountId'))
+    config.accountId = cloudflareStore.activeAccountId
+  if (fields.includes('baseUrl')) {
     config.baseUrl = baseUrl
+      || (connectedKey && cloudflareStore.activeAccountId
+        ? `https://api.cloudflare.com/client/v4/accounts/${cloudflareStore.activeAccountId}/ai/v1`
+        : '')
   }
   return config
 }
@@ -211,8 +217,9 @@ async function handleSaveProvider(): Promise<boolean> {
   const pid = targetProviderId.value
   const config = getTargetProviderConfig(pid)
 
-  if (pid === 'cloudflare-workers-ai' && (!config.apiKey || !config.accountId)) {
-    toast.error('Cloudflare Workers AI requires both Account ID and API Key/OAuth Token.')
+  // A provider whose form declares an account id needs both halves before it can be saved.
+  if (Object.keys(getProviderDefinition(pid)?.fields ?? {}).includes('accountId') && (!config.apiKey || !config.accountId)) {
+    toast.error('This provider requires both an Account ID and an API key.')
     return false
   }
 

@@ -84,6 +84,9 @@ export const providerOllama = defineProvider<OllamaConfig>({
 
   fields: ollamaFields,
 
+  /** Pointing at a running endpoint is enough to count the app as set up. */
+  essential: true,
+
   createProvider(config) {
     const baseProvider = createOllama('', config.baseUrl)
 
@@ -146,6 +149,7 @@ export const providerOllama = defineProvider<OllamaConfig>({
   business: ({ t }) => ({
     pricing: 'free',
     deployment: 'local',
+    beginnerRecommended: true,
     troubleshooting: {
       validators: {
         openaiCompatibleCheckConnectivity: {

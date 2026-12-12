@@ -21,6 +21,7 @@ import ModelSelectorCarousel from './ModelSelectorCarousel.vue'
 
 import { storage } from '../../../../database/storage'
 import { DisplayModelFormat, useDisplayModelsStore } from '../../../../stores/display-models'
+import { imageCaptioningProviderId } from '../../../../libs/providers/image-captioning'
 import { useProvidersStore } from '../../../../stores/providers'
 import { useSyncEngineStore } from '../../../../stores/sync-engine'
 
@@ -918,7 +919,9 @@ async function testTagModel(mode: 'reindex' | 'fill-in' = 'reindex') {
   // eslint-disable-next-line no-console
   console.log(`[Model Selector] Starting batch auto-tagging (${mode}, isCloud=${isCloud}) on models:`, modelsToTag)
 
-  const providerId = 'blip-local'
+  const providerId = imageCaptioningProviderId()
+  if (!providerId)
+    throw new Error('No image-captioning provider is installed.')
   try {
     providersStore.initializeProvider(providerId)
     if (!providersStore.addedProviders[providerId]) {

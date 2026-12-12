@@ -984,17 +984,12 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
   },
 ]
 
-const CATEGORY_PARENT_MAP: Record<string, string> = {
-  chat: 'prov-cat-chat',
-  speech: 'prov-cat-speech',
-  transcription: 'prov-cat-stt',
-  hearing: 'prov-cat-stt',
-  vision: 'prov-cat-vision',
-  artistry: 'prov-cat-artistry',
-  motion: 'prov-cat-motion',
-  cloud: 'prov-cat-cloud',
-  storage: 'prov-cat-cloud',
-  embed: 'prov-cat-chat',
+const CATEGORY_PARENT_MAP: Record<string, string> = { chat: 'prov-cat-chat', speech: 'prov-cat-speech', transcription: 'prov-cat-stt', hearing: 'prov-cat-stt', vision: 'prov-cat-vision', artistry: 'prov-cat-artistry', motion: 'prov-cat-motion', cloud: 'prov-cat-cloud', storage: 'prov-cat-cloud', embed: 'prov-cat-chat' }
+
+/** Which section's URL a provider page lives under, when it differs from its category. */
+export const PROVIDER_ROUTE_CATEGORY: Record<string, string> = {
+  vision: 'chat',
+  hearing: 'transcription',
 }
 
 /**
@@ -1014,9 +1009,8 @@ export function convertProviderToCatalogNodeItem(
 ): CatalogNodeItem {
   const rawCategory = (p.category || 'chat').toLowerCase()
   const parentId = CATEGORY_PARENT_MAP[rawCategory] || 'prov-cat-chat'
-  const routeCategory = p.id === 'blip-local'
-    ? 'chat'
-    : (rawCategory === 'transcription' || rawCategory === 'hearing' ? 'transcription' : rawCategory)
+  // Vision and hearing pages are filed under the sections that host them.
+  const routeCategory = PROVIDER_ROUTE_CATEGORY[rawCategory] || rawCategory
   const route = `/settings/providers/${routeCategory}/${p.id}`
 
   const isLocal = p.deployment === 'local' || p.id.includes('local') || p.id.includes('wasm') || p.id.includes('rwkv')

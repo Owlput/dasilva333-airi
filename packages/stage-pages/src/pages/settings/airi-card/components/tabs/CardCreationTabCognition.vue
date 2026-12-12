@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { RerankerProviderId } from './cognition/CognitionSubTabMemory.vue'
 import type { TriggerGroup } from './cognition/CognitionSubTabTriggers.vue'
 
 import { ref, watch } from 'vue'
@@ -189,7 +188,7 @@ const triggerGroups = ref<TriggerGroup[]>([
 // --- Memory State (Universe RAG++) ---
 const universeRagGroundingEnabled = defineModel<boolean>('universeRagGroundingEnabled', { default: true })
 const precisionRerankerEnabled = defineModel<boolean>('precisionRerankerEnabled', { default: true })
-const selectedRerankerProvider = defineModel<RerankerProviderId>('selectedRerankerProvider', { default: 'laya-local' })
+const selectedRerankerProvider = defineModel<string>('selectedRerankerProvider', { default: '' })
 const system2EscalationEnabled = defineModel<boolean>('system2EscalationEnabled', { default: true })
 const deepMemoryReasoningModel = defineModel<string>('deepMemoryReasoningModel', { default: 'inherit' })
 const evidenceLimit = defineModel<number>('evidenceLimit', { default: 4 })
