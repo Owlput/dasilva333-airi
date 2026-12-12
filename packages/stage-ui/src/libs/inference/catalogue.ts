@@ -9,6 +9,10 @@
  *   empty the catalogue
  * - callers are the surfaces that list providers and the faculties that need one; asking
  *   twice is free, because the pull is memoised
+ *
+ * The plugin-platform path (handover plan §6.2) installs through the platform's own
+ * hand-off instead of the glob pull, so it registers an **acquisition** and keeps this
+ * seam's timing contract: a surface that awaits the catalogue is told when it is complete.
  */
 
 import type { ProviderPluginHost, ProviderPluginLoaders } from '@proj-airi/inference-sdk/provider-plugin'
@@ -29,8 +33,14 @@ export interface ProviderCatalogueState {
   failed: string[]
 }
 
+/** A platform-backed stand-in for the glob pull: wait until the contributions land. */
+export interface ProviderCatalogueAcquisition {
+  ensure: () => Promise<{ failed: string[] }>
+}
+
 let loaders: ProviderPluginLoaders | undefined
 let host: ProviderPluginHost<ProviderDefinition> | undefined
+let acquisition: ProviderCatalogueAcquisition | undefined
 let inFlight: Promise<ProviderCatalogueState> | undefined
 // A ref, not a plain variable: surfaces render what is missing and must re-render when the
 // pull lands. `shallowRef` because the state object is replaced whole, never mutated.
@@ -48,6 +58,11 @@ export function registerProviderCatalogueLoaders(
   host = nextHost
 }
 
+/** Route the seam through the plugin platform's hand-off instead of a glob pull. */
+export function registerProviderCatalogueAcquisition(next: ProviderCatalogueAcquisition): void {
+  acquisition = next
+}
+
 /** What the catalogue looks like right now, without pulling anything. */
 export function readProviderCatalogueState(): ProviderCatalogueState {
   return settled.value ?? { loaded: false, size: listProviderDefinitions().length, failed: [] }
@@ -55,7 +70,7 @@ export function readProviderCatalogueState(): ProviderCatalogueState {
 
 /** Whether this app registered a pull at all. A bare store, a harness or a test has not. */
 export function hasProviderCatalogueLoaders(): boolean {
-  return loaders !== undefined && host !== undefined
+  return acquisition !== undefined || (loaders !== undefined && host !== undefined)
 }
 
 /** True once a pull has finished. */
@@ -85,9 +100,33 @@ export function ensureProviderCatalogue(): Promise<ProviderCatalogueState> {
   if (inFlight)
     return inFlight
 
+  if (acquisition) {
+    const currentAcquisition = acquisition
+    pulling.value = true
+    inFlight = (async () => {
+      const { failed } = await currentAcquisition.ensure()
+      if (failed.length > 0) {
+        console.warn(
+          `[provider-catalogue] ${failed.length} provider plugin(s) failed to hand off:`,
+          failed.join(', '),
+        )
+      }
+      const state: ProviderCatalogueState = {
+        loaded: true,
+        size: listProviderDefinitions().length,
+        failed,
+      }
+      settled.value = state
+      inFlight = undefined
+      pulling.value = false
+      return state
+    })()
+    return inFlight
+  }
+
   if (!loaders || !host) {
     return Promise.reject(new Error(
-      '[provider-catalogue] No loaders registered. The app entry must call registerProviderCatalogueLoaders before a surface asks for a provider.',
+      '[provider-catalogue] Nothing registered. The app entry must call registerProviderCatalogueLoaders or registerProviderCatalogueAcquisition before a surface asks for a provider.',
     ))
   }
 
@@ -124,6 +163,7 @@ export function ensureProviderCatalogue(): Promise<ProviderCatalogueState> {
 export function resetProviderCatalogue(): void {
   loaders = undefined
   host = undefined
+  acquisition = undefined
   inFlight = undefined
   settled.value = undefined
   pulling.value = false

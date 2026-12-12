@@ -27,8 +27,14 @@ export type EngineCapability = Extract<
   'streamInputTranscription' | 'configureEmbeddingStatusSink' | 'embeddingSearchWorker' | 'exportMotionToVRMA'
 >
 
+/** A platform-backed stand-in for the glob pull, same contract as the catalogue's. */
+export interface EngineCatalogueAcquisition {
+  ensure: () => Promise<{ failed: string[] }>
+}
+
 let loaders: ProviderPluginLoaders | undefined
 let host: ProviderPluginHost<ProviderDefinition> | undefined
+let acquisition: EngineCatalogueAcquisition | undefined
 let inFlight: Promise<void> | undefined
 let settled: { loaded: boolean, failed: string[] } | undefined
 
@@ -41,9 +47,14 @@ export function registerEngineCatalogueLoaders(
   host = nextHost
 }
 
+/** Route the seam through the plugin platform's hand-off instead of a glob pull. */
+export function registerEngineCatalogueAcquisition(next: EngineCatalogueAcquisition): void {
+  acquisition = next
+}
+
 /** Whether this app registered an engine pull at all. A harness or a test has not. */
 export function hasEngineCatalogueLoaders(): boolean {
-  return loaders !== undefined && host !== undefined
+  return acquisition !== undefined || (loaders !== undefined && host !== undefined)
 }
 
 /** True once the pull has finished. */
@@ -61,6 +72,22 @@ export function ensureEnginesLoaded(): Promise<void> {
     return Promise.resolve()
   if (inFlight)
     return inFlight
+
+  if (acquisition) {
+    const currentAcquisition = acquisition
+    inFlight = (async () => {
+      const { failed } = await currentAcquisition.ensure()
+      if (failed.length > 0) {
+        console.warn(
+          `[engine-catalogue] ${failed.length} engine plugin(s) failed to hand off:`,
+          failed.join(', '),
+        )
+      }
+      settled = { loaded: true, failed }
+      inFlight = undefined
+    })()
+    return inFlight
+  }
 
   if (!loaders || !host)
     return Promise.resolve()
@@ -107,6 +134,7 @@ export async function requireEngineCapability<K extends EngineCapability>(
 export function resetEngineCatalogue(): void {
   loaders = undefined
   host = undefined
+  acquisition = undefined
   inFlight = undefined
   settled = undefined
 }

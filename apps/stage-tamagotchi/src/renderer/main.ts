@@ -4,7 +4,7 @@ import type { RouteRecordRaw } from 'vue-router'
 import Tres from '@tresjs/core'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { createInferenceHost, registerEngineCatalogueLoaders, registerProviderCatalogueLoaders } from '@proj-airi/stage-ui/libs/inference'
+import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
@@ -14,6 +14,7 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
+import { setupRendererPluginHost } from './libs/plugin-host'
 import { i18n } from './modules/i18n'
 
 import '@unocss/reset/tailwind.css'
@@ -36,20 +37,11 @@ import '@fontsource/kiwi-maru'
 import '@fontsource/m-plus-rounded-1c'
 import '@fontsource/sniglet'
 
-// Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
-// new provider package needs no change here. Nothing is evaluated at boot: the engines
-// are pulled by the feature that needs one, the catalogue by the surface that lists it.
+// Handover plan P1: the first-party provider plugins are records on the renderer's own
+// plugin platform. The build-time glob was the discovery seam; the platform is now — and
+// the lazy promise holds: setup discovers, and module bytes load when a surface first
+// asks for the catalogue or an engine, through the acquisition seams.
 const inferenceHost = createInferenceHost()
-
-registerEngineCatalogueLoaders(
-  import.meta.glob('../../../../plugins/provider-*/src/engines.ts'),
-  inferenceHost,
-)
-
-registerProviderCatalogueLoaders(
-  import.meta.glob('../../../../plugins/provider-*/src/plugin.ts'),
-  inferenceHost,
-)
 
 const pinia = createPinia()
 
@@ -69,7 +61,7 @@ router.beforeEach((to, from) => {
     return false
 })
 
-createApp(App)
+const app = createApp(App)
   .use(MotionPlugin)
   // TODO: Fix autoAnimatePlugin type error
   .use(autoAnimatePlugin as unknown as Plugin)
@@ -77,4 +69,16 @@ createApp(App)
   .use(pinia)
   .use(i18n)
   .use(Tres)
-  .mount('#app')
+
+setupRendererPluginHost(inferenceHost)
+  .catch((error) => {
+    // NOTICE: a failed platform must not blank the window. The shell and every
+    // non-provider surface still work; the catalogue reports itself missing rather
+    // than pretending (§5.4's user-awareness rule, applied to the app itself).
+    console.error('[main] renderer plugin platform failed to start', error)
+  })
+  .finally(() => {
+    // Mount only after discovery: surfaces read the registry from the first render,
+    // and the acquisition seams keep the byte pulls on demand.
+    app.mount('#app')
+  })

@@ -33,10 +33,6 @@ export const electronPluginLoad = defineInvokeEventa<PluginRegistrySnapshot, { a
 export const electronPluginReload = defineInvokeEventa<PluginRegistrySnapshot, { address: string, reimport?: boolean }>('eventa:invoke:electron:plugins:reload')
 export const electronPluginInspect = defineInvokeEventa<PluginHostDebugSnapshot>('eventa:invoke:electron:plugins:inspect')
 
-// The renderer owns the provider catalogue; the app's `providers` SDK hook
-// pulls definitions through this seam (transport, not capability negotiation).
-export const pluginProtocolListProviders = defineInvokeEventa<Array<{ name: string }>>('proj-airi:plugin-sdk:apis:protocol:resources:providers:list-providers')
-
 export const captionFollowStagePositionChanged = defineEventa<boolean>('eventa:event:electron:windows:caption-overlay:follow-stage-position-changed')
 export const captionGetFollowStagePosition = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:caption-overlay:get-follow-stage-position')
 export const captionFollowStageVisibilityChanged = defineEventa<boolean>('eventa:event:electron:windows:caption-overlay:follow-stage-visibility-changed')

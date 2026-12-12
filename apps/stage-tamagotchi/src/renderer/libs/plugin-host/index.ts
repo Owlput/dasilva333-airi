@@ -1,0 +1,123 @@
+/**
+ * The renderer's plugin platform — the paired second instance (handover plan §6.2.3, D1):
+ * it owns provider installation, its policy is in-memory only (the main process keeps the
+ * canonical store; this one never persists), and it knows exactly one SDK vocabulary:
+ * `providers`, delivered to the inference host through the app's own hook.
+ *
+ * Boot shape mirrors §5.4 honestly: `start()` discovers the bundled records and loads
+ * nothing. Module bytes are pulled when a surface first asks for the catalogue or an
+ * engine — through the stage-ui seams, now acquisition-backed — so the boot payload
+ * carries no plugin modules, exactly as the direct-glob path promised.
+ */
+
+import type { Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
+
+import type { BundledPluginEntry } from './bundled'
+
+import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
+import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
+
+import { createBundledSource } from './bundled'
+import { bundledManifest, createProvidersSdkHook } from './providers'
+
+const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
+  // Order is precedence: both provider packages read one shared definition registry, so
+  // whichever record hands off first owns the ~12 ids the packages overlap (ollama,
+  // lm-studio...). This order reproduces what the sorted glob yielded before P1.
+  {
+    manifest: bundledManifest({
+      id: 'ai.moeru.provider-local',
+      name: 'provider-local',
+      description: 'Local provider definitions (bundled first-party)',
+    }),
+    load: async () => await import('../../../../../../plugins/provider-local/src/plugin.ts'),
+  },
+  {
+    manifest: bundledManifest({
+      id: 'ai.moeru.provider-online',
+      name: 'provider-online',
+      description: 'Cloud provider definitions (bundled first-party)',
+    }),
+    load: async () => await import('../../../../../../plugins/provider-online/src/plugin.ts'),
+  },
+  {
+    manifest: bundledManifest({
+      id: 'ai.moeru.inference-engines',
+      name: 'inference-engines',
+      description: 'On-device engines and host capabilities (bundled first-party)',
+    }),
+    load: async () => await import('../../../../../../plugins/provider-local/src/engines.ts'),
+  },
+]
+
+/** Bundled records are addressed by their manifest ids (§4.5). */
+const ENGINE_ADDRESS_ID = 'ai.moeru.inference-engines'
+const RECORD_ADDRESSES = RENDERER_PLUGIN_RECORDS.map(({ manifest }) => {
+  if (!manifest.id) {
+    throw new TypeError('Bundled plugin records must declare an id: a path address has no meaning here (§4.5)')
+  }
+  return manifest.id
+})
+const CATALOGUE_ADDRESSES = RECORD_ADDRESSES.filter(address => address !== ENGINE_ADDRESS_ID)
+
+function createConsoleLogger(): Logger {
+  const line = (message: string, fields?: Record<string, unknown>) => fields ? `${message} ${JSON.stringify(fields)}` : message
+  return {
+    // no-console bans console.debug; platform debug chatter is not worth a shim.
+    debug: () => {},
+    info: (message, fields) => console.info(`[renderer/plugin-host] ${line(message, fields)}`),
+    warn: (message, fields) => console.warn(`[renderer/plugin-host] ${line(message, fields)}`),
+    error: (message, fields) => console.error(`[renderer/plugin-host] ${line(message, fields)}`),
+  }
+}
+
+/**
+ * Ask the platform for records; answers the addresses that did not land (§5.4).
+ * Sequential on purpose: record order IS install precedence at the destination
+ * (first-wins on the ids the provider packages overlap), and a parallel pull
+ * would race module-evaluation snapshots instead.
+ */
+async function ensureRecords(platform: PluginPlatform, addresses: string[]): Promise<string[]> {
+  const failed: string[] = []
+  for (const address of addresses) {
+    try {
+      // null = skipped (disabled/invalid/faulted without cache); a throw = a load
+      // that actually failed. Both answer as "did not land"; one bad record must
+      // not abort the rest of the pull.
+      if (await platform.ensureLoaded(address) === null) {
+        failed.push(address)
+      }
+    }
+    catch {
+      failed.push(address)
+    }
+  }
+  return failed
+}
+
+export async function setupRendererPluginHost(inferenceHost: InferenceHost): Promise<{
+  platform: PluginPlatform
+  addresses: string[]
+  loadedAtBoot: string[]
+}> {
+  const log = createConsoleLogger()
+  const platform = createPlatform({
+    // D1: persistence is the main instance's job. This policy lives and dies with the
+    // window; renderer enablement is a runtime ask, not the user's record (§7.5).
+    store: null,
+    log,
+    byteTimeoutMs: 30_000,
+  })
+
+  platform.addSource(createBundledSource('bundled', RENDERER_PLUGIN_RECORDS))
+  await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
+
+  // The stage-ui seams keep their timing contract; the install route is the platform's.
+  registerProviderCatalogueAcquisition({ ensure: () => ensureRecords(platform, CATALOGUE_ADDRESSES) })
+  registerEngineCatalogueAcquisition({ ensure: () => ensureRecords(platform, [ENGINE_ADDRESS_ID]) })
+
+  const { loadedAtBoot } = await platform.start()
+  return { platform, addresses: RECORD_ADDRESSES, loadedAtBoot }
+}

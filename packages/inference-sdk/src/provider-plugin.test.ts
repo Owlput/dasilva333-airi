@@ -3,9 +3,11 @@ import type { ProviderPluginHost } from './provider-plugin'
 import { describe, expect, it } from 'vitest'
 
 import {
+  createProviderPluginRegistry,
   defineProviderPlugin,
   getProviderPluginService,
   getProviderPluginServiceOwner,
+  installProviderPlugin,
   installProviderPlugins,
   isProviderPlugin,
   PROVIDER_PLUGIN_API,
@@ -161,6 +163,103 @@ describe('provider plugin services', () => {
     resetProviderPluginServices()
 
     expect(getProviderPluginService('streamInputTranscription')).toBeUndefined()
+  })
+})
+
+describe('provider plugin registry', () => {
+  function createRegistry() {
+    let bumps = 0
+    const registry = createProviderPluginRegistry<{ id: string }>({
+      session: {},
+      onCatalogueChange: () => bumps++,
+    })
+    return { registry, bumps: () => bumps }
+  }
+
+  it('installs in order and answers owner per id', () => {
+    const { registry } = createRegistry()
+
+    registry.host.addProviders([{ id: 'a' }, { id: 'b' }], 'owner-one')
+
+    expect(registry.providers().map(p => p.id)).toEqual(['a', 'b'])
+    expect(registry.ownerOf('a')).toBe('owner-one')
+    expect(registry.ownerOf('z')).toBeUndefined()
+  })
+
+  it('refuses a duplicate id and records the collision against both owners', () => {
+    const { registry } = createRegistry()
+
+    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+    registry.host.addProviders([{ id: 'a' }, { id: 'b' }], 'owner-two')
+
+    // First wins; the loser's unique ids still land.
+    expect(registry.providers().map(p => p.id)).toEqual(['a', 'b'])
+    expect(registry.ownerOf('b')).toBe('owner-two')
+    expect(registry.collisions()).toEqual([{ id: 'a', kept: 'owner-one', rejected: 'owner-two' }])
+  })
+
+  it('removeByOwner withdraws exactly that contribution and bumps once', () => {
+    const { registry, bumps } = createRegistry()
+    setProviderPluginService('embeddingSearchWorker', { worker: 'x' }, 'owner-one')
+    setProviderPluginService('exportMotionToVRMA', () => new Uint8Array(), 'owner-two')
+    registry.host.addProviders([{ id: 'a' }, { id: 'b' }], 'owner-one')
+    registry.host.addProviders([{ id: 'c' }], 'owner-two')
+    const bumpsAfterInstall = bumps()
+
+    const removed = registry.removeByOwner('owner-one')
+
+    expect(removed).toBe(2)
+    expect(registry.providers().map(p => p.id)).toEqual(['c'])
+    expect(registry.ownerOf('a')).toBeUndefined()
+    expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
+    expect(getProviderPluginService('exportMotionToVRMA')).toBeDefined()
+    // The removal is a catalogue change; the install already bumped once each.
+    expect(bumps()).toBe(bumpsAfterInstall + 1)
+  })
+
+  it('does not bump when nothing was added or removed', () => {
+    const { registry, bumps } = createRegistry()
+    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+
+    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+    registry.removeByOwner('nobody')
+
+    expect(bumps()).toBe(1)
+  })
+
+  it('a provider id can be claimed again after its owner is withdrawn', () => {
+    const { registry } = createRegistry()
+    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+    registry.removeByOwner('owner-one')
+
+    registry.host.addProviders([{ id: 'a' }], 'owner-two')
+
+    expect(registry.ownerOf('a')).toBe('owner-two')
+    expect(registry.collisions()).toEqual([])
+  })
+
+  it('keeps a session getter live', () => {
+    let tag = 'first'
+    const registry = createProviderPluginRegistry<{ id: string }>({ session: () => ({ sessionId: () => tag }) })
+
+    expect(registry.host.session.sessionId?.()).toBe('first')
+    tag = 'second'
+    expect(registry.host.session.sessionId?.()).toBe('second')
+  })
+
+  it('installProviderPlugin tags catalogue and services with the record owner', () => {
+    const { registry } = createRegistry()
+    const plugin = defineProviderPlugin({
+      id: 'provider-x',
+      providers: [{ id: 'x' }],
+      install: scoped => scoped.addService('streamInputTranscription', () => {}),
+    })
+
+    const ok = installProviderPlugin(plugin, registry.host, 'bundled/x')
+
+    expect(ok).toBe(true)
+    expect(registry.ownerOf('x')).toBe('bundled/x')
+    expect(getProviderPluginServiceOwner('streamInputTranscription')).toBe('bundled/x')
   })
 })
 

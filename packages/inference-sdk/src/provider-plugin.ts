@@ -25,6 +25,9 @@
 /** Bumped when a member below changes incompatibly; the host skips other versions. */
 export const PROVIDER_PLUGIN_API = 1
 
+/** The owner recorded for contributions from non-plugin installers: app code, tests, harnesses. */
+const DEFAULT_SERVICE_OWNER = 'app'
+
 /**
  * Services a plugin may implement for the host: streaming transcription over a live
  * stream, the embedding status sink, the embedding worker, and motion export to VRMA.
@@ -47,8 +50,12 @@ export interface ProviderSessionRuntime {
 
 /** What the app implements. One instance per app; `createInferenceHost` builds the shipped one. */
 export interface ProviderPluginHost<TProvider = any> {
-  /** Add catalogue entries, deduplicated by id, in the order the plugins are installed. */
-  addProviders: (providers: TProvider[]) => void
+  /**
+   * Add catalogue entries, deduplicated by id, in the order the plugins are installed.
+   * `owner` identifies the contributing record, so a disable can withdraw exactly that
+   * record's entries — a rejected duplicate is recorded as a collision, never installed.
+   */
+  addProviders: (providers: TProvider[], owner?: string) => void
   /**
    * Register a service implementation; `readProviderPluginService` reads it back.
    * `owner` identifies the contributing record (plugin id or plugin address) so a
@@ -121,29 +128,121 @@ export function installProviderPlugins<TProvider>(
   const skipped: ProviderPlugin<TProvider>[] = []
 
   for (const plugin of providerPluginsOf(modules) as ProviderPlugin<TProvider>[]) {
-    if (plugin.apiVersion !== PROVIDER_PLUGIN_API) {
+    if (installProviderPlugin(plugin, host, plugin.id))
+      installed.push(plugin)
+    else
       skipped.push(plugin)
-      continue
-    }
-    host.addProviders(plugin.providers)
-    // The install sees a host whose addService defaults to this plugin as the owner:
-    // services a plugin registers are withdrawable with it (per-record ownership).
-    plugin.install?.(withServiceOwner(host, plugin.id))
-    installed.push(plugin)
   }
 
   return { installed, skipped }
 }
 
-/** The host a plugin's `install` receives: same surface, services tagged with `owner`. */
-function withServiceOwner<TProvider>(host: ProviderPluginHost<TProvider>, owner: string): ProviderPluginHost<TProvider> {
+/**
+ * Install exactly one plugin, tagging everything it contributes with `owner` — the
+ * record the platform handed over (`info.address`) or the plugin's own id on the
+ * direct-pull path. Returns false when this host does not speak the plugin's apiVersion.
+ */
+export function installProviderPlugin<TProvider>(
+  plugin: ProviderPlugin<TProvider>,
+  host: ProviderPluginHost<TProvider>,
+  owner: string,
+): boolean {
+  if (plugin.apiVersion !== PROVIDER_PLUGIN_API)
+    return false
+
+  host.addProviders(plugin.providers, owner)
+  // The install sees a host that defaults this record as the owner of anything it
+  // registers: contributions are withdrawable with the record (per-record ownership).
+  plugin.install?.(withRecordScoping(host, owner))
+  return true
+}
+
+/** The host a plugin's `install` receives: same surface, contributions tagged with `owner`. */
+function withRecordScoping<TProvider>(host: ProviderPluginHost<TProvider>, owner: string): ProviderPluginHost<TProvider> {
   return {
     // `session` is a live getter on the app's host; keep it live, do not snapshot it.
     get session() {
       return host.session
     },
-    addProviders: providers => host.addProviders(providers),
+    addProviders: (providers, providerOwner) => host.addProviders(providers, providerOwner ?? owner),
     addService: (service, implementation, serviceOwner) => host.addService(service, implementation, serviceOwner ?? owner),
+  }
+}
+
+/** The destination-side catalogue: install-order entries, owner per id, refusals logged. */
+export interface ProviderPluginRegistry<TProvider extends { id: string }> {
+  /** The host handed to plugin installs and platform hand-offs alike. */
+  host: ProviderPluginHost<TProvider>
+  /** Current catalogue, in install order. A copy: readers never mutate it. */
+  providers: () => TProvider[]
+  /** Which record owns a catalogue id. */
+  ownerOf: (id: string) => string | undefined
+  /**
+   * Withdraw a record's contribution: its catalogue entries leave the list and its
+   * services are dropped. Ids another record won first are not touched.
+   */
+  removeByOwner: (owner: string) => number
+  /** Duplicate ids refused at install (first-wins): who kept it, who offered it. */
+  collisions: () => Array<{ id: string, kept: string, rejected: string }>
+}
+
+/**
+ * The provider catalogue with per-record ownership. Two installs offering the same id:
+ * first wins, the second is refused and recorded as a collision — the catalogue is a
+ * merged view, not a last-write-wins map.
+ */
+export function createProviderPluginRegistry<TProvider extends { id: string }>(options: {
+  session: ProviderSessionRuntime | (() => ProviderSessionRuntime)
+  onCatalogueChange?: () => void
+}): ProviderPluginRegistry<TProvider> {
+  const catalogue: TProvider[] = []
+  const owners = new Map<string, string>()
+  const refused: Array<{ id: string, kept: string, rejected: string }> = []
+
+  const host: ProviderPluginHost<TProvider> = {
+    get session() {
+      return typeof options.session === 'function'
+        ? options.session()
+        : options.session
+    },
+    addProviders(providers, owner = DEFAULT_SERVICE_OWNER) {
+      let added = false
+      for (const definition of providers) {
+        const kept = owners.get(definition.id)
+        if (kept !== undefined) {
+          refused.push({ id: definition.id, kept, rejected: owner })
+          continue
+        }
+        owners.set(definition.id, owner)
+        catalogue.push(definition)
+        added = true
+      }
+      if (added)
+        options.onCatalogueChange?.()
+    },
+    addService: (service, implementation, owner) => setProviderPluginService(service, implementation, owner),
+  }
+
+  return {
+    host,
+    providers: () => [...catalogue],
+    ownerOf: id => owners.get(id),
+    collisions: () => [...refused],
+    removeByOwner(owner) {
+      const kept = catalogue.filter(definition => owners.get(definition.id) !== owner)
+      const removed = catalogue.length - kept.length
+      if (removed > 0) {
+        catalogue.length = 0
+        catalogue.push(...kept)
+        for (const [id, entryOwner] of [...owners.entries()]) {
+          if (entryOwner === owner)
+            owners.delete(id)
+        }
+        options.onCatalogueChange?.()
+      }
+      withdrawProviderPluginServices(owner)
+      return removed
+    },
   }
 }
 
@@ -198,8 +297,6 @@ interface ServiceRecord {
 }
 
 const services = new Map<ProviderPluginService, ServiceRecord>()
-
-const DEFAULT_SERVICE_OWNER = 'app'
 
 /**
  * Install a service. Called from the host's `addService`; a later call wins and takes

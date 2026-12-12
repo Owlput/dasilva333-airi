@@ -4,7 +4,6 @@ import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 import type { StartupMilestoneId, StartupMilestoneStatus } from '../shared/eventa'
 import type { ModelDriverAdapter } from './libs/model-drivers'
 
-import { defineInvokeHandler } from '@moeru/eventa'
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { themeColorFromValue, useThemeColor } from '@proj-airi/stage-layouts/composables/theme-color'
 import { debug } from '@proj-airi/stage-shared'
@@ -29,7 +28,6 @@ import { useDiscordStore } from '@proj-airi/stage-ui/stores/modules/discord'
 import { useScreenWatcherStore } from '@proj-airi/stage-ui/stores/modules/screen-watcher'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { usePerfTracerBridgeStore } from '@proj-airi/stage-ui/stores/perf-tracer-bridge'
-import { listProvidersForPluginHost } from '@proj-airi/stage-ui/stores/plugin-host-capabilities'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings/control-strip'
@@ -66,7 +64,6 @@ import {
   electronStageRelease,
   electronWindowSetTitle,
   i18nSetLocale,
-  pluginProtocolListProviders,
 } from '../shared/eventa'
 import { bootstrapModelDriverAdapter, modelDriverPrompts, preloadBoundStage } from './libs/model-drivers'
 import { whenStageModelReady } from './libs/stage-window-boot'
@@ -587,10 +584,6 @@ async function bootWindow(startupAt: number): Promise<void> {
       screenWatcherStore.restartWatcher()
     }, 1000)
   }
-
-  // Provider catalogue seam for the main-process `providers` SDK hook: the
-  // renderer owns the definitions, main pulls them on demand.
-  defineInvokeHandler(context.value, pluginProtocolListProviders, async () => listProvidersForPluginHost())
 
   // Auto-start Discord service if previously enabled and token is configured
   if (discordStore.enabled && discordStore.configured) {

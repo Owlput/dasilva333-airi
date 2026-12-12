@@ -13,7 +13,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { useLogg } from '@guiiai/logg'
-import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
+import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createDirectorySource, createFilePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/node'
@@ -26,7 +26,6 @@ import {
   electronPluginLoadEnabled,
   electronPluginReload,
   electronPluginSetEnabled,
-  pluginProtocolListProviders,
 } from '../../../../shared/eventa'
 import { createHubBridge } from './bridge'
 
@@ -131,20 +130,12 @@ export async function setupPluginHost(params: { serverChannel: HubServerChannelL
   const bridge = createHubBridge(platform, params.serverChannel)
 
   const { context } = createContext(ipcMain)
-  const invokePluginProtocolListProviders = defineInvoke(context, pluginProtocolListProviders)
 
-  // The app's own SDK hook (§5.1): `providers` is vocabulary between this
-  // hook and its plugins — the core never sees it. The renderer owns the
-  // provider catalogue, so the handed-off API pulls through that seam.
-  await platform.registerSdkHook('providers', {
-    onHandoffInProcess: (namespace) => {
-      const setup = (namespace as { setupProviders?: (api: { listProviders: () => Promise<Array<{ name: string }>> }) => unknown } | null)?.setupProviders
-      if (typeof setup !== 'function') {
-        return
-      }
-      return setup({ listProviders: async () => await invokePluginProtocolListProviders() })
-    },
-  })
+  // The `providers` hook does not live here (handover plan §6.2): the provider
+  // destination — catalogue, credentials, engines — is the renderer, so the
+  // installing hook is the renderer platform's. A disk plugin declaring
+  // `providers` records an Unfulfilled SDK status on this instance until the
+  // P2 relay hands its namespace to the renderer; the devtools seam shows it.
 
   log.withFields({ pluginsRoot }).log('starting plugin host')
   // `isNew` (§7.1 first-sight badge) must be measured BEFORE this run's

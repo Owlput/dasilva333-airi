@@ -8,48 +8,41 @@
  * - the catalogue stops being a list the app passes in: plugins push into it
  */
 
-import type { ProviderPluginHost } from '@proj-airi/inference-sdk/provider-plugin'
+import type { ProviderPluginHost, ProviderPluginRegistry } from '@proj-airi/inference-sdk/provider-plugin'
 
 import type { ProviderDefinition } from '../../stores/providers/definition'
 
-import { setProviderPluginService } from '@proj-airi/inference-sdk/provider-plugin'
+import { createProviderPluginRegistry } from '@proj-airi/inference-sdk/provider-plugin'
 
 import { bumpProviderCatalogueVersion, setProviderDefinitionSource } from '../../stores/providers/catalog'
 import { getProviderRuntimeHooks } from '../providers/runtime'
 
 /**
+ * The host plus the disposal seam: what a contributing record owns (catalogue ids,
+ * services) can be withdrawn when the plugin platform disables it.
+ */
+export interface InferenceHost extends ProviderPluginHost<ProviderDefinition> {
+  removeProvidersByOwner: ProviderPluginRegistry<ProviderDefinition>['removeByOwner']
+  ownerOf: ProviderPluginRegistry<ProviderDefinition>['ownerOf']
+  collisions: ProviderPluginRegistry<ProviderDefinition>['collisions']
+}
+
+/**
  * Build the host for this app. Registers the definition source immediately; providers
  * arrive as plugins are installed.
  */
-export function createInferenceHost(): ProviderPluginHost<ProviderDefinition> {
-  const providers: ProviderDefinition[] = []
-  const installed = new Set<string>()
+export function createInferenceHost(): InferenceHost {
+  const registry = createProviderPluginRegistry<ProviderDefinition>({
+    session: () => getProviderRuntimeHooks(),
+    // A plugin pulled after boot grows the catalogue a mounted surface may be showing.
+    onCatalogueChange: bumpProviderCatalogueVersion,
+  })
 
-  setProviderDefinitionSource(() => providers)
+  setProviderDefinitionSource(registry.providers)
 
-  return {
-    get session() {
-      return getProviderRuntimeHooks()
-    },
-
-    // First registration wins: both provider packages read one table today, so the same
-    // definition can arrive twice.
-    addProviders(next) {
-      let added = 0
-      for (const definition of next) {
-        if (installed.has(definition.id))
-          continue
-        installed.add(definition.id)
-        providers.push(definition)
-        added++
-      }
-      // A plugin pulled after boot grows the catalogue a mounted surface may be showing.
-      if (added > 0)
-        bumpProviderCatalogueVersion()
-    },
-
-    addService(service, implementation, owner) {
-      setProviderPluginService(service, implementation, owner)
-    },
-  }
+  return Object.assign(registry.host, {
+    removeProvidersByOwner: registry.removeByOwner,
+    ownerOf: registry.ownerOf,
+    collisions: registry.collisions,
+  })
 }
