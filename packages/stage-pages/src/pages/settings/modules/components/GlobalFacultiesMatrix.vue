@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import type { ArtistryModelOption } from '@proj-airi/stage-shared'
 import type { FacultyName, FailoverTrigger } from '@proj-airi/stage-ui/stores'
 
-import { POLLINATIONS_DEFAULT_MODELS, REPLICATE_IMAGEGEN_PRESETS } from '@proj-airi/stage-shared'
+import { getArtistryDriver, listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useFacultyDefaultsStore } from '@proj-airi/stage-ui/stores'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
+import { useArtistryProviderSettingsStore } from '@proj-airi/stage-ui/stores/modules/artistry-provider-settings'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { getProviderDefinition, listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/catalog'
@@ -17,7 +18,7 @@ import { toast } from 'vue-sonner'
 const facultyDefaultsStore = useFacultyDefaultsStore()
 const providersStore = useProvidersStore()
 const airiCardStore = useAiriCardStore()
-const artistryStore = useArtistryStore()
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 const speechStore = useSpeechStore()
 const userProfileStore = useSettingsUserProfile()
 
@@ -40,15 +41,35 @@ const {
   allVisionProvidersMetadata,
 } = storeToRefs(providersStore)
 
-const {
-  pollinationsCachedModels,
-  comfyuiSavedWorkflows,
-} = storeToRefs(artistryStore)
+/**
+ * Model lists a driver fetched for itself, keyed by provider id.
+ *
+ * The matrix offers the driver's own catalogue: what it ships with until it answers, then
+ * whatever it last listed. Nothing is cached across providers.
+ */
+const remoteArtistryModels = ref<Record<string, ArtistryModelOption[]>>({})
+
+async function refreshArtistryModels(providerId: string) {
+  const driver = getArtistryDriver(providerId)
+  if (!driver?.listModels)
+    return
+  try {
+    remoteArtistryModels.value = {
+      ...remoteArtistryModels.value,
+      [providerId]: await driver.listModels(artistrySettingsStore.get(providerId)),
+    }
+  }
+  catch (error) {
+    // A catalogue that cannot be read leaves the declared list in place; nothing is invented.
+    console.warn(`[Artistry] Could not read ${driver.name}'s model list:`, error)
+  }
+}
 
 const activeDrawerFaculty = ref<FacultyName | null>(null)
 const tempPrimaryProvider = ref('')
 const tempPrimaryModel = ref('')
-const tempPrimaryVoiceId = ref('af_heart')
+// Blank by design: the drawer opens on whatever the user stored, which may be nothing.
+const tempPrimaryVoiceId = ref('')
 const tempFallbackProvider = ref('')
 const tempFallbackModel = ref('')
 const tempFallbackVoiceId = ref('')
@@ -172,8 +193,8 @@ const allFacultyProviders = computed<ProviderItem[]>(() => {
   if (!activeDrawerFaculty.value)
     return []
 
-  // Artistry vendors that are catalogue entries come from there; the rest are still
-  // listed by the faculty until they are declared.
+  // Artistry providers come from two self-describing registries: catalogue entries declared
+  // for image generation, and the driver modules this build ships. Neither is listed here.
   if (activeDrawerFaculty.value === 'artistry') {
     const declared = listProviderDefinitions()
       .filter(definition => definition.tasks?.includes('image-generation'))
@@ -182,11 +203,12 @@ const allFacultyProviders = computed<ProviderItem[]>(() => {
         name: definition.name,
         isRecommended: definition.business?.({ t: ((key: string) => key) as never }).beginnerRecommended === true,
       }))
+    const drivers = listArtistryDrivers()
+      .filter(driver => !declared.some(entry => entry.id === driver.id))
+      .map(driver => ({ id: driver.id, name: driver.name, isRecommended: false }))
     return [
       ...declared,
-      { id: 'comfyui', name: 'ComfyUI (Local GPU Node)', isRecommended: true },
-      { id: 'nanobanana', name: 'Nano Banana (Google AI Studio)', isRecommended: false },
-      { id: 'replicate', name: 'Replicate.ai (Cloud API)', isRecommended: false },
+      ...drivers,
       { id: 'none', name: 'None (Disabled)', isRecommended: false },
     ]
   }
@@ -220,41 +242,32 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
     return []
 
   if (faculty === 'artistry') {
-    if (getProviderDefinition(provider)?.artistry?.imageUrl) {
-      const list = pollinationsCachedModels.value.length > 0
-        ? pollinationsCachedModels.value
-        : POLLINATIONS_DEFAULT_MODELS
-      return list.map(m => ({
-        id: m.id,
-        name: m.id === ''
-          ? 'Free Auto Router (Zero-Key / Unauthenticated)'
-          : (m.price ? `${m.name} (${m.price})` : m.name),
-      }))
-    }
-    if (provider === 'nanobanana') {
-      return [
-        { id: 'gemini-3.1-flash-image-preview', name: 'Nano Banana 2 (Gemini 3.1 Flash Image)' },
-        { id: 'gemini-3-pro-image-preview', name: 'Nano Banana Pro (Gemini 3 Pro Image)' },
-        { id: 'gemini-2.5-flash-image', name: 'Nano Banana (Gemini 2.5 Flash Image)' },
-      ]
-    }
-    if (provider === 'replicate') {
-      return REPLICATE_IMAGEGEN_PRESETS.map(p => ({
-        id: p.id,
-        name: `${p.label} (${p.cost})`,
-      }))
-    }
-    if (provider === 'comfyui') {
-      if (!comfyuiSavedWorkflows.value || comfyuiSavedWorkflows.value.length === 0) {
-        return [{ id: '', name: 'Default Workflow (or configure in Settings)' }]
-      }
-      return comfyuiSavedWorkflows.value.map(wf => ({
-        id: wf.id,
-        name: `${wf.name} (${Object.values(wf.exposedFields || {}).reduce((n, arr) => n + (arr?.length || 0), 0)} exposed fields)`,
-      }))
-    }
-    if (provider === 'none') {
+    if (provider === 'none')
       return [{ id: 'none', name: 'None (Disabled)' }]
+
+    const driver = getArtistryDriver(provider)
+    if (driver) {
+      // A driver that renders from an imported graph picks from its own workflow library.
+      if (driver.workflows) {
+        const saved = artistrySettingsStore.get(provider).workflows
+        const workflows = Array.isArray(saved)
+          ? saved as Array<{ id: string, name?: string, exposedFields?: Record<string, string[]> }>
+          : []
+        if (workflows.length === 0)
+          return [{ id: '', name: 'Default Workflow (or configure in its settings)' }]
+        return workflows.map(wf => ({
+          id: wf.id,
+          name: `${wf.name} (${Object.values(wf.exposedFields || {}).reduce((n, arr) => n + (arr?.length || 0), 0)} exposed fields)`,
+        }))
+      }
+
+      const listed = remoteArtistryModels.value[provider]?.length
+        ? remoteArtistryModels.value[provider]
+        : (driver.models ?? [])
+      return listed.map(model => ({
+        id: model.id,
+        name: model.price ? `${model.name} (${model.price})` : model.name,
+      }))
     }
   }
 
@@ -377,7 +390,7 @@ watch(tempPrimaryProvider, async (p) => {
       await providersStore.fetchModelsForProvider(p)
     }
     else if (activeDrawerFaculty.value === 'artistry') {
-      await artistryStore.fetchPollinationsModels()
+      await refreshArtistryModels(p)
     }
     else if (activeDrawerFaculty.value === 'speech') {
       // Loading the voices is all this does: which voice to use is the user's choice.
@@ -392,7 +405,7 @@ watch(tempFallbackProvider, async (p) => {
       await providersStore.fetchModelsForProvider(p)
     }
     else if (activeDrawerFaculty.value === 'artistry') {
-      await artistryStore.fetchPollinationsModels()
+      await refreshArtistryModels(p)
     }
   }
 })
@@ -423,7 +436,10 @@ function openDrawer(faculty: FacultyName) {
       providersStore.fetchModelsForProvider(fallbackProv)
   }
   else if (faculty === 'artistry') {
-    artistryStore.fetchPollinationsModels()
+    if (primaryProv)
+      refreshArtistryModels(primaryProv)
+    if (fallbackProv)
+      refreshArtistryModels(fallbackProv)
   }
   else if (faculty === 'speech') {
     if (primaryProv)

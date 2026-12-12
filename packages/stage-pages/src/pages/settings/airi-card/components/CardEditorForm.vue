@@ -11,6 +11,7 @@ import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-
 import { animations } from '@proj-airi/stage-ui-three/assets/vrm'
 import { DEFAULT_ARTISTRY_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/artistry-instruction'
 import { DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT, DEFAULT_ARTISTRY_INTRUSION_PROMPT, DEFAULT_DREAM_INTRUSION_PROMPT, DEFAULT_HEARTBEATS_PROMPT, DEFAULT_JOURNAL_INTRUSION_PROMPT, DEFAULT_POST_HISTORY_INSTRUCTIONS, DEFAULT_TEXT_JOURNAL_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
+import { listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { ensureMcpServersForAllowedTools } from '@proj-airi/stage-ui/stores/mcp-tool-bridge'
@@ -489,17 +490,20 @@ const consciousnessProviderOptions = computed(() => {
 })
 
 const artistryProviderOptions = computed(() => {
-  // Catalogue entries come from the catalogue; the rest are listed until they are declared.
+  // Two sources, both vendor-neutral: the inference catalogue for declared providers, and
+  // the artistry driver registry for the drivers this build ships a module for.
   const declared = listProviderDefinitions()
     .filter(definition => definition.tasks?.includes('image-generation'))
     .map(definition => ({ value: definition.id, label: definition.name }))
 
+  const drivers = listArtistryDrivers()
+    .filter(driver => !declared.some(option => option.value === driver.id))
+    .map(driver => ({ value: driver.id, label: driver.name }))
+
   return [
     { value: 'none', label: 'None (Disabled)' },
     ...declared,
-    { value: 'comfyui', label: 'ComfyUI (Local)' },
-    { value: 'nanobanana', label: 'Nano Banana (Google AI Studio)' },
-    { value: 'replicate', label: 'Replicate (Cloud)' },
+    ...drivers,
   ]
 })
 

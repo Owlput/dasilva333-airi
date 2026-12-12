@@ -7,10 +7,12 @@
  *
  * - an import of `@proj-airi/inference-*`, `provider-*`, `@xsai-transformers/*`,
  *   `@huggingface/transformers`, `onnxruntime-*` or `kokoro-js` (inference-sdk is allowed)
- * - a quoted provider id, read from `defineProvider({ id })`
+ * - a quoted provider id, read from `defineProvider({ id })` **or** from an artistry driver
+ *   module, whose file name is the id it is addressed by
  *
  * Exempt: `*.test.ts`. Providers reach the app as plugins
- * (`@proj-airi/inference-sdk/provider-plugin`), so no source file needs to name one.
+ * (`@proj-airi/inference-sdk/provider-plugin`, `plugins/provider-<scope>/src/artistry`), so
+ * no source file needs to name one.
  *
  * Usage:
  *   node scripts/audit-provider-agnostic.mjs          # exit 1 on a violation
@@ -23,7 +25,7 @@
 import process from 'node:process'
 
 import { readdir, readFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { basename, extname, join, relative, sep } from 'node:path'
 
 const ROOT = process.cwd()
 
@@ -40,6 +42,16 @@ const APP_ROOTS = [
 const DEFINITION_ROOTS = [
   'plugins/provider-local/src/providers',
   'plugins/provider-online/src/providers',
+]
+
+/**
+ * Where artistry drivers live. A driver answers to its *file name* (`artistryDriverId`),
+ * so the module that declares one has named a provider just as surely as `defineProvider`
+ * does. Harvesting these keeps the audit from going quiet about a whole vendor surface.
+ */
+const ARTISTRY_ROOTS = [
+  'plugins/provider-local/src/artistry',
+  'plugins/provider-online/src/artistry',
 ]
 
 /** The only inference package app code may name. */
@@ -80,6 +92,28 @@ async function providerIds() {
         ids.set(match[1], file)
     }
   }
+
+  // `artistryDrivers` skips a module that exports no declaration, so a shared helper beside
+  // the drivers is not a vendor. The same test applies here: `export default declaration`
+  // is how every driver module ends, and `job` is the member the registry requires.
+  for (const root of ARTISTRY_ROOTS) {
+    let files
+    try {
+      files = await walk(root)
+    }
+    catch {
+      continue // a plugin package that ships no artistry drivers
+    }
+    for (const file of files) {
+      if (EXEMPT.some(pattern => pattern.test(file)))
+        continue
+      const source = await readFile(join(ROOT, file), 'utf8')
+      if (!/export default\b/.test(source) || !/\bjob:\s*\{/.test(source))
+        continue
+      ids.set(basename(file, extname(file)), file)
+    }
+  }
+
   return ids
 }
 

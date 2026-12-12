@@ -1000,16 +1000,15 @@ interface VoiceProfile {
 | `artistry-model` | `stores/modules/artistry.ts` |
 | `artistry-prompt-prefix` | `stores/modules/artistry.ts` |
 | `artistry-provider-options` | `stores/modules/artistry.ts` |
-| `artistry-comfyui-server-url` | `stores/modules/artistry.ts` |
-| `artistry-comfyui-saved-workflows` | `stores/modules/artistry.ts` |
-| `artistry-comfyui-active-workflow` | `stores/modules/artistry.ts` |
-| `artistry-replicate-api-key` | `stores/modules/artistry.ts` |
-| `artistry-replicate-default-model` | `stores/modules/artistry.ts` |
-| `artistry-replicate-aspect-ratio` | `stores/modules/artistry.ts` |
-| `artistry-replicate-inference-steps` | `stores/modules/artistry.ts` |
-| `artistry-nanobanana-api-key` | `stores/modules/artistry.ts` |
-| `artistry-nanobanana-model` | `stores/modules/artistry.ts` |
-| `artistry-nanobanana-resolution` | `stores/modules/artistry.ts` |
+| `artistry-provider-settings` | `stores/modules/artistry-provider-settings.ts` |
+
+`artistry-provider-settings` is one record keyed by driver id: whatever each driver's own
+`fields` describe (an API token, a server address, a workflow library, an aspect ratio). The
+per-vendor keys this section used to list — `artistry-comfyui-*`, `artistry-replicate-*`,
+`artistry-nanobanana-*`, `artistry-pollinations-*` — are gone; the app no longer knows a
+vendor's setting names, so those rows live in the driver's settings record under keys its
+declaration chose. Users who still hold the old keys get the driver's declared defaults
+until they fill the form again.
 
 ### 4.9 Sync Engine
 

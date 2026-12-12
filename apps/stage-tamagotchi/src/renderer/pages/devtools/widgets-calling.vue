@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { resolveArtistryConfigFromStore, useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
 import { Button, FieldInput, FieldSelect, FieldTextArea } from '@proj-airi/ui'
 import { computed, reactive, ref } from 'vue'
 
@@ -23,6 +24,8 @@ const addWidget = useElectronEventaInvoke(widgetsAdd)
 const updateWidget = useElectronEventaInvoke(widgetsUpdate)
 const removeWidget = useElectronEventaInvoke(widgetsRemove)
 const clearWidgets = useElectronEventaInvoke(widgetsClear)
+
+const artistryStore = useArtistryStore()
 
 const defaultWeatherProps = {
   city: 'Tokyo',
@@ -62,25 +65,23 @@ const defaultMapProps = {
   ],
 }
 
-const defaultArtistryProps = {
-  status: 'generating',
-  progress: 45,
-  actionLabel: 'Thinking...',
-  prompt: '1girl, looking at viewer',
-  remixId: '48250602',
-  _artistryConfig: {
-    // This block normally gets injected dynamically by the stage
-    // For manual testing, we supply it explicitly so the widget bridge routes it properly
-    provider: localStorage.getItem('artistry-provider') || 'comfyui',
-    options: {
-      aspect_ratio: localStorage.getItem('artistry-replicate-aspect-ratio') || '16:9',
-      num_inference_steps: Number.parseInt(localStorage.getItem('artistry-replicate-inference-steps') || '4', 10),
+// The stage injects this block at runtime. The devtools fixture reads the same stores the
+// stage reads, so a manual test exercises whatever the user actually configured instead of a
+// vendor this file would otherwise have to name.
+function defaultArtistryProps() {
+  const config = resolveArtistryConfigFromStore(artistryStore)
+  return {
+    status: 'generating',
+    progress: 45,
+    actionLabel: 'Thinking...',
+    prompt: '1girl, looking at viewer',
+    remixId: '48250602',
+    _artistryConfig: {
+      provider: config.provider ?? '',
+      options: config.options ?? {},
+      Globals: config.settings ?? {},
     },
-    Globals: {
-      replicateApiKey: localStorage.getItem('artistry-replicate-api-key') || '',
-      comfyuiServerUrl: localStorage.getItem('artistry-comfyui-server-url') || 'http://localhost:8188',
-    },
-  },
+  }
 }
 
 const form = reactive<FormState>({
@@ -270,7 +271,7 @@ function applyArtistryPreset() {
   form.sizePreset = 'm'
   form.customCols = '2'
   form.customRows = '1'
-  form.componentProps = JSON.stringify(defaultArtistryProps, null, 2)
+  form.componentProps = JSON.stringify(defaultArtistryProps(), null, 2)
   form.ttlSeconds = ''
   resetFeedback()
 }

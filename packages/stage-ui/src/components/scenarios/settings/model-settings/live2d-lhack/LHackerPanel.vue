@@ -3,19 +3,22 @@ import JSZip from 'jszip'
 
 import { Texture } from '@pixi/core'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { artistryGenerateHeadless, REPLICATE_IMAGEEDIT_PRESETS } from '@proj-airi/stage-shared'
+import { artistryGenerateHeadless } from '@proj-airi/stage-shared'
 import { useLive2d } from '@proj-airi/stage-ui-live2d'
 import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import { getArtistryDriver } from '../../../../../libs/artistry/catalog'
 import { useArtistryStore, useLHackStore } from '../../../../../stores'
+import { useArtistryProviderSettingsStore } from '../../../../../stores/modules/artistry-provider-settings'
 import { useSettings } from '../../../../../stores/settings'
 
 const lhackStore = useLHackStore()
 
 const live2dStore = useLive2d()
 const artistryStore = useArtistryStore()
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 const settingsStore = useSettings()
 const { model: activeModel } = storeToRefs(live2dStore)
 const { stageModelSelectedUrl } = storeToRefs(settingsStore)
@@ -51,10 +54,14 @@ const lastGeneratedUrl = ref<string | null>(null)
 
 // AI State
 const aiPrompt = ref('')
-const aiReplicateModelId = ref('black-forest-labs/flux-schnell')
-const aiReplicateParams = ref('{}')
-const selectedReplicatePreset = ref('')
-const aiComfyParams = ref('{}')
+/** The model this request addresses, and the options its driver reads. */
+const aiModel = ref('')
+const aiOptions = ref('{}')
+
+const selectedDriver = computed(() => getArtistryDriver(artistryStore.activeProvider))
+
+/** What the user entered for this provider, with the driver's declared defaults applied. */
+const driverSettings = computed(() => artistrySettingsStore.get(artistryStore.activeProvider))
 
 const isGenerating = ref(false)
 const isExporting = ref(false)
@@ -93,34 +100,28 @@ function getTextureUrl(tex: any) {
 }
 
 // Watchers
-watch(() => artistryStore.comfyuiActiveWorkflow, (newWorkflowId) => {
-  if (artistryStore.activeProvider === 'comfyui' && newWorkflowId) {
-    const workflow = artistryStore.comfyuiSavedWorkflows.find(w => w.id === newWorkflowId)
-    if (workflow) {
-      const example: Record<string, any> = {}
-      for (const [nodeTitle, fields] of Object.entries(workflow.exposedFields)) {
-        example[nodeTitle] = {}
-        for (const field of fields) {
-          const nodeId = Object.keys(workflow.workflow).find(id => (workflow.workflow[id]._meta?.title || workflow.workflow[id].class_type) === nodeTitle)
-          const val = nodeId ? workflow.workflow[nodeId].inputs[field] : '...'
-          example[nodeTitle][field] = val
-        }
-      }
-      aiComfyParams.value = JSON.stringify(example, null, 2)
-    }
-  }
-})
+// A provider that renders from an imported graph prefills its parameters from the graph the
+// user selected, so the panel shows the fields that graph actually exposes.
+watch(() => driverSettings.value.activeWorkflow, (workflowId) => {
+  if (!selectedDriver.value?.workflows || !workflowId)
+    return
+  const saved = driverSettings.value.workflows
+  const workflow = Array.isArray(saved)
+    ? (saved as Array<{ id: string, exposedFields?: Record<string, string[]>, workflow?: Record<string, any> }>).find(entry => entry.id === workflowId)
+    : undefined
+  const graph = workflow?.workflow
+  if (!graph)
+    return
 
-watch(selectedReplicatePreset, (newPresetId) => {
-  if (artistryStore.activeProvider === 'replicate' && newPresetId) {
-    const preset = REPLICATE_IMAGEEDIT_PRESETS.find(p => p.id === newPresetId)
-    if (preset) {
-      aiReplicateModelId.value = preset.id
-      aiReplicateParams.value = JSON.stringify(preset.preset, null, 2)
-      if (preset.prompt)
-        aiPrompt.value = preset.prompt
+  const example: Record<string, any> = {}
+  for (const [nodeTitle, fields] of Object.entries(workflow?.exposedFields ?? {})) {
+    example[nodeTitle] = {}
+    for (const field of fields) {
+      const nodeId = Object.keys(graph).find(id => (graph[id]._meta?.title || graph[id].class_type) === nodeTitle)
+      example[nodeTitle][field] = nodeId ? graph[nodeId].inputs[field] : '...'
     }
   }
+  aiOptions.value = JSON.stringify(example, null, 2)
 })
 
 interface DrawableNode {
@@ -249,38 +250,22 @@ async function generateAndSwap() {
 
     // 2. Call Headless Artistry Bridge
     let options: Record<string, any> = {}
-    const globals: Record<string, any> = {
-      ...JSON.parse(JSON.stringify(artistryStore.$state)),
-      image: base64Data,
+    try {
+      options = JSON.parse(aiOptions.value || '{}')
     }
-    let model: string | undefined
-
-    if (artistryStore.activeProvider === 'nanobanana') {
-      options = {
-        resolution: artistryStore.nanobananaResolution,
-        model: artistryStore.nanobananaModel,
-      }
-    }
-    else if (artistryStore.activeProvider === 'replicate') {
-      options = JSON.parse(aiReplicateParams.value || '{}')
-      model = aiReplicateModelId.value
-    }
-    else if (artistryStore.activeProvider === 'comfyui') {
-      try {
-        options = JSON.parse(aiComfyParams.value || '{}')
-      }
-      catch (e) {
-        options = {}
-      }
-      model = artistryStore.comfyuiActiveWorkflow
+    catch {
+      // A half-typed blob is not worth failing the run over; the driver's defaults apply.
+      options = {}
     }
 
     const result = await generateInvoke({
       prompt: aiPrompt.value,
       provider: artistryStore.activeProvider,
       options,
-      globals,
-      model,
+      // The provider's own settings, which is where its API key or server address lives.
+      settings: driverSettings.value,
+      model: aiModel.value || undefined,
+      image: base64Data,
     })
 
     if (result?.error) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { ARTISTRY_PRESET_GROUPS, artistryGenerateHeadless, REPLICATE_IMAGEEDIT_PRESETS } from '@proj-airi/stage-shared'
+import { ARTISTRY_PRESET_GROUPS, artistryGenerateHeadless } from '@proj-airi/stage-shared'
 import { useModelStore } from '@proj-airi/stage-ui-three'
 import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
@@ -9,7 +9,9 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 // @ts-ignore
 import * as THREE from 'three'
 
+import { getArtistryDriver, listArtistryDrivers } from '../../../../../libs/artistry/catalog'
 import { useArtistryStore } from '../../../../../stores/modules/artistry'
+import { useArtistryProviderSettingsStore } from '../../../../../stores/modules/artistry-provider-settings'
 import { useSettings } from '../../../../../stores/settings'
 import { useVHackStore } from '../../../../../stores/vhack'
 
@@ -18,6 +20,7 @@ const settingsStore = useSettings()
 const vhackStore = useVHackStore()
 const modelStore = useModelStore()
 const artistryStore = useArtistryStore()
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 const { activeVrm, activeVrmParser } = storeToRefs(modelStore)
 
 const generateInvoke = useElectronEventaInvoke(artistryGenerateHeadless)
@@ -35,12 +38,36 @@ const sourceTextureUrl = ref<string | null>(null)
 const lastGeneratedUrl = ref<string | null>(null)
 
 // AI State
-// AI State
 const aiPrompt = ref('')
-const aiReplicateModelId = ref('black-forest-labs/flux-schnell')
-const aiReplicateParams = ref('{}')
-const selectedReplicatePreset = ref('')
-const aiComfyParams = ref('{}')
+/** The model this request addresses, and the options its driver reads. */
+const aiModel = ref('')
+const aiOptions = ref('{}')
+
+/** The providers this build ships, described by their own declarations. */
+const availableProviders = computed(() => listArtistryDrivers().map(driver => ({
+  id: driver.id,
+  name: driver.name,
+  icon: driver.icon ?? 'i-solar:gallery-round-bold-duotone',
+})))
+
+const selectedDriver = computed(() => getArtistryDriver(artistryStore.activeProvider))
+
+/** What the user entered for this provider, with the driver's declared defaults applied. */
+const driverSettings = computed(() => artistrySettingsStore.get(artistryStore.activeProvider))
+
+/** The models that accept a source image; the texture forge offers exactly these. */
+const editModels = computed(() => (selectedDriver.value?.models ?? []).filter(model => model.edits))
+
+function setDriverSetting(key: string, value: string) {
+  artistrySettingsStore.patch(artistryStore.activeProvider, { [key]: value })
+}
+
+/** A model that ships with its own parameters fills them in, as a preset always did. */
+function applyModelOptions() {
+  const model = editModels.value.find(candidate => candidate.id === aiModel.value)
+  if (model?.options)
+    aiOptions.value = JSON.stringify(model.options, null, 2)
+}
 
 const isGenerating = ref(false)
 const isExporting = ref(false)
@@ -63,12 +90,6 @@ const activePresets = computed(() => {
     return []
   return ARTISTRY_PRESET_GROUPS.find(g => g.id === selectedCategory.value)?.presets || []
 })
-
-const availableProviders = [
-  { id: 'nanobanana', name: 'Nano Banana', icon: 'i-solar:gallery-round-bold-duotone' },
-  { id: 'replicate', name: 'Replicate', icon: 'i-solar:cloud-bold-duotone' },
-  { id: 'comfyui', name: 'ComfyUI', icon: 'i-solar:settings-bold-duotone' },
-]
 
 // Preset Palette moved to shared artistry.ts
 
@@ -168,34 +189,28 @@ function takeGlobalSnapshot() {
 }
 
 // Watchers
-watch(() => artistryStore.comfyuiActiveWorkflow, (newWorkflowId) => {
-  if (artistryStore.activeProvider === 'comfyui' && newWorkflowId) {
-    const workflow = artistryStore.comfyuiSavedWorkflows.find(w => w.id === newWorkflowId)
-    if (workflow) {
-      const example: Record<string, any> = {}
-      for (const [nodeTitle, fields] of Object.entries(workflow.exposedFields)) {
-        example[nodeTitle] = {}
-        for (const field of fields) {
-          const nodeId = Object.keys(workflow.workflow).find(id => (workflow.workflow[id]._meta?.title || workflow.workflow[id].class_type) === nodeTitle)
-          const val = nodeId ? workflow.workflow[nodeId].inputs[field] : '...'
-          example[nodeTitle][field] = val
-        }
-      }
-      aiComfyParams.value = JSON.stringify(example, null, 2)
-    }
-  }
-})
+// A provider that renders from an imported graph prefills its parameters from the graph
+// the user selected, so the panel shows the fields that graph actually exposes.
+watch(() => driverSettings.value.activeWorkflow, (workflowId) => {
+  if (!selectedDriver.value?.workflows || !workflowId)
+    return
+  const saved = driverSettings.value.workflows
+  const workflow = Array.isArray(saved)
+    ? (saved as Array<{ id: string, exposedFields?: Record<string, string[]>, workflow?: Record<string, any> }>).find(entry => entry.id === workflowId)
+    : undefined
+  const graph = workflow?.workflow
+  if (!graph)
+    return
 
-watch(selectedReplicatePreset, (newPresetId) => {
-  if (artistryStore.activeProvider === 'replicate' && newPresetId) {
-    const preset = REPLICATE_IMAGEEDIT_PRESETS.find(p => p.id === newPresetId)
-    if (preset) {
-      aiReplicateModelId.value = preset.id
-      aiReplicateParams.value = JSON.stringify(preset.preset, null, 2)
-      if (preset.prompt)
-        aiPrompt.value = preset.prompt
+  const example: Record<string, any> = {}
+  for (const [nodeTitle, fields] of Object.entries(workflow?.exposedFields ?? {})) {
+    example[nodeTitle] = {}
+    for (const field of fields) {
+      const nodeId = Object.keys(graph).find(id => (graph[id]._meta?.title || graph[id].class_type) === nodeTitle)
+      example[nodeTitle][field] = nodeId ? graph[nodeId].inputs[field] : '...'
     }
   }
+  aiOptions.value = JSON.stringify(example, null, 2)
 })
 
 // Tree View Logic
@@ -427,38 +442,22 @@ async function generateAndSwap() {
 
     // 2. Call Headless Artistry Bridge
     let options: Record<string, any> = {}
-    const globals: Record<string, any> = {
-      ...JSON.parse(JSON.stringify(artistryStore.$state)),
-      image: base64Data,
+    try {
+      options = JSON.parse(aiOptions.value || '{}')
     }
-    let model: string | undefined
-
-    if (artistryStore.activeProvider === 'nanobanana') {
-      options = {
-        resolution: artistryStore.nanobananaResolution,
-        model: artistryStore.nanobananaModel,
-      }
-    }
-    else if (artistryStore.activeProvider === 'replicate') {
-      options = JSON.parse(aiReplicateParams.value || '{}')
-      model = aiReplicateModelId.value
-    }
-    else if (artistryStore.activeProvider === 'comfyui') {
-      try {
-        options = JSON.parse(aiComfyParams.value || '{}')
-      }
-      catch (e) {
-        options = {}
-      }
-      model = artistryStore.comfyuiActiveWorkflow
+    catch {
+      // A half-typed blob is not worth failing the run over; the driver's defaults apply.
+      options = {}
     }
 
     const result = await generateInvoke({
       prompt: aiPrompt.value,
       provider: artistryStore.activeProvider,
       options,
-      globals,
-      model,
+      // The provider's own settings, which is where its API key or server address lives.
+      settings: driverSettings.value,
+      model: aiModel.value || undefined,
+      image: base64Data,
     })
 
     if (result?.error) {
@@ -1099,84 +1098,49 @@ onMounted(() => {
                 </div>
               </div>
 
-              <!-- Provider Specific Fields -->
-              <div v-if="artistryStore.activeProvider === 'nanobanana'" class="animate-in fade-in slide-in-from-top-1 space-y-3">
-                <div class="space-y-1">
+              <!-- What this provider needs, exactly as its own declaration describes it -->
+              <div v-if="selectedDriver?.fields?.length" class="animate-in fade-in slide-in-from-top-1 space-y-3">
+                <div v-for="field in selectedDriver.fields" :key="field.key" class="space-y-1">
                   <div class="text-[8px] text-neutral-400 font-bold uppercase">
-                    Model Name
+                    {{ field.label }}
                   </div>
-                  <select v-model="artistryStore.nanobananaModel" class="w-full border border-white/10 rounded-md bg-black/40 p-1 text-[8px] text-white outline-none">
-                    <option value="gemini-3.1-flash-image-preview">
-                      Nano Banana 2 (Gemini 3.1 Flash Image)
-                    </option>
-                    <option value="gemini-3-pro-image-preview">
-                      Nano Banana Pro (Gemini 3 Pro Image)
-                    </option>
-                    <option value="gemini-2.5-flash-image">
-                      Nano Banana (Gemini 2.5 Flash Image)
+                  <select
+                    v-if="field.control === 'select'"
+                    :value="String(driverSettings[field.key] ?? '')"
+                    class="w-full border border-white/10 rounded-md bg-black/40 p-1 text-[8px] text-white outline-none"
+                    @change="setDriverSetting(field.key, ($event.target as HTMLSelectElement).value)"
+                  >
+                    <option v-for="option in field.options ?? []" :key="option.value" :value="option.value">
+                      {{ option.label }}
                     </option>
                   </select>
-                </div>
-                <div class="space-y-1">
-                  <div class="text-[8px] text-neutral-400 font-bold uppercase">
-                    Default Resolution
-                  </div>
-                  <select v-model="artistryStore.nanobananaResolution" class="w-full border border-white/10 rounded-md bg-black/40 p-1 text-[8px] text-white outline-none">
-                    <option value="1K">
-                      1,024 x 1,024
-                    </option>
-                    <option value="2K">
-                      2,048 x 2,048
-                    </option>
-                    <option value="4K">
-                      4,096 x 4,096
-                    </option>
-                  </select>
+                  <input
+                    v-else
+                    :value="String(driverSettings[field.key] ?? '')"
+                    :type="field.control === 'password' ? 'password' : field.control === 'number' ? 'number' : 'text'"
+                    :placeholder="field.placeholder"
+                    class="w-full border border-white/10 rounded-md bg-black/40 p-2 text-[10px] text-white outline-none focus:border-emerald-500/50"
+                    @input="setDriverSetting(field.key, ($event.target as HTMLInputElement).value)"
+                  >
                 </div>
               </div>
 
-              <div v-else-if="artistryStore.activeProvider === 'replicate'" class="animate-in fade-in slide-in-from-top-1 space-y-3">
-                <div class="space-y-1">
+              <!-- Model and parameters: the request this panel sends -->
+              <div class="animate-in fade-in slide-in-from-top-1 space-y-3">
+                <div v-if="editModels.length > 0" class="space-y-1">
                   <div class="text-[8px] text-neutral-400 font-bold uppercase">
-                    Model Template
+                    Model
                   </div>
-                  <select v-model="selectedReplicatePreset" class="w-full border border-white/10 rounded-md bg-black/40 p-1 text-[8px] text-white outline-none">
+                  <select
+                    v-model="aiModel"
+                    class="w-full border border-white/10 rounded-md bg-black/40 p-1 text-[8px] text-white outline-none"
+                    @change="applyModelOptions"
+                  >
                     <option value="">
-                      Manual Config
+                      Provider default
                     </option>
-                    <option v-for="p in REPLICATE_IMAGEEDIT_PRESETS" :key="p.id" :value="p.id">
-                      {{ p.label }}
-                    </option>
-                  </select>
-                </div>
-                <div class="space-y-1">
-                  <div class="text-[8px] text-neutral-400 font-bold uppercase">
-                    Model ID
-                  </div>
-                  <input v-model="aiReplicateModelId" placeholder="owner/model-name..." class="w-full border border-white/10 rounded-md bg-black/40 p-2 text-[10px] text-white outline-none focus:border-emerald-500/50">
-                </div>
-                <div class="space-y-1">
-                  <div class="text-[8px] text-neutral-400 font-bold uppercase">
-                    JSON Parameters
-                  </div>
-                  <textarea v-model="aiReplicateParams" class="h-16 w-full resize-none border border-white/10 rounded-md bg-black/40 p-2 text-[8px] text-white font-mono outline-none" />
-                  <div v-pre class="mt-0.5 text-[7px] text-emerald-400/60 font-bold uppercase italic">
-                    Hint: Use {{ IMAGE }} and {{ PROMPT }} placeholders
-                  </div>
-                </div>
-              </div>
-
-              <div v-else-if="artistryStore.activeProvider === 'comfyui'" class="animate-in fade-in slide-in-from-top-1 space-y-3">
-                <div class="space-y-1">
-                  <div class="text-[8px] text-neutral-400 font-bold uppercase">
-                    Active Workflow
-                  </div>
-                  <select v-model="artistryStore.comfyuiActiveWorkflow" class="w-full border border-white/10 rounded-md bg-black/40 p-1 text-[8px] text-white outline-none">
-                    <option value="">
-                      Default Bridge
-                    </option>
-                    <option v-for="w in artistryStore.comfyuiSavedWorkflows" :key="w.id" :value="w.id">
-                      {{ w.name }}
+                    <option v-for="model in editModels" :key="model.id" :value="model.id">
+                      {{ model.name }}
                     </option>
                   </select>
                 </div>
@@ -1184,7 +1148,7 @@ onMounted(() => {
                   <div class="text-[8px] text-neutral-400 font-bold uppercase">
                     JSON Parameters
                   </div>
-                  <textarea v-model="aiComfyParams" class="h-16 w-full resize-none border border-white/10 rounded-md bg-black/40 p-2 text-[8px] text-white font-mono outline-none" />
+                  <textarea v-model="aiOptions" class="h-16 w-full resize-none border border-white/10 rounded-md bg-black/40 p-2 text-[8px] text-white font-mono outline-none" />
                   <div v-pre class="mt-0.5 text-[7px] text-emerald-400/60 font-bold uppercase italic">
                     Hint: Use {{ IMAGE }} and {{ PROMPT }} placeholders
                   </div>

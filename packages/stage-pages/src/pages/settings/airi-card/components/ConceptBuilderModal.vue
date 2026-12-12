@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { StageBackgroundDialogPicker } from '@proj-airi/stage-ui/components/scenarios/dialogs/stage-background-picker'
 import { useIdleAnimations } from '@proj-airi/stage-ui/composables'
+import { getArtistryDriver, listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
+import { useArtistryProviderSettingsStore } from '@proj-airi/stage-ui/stores/modules/artistry-provider-settings'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
@@ -58,7 +59,7 @@ const emit = defineEmits<{
   (e: 'save', payload: { id: string, data: ConceptData, clone: boolean }): void
 }>()
 
-const artistryStore = useArtistryStore()
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 const displayModelsStore = useDisplayModelsStore()
 const providersStore = useProvidersStore()
 const speechStore = useSpeechStore()
@@ -182,6 +183,15 @@ const isBase = ref(false)
 const selectedProvider = ref<string>('inherit')
 const selectedModel = ref<string>('')
 const selectedOptionsStr = ref<string>('{\n  \n}')
+
+/** The chosen driver's declaration, which says whether it renders from a saved workflow. */
+const selectedArtistryDriver = computed(() => getArtistryDriver(selectedProvider.value))
+
+/** The workflows this provider's own settings hold, if it keeps a library. */
+const selectableWorkflows = computed<Array<{ id: string, name?: string }>>(() => {
+  const saved = artistrySettingsStore.get(selectedProvider.value).workflows
+  return Array.isArray(saved) ? saved as Array<{ id: string, name?: string }> : []
+})
 
 // Manifestation Overrides
 const selectedMood = ref<string>('')
@@ -380,12 +390,11 @@ const isSelectedModelMissing = computed(() => {
   return !displayModelsStore.displayModels.some(m => m.id === selectedModelId.value)
 })
 
-const providerOptions = [
+const providerOptions = computed(() => [
   { value: 'inherit', label: 'Inherit Global' },
-  { value: 'replicate', label: 'Replicate' },
-  { value: 'comfyui', label: 'ComfyUI' },
+  ...listArtistryDrivers().map(driver => ({ value: driver.id, label: driver.name })),
   { value: 'none', label: 'Disable Artistry' },
-]
+])
 
 const speechProviderOptions = computed(() => [
   { value: 'inherit', label: 'Inherit Global' },
@@ -665,14 +674,14 @@ function handleClone() {
             </div>
 
             <div v-if="selectedProvider !== 'inherit' && selectedProvider !== 'none'" class="border-t border-neutral-100 pt-4 space-y-6 dark:border-neutral-800">
-              <div v-if="selectedProvider === 'comfyui'" class="flex flex-col gap-2">
+              <div v-if="selectedArtistryDriver?.workflows" class="flex flex-col gap-2">
                 <label class="text-sm text-neutral-700 font-bold dark:text-neutral-300">Select Workflow</label>
                 <Select
                   v-model="selectedModel"
-                  :options="artistryStore.comfyuiSavedWorkflows.map(w => ({ value: w.id, label: w.name || w.id }))"
+                  :options="selectableWorkflows.map(w => ({ value: w.id, label: w.name || w.id }))"
                 />
                 <p class="text-[10px] text-neutral-500 italic">
-                  Choose from your registered ComfyUI templates.
+                  Choose from the workflows saved in this provider's settings.
                 </p>
               </div>
 

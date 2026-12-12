@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { POLLINATIONS_DEFAULT_MODELS, REPLICATE_IMAGEGEN_PRESETS } from '@proj-airi/stage-shared'
+import type { ArtistryModelOption } from '@proj-airi/stage-shared'
+
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
-import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
-import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
+import { getArtistryDriver } from '@proj-airi/stage-ui/libs/artistry/catalog'
+import { useArtistryProviderSettingsStore } from '@proj-airi/stage-ui/stores/modules/artistry-provider-settings'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { FieldInput } from '@proj-airi/ui'
 import { Select } from '@proj-airi/ui/components/form'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{
@@ -21,10 +22,6 @@ const emit = defineEmits<{
 
 const selectedArtistryProvider = defineModel<string>('selectedArtistryProvider', { required: true })
 
-/** Whether this provider answers image requests at a URL its own definition builds. */
-function hasDirectImage(providerId: string): boolean {
-  return Boolean(providerId) && Boolean(getProviderDefinition(providerId)?.artistry?.imageUrl)
-}
 const selectedArtistryModel = defineModel<string>('selectedArtistryModel', { required: true })
 const selectedArtistryPromptPrefix = defineModel<string>('selectedArtistryPromptPrefix', { required: true })
 const selectedArtistryWidgetInstruction = defineModel<string>('selectedArtistryWidgetInstruction', { required: true })
@@ -68,62 +65,57 @@ const subTabs = [
 ]
 
 const consciousnessStore = useConsciousnessStore()
-const artistryStore = useArtistryStore()
-const comfyuiWorkflows = computed(() => artistryStore.comfyuiSavedWorkflows || [])
+const artistrySettingsStore = useArtistryProviderSettingsStore()
 
-const isRefreshingPollinations = ref(false)
+/** The chosen provider's declaration: its models, and whether it renders from a saved graph. */
+const selectedDriver = computed(() => getArtistryDriver(selectedArtistryProvider.value))
 
-const pollinationsModelList = computed(() => {
-  if (artistryStore.pollinationsCachedModels.length === 0)
-    return POLLINATIONS_DEFAULT_MODELS
-  return artistryStore.pollinationsCachedModels
-})
+const discoveredModels = ref<ArtistryModelOption[]>([])
+const isRefreshingModels = ref(false)
 
-const pollinationsModelSelectOptions = computed(() => {
-  return pollinationsModelList.value.map(m => ({
-    value: m.id,
-    label: m.id === ''
-      ? 'Free Router (Pollinations Auto)'
-      : (m.price ? `${m.name} (${m.price})` : m.name),
-  }))
-})
+watch(selectedDriver, (driver) => {
+  // The last list a provider gave us belongs to that provider; switching starts clean.
+  discoveredModels.value = driver?.models ?? []
+}, { immediate: true })
 
-async function refreshPollinations() {
-  isRefreshingPollinations.value = true
+const driverModels = computed(() => discoveredModels.value.length > 0
+  ? discoveredModels.value
+  : (selectedDriver.value?.models ?? []))
+
+const driverModelSelectOptions = computed(() => driverModels.value.map(model => ({
+  value: model.id,
+  label: model.price ? `${model.name} (${model.price})` : model.name,
+})))
+
+async function refreshModels() {
+  const driver = selectedDriver.value
+  if (!driver?.listModels)
+    return
+
+  isRefreshingModels.value = true
   try {
-    await artistryStore.fetchPollinationsModels(true)
+    discoveredModels.value = await driver.listModels(artistrySettingsStore.get(selectedArtistryProvider.value))
+  }
+  catch (error) {
+    console.warn(`[Artistry] Could not read ${driver.name}'s model list:`, error)
+    discoveredModels.value = driver.models ?? []
   }
   finally {
-    isRefreshingPollinations.value = false
+    isRefreshingModels.value = false
   }
 }
 
-onMounted(() => {
-  if (artistryStore.pollinationsCachedModels.length === 0) {
-    artistryStore.fetchPollinationsModels()
-  }
-})
-
-const nanobananaModelPresets = [
-  { id: 'gemini-3.1-flash-image-preview', label: 'Nano Banana 2', sub: 'Gemini 3.1 Flash' },
-  { id: 'gemini-3-pro-image-preview', label: 'Nano Banana Pro', sub: 'Gemini 3 Pro' },
-  { id: 'gemini-2.5-flash-image', label: 'Nano Banana', sub: 'Gemini 2.5 Flash' },
-]
-
-const replicateModelOptions = computed(() => {
-  return REPLICATE_IMAGEGEN_PRESETS.map(p => ({
-    label: `${p.label} (${p.cost})`,
-    value: p.id,
-  }))
-})
-
-function handlePollinationsSelect(modelId: string) {
-  selectedArtistryModel.value = modelId
+interface DriverWorkflow {
+  id: string
+  name?: string
+  exposedFields?: Record<string, string[]>
 }
 
-function handleNanobananaSelect(modelId: string) {
-  selectedArtistryModel.value = modelId
-}
+/** The workflows this provider's own settings hold, when its declaration keeps a library. */
+const driverWorkflows = computed<DriverWorkflow[]>(() => {
+  const saved = artistrySettingsStore.get(selectedArtistryProvider.value).workflows
+  return Array.isArray(saved) ? saved as DriverWorkflow[] : []
+})
 
 const spawnModeOptions = computed(() => [
   { value: 'bg', label: t('settings.pages.modules.artistry.spawn_mode.options.bg') },
@@ -145,16 +137,19 @@ const inheritedModelDisplay = computed(() => {
   return `${provider} / ${model}`
 })
 
-function handleModelSelect(model: any) {
+/** Picking a model records it, plus whatever defaults its own declaration attached. */
+function selectModel(model: ArtistryModelOption) {
   selectedArtistryModel.value = model.id
-  selectedArtistryPromptPrefix.value = model.prompt || ''
-  selectedArtistryConfigStr.value = JSON.stringify(model.preset, null, 2)
+  if (model.promptPrefix !== undefined)
+    selectedArtistryPromptPrefix.value = model.promptPrefix
+  if (model.options !== undefined)
+    selectedArtistryConfigStr.value = JSON.stringify(model.options, null, 2)
 }
 
-function handleComfyWorkflowSelect(wf: any) {
-  selectedArtistryModel.value = wf.id
-  selectedArtistryConfigStr.value = JSON.stringify({ template: wf.id }, null, 2)
-  pendingInstructionWf.value = wf
+function selectWorkflow(workflow: DriverWorkflow) {
+  selectedArtistryModel.value = workflow.id
+  selectedArtistryConfigStr.value = JSON.stringify({ template: workflow.id }, null, 2)
+  pendingInstructionWf.value = workflow
 }
 
 const pendingInstructionWf = ref<any>(null)
@@ -174,12 +169,6 @@ function getExposedFieldsCount(wf: any) {
   if (!wf.exposedFields)
     return 0
   return Object.values(wf.exposedFields).reduce((n: number, arr: any) => n + (arr?.length || 0), 0)
-}
-
-function openReplicateModel() {
-  if (!selectedArtistryModel.value)
-    return
-  window.open(`https://replicate.com/${selectedArtistryModel.value}`, '_blank')
 }
 
 const TOOL_CALL_TEMPLATE = `## Instruction: Image Journaling
@@ -457,96 +446,33 @@ function applyTokenTemplate() {
             />
           </div>
 
-          <!-- Quick pick, for a provider whose models are fetched from a plain URL -->
+          <!-- Model picker: the provider's own catalogue, as its declaration lists it -->
           <div
-            v-if="hasDirectImage(selectedArtistryProvider)"
+            v-if="driverModels.length > 0"
             class="flex flex-col gap-3 border border-neutral-100 rounded-xl bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-950/30"
           >
             <div class="flex items-center justify-between">
               <span class="text-xs text-neutral-700 font-semibold dark:text-neutral-300">
-                Pollinations Quick Pick (Free & Pollen)
+                {{ selectedDriver?.name }} Models
               </span>
               <button
+                v-if="selectedDriver?.listModels"
                 type="button"
                 class="flex items-center gap-1 text-[11px] text-neutral-500 transition-colors hover:text-neutral-800 dark:hover:text-neutral-200"
-                :disabled="isRefreshingPollinations"
-                @click="refreshPollinations"
+                :disabled="isRefreshingModels"
+                @click="refreshModels"
               >
                 <div
                   class="i-solar:refresh-bold-duotone text-xs"
-                  :class="{ 'animate-spin': isRefreshingPollinations }"
+                  :class="{ 'animate-spin': isRefreshingModels }"
                 />
-                <span>{{ isRefreshingPollinations ? 'Refreshing...' : 'Refresh Catalog' }}</span>
+                <span>{{ isRefreshingModels ? 'Refreshing...' : 'Refresh Catalog' }}</span>
               </button>
             </div>
 
             <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <button
-                v-for="model in pollinationsModelList.slice(0, 6)"
-                :key="model.id"
-                type="button"
-                :class="[
-                  'flex flex-col items-center justify-center rounded-xl border p-3 transition-all',
-                  selectedArtistryModel === model.id
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold shadow-sm'
-                    : 'border-neutral-200 bg-white hover:border-emerald-300 dark:border-neutral-700 dark:bg-neutral-800',
-                ]"
-                @click="handlePollinationsSelect(model.id)"
-              >
-                <span class="text-center text-xs">{{ model.name }}</span>
-                <span class="mt-1 text-[10px] opacity-60">{{ model.price || 'Free Auto' }}</span>
-              </button>
-            </div>
-
-            <div class="mt-2 w-full flex flex-col gap-1.5">
-              <label class="text-[11px] text-neutral-500 dark:text-neutral-400">Full Catalog Dropdown:</label>
-              <Select
-                v-model="selectedArtistryModel"
-                :options="pollinationsModelSelectOptions"
-                placeholder="Free Router (Pollinations Auto)"
-                class="w-full text-xs"
-              />
-            </div>
-          </div>
-
-          <!-- Nano Banana Selector -->
-          <div
-            v-if="selectedArtistryProvider === 'nanobanana'"
-            class="flex flex-col gap-3 border border-neutral-100 rounded-xl bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-950/30"
-          >
-            <span class="text-xs text-neutral-700 font-semibold dark:text-neutral-300">
-              Gemini Image Model Preset
-            </span>
-            <div class="grid grid-cols-3 gap-2.5">
-              <button
-                v-for="model in nanobananaModelPresets"
-                :key="model.id"
-                type="button"
-                :class="[
-                  'flex flex-col items-center justify-center rounded-xl border p-3 transition-all',
-                  selectedArtistryModel === model.id
-                    ? 'border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold shadow-sm'
-                    : 'border-neutral-200 bg-white hover:border-amber-300 dark:border-neutral-700 dark:bg-neutral-800',
-                ]"
-                @click="handleNanobananaSelect(model.id)"
-              >
-                <span class="text-xs">{{ model.label }}</span>
-                <span class="mt-1 text-[10px] opacity-60">{{ model.sub }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Replicate Selector -->
-          <div
-            v-if="selectedArtistryProvider === 'replicate'"
-            class="flex flex-col gap-3 border border-neutral-100 rounded-xl bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-950/30"
-          >
-            <span class="text-xs text-neutral-700 font-semibold dark:text-neutral-300">
-              Replicate Cloud Model Presets
-            </span>
-            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              <button
-                v-for="model in REPLICATE_IMAGEGEN_PRESETS"
+                v-for="model in driverModels.slice(0, 6)"
                 :key="model.id"
                 type="button"
                 :class="[
@@ -555,46 +481,44 @@ function applyTokenTemplate() {
                     ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-400 font-bold shadow-sm'
                     : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-800',
                 ]"
-                @click="handleModelSelect(model)"
+                @click="selectModel(model)"
               >
-                <span class="text-center text-xs">{{ model.label }}</span>
-                <span class="mt-1 text-[10px] opacity-60">{{ model.cost }}</span>
+                <span class="text-center text-xs">{{ model.name }}</span>
+                <span class="mt-1 text-[10px] opacity-60">{{ model.price || model.description || '' }}</span>
               </button>
             </div>
 
             <div class="mt-2 w-full flex flex-col gap-1.5">
-              <label class="text-[11px] text-neutral-500 dark:text-neutral-400">All Replicate Presets:</label>
+              <label class="text-[11px] text-neutral-500 dark:text-neutral-400">Full Catalog Dropdown:</label>
               <Select
                 v-model="selectedArtistryModel"
-                :options="replicateModelOptions"
+                :options="driverModelSelectOptions"
                 class="w-full text-xs"
               />
             </div>
           </div>
 
-          <!-- ComfyUI Workflows -->
+          <!-- Workflow library, for a provider that renders from an imported graph -->
           <div
-            v-if="selectedArtistryProvider === 'comfyui'"
+            v-if="selectedDriver?.workflows"
             class="flex flex-col gap-3 border border-neutral-100 rounded-xl bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-950/30"
           >
-            <div class="flex items-center justify-between">
-              <span class="text-xs text-neutral-700 font-semibold dark:text-neutral-300">
-                ComfyUI Workflow Templates
-              </span>
-            </div>
+            <span class="text-xs text-neutral-700 font-semibold dark:text-neutral-300">
+              {{ selectedDriver.name }} Workflow Templates
+            </span>
 
             <div
-              v-if="comfyuiWorkflows.length === 0"
+              v-if="driverWorkflows.length === 0"
               class="flex items-center gap-3 border border-amber-500/20 rounded-xl bg-amber-500/5 p-4 text-xs text-amber-600 dark:text-amber-400"
             >
               <div class="i-solar:info-circle-bold-duotone shrink-0 text-base" />
               <p>
-                No ComfyUI workflows configured. Upload a workflow in Settings → Providers → ComfyUI.
+                No workflows imported yet. Add one in this provider's settings; it cannot render until then.
               </p>
             </div>
             <div v-else class="grid grid-cols-2 gap-2.5">
               <button
-                v-for="wf in comfyuiWorkflows"
+                v-for="wf in driverWorkflows"
                 :key="wf.id"
                 type="button"
                 :class="[
@@ -603,7 +527,7 @@ function applyTokenTemplate() {
                     ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-400 font-bold shadow-sm'
                     : 'border-neutral-200 bg-white hover:border-primary-300 dark:border-neutral-700 dark:bg-neutral-800',
                 ]"
-                @click="handleComfyWorkflowSelect(wf)"
+                @click="selectWorkflow(wf)"
               >
                 <span class="text-xs font-bold">{{ wf.name }}</span>
                 <span class="mt-1 text-[10px] opacity-60">{{ getExposedFieldsCount(wf) }} exposed fields</span>
@@ -647,17 +571,8 @@ function applyTokenTemplate() {
               v-model="selectedArtistryModel"
               label="Artistry Model Identifier"
               description="Model string or workflow ID passed to the provider"
-              placeholder="e.g. flux, gemini-3.1-flash-image-preview, black-forest-labs/flux-schnell"
+              :placeholder="selectedDriver?.models?.[0]?.id ?? 'The provider\'s first model'"
             />
-            <button
-              v-if="selectedArtistryProvider === 'replicate' && selectedArtistryModel"
-              type="button"
-              class="absolute right-3 top-9 rounded-md p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-primary-500 dark:hover:bg-neutral-800"
-              title="Open on Replicate"
-              @click="openReplicateModel"
-            >
-              <div class="i-solar:link-round-bold-duotone text-xl" />
-            </button>
           </div>
 
           <!-- Advanced JSON Options -->

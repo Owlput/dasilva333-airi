@@ -63,6 +63,15 @@ export interface ArtistryModelOption {
   name: string
   description?: string
   price?: string
+  /**
+   * Prompt the model is tuned for. A card editor offers it as a prefix, so the fact lives
+   * with the model rather than in a list of vendors the editor would otherwise carry.
+   */
+  promptPrefix?: string
+  /** Options this model wants by default, in the shape its own driver reads. */
+  options?: Record<string, unknown>
+  /** This model edits a supplied image rather than only creating one. */
+  edits?: boolean
 }
 
 /**

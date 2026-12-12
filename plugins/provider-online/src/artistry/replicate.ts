@@ -1,4 +1,4 @@
-import type { ArtistryDriverDeclaration, ArtistryJobInput, ArtistryJobSettings, ArtistrySettlement } from '@proj-airi/stage-shared'
+import type { ArtistryDriverDeclaration, ArtistryJobInput, ArtistryJobSettings, ArtistryModelOption, ArtistrySettlement } from '@proj-airi/stage-shared'
 
 const API = 'https://api.replicate.com/v1'
 const DEFAULT_MODEL = 'black-forest-labs/flux-schnell'
@@ -50,7 +50,7 @@ function fillPlaceholders(value: unknown, prompt: string, image: string): unknow
 
 /** Build the model input, honouring the user's parameters over the driver's defaults. */
 function buildInput(input: ArtistryJobInput, settings: ArtistryJobSettings): Record<string, unknown> {
-  const overrides = { ...(input.options ?? {}) }
+  const overrides = { ...input.options }
   const image = input.image ?? ''
   // Keys the driver consumes itself never reach the vendor as model inputs.
   delete overrides.image
@@ -127,6 +127,144 @@ function outputUrl(payload: unknown): string | undefined {
 }
 
 /**
+ * The models this driver knows, with the options each one wants.
+ *
+ * NOTICE: these tables used to live in `@proj-airi/stage-shared`, where every consumer of
+ * the shared package learned a vendor's model names. They are the vendor's own fact, so
+ * they ship in the vendor's module and reach the app through `listArtistryDrivers()`.
+ */
+const creationModels: ArtistryModelOption[] = [
+  {
+    id: 'prunaai/p-image',
+    name: 'p-image',
+    price: '$1 / 200 imgs',
+    promptPrefix: 'A high-quality anime-style illustration with professional shading, vibrant colors, hand-drawn aesthetic, highly detailed,',
+    options: {
+      aspect_ratio: '16:9',
+    },
+  },
+  {
+    id: 'prunaai/z-image-turbo',
+    name: 'z-turbo',
+    price: '$1 / 200 imgs',
+    promptPrefix: 'A highly detailed anime illustration, crisp lines, vibrant color palette, professional digital art style, nicely shaded,',
+    options: {
+      width: 1024,
+      height: 768,
+      output_format: 'jpg',
+      guidance_scale: 0,
+      output_quality: 80,
+      num_inference_steps: 8,
+    },
+  },
+  {
+    id: 'black-forest-labs/flux-schnell',
+    name: 'flux-schnell',
+    price: '$1 / 333 imgs',
+    promptPrefix: 'A stunning, high-definition anime scene, professional cel-shading, vibrant atmosphere, hand-drawn quality,',
+    options: {
+      go_fast: true,
+      num_outputs: 1,
+      aspect_ratio: '1:1',
+      output_format: 'webp',
+      output_quality: 80,
+    },
+  },
+  {
+    id: 'prunaai/z-image-turbo-lora:197b2db2015aa366d2bc61a941758adf4c31ac66b18573f5c66dc388ab081ca2',
+    name: 'z-turbo-lora',
+    price: '$1 / 217 imgs',
+    promptPrefix: 'A beautifully rendered anime illustration in a classic hand-drawn style, rich textures, vibrant colors, masterpiece quality,',
+    options: {
+      width: 1024,
+      height: 1024,
+      lora_scales: [1],
+      lora_weights: ['https://huggingface.co/renderartist/Technically-Color-Z-Image-Turbo/resolve/main/Technically_Color_Z_Image_Turbo_v1_renderartist_2000.safetensors'],
+      output_format: 'jpg',
+      guidance_scale: 0,
+      output_quality: 80,
+      num_inference_steps: 8,
+    },
+  },
+  {
+    id: 'aisha-ai-official/wai-nsfw-illustrious-v11:c1d5b02687df6081c7953c74bcc527858702e8c153c9382012ccc3906752d3ec',
+    name: 'wai-ilx',
+    price: '$1 / 151 imgs',
+    promptPrefix: 'high quality, masterpiece, hirez, absurdres, anime style, highly detailed, vibrant colors, aesthetic,',
+    options: {
+      vae: 'default',
+      seed: -1,
+      model: 'WAI-NSFW-illustrious-SDXL-v11',
+      steps: 30,
+      width: 1024,
+      height: 1024,
+      cfg_scale: 7,
+      clip_skip: 2,
+      pag_scale: 3,
+      scheduler: 'Euler a',
+      batch_size: 1,
+      negative_prompt: 'nsfw, naked',
+      guidance_rescale: 0.5,
+      prepend_preprompt: true,
+    },
+  },
+  {
+    id: 'aisha-ai-official/anillustrious-v4:80441e2c32a55f2fcf9b77fa0a74c6c86ad7deac51eed722b9faedb253265cb4',
+    name: 'anillustrious',
+    price: '$1 / 188 imgs',
+    promptPrefix: 'high quality, masterpiece, hirez, absurdres, anime style, detailed background, atmospheric, beautifully shaded,',
+    options: {
+      vae: 'default',
+      seed: -1,
+      model: 'Anillustrious-v4',
+      steps: 30,
+      width: 1024,
+      height: 1024,
+      refiner: false,
+      upscale: 'Original',
+      cfg_scale: 7,
+      clip_skip: 2,
+      pag_scale: 0,
+      scheduler: 'Euler a beta',
+      adetailer_face: false,
+      adetailer_hand: false,
+      refiner_prompt: '',
+      negative_prompt: 'nsfw, naked',
+      adetailer_person: false,
+      guidance_rescale: 1,
+      refiner_strength: 0.8,
+      prepend_preprompt: true,
+      prompt_conjunction: true,
+      adetailer_face_prompt: '',
+      adetailer_hand_prompt: '',
+      adetailer_person_prompt: '',
+      negative_prompt_conjunction: false,
+      adetailer_face_negative_prompt: '',
+      adetailer_hand_negative_prompt: '',
+      adetailer_person_negative_prompt: '',
+    },
+  },
+]
+
+/** The models that take a source image; the texture editors offer exactly these. */
+const editModels: ArtistryModelOption[] = [
+  {
+    edits: true,
+    id: 'prunaai/p-image-edit',
+    name: 'P-Image-Edit (Texture Swapper)',
+    price: 'Turbo',
+    promptPrefix: 'The woman\'s dress is changed to black',
+    options: {
+      turbo: true,
+      images: [{ value: '{{IMAGE}}' }],
+      aspect_ratio: '1:1',
+    },
+  },
+]
+
+const models: ArtistryModelOption[] = [...creationModels, ...editModels]
+
+/**
  * Replicate queues a prediction and answers with it later, so the driver declares the
  * `poll` shape. It talks to the public HTTP API directly: an SDK would be one more
  * vendor-specific import in app code for no capability the API does not have.
@@ -135,6 +273,7 @@ const declaration: ArtistryDriverDeclaration = {
   name: 'Replicate.ai (Cloud)',
   description: 'Hosted models billed per image. Needs an API token.',
   icon: 'i-solar:cloud-bold-duotone',
+  models,
   fields: [
     {
       key: 'apiKey',

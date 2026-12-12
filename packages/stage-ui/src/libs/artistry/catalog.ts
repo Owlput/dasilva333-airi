@@ -6,7 +6,7 @@
  * the Electron main process globs the same files and runs the same declarations.
  */
 
-import type { ArtistryDriverDeclaration, ArtistryDriverModule } from '@proj-airi/stage-shared'
+import type { ArtistryDriverDeclaration, ArtistryDriverModule, ArtistryJobSettings } from '@proj-airi/stage-shared'
 
 import { artistryDrivers } from '@proj-airi/stage-shared'
 
@@ -32,4 +32,28 @@ export function getArtistryDriver(id: string): ArtistryDriverDeclaration | undef
   if (!id)
     return undefined
   return drivers.get(id)
+}
+
+/**
+ * The required fields a driver still needs before it can render, as their labels.
+ *
+ * "Is it configured?" has exactly one answer, and it belongs to the declaration: a provider
+ * that needs nothing declares no required field and is ready the moment it is chosen. Every
+ * surface — the faculty matrix, the wizard, the hack panels — asks here instead of knowing
+ * which vendor wants an API key and which wants a server address.
+ */
+export function missingArtistryFields(
+  driver: ArtistryDriverDeclaration | undefined,
+  settings: ArtistryJobSettings = {},
+): string[] {
+  return (driver?.fields ?? [])
+    .filter(field => field.required)
+    .filter(field => !String(settings[field.key] ?? '').trim())
+    .map(field => field.label)
+}
+
+/** Whether the driver with this id has everything its declaration asks for. */
+export function isArtistryDriverConfigured(id: string, settings: ArtistryJobSettings = {}): boolean {
+  const driver = getArtistryDriver(id)
+  return Boolean(driver) && missingArtistryFields(driver, settings).length === 0
 }

@@ -299,10 +299,14 @@ async function playGreetingVoice() {
 
   try {
     isPlayingAudio.value = true
-    // Nothing is played on a provider the user never bound; the preview simply stays off.
+    // A companion whose speech module is on but whose voice was never bound cannot speak.
+    // Saying so is the whole point: a silent preview would look like a working button.
     const providerId = draft.state.ttsProvider || ''
-    if (!providerId)
+    if (!providerId) {
+      isPlayingAudio.value = false
+      toast.error('No voice provider is chosen for this companion. Pick one in the Voice step, or turn speech off.')
       return
+    }
     const modelId = draft.state.ttsModel || providerDefaultModel(providerId, 'text-to-speech')
     const voiceId = draft.state.ttsVoiceId || getProviderDefinition(providerId)?.taskVoices?.speech?.[0]?.id || ''
 
