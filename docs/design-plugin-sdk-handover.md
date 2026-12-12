@@ -149,7 +149,7 @@ Consequences that bind the phases:
    view and disable semantics* are the platform's; the *bytes* remain app-shipped.
 2. **User-installed plugins are a JS contract.** Entrypoints in the manifest must name `.mjs`/`.js`
    files. Today nothing validates that (the grammar checks `entrypoints` paths, not extensions) —
-   **grammar amendment candidate GA-1** (§9, P4): the platform rejecting non-JS entrypoints, or the
+   **grammar amendment candidate GA-1** (§9, P5): the platform rejecting non-JS entrypoints, or the
    convention enforced per-hook. Until GA-1 lands, the destination hooks refuse non-`.mjs` entry
    files and record `Failed` — validation in SDK vocabulary is legal (§8.2).
 3. **Vue components cannot arrive on disk at all.** There is no runtime SFC compiler in the
@@ -159,6 +159,20 @@ Consequences that bind the phases:
 4. **Dev fixture rule:** e2e fixtures for on-disk paths are real `.mjs` files written to temp dirs
    (the pattern already used by `runtimes/node/index.test.ts`), never TS strings — the suites must
    prove the artifact model, not assume it.
+
+**GA-1 — grammar amendment (proposed text shape, to be written in an RFC PR).** Drafted in P5
+(upstreaming is the PR itself; the fork publishes nothing upstream without explicit authorization).
+Status mirrors A2 (§7.5): text only — nothing enforces it until accepted. Unlike A2, no phase
+depends on it: every destination already refuses non-JS entrypoints in its own vocabulary (rule 2
+above; the P5 served route in §9 enforces it at the wire edge). Proposed amendment to contract §4.1:
+
+> **GA-1.1** Each path in `manifestV1Schema.entrypoints` gains a grammar check: the final segment
+> must end in `.mjs` or `.js`. §4.1 remains the single validator of manifest shape — the per-hook
+> refusal of rule 2 retires when this lands, it does not stack behind it.
+> **GA-1.2** Enforcement belongs to the schema, not to consumers: every discovery source (disk,
+> relay, served tree) inherits it at once, and a violating manifest fails like any other grammar
+> violation (§4.2) — no new platform state, no compatibility guard. Empirical blast radius today is
+> zero: no manifest shipped in this repository declares `entrypoints` at all.
 
 ### 5.5 Electron load policy — a dedicated URL scheme, and web first
 
@@ -372,7 +386,7 @@ Without A2 accepted, P4 does not start. Nothing earlier needs it.
 | **P2** | ✅ Done 2026-12-13 (Node-verifiable scope): relay proven web-first — the same `createServedSource`-based source (`apps/stage-tamagotchi/src/renderer/libs/plugin-host/relay.ts`) mirrors canonical disk records through the renderer platform with enablement copied from main (D2), and E2E-2 runs the full chain against **real temp folders and real `import(fileURL)`** including multi-chunk relative resolution, withdrawal on disable, and terminal fault on disappearance. The Electron transport is exactly that plus a scheme: `airi-plugin://local/<token>/<relpath>` registration pre-ready, and its allowlist resolver (`scheme-resolve.ts`) is unit-proven against encoded traversal, unknown tokens, non-module artifacts (the `.ts` contract case), and a real junction escape. What a sandbox cannot run — the live protocol round-trip inside Electron and the dev-server browser lane — is §10.7's manual matrix, recorded as such in the test catalog. | P1 |
 | **P3** | ✅ Done 2026-12-13: bridge providers. The `providers.v1.*` vocabulary lives at the destination — `packages/inference-sdk/src/provider-plugin-bridge.ts` (`createBridgeProviderRpc` with callId correlation, reserved `{v,callId,op}` envelope a payload cannot forge, per-call timeout that also fires `cancel`, `close()` drain; `installBridgeProviders` fetches the `list`, refuses non-serializable contributions — functions never cross — and installs owned entries through the P1 registry with D3 credentials travelling inside each call's envelope). `@proj-airi/server-sdk` gained `ClientOptions.manifest` (rides inside `module:announce`'s `data.manifest`); `@proj-airi/server-runtime`'s `Server` gained `getPort()` and a correct port-0 bind so suites can claim an ephemeral hub. The renderer hook's `onHandoffBridge` is the destination seam. All four `plugins/airi-plugin-*` companions now carry an `airi_plugin_manifest.json`; the two connectable ones (web-extension, claude-code) announce it with honest keys (`context`, `home-automation` — none serves RPC provider tasks yet, so none claims `providers`; they land as Unfulfilled listings, which is the contract working, not failing). E2E-3 runs the full chain on **real sockets against a real hub on `127.0.0.1:0`** — announce→record→enable→hand-off→RPC round-trips, disable-mid-stream delivery cut with the socket surviving and re-enable resuming on the same session, late-join squat refused, manifest-less legacy announce invisible — discharging the v5 port's live-6121 conformance debt; plus 11 bridge unit tests and a grammar conformance check over the four shipped companion files. | P1 |
 | **P4** | `model-drivers` hook + D2 reconciliation + Live2D pilot (§8) + E2E-4; RFC 0002 amended (A2) first. | A2 accepted |
-| **P5 (optional)** | Production serving route for stage-web disk plugins (`apps/server` static plugin tree; the browser mechanics themselves were proven in P2's web-first step) + GA-1 grammar amendment proposal upstreamed. | P2 |
+| **P5 (optional)** | ◑ Serving-lane done 2026-12-13: the production serving route for stage-web disk plugins ships in `apps/server` — `services/plugins.ts` + `routes/plugins.ts` mounted at `/api/plugins` behind env `PLUGINS_ROOT` (unset = honestly empty, never an error): a grammar-validated listing (§4.1 via `@proj-airi/plugin-protocol`, the one grammar home now shared across transport and host) and artifact bytes under the proven allowlist shape — URL-safe segments, single-decode, JS-only (§5.2), containment after realpath, every refusal a uniform 404; responses carry `text/javascript` + `nosniff` because `import()` sniffs (§5.5 rule 5: identical artifact contract, http transport). 9 suite tests incl. a live junction-escape fixture. GA-1 drafted as text (§5.4) — its upstream PR (and the A2/GA-1 RFC publications) remain explicit user action; the browser mechanics were already proven in P2's web-first step, and the stage-web renderer-half wiring stays §11 host-assigned work. | P2 |
 
 ## 10. E2E test program
 

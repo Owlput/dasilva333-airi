@@ -19,10 +19,12 @@ import { otelMiddleware } from './middlewares/otel'
 import { createCharacterRoutes } from './routes/characters'
 import { createChatRoutes } from './routes/chats'
 import { createGoogleDriveRoutes } from './routes/gdrive'
+import { createPluginRoutes } from './routes/plugins'
 import { createProviderRoutes } from './routes/providers'
 import { createCharacterService } from './services/characters'
 import { createChatService } from './services/chats'
 import { createGoogleDriveService } from './services/gdrive'
+import { createPluginService } from './services/plugins'
 import { createProviderService } from './services/providers'
 import { ApiError, createInternalError } from './utils/error'
 import { getTrustedOrigin } from './utils/origin'
@@ -32,6 +34,7 @@ type CharacterService = ReturnType<typeof createCharacterService>
 type ChatService = ReturnType<typeof createChatService>
 type ProviderService = ReturnType<typeof createProviderService>
 type GoogleDriveService = ReturnType<typeof createGoogleDriveService>
+type PluginService = ReturnType<typeof createPluginService>
 
 type OtelMetrics = ReturnType<typeof initOtel>
 
@@ -41,10 +44,11 @@ interface AppDeps {
   chatService: ChatService
   providerService: ProviderService
   gdriveService: GoogleDriveService
+  pluginService: PluginService
   otel: OtelMetrics | null
 }
 
-function buildApp({ auth, characterService, chatService, providerService, gdriveService, otel }: AppDeps) {
+function buildApp({ auth, characterService, chatService, providerService, gdriveService, pluginService, otel }: AppDeps) {
   const logger = useLogger('app').useGlobalConfig()
 
   const app = new Hono<HonoEnv>()
@@ -113,6 +117,11 @@ function buildApp({ auth, characterService, chatService, providerService, gdrive
      * Google Drive AppData routes.
      */
     .route('/api/gdrive', createGoogleDriveRoutes(gdriveService))
+
+    /**
+     * Static plugin tree for the web lane's disk plugins (handover P5).
+     */
+    .route('/api/plugins', createPluginRoutes(pluginService))
 }
 
 export type AppType = ReturnType<typeof buildApp>
@@ -173,14 +182,20 @@ async function createApp() {
     build: ({ dependsOn }) => createGoogleDriveService(dependsOn.db, dependsOn.env),
   })
 
+  const pluginService = injeca.provide('services:plugins', {
+    dependsOn: { env: parsedEnv },
+    build: ({ dependsOn }) => createPluginService(dependsOn.env.PLUGINS_ROOT),
+  })
+
   await injeca.start()
-  const resolved = await injeca.resolve({ auth, characterService, chatService, providerService, gdriveService, otel })
+  const resolved = await injeca.resolve({ auth, characterService, chatService, providerService, gdriveService, pluginService, otel })
   const app = buildApp({
     auth: resolved.auth,
     characterService: resolved.characterService,
     chatService: resolved.chatService,
     providerService: resolved.providerService,
     gdriveService: resolved.gdriveService,
+    pluginService: resolved.pluginService,
     otel: resolved.otel,
   })
 

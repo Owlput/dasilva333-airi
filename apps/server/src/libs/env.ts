@@ -11,6 +11,10 @@ const EnvSchema = object({
 
   DATABASE_URL: pipe(string(), nonEmpty('DATABASE_URL is required')),
 
+  // Handover P5: root of the static plugin tree served at /api/plugins.
+  // Unset means no tree: the endpoints stay mounted and honestly empty.
+  PLUGINS_ROOT: optional(string()),
+
   AUTH_GOOGLE_CLIENT_ID: pipe(string(), nonEmpty('AUTH_GOOGLE_CLIENT_ID is required')),
   AUTH_GOOGLE_CLIENT_SECRET: pipe(string(), nonEmpty('AUTH_GOOGLE_CLIENT_SECRET is required')),
   AUTH_GITHUB_CLIENT_ID: pipe(string(), nonEmpty('AUTH_GITHUB_CLIENT_ID is required')),
