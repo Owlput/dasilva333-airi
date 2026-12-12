@@ -636,6 +636,7 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | `docs/memory_lab/` | Memory-lab experimental docs (rich journal, activation, STMM/LTMM specs) |
 | `docs/design-text-to-motion.md` | Supersedes `proposal-text-to-vrma-system.md` as canonical motion design |
 | `docs/project-testing-parity.md` | Canonical test suite catalog, assertion boundaries, runner matrix, and regression protection blueprint |
+| `docs/design-plugin-sdk-handover.md` | PLAN (not contract): how `providers` and `model-drivers` SDK hooks turn plugin hand-offs into live contributions — artifact model (runtime plugins must be prebuilt JS), paired-host topology, Live2D pilot, e2e program |
 
 ---
 
