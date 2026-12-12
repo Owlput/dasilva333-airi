@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useLLM } from '../../stores/llm'
+import { useVisionStore } from '../../stores/modules/vision'
 import { useProvidersStore } from '../../stores/providers'
 import { resolveArcadeProfile } from './profiles'
 import { normalizePlanActions, useArcadeAgent } from './use-arcade-agent'
@@ -312,6 +313,12 @@ describe('useArcadeAgent', () => {
     const agent = useArcadeAgent()
     const providersStore = useProvidersStore()
     const llmStore = useLLM()
+
+    // The agent refuses to invent a vision provider, so the capability this test exercises
+    // has to be configured first — exactly as a user configures it.
+    const visionStore = useVisionStore()
+    visionStore.activeProvider = 'test-vlm'
+    visionStore.activeModel = 'test-vlm-model'
 
     const mockProvider = { id: 'test-vlm' }
     vi.spyOn(providersStore, 'getProviderInstance').mockResolvedValue(mockProvider as any)
