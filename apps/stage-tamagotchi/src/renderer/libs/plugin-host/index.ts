@@ -14,13 +14,18 @@ import type { Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
 import type { BundledPluginEntry } from './bundled'
+import type { RelaySource } from './relay'
 
+import { defineInvoke } from '@moeru/eventa'
+import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 
+import { electronPluginRelayChangedEvent, electronPluginRelayList } from '../../../shared/eventa'
 import { createBundledSource } from './bundled'
 import { bundledManifest, createProvidersSdkHook } from './providers'
+import { createRelaySource, refreshRelay } from './relay'
 
 const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
   // Order is precedence: both provider packages read one shared definition registry, so
@@ -97,6 +102,25 @@ async function ensureRecords(platform: PluginPlatform, addresses: string[]): Pro
   return failed
 }
 
+function attachRelayLane(platform: PluginPlatform, log: Logger): RelaySource | null {
+  const ctx = getElectronEventaContext()
+  if (!ctx) {
+    // Plain-browser boot of the renderer (or a suite): no canonical instance to
+    // mirror. The served-http lane for stage-web arrives with P5 (§9).
+    log.info('no electron context: plugin relay lane inactive')
+    return null
+  }
+  const list = defineInvoke(ctx, electronPluginRelayList)
+  const source = createRelaySource({ list: async () => list() })
+  platform.addSource(source)
+  ctx.on(electronPluginRelayChangedEvent, () => {
+    refreshRelay(platform, source, log).catch((error: unknown) => {
+      log.warn('relay refresh failed', { error: String((error as Error)?.message ?? error) })
+    })
+  })
+  return source
+}
+
 export async function setupRendererPluginHost(inferenceHost: InferenceHost): Promise<{
   platform: PluginPlatform
   addresses: string[]
@@ -113,11 +137,17 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
 
   platform.addSource(createBundledSource('bundled', RENDERER_PLUGIN_RECORDS))
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
+  const relay = attachRelayLane(platform, log)
 
   // The stage-ui seams keep their timing contract; the install route is the platform's.
   registerProviderCatalogueAcquisition({ ensure: () => ensureRecords(platform, CATALOGUE_ADDRESSES) })
   registerEngineCatalogueAcquisition({ ensure: () => ensureRecords(platform, [ENGINE_ADDRESS_ID]) })
 
   const { loadedAtBoot } = await platform.start()
+  if (relay) {
+    // Discovery already ran once inside start(); this performs the enablement mirror
+    // and the disappearance sweep for records that arrived mid-boot (§6.2 D2).
+    await refreshRelay(platform, relay, log)
+  }
   return { platform, addresses: RECORD_ADDRESSES, loadedAtBoot }
 }

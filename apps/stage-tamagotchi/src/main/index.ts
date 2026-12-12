@@ -68,6 +68,7 @@ import { setupDiscordService } from './services/airi/discord'
 import { createI18nService } from './services/airi/i18n'
 import { createMcpServersService, setupMcpStdioManager } from './services/airi/mcp-servers'
 import { setupPluginHost } from './services/airi/plugins'
+import { registerPluginSchemePrivileges } from './services/airi/plugins/scheme'
 import { createMicToggleService } from './services/airi/shortcuts/mic-toggle'
 import { createStageMateService } from './services/airi/stage-mate'
 import { setupAutoUpdater } from './services/electron/auto-updater'
@@ -272,6 +273,10 @@ if (effectiveUserDataPath && effectiveUserDataPath !== app.getPath('userData')) 
 
 // Pre-flight check: intercept LevelDB corruption before Chromium can delete user data
 ensureLevelDBIntegrityOrHalt(app.getPath('userData'))
+
+// airi-plugin:// must be declared privileged BEFORE ready (§5.5 rule 1); the handler
+// itself attaches when the plugin host service builds (it owns the allowlist roots).
+registerPluginSchemePrivileges()
 
 app.dock?.setIcon(icon)
 electronApp.setAppUserModelId('ai.moeru.airi.dasilva333')

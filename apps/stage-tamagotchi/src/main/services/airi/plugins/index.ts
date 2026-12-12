@@ -24,10 +24,14 @@ import {
   electronPluginList,
   electronPluginLoad,
   electronPluginLoadEnabled,
+  electronPluginRelayChangedEvent,
+  electronPluginRelayList,
   electronPluginReload,
   electronPluginSetEnabled,
 } from '../../../../shared/eventa'
 import { createHubBridge } from './bridge'
+import { relayRoots, toRelayEntries } from './relay'
+import { attachPluginSchemeHandler } from './scheme'
 
 /**
  * The Electron plugin host (docs/design-plugin-architecture.md). The app is
@@ -123,6 +127,10 @@ export async function setupPluginHost(params: { serverChannel: HubServerChannelL
     runtime: 'electron',
   }))
 
+  // §5.5 transport: `airi-plugin://` answers ONLY inside roots this instance has
+  // discovered; the renderer's relay imports entry bytes through it.
+  attachPluginSchemeHandler(() => relayRoots(platform))
+
   // §9 — out-of-process plugins ride the 6121 hub: announcements record,
   // hand-off follows enablement, and the platform's delivery verdict is
   // enforced on the relay path (§7.2). The hub keeps owning tokens; this seam
@@ -200,11 +208,20 @@ export async function setupPluginHost(params: { serverChannel: HubServerChannelL
     }
   }
 
+  const pushRelay = () => context.emit(electronPluginRelayChangedEvent, undefined)
+
   defineInvokeHandler(context, electronPluginList, async () => {
     // §5.3 — listing IS a re-requestable scan: new folders appear without a
     // restart, collisions re-quarantine, fixed records clear.
     await platform.discover()
+    pushRelay()
     return toRegistrySnapshot()
+  })
+
+  // The relay feed (§6.2 D1/D2): a pure projection of canonical state — scanning is
+  // the list/inspect handlers' job; the renderer re-pulls whenever anything changed.
+  defineInvokeHandler(context, electronPluginRelayList, async () => {
+    return toRelayEntries(platform)
   })
 
   defineInvokeHandler(context, electronPluginSetEnabled, async (payload) => {
@@ -215,6 +232,7 @@ export async function setupPluginHost(params: { serverChannel: HubServerChannelL
     else
       await platform.disable(payload.address)
 
+    pushRelay()
     return toRegistrySnapshot()
   })
 
@@ -247,8 +265,13 @@ export async function setupPluginHost(params: { serverChannel: HubServerChannelL
 
   defineInvokeHandler(context, electronPluginInspect, async () => {
     await platform.discover()
+    pushRelay()
     return toDebugSnapshot()
   })
+
+  // Late-boot race (the renderer may have come up before these handlers existed):
+  // one push after the host is fully wired wakes any mirror that is already listening.
+  pushRelay()
 
   const manifests = platform.view()
     .map(record => record.manifest as ManifestV1 | null)

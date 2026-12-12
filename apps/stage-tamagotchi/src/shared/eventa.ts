@@ -33,6 +33,24 @@ export const electronPluginLoad = defineInvokeEventa<PluginRegistrySnapshot, { a
 export const electronPluginReload = defineInvokeEventa<PluginRegistrySnapshot, { address: string, reimport?: boolean }>('eventa:invoke:electron:plugins:reload')
 export const electronPluginInspect = defineInvokeEventa<PluginHostDebugSnapshot>('eventa:invoke:electron:plugins:inspect')
 
+// Plugin relay (handover plan §6.2 D1/D2, §5.5): the main platform is canonical —
+// it discovers disk records and owns persisted enablement. The renderer mirrors
+// THAT list through its own platform instance so disk provider plugins hand off to
+// the inference destination; `enabled` rides along because platform policy decides
+// loading (D2), not renderer-local preference. `importUrl` is the app-owned
+// `airi-plugin://` transport address (§5.5); null means grammar-valid but
+// byte-less — listed, faults at load, never hidden (§5.1).
+export interface PluginRelayEntry {
+  recordKey: string
+  address: string
+  manifest: Record<string, unknown>
+  enabled: boolean
+  serveToken: string
+  importUrl: string | null
+}
+export const electronPluginRelayList = defineInvokeEventa<PluginRelayEntry[]>('eventa:invoke:electron:plugin-relay:list')
+export const electronPluginRelayChangedEvent = defineEventa('eventa:event:electron:plugin-relay:changed')
+
 export const captionFollowStagePositionChanged = defineEventa<boolean>('eventa:event:electron:windows:caption-overlay:follow-stage-position-changed')
 export const captionGetFollowStagePosition = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:caption-overlay:get-follow-stage-position')
 export const captionFollowStageVisibilityChanged = defineEventa<boolean>('eventa:event:electron:windows:caption-overlay:follow-stage-visibility-changed')

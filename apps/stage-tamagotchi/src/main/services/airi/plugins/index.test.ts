@@ -28,6 +28,9 @@ const contextState = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: appMock,
   ipcMain: {},
+  // The relay transport attaches its airi-plugin:// handler inside setupPluginHost;
+  // the suites assert on the platform, the resolver has its own real-fs suite.
+  protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
 }))
 
 vi.mock('@moeru/eventa/adapters/electron/main', async () => {

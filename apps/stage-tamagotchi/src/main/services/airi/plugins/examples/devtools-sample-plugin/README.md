@@ -20,23 +20,27 @@ This sample plugin is for validating plugin host behavior in the **Plugin Host I
    - click `Load`
 5. Confirm:
    - the record's state becomes `loaded` (the entry's bytes executed, §5.2)
-   - its `providers` SDK status shows `unfulfilled-SDK`
+   - its `providers` SDK status shows `unfulfilled-SDK` on THIS page
 
-That `unfulfilled-SDK` is the **expected P1 state**, not a fault. The main
-process no longer registers a `providers` hook (handover plan §6.2): the
-provider destination — catalogue, credentials, engines — is the renderer. The
-renderer installs its own **bundled** provider plugins now, but a disk plugin
-in the user folder has no relay to that renderer platform until **P2**, so its
-`providers` declaration simply goes unfulfilled here and its `install` does not
-run. It still proves discovery, enablement, byte loading, and reload/reimport.
+`unfulfilled-SDK` here is the **correct shape**, not a fault. The main process
+registers no `providers` hook (handover plan §6.2): the provider destination —
+catalogue, credentials, engines — is the renderer, so only the renderer's mirror
+of this record can report `handed-off`.
 
 `Reload` re-runs the platform half with reason `reload` (§8.3, hot: no bytes
 re-fetched); `Reimport` additionally busts the module cache so `entry.mjs`
 executes again. It does not mutate app state; it is safe for lifecycle verification.
 
-## When P2 lands
+Since P2, disk records are also **relayed** to the renderer's platform (handover
+plan §6.2): this Inspector reflects the canonical main instance, where the record
+still shows `unfulfilled-SDK` because main registers no `providers` hook — that is
+correct, not a fault. The renderer mirrors this record, imports the same bytes
+through the `airi-plugin://` allowlist, and hands off there. To watch the full
+chain, enable the record here, open the renderer devtools console, and confirm
+`[devtools-sample-plugin] providers hand-off installed` — the entry's own `install`
+log, executed inside the renderer after the relay hand-off. If you add real
+`providers` entries to `entry.mjs`, the Settings provider catalogue picks them up
+(with their credential forms) without any app-code change.
 
-P2 relays on-disk provider plugins to the renderer platform, which does register
-a `providers` hook. At that point this same sample should show `handed-off` and
-log `[devtools-sample-plugin] providers hand-off installed` in the renderer
-console — the `install` callback proves the hand-off reached the destination.
+`Reload` on this page re-runs the main platform's half only (§8.3). The renderer
+mirror reloads with its own window; there is no cross-instance reload yet.
