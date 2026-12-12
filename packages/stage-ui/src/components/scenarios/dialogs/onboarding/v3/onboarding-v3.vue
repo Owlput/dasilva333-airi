@@ -28,6 +28,9 @@ import StepVessel from './steps/step-vessel.vue'
 import StepVision from './steps/step-vision.vue'
 import StepWelcome from './steps/step-welcome.vue'
 
+import { pullArtistryDriversIfRegistered } from '../../../../../libs/artistry/catalog'
+import { pullProviderCatalogueIfRegistered } from '../../../../../libs/inference/catalogue'
+import { pullEnginesIfRegistered } from '../../../../../libs/inference/engines'
 import { useOnboardingStore } from '../../../../../stores/onboarding'
 import { useOnboardingV3Draft } from './stores/useOnboardingV3Draft'
 import { ONBOARDING_V3_STEPS } from './types'
@@ -39,6 +42,13 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
+
+// Onboarding's provider steps list what this build can offer, its engine steps inspect
+// what is installed, and its artistry step lists the drivers — so all three are pulled
+// when the wizard opens rather than on every boot.
+void pullProviderCatalogueIfRegistered()
+void pullEnginesIfRegistered()
+void pullArtistryDriversIfRegistered()
 
 function getStepLabel(step?: OnboardingV3StepDef): string {
   if (!step)

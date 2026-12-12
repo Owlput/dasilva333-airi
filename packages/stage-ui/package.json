@@ -36,6 +36,8 @@
     "./libs/audio": "./src/libs/audio/index.ts",
     "./libs/audio/*": "./src/libs/audio/*",
     "./libs/inference": "./src/libs/inference/index.ts",
+    "./libs/inference/catalogue": "./src/libs/inference/catalogue.ts",
+    "./libs/inference/engines": "./src/libs/inference/engines.ts",
     "./libs/inference/*": "./src/libs/inference/*",
     "./libs/pacing": "./src/libs/pacing/index.ts",
     "./libs/pacing/*": "./src/libs/pacing/*",

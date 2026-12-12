@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { resolveSettingsBackRoute } from '@proj-airi/stage-pages/composables/settings-topology'
 import { PageHeader } from '@proj-airi/stage-ui/components'
+import { pullArtistryDriversIfRegistered } from '@proj-airi/stage-ui/libs/artistry/catalog'
+import { pullProviderCatalogueIfRegistered } from '@proj-airi/stage-ui/libs/inference/catalogue'
+import { pullEnginesIfRegistered } from '@proj-airi/stage-ui/libs/inference/engines'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { computed, ref, watchEffect } from 'vue'
+import { computed, onMounted, ref, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -14,6 +17,15 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const providersStore = useProvidersStore()
+
+// Settings is where a provider gets chosen, so opening it pulls the catalogue its pages
+// list, the engines those pages inspect, and the artistry drivers it configures. The app
+// ships none of them at boot.
+onMounted(() => {
+  void pullProviderCatalogueIfRegistered()
+  void pullEnginesIfRegistered()
+  void pullArtistryDriversIfRegistered()
+})
 const scrollContainer = ref<HTMLElement>()
 useRestoreScroll(scrollContainer)
 

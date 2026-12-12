@@ -7,9 +7,10 @@ import {
   ChatImagesPopover,
   ChatMemoryPopover,
   ChatSessionModal,
+  ProviderRequirementNotice,
   StageBackgroundDialogPicker,
 } from '@proj-airi/stage-ui/components'
-import { useChatComposer } from '@proj-airi/stage-ui/composables'
+import { useChatComposer, useProviderAvailability } from '@proj-airi/stage-ui/composables'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { buildSystemPrompt, useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
@@ -46,6 +47,25 @@ const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 const { messages } = storeToRefs(chatSession)
 const { t } = useI18n()
 
+// A build that pulls its providers on demand can reach this composer with nothing loaded,
+// and a profile can name a provider that was never set up. Both are surface states, not
+// errors to hide: the notice says which one it is, and sending reports it instead of vanishing.
+const { available: chatAvailable, reason: chatUnavailableReason } = useProviderAvailability('chat')
+
+function blockedMessage() {
+  return chatUnavailableReason.value === 'providers-not-loaded'
+    ? t('stage.provider-availability.blocked.providers-not-loaded')
+    : t('stage.provider-availability.blocked.no-provider')
+}
+
+function handleSendError(error: unknown) {
+  if (chatUnavailableReason.value) {
+    toast.error(blockedMessage())
+    return
+  }
+  toast.error(error instanceof Error ? error.message : String(error))
+}
+
 // Initialize shared useChatComposer composable
 const {
   messageInput,
@@ -60,6 +80,7 @@ const {
   stopGeneration,
 } = useChatComposer({
   tools: props.tools,
+  onSendError: handleSendError,
 })
 
 async function handleVoiceClick() {
@@ -136,6 +157,9 @@ const contextPercentage = computed(() => {
 <template>
   <div h="<md:full" flex="~ col" gap-1 class="ph-no-capture font-sans">
     <input ref="fileInput" type="file" accept="image/*" class="hidden" multiple @change="handleFileSelect">
+
+    <!-- Provider Requirement -->
+    <ProviderRequirementNotice capability="chat" />
 
     <!-- Input Area -->
     <div
@@ -256,11 +280,23 @@ const contextPercentage = computed(() => {
         </button>
         <button
           v-else
-          class="h-9 w-10 flex items-center justify-center outline-none transition-transform active:scale-95 hover:bg-primary-500/10"
-          title="Send Message"
+          :class="[
+            'h-9 w-10',
+            'flex items-center justify-center',
+            'outline-none transition-transform active:scale-95 hover:bg-primary-500/10',
+            chatAvailable ? '' : 'opacity-40',
+          ]"
+          :title="chatAvailable ? 'Send Message' : blockedMessage()"
           @click="handleSend"
         >
-          <div class="i-solar:plain-2-bold-duotone text-xl text-primary-600 dark:text-primary-400" />
+          <div
+            :class="[
+              'i-solar:plain-2-bold-duotone text-xl',
+              chatAvailable
+                ? 'text-primary-600 dark:text-primary-400'
+                : 'text-neutral-400 dark:text-neutral-500',
+            ]"
+          />
         </button>
 
         <PopoverRoot>

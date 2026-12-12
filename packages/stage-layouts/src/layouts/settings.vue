@@ -2,6 +2,9 @@
 import { isStageWeb } from '@proj-airi/stage-shared'
 import { GetNativeAppDialog, RemoteManagedNotice } from '@proj-airi/stage-ui/components'
 import { buildSettingsCatalogTopology, resolveRemoteManagedNodeId, resolveSettingsBackRoute } from '@proj-airi/stage-ui/constants'
+import { pullArtistryDriversIfRegistered } from '@proj-airi/stage-ui/libs/artistry/catalog'
+import { pullProviderCatalogueIfRegistered } from '@proj-airi/stage-ui/libs/inference/catalogue'
+import { pullEnginesIfRegistered } from '@proj-airi/stage-ui/libs/inference/engines'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
 import { useTheme } from '@proj-airi/ui'
@@ -20,6 +23,15 @@ const router = useRouter()
 const { isDark: dark } = useTheme()
 const providersStore = useProvidersStore()
 const remoteHost = useSettingsRemoteHost()
+
+// Settings is where a provider gets chosen, so opening it pulls the catalogue its pages
+// list, the engines those pages inspect, and the artistry drivers it configures. The app
+// ships none of them at boot.
+onMounted(() => {
+  void pullProviderCatalogueIfRegistered()
+  void pullEnginesIfRegistered()
+  void pullArtistryDriversIfRegistered()
+})
 
 // Widescreen breakpoint for Master-Detail dual-pane mode (1024px+)
 const isWidescreen = useMediaQuery('(min-width: 1024px)')

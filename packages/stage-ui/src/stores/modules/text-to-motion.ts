@@ -9,7 +9,7 @@ import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { requireInferenceHostCapability, resolveProvider } from '../../libs/inference'
+import { ensureEnginesLoaded, requireEngineCapability, resolveProvider } from '../../libs/inference'
 import { buildVRMA, VRMA_SYSTEM_PROMPT, VRMAMotionSpecSchema } from '../../utils'
 import { useLLM } from '../llm'
 import { useProvidersStore } from '../providers'
@@ -93,6 +93,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
       // why a generation can no longer wedge the UI thread mid-diffusion. The
       // stage log arrives through `onProgress`: a `progress` event carries no
       // artifact, so it is not one of the stream's items.
+      // FlowMDM is an engine this app pulls on demand.
+      await ensureEnginesLoaded()
       const features = (await settle((await resolveProvider('flowmdm')).invoke({ prompt, seqLen, numSteps }, {
         profileId: DEFAULT_PROVIDER_PROFILE_ID,
         onProgress: (progress) => {
@@ -120,7 +122,8 @@ export const useTextToMotionStore = defineStore('text-to-motion', () => {
       }
 
       // HumanML3D features -> VRMA bytes. Supplied by the app; see `libs/inference/host.ts`.
-      const buffer = requireInferenceHostCapability('exportMotionToVRMA')(features, seqLen, log)
+      const exportMotionToVRMA = await requireEngineCapability('exportMotionToVRMA')
+      const buffer = exportMotionToVRMA(features, seqLen, log)
 
       downloadProgress.value = {
         percentage: 100,

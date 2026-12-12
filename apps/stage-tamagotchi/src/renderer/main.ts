@@ -4,8 +4,7 @@ import type { RouteRecordRaw } from 'vue-router'
 import Tres from '@tresjs/core'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { installProviderPlugins } from '@proj-airi/inference-sdk/provider-plugin'
-import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
+import { createInferenceHost, registerEngineCatalogueLoaders, registerProviderCatalogueLoaders } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
@@ -38,10 +37,18 @@ import '@fontsource/m-plus-rounded-1c'
 import '@fontsource/sniglet'
 
 // Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
-// new provider package needs no change here.
-installProviderPlugins(
-  import.meta.glob('../../../../plugins/provider-*/src/plugin.ts', { eager: true }),
-  createInferenceHost(),
+// new provider package needs no change here. Nothing is evaluated at boot: the engines
+// are pulled by the feature that needs one, the catalogue by the surface that lists it.
+const inferenceHost = createInferenceHost()
+
+registerEngineCatalogueLoaders(
+  import.meta.glob('../../../../plugins/provider-*/src/engines.ts'),
+  inferenceHost,
+)
+
+registerProviderCatalogueLoaders(
+  import.meta.glob('../../../../plugins/provider-*/src/plugin.ts'),
+  inferenceHost,
 )
 
 const pinia = createPinia()

@@ -8,6 +8,7 @@ import { generateTranscription } from '@xsai/generate-transcription'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
+import { pullProviderCatalogueIfRegistered } from '../../libs/inference/catalogue'
 import { useOnboardingStore } from '../onboarding'
 import { useProvidersStore } from '../providers'
 import { getProviderDefinition } from '../providers/catalog'
@@ -55,6 +56,11 @@ export const useHearingStore = defineStore('hearing-store', () => {
   const activeTranscriptionProvider = useLocalStorageManualReset('settings/hearing/active-provider', '')
   const activeTranscriptionModel = useLocalStorageManualReset('settings/hearing/active-model', '')
   const activeCustomModelName = useLocalStorageManualReset('settings/hearing/active-custom-model', '')
+
+  // A stored choice means the user has a provider, so the catalogue that describes it is
+  // pulled now rather than waiting for a surface to ask. A blank profile pulls nothing.
+  if (activeTranscriptionProvider.value)
+    void pullProviderCatalogueIfRegistered()
   const transcriptionModelSearchQuery = refManualReset<string>('')
   const autoSendEnabled = useLocalStorageManualReset<boolean>('settings/hearing/auto-send-enabled', true)
   const autoSendDelay = useLocalStorageManualReset<number>('settings/hearing/auto-send-delay', 2000) // Default 2 seconds

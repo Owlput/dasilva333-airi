@@ -1,3 +1,5 @@
+import type { ArtistryDriverDeclaration, ArtistryDriverModule } from '@proj-airi/stage-shared'
+
 import type { WidgetsWindowManager } from '../../../windows/widgets'
 
 import { Buffer } from 'node:buffer'
@@ -9,16 +11,37 @@ import { artistryDrivers, runArtistryJob } from '@proj-airi/stage-shared'
 const log = useLogg('artistry-bridge').useGlobalConfig()
 
 /**
- * The drivers this build ships, discovered from the provider plugin packages.
+ * The drivers this build ships, pulled from the provider plugin packages on first use.
  *
  * NOTICE: the relative path leaves the app for the plugin packages, because a driver is
- * source TypeScript bundled into main rather than a published package. The renderer globs
+ * source TypeScript bundled into main rather than a published package. The renderer pulls
  * the same files (`packages/stage-ui/src/libs/artistry/catalog.ts`), so the settings page
- * and the headless path can never disagree about which vendors exist.
+ * and the headless path can never disagree about which vendors exist. The glob is lazy in
+ * both: main boot evaluates no driver module, and the first generation pays for the pull.
  */
-const drivers = artistryDrivers(
-  import.meta.glob('../../../../../../../plugins/provider-*/src/artistry/*.ts', { eager: true }),
-)
+const driverLoaders = import.meta.glob('../../../../../../../plugins/provider-*/src/artistry/*.ts') as Record<string, () => Promise<ArtistryDriverModule>>
+
+let driversPromise: Promise<Map<string, ArtistryDriverDeclaration>> | undefined
+
+function loadDrivers(): Promise<Map<string, ArtistryDriverDeclaration>> {
+  if (!driversPromise) {
+    driversPromise = (async () => {
+      const entries = Object.entries(driverLoaders).sort(([left], [right]) => left.localeCompare(right))
+      const results = await Promise.allSettled(entries.map(([, load]) => load()))
+
+      const modules: Record<string, ArtistryDriverModule> = {}
+      for (let index = 0; index < results.length; index++) {
+        const result = results[index]
+        if (result.status === 'fulfilled' && result.value)
+          modules[entries[index][0]] = result.value
+        else
+          log.error(`Driver module failed to load: ${entries[index][0]}`)
+      }
+      return artistryDrivers(modules)
+    })()
+  }
+  return driversPromise
+}
 
 function robustParse(input: any): any {
   if (typeof input === 'object' && input !== null)
@@ -53,7 +76,7 @@ async function downloadImageAsBase64(url: string): Promise<string> {
   return Buffer.from(await response.arrayBuffer()).toString('base64')
 }
 
-type HeadlessResult = { imageUrl?: string, base64?: string, error?: string }
+interface HeadlessResult { imageUrl?: string, base64?: string, error?: string }
 
 // Deduplication map for headless requests
 const pendingHeadlessRequests = new Map<string, Promise<HeadlessResult>>()
@@ -99,6 +122,7 @@ export async function generateHeadless(params: {
     // The caller owns the choice. There is no default driver: an unconfigured capability
     // is an error the user can act on, not a silent guess.
     const providerId = (params.provider ?? '').trim().toLowerCase()
+    const drivers = await loadDrivers()
     const driver = providerId ? drivers.get(providerId) : undefined
     if (!driver) {
       log.error(`[Headless] ${noDriverMessage(providerId)}`)
@@ -189,6 +213,7 @@ async function handleArtistryTrigger(params: {
     const runId = createRunId(params.id)
     activeRunMap.set(params.id, runId)
 
+    const drivers = await loadDrivers()
     const driver = providerId ? drivers.get(providerId) : undefined
     if (!driver) {
       const reason = providerId ? `Provider '${providerId}' not available` : 'No artistry provider is selected'

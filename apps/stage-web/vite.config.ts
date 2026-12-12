@@ -55,6 +55,147 @@ function resilient(plugin: any) {
 }
 
 /**
+ * Keeps provider-plugin code out of the service-worker precache.
+ *
+ * NOTICE: workbox precache fetches every listed file the moment the worker
+ * installs, so a first-time visitor would download all provider, engine and
+ * inference-package code even if they never load one — the on-demand contract
+ * of `packages/stage-ui/src/libs/inference/catalogue.ts` would be a network
+ * fiction. This walks the finished bundle instead: a chunk that contains a
+ * module from `plugins/provider-*` or `plugins/inference-*` is a root, and
+ * everything the app shell can only reach by passing through a root is
+ * inference-only code. Roots and their exclusive descendants go to
+ * `globIgnores`; shared code (stores, UI, i18n) is reachable without ever
+ * crossing a root, so it stays precached.
+ *
+ * String assets (worker bundles, wasm emitted as files) follow the code that
+ * names them: an asset referenced only by excluded files is itself excluded,
+ * to a fixed point. The excluded paths are also given a `CacheFirst` runtime
+ * route so a returning user keeps them offline-cache instead of re-downloading
+ * the engine plumbing every session.
+ */
+function InferencePrecacheBarrier(excludedFileNames: string[]) {
+  const providerModule = /[\\/]plugins[\\/](?:provider|inference)-[^\\/]+[\\/]/
+
+  return {
+    name: 'inference-precache-barrier',
+    apply: 'build' as const,
+    enforce: 'post' as const,
+    generateBundle(_options: any, bundle: Record<string, any>) {
+      interface TextFile {
+        name: string
+        text: string
+        edges?: string[]
+        isEntry?: boolean
+        isProvider?: boolean
+      }
+
+      const chunks: TextFile[] = []
+      const assets: TextFile[] = []
+      // Binary assets (wasm) have no text to scan for outgoing references,
+      // but they are still reference targets and can be dropped.
+      const binaryAssets: string[] = []
+      const sizes = new Map<string, number>()
+
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'chunk') {
+          chunks.push({
+            name: item.fileName,
+            text: item.code,
+            edges: [...item.imports, ...item.dynamicImports],
+            isEntry: item.isEntry,
+            isProvider: Object.keys(item.modules).some((id: string) => providerModule.test(id)),
+          })
+          sizes.set(item.fileName, item.code.length)
+        }
+        else if (typeof item.source === 'string') {
+          assets.push({ name: item.fileName, text: item.source })
+          sizes.set(item.fileName, item.source.length)
+        }
+        else {
+          binaryAssets.push(item.fileName)
+          sizes.set(item.fileName, (item.source as Uint8Array).byteLength)
+        }
+      }
+
+      const byName = new Map<string, TextFile>()
+      for (const file of [...chunks, ...assets])
+        byName.set(file.name, file)
+
+      // BFS from the HTML entries, treating provider roots as walls: any
+      // chunk reachable without entering one is shell-side code.
+      const roots = new Set(chunks.filter(chunk => chunk.isProvider).map(chunk => chunk.name))
+      const entries = new Set(chunks.filter(chunk => chunk.isEntry).map(chunk => chunk.name))
+      for (const entry of [...roots]) {
+        if (entries.has(entry))
+          console.error(`[inference-precache-barrier] provider code reached the boot chunk ${entry}; on-demand loading is broken upstream of this plugin`)
+      }
+      const reachable = new Set<string>(entries)
+      const queue = [...entries]
+      while (queue.length > 0) {
+        const current = queue.pop()!
+        for (const next of byName.get(current)?.edges ?? []) {
+          if (roots.has(next) || reachable.has(next))
+            continue
+          reachable.add(next)
+          queue.push(next)
+        }
+      }
+
+      const excluded = new Set(chunks.filter(chunk => !reachable.has(chunk.name)).map(chunk => chunk.name))
+
+      // One pass builds the asset reference index (asset name -> files whose
+      // text names it); the fixed point then runs on the index, not the code.
+      const assetNames = [...assets.map(asset => asset.name), ...binaryAssets]
+      if (assetNames.length > 0) {
+        // An empty alternation would match at every position; skip the scan.
+        const assetPattern = new RegExp(assetNames.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+        const referencedBy = new Map<string, Set<string>>(assetNames.map(name => [name, new Set<string>()]))
+        for (const file of byName.values()) {
+          for (const match of file.text.matchAll(assetPattern)) {
+            if (match[0] !== file.name)
+              referencedBy.get(match[0])?.add(file.name)
+          }
+        }
+
+        // Excluded iff some excluded file names it and no kept file does.
+        // Repeat until stable so a worker asset pulls in the wasm it references.
+        let moved = true
+        while (moved) {
+          moved = false
+          for (const name of assetNames) {
+            if (excluded.has(name))
+              continue
+            const refs = referencedBy.get(name)
+            if (!refs || refs.size === 0)
+              continue
+            const allRefsExcluded = [...refs].every(ref => excluded.has(ref))
+            if (allRefsExcluded) {
+              excluded.add(name)
+              moved = true
+            }
+          }
+        }
+      }
+
+      excludedFileNames.push(...[...excluded].sort())
+      if (env.INFERENCE_PRECACHE_DEBUG === '1') {
+        for (const name of excludedFileNames)
+          console.log(`[inference-precache-barrier] excluded ${name}`)
+      }
+      const bytes = [...excluded].reduce((sum, name) => sum + (sizes.get(name) ?? 0), 0)
+      console.log(`[inference-precache-barrier] ${(bytes / 1024 / 1024).toFixed(1)} MB in ${excluded.size} files kept out of the precache`)
+    },
+  }
+}
+
+/** Escape bundle file names into one self-contained RegExp for workbox. */
+function workboxPatternFor(fileNames: string[]) {
+  const escaped = fileNames.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp(`/(?:${escaped.join('|')})$`)
+}
+
+/**
  * Spawns a local loopback callback server on port 8976 during Vite dev
  * so that Cloudflare OAuth PKCE redirects succeed and message the web client.
  */
@@ -195,6 +336,9 @@ function cloudflareOAuthBridgePlugin() {
 
 const stageUIAssetsRoot = resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui', 'src', 'assets'))
 const sharedCacheDir = resolve(join(import.meta.dirname, '..', '..', '.cache'))
+
+// Filled by InferencePrecacheBarrier at bundle time, read by the PWA hooks below.
+const inferencePrecacheDrops: string[] = []
 
 export default defineConfig({
   base: env.BASE_URL || '/',
@@ -361,6 +505,9 @@ export default defineConfig({
     // see uno.config.ts for config
     Unocss(),
 
+    // Must run before the PWA plugin writes its manifest: it fills the drop list.
+    InferencePrecacheBarrier(inferencePrecacheDrops),
+
     // https://github.com/antfu/vite-plugin-pwa
     ...(env.TARGET_HUGGINGFACE_SPACE
       ? []
@@ -403,6 +550,31 @@ export default defineConfig({
               /^\/remote-assets\//,
               /^\/api\//,
             ],
+          },
+          integration: {
+            // Runs right before workbox builds: the barrier plugin has filled
+            // its drop list by then (generateBundle precedes closeBundle).
+            beforeBuildServiceWorker: (options) => {
+              options.workbox.globIgnores = [
+                ...(options.workbox.globIgnores ?? []),
+                ...inferencePrecacheDrops,
+              ]
+              if (inferencePrecacheDrops.length > 0) {
+                options.workbox.runtimeCaching = [
+                  ...(options.workbox.runtimeCaching ?? []),
+                  {
+                    // Hashed file names are immutable; cache once on first use
+                    // so the engine plumbing is not re-downloaded every session.
+                    urlPattern: workboxPatternFor(inferencePrecacheDrops),
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'inference-chunks',
+                      expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                    },
+                  },
+                ]
+              }
+            },
           },
         })]),
 

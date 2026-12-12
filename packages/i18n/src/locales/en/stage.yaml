@@ -74,3 +74,19 @@ model-drivers:
       did not choose stays in the driver's history, not here.
   mount:
     failed: This mount could not be created.
+provider-availability:
+  not-loaded:
+    title: AI providers are not loaded
+    description: This build pulls its provider modules only when a feature needs
+      them. Load them to turn this feature back on.
+    action: Load providers
+  no-provider:
+    title: No AI provider is set up
+    description: Pick a provider and model in the provider settings. Anything that
+      needs a model stays unavailable until you do.
+    action: Open provider settings
+  load-failed: '{count} provider module(s) failed to load. See the console for the paths.'
+  load-error: 'Providers could not be loaded: {message}'
+  blocked:
+    providers-not-loaded: This message was not sent because the provider modules are not loaded.
+    no-provider: 'This message was not sent: no AI provider is set up yet.'

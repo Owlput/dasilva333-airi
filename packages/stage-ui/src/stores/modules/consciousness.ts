@@ -4,6 +4,7 @@ import { refManualReset } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
 
+import { pullProviderCatalogueIfRegistered } from '../../libs/inference/catalogue'
 import { NativeAI } from '../../libs/native-ai'
 import { useOnboardingStore } from '../onboarding'
 import { useProvidersStore } from '../providers'
@@ -16,6 +17,11 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
   // State
   const activeProvider = useLocalStorageManualReset<string>('settings/consciousness/active-provider', '')
   const activeModel = useLocalStorageManualReset<string>('settings/consciousness/active-model', '')
+
+  // A stored choice means the user has a provider, so the catalogue that describes it is
+  // pulled now rather than waiting for a surface to ask. A blank profile pulls nothing.
+  if (activeProvider.value)
+    void pullProviderCatalogueIfRegistered()
   const activeCustomModelName = useLocalStorageManualReset<string>('settings/consciousness/active-custom-model', '')
   const expandedDescriptions = refManualReset<Record<string, boolean>>(() => ({}))
   const modelSearchQuery = refManualReset<string>('')

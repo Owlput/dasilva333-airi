@@ -29,6 +29,8 @@ import {
   resolveProvider,
 } from '@proj-airi/inference-sdk/provider-contract'
 
+import { ensureEnginesLoaded } from './engines'
+
 /** The active-profile binding per provider; app state, so it has its own key. */
 const ACTIVE_KEY = 'settings/inference/active-profile/v1'
 
@@ -98,6 +100,9 @@ export function setActiveProfile(providerId: string, id: ProviderProfileId): voi
 /** The provider behind an id, or a failure naming why the question cannot be answered. */
 async function providerFor(providerId: string) {
   try {
+    // Profiles describe an engine this app pulls, so the pull happens here when the
+    // question is asked rather than at boot.
+    await ensureEnginesLoaded()
     return { ok: true as const, provider: await resolveProvider(providerId) }
   }
   catch (error) {

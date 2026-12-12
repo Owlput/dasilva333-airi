@@ -5,9 +5,8 @@ import Tres from '@tresjs/core'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { installProviderPlugins } from '@proj-airi/inference-sdk/provider-plugin'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
-import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
+import { createInferenceHost, registerEngineCatalogueLoaders, registerProviderCatalogueLoaders } from '@proj-airi/stage-ui/libs/inference'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -38,10 +37,18 @@ import './styles/main.css'
 import 'uno.css'
 
 // Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
-// new provider package needs no change here.
-installProviderPlugins(
-  import.meta.glob('../../../plugins/provider-*/src/plugin.ts', { eager: true }),
-  createInferenceHost(),
+// new provider package needs no change here. Nothing is evaluated at boot: the engines
+// are pulled by the feature that needs one, the catalogue by the surface that lists it.
+const inferenceHost = createInferenceHost()
+
+registerEngineCatalogueLoaders(
+  import.meta.glob('../../../plugins/provider-*/src/engines.ts'),
+  inferenceHost,
+)
+
+registerProviderCatalogueLoaders(
+  import.meta.glob('../../../plugins/provider-*/src/plugin.ts'),
+  inferenceHost,
 )
 
 // Install transparent Web CORS reverse-proxy interceptor for web clients

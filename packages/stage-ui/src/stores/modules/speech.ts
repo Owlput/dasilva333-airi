@@ -11,6 +11,7 @@ import { computed, watch } from 'vue'
 import { toXml } from 'xast-util-to-xml'
 import { x } from 'xastscript'
 
+import { pullProviderCatalogueIfRegistered } from '../../libs/inference/catalogue'
 import { useOnboardingStore } from '../onboarding'
 import { useProactivityStore } from '../proactivity'
 import { useProvidersStore } from '../providers'
@@ -37,6 +38,11 @@ export const useSpeechStore = defineStore('speech', () => {
   const activeSpeechModel = useLocalStorageManualReset<string>('settings/speech/active-model', '')
   const activeSpeechVoiceId = useLocalStorageManualReset<string>('settings/speech/voice', '')
   const activeSpeechVoice = refManualReset<VoiceInfo | undefined>(undefined)
+
+  // A stored choice means the user has a provider, so the catalogue that describes it is
+  // pulled now rather than waiting for a surface to ask. A blank profile pulls nothing.
+  if (activeSpeechProvider.value)
+    void pullProviderCatalogueIfRegistered()
 
   const pitch = useLocalStorageManualReset<number>('settings/speech/pitch', 0)
   const rate = useLocalStorageManualReset<number>('settings/speech/rate', 1)

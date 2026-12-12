@@ -9,7 +9,7 @@ import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
-import { requireInferenceHostCapability } from '../../libs/inference'
+import { requireEngineCapability } from '../../libs/inference'
 import { useProvidersStore } from '../providers'
 import { getProviderDefinition } from '../providers/catalog'
 import { useHearingStore } from './hearing-store'
@@ -432,8 +432,9 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
 
         // Streaming transcription is a host capability, not an engine import: the
         // browser engine that pushes partial transcripts on its own callbacks is
-        // supplied by the local provider plugin (`libs/inference/host.ts`).
-        const result = requireInferenceHostCapability('streamInputTranscription')(stream, {
+        // supplied by the engine plugin the app pulls (`libs/inference/engines.ts`).
+        const streamInputTranscription = await requireEngineCapability('streamInputTranscription')
+        const result = streamInputTranscription(stream, {
           language,
           continuous: (options?.providerOptions?.continuous as boolean) ?? (providerConfig.continuous as boolean) ?? true,
           interimResults: (options?.providerOptions?.interimResults as boolean) ?? (providerConfig.interimResults as boolean) ?? true,

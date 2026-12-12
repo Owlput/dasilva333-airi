@@ -4,6 +4,7 @@ import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
+import { pullProviderCatalogueIfRegistered } from '../libs/inference/catalogue'
 import { useChatOrchestratorStore } from '../stores/chat'
 import { useChatSessionStore } from '../stores/chat/session-store'
 import { useShortTermMemoryStore } from '../stores/memory-short-term'
@@ -209,6 +210,10 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
 
     options.onSendStart?.()
 
+    // A saved profile names a provider this build has not pulled yet; using it is the
+    // demand that pulls it, so the pull waits here instead of at boot.
+    await pullProviderCatalogueIfRegistered()
+
     if (isImagineMode.value) {
       const artistryStore = useAutonomousArtistryStore()
       void artistryStore.runArtistTask(textToSend, chatSession.messages as any, 'assistant')
@@ -255,6 +260,10 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
   async function startListening() {
     autoSendDispatched = false
     try {
+      // Handing the microphone to a provider needs the catalogue that declares the
+      // recogniser, and the first listen is a good moment to pull it.
+      await pullProviderCatalogueIfRegistered()
+
       if (!hearingConfigured.value) {
         // The browser's own recogniser is available only where it ships; the provider
         // that declares it is the one to hand the microphone to.

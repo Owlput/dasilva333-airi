@@ -9,11 +9,17 @@
  *     install: host => host.addService('streamInputTranscription', streamWebSpeechAPITranscription),
  *   })
  *
- * The app collects every plugin and installs them into one host:
+ * The app collects every plugin and installs them into one host, either eagerly:
  *
  *   installProviderPlugins(import.meta.glob('.../provider-*\/src/plugin.ts', { eager: true }), createInferenceHost())
  *
- * `install` is synchronous and runs during boot, before the first catalogue read.
+ * or by pulling the modules when the app needs a catalogue:
+ *
+ *   pullProviderPlugins(import.meta.glob('.../provider-*\/src/plugin.ts'), createInferenceHost())
+ *
+ * `install` is synchronous and runs when the plugin arrives, so a lazily pulled plugin
+ * installs after boot. A catalogue built by pulling is exactly what the loaders yielded:
+ * nothing a plugin did not hand over exists.
  */
 
 /** Bumped when a member below changes incompatibly; the host skips other versions. */
@@ -121,6 +127,46 @@ export function installProviderPlugins<TProvider>(
   }
 
   return { installed, skipped }
+}
+
+/** One module the host has not loaded yet, e.g. `() => import('./plugin')`. */
+export type ProviderPluginLoader = () => Promise<unknown>
+
+/** Every plugin this build can load, keyed by the module path the glob reported. */
+export type ProviderPluginLoaders = Record<string, ProviderPluginLoader>
+
+export interface PullProviderPluginsResult<TProvider = any> extends ProviderPluginInstallResult<TProvider> {
+  /** Modules that rejected. The rest still install, so one broken package is not an empty catalogue. */
+  failed: Array<{ path: string, error: unknown }>
+}
+
+/**
+ * Load every plugin, then install the ones that arrived.
+ *
+ * The modules are pulled in parallel and in a stable order, so two plugins contributing
+ * the same id resolve the same way on every run. Nothing is cached here: the caller owns
+ * "pulled once", which is what makes the catalogue a thing the app pulled rather than a
+ * thing it shipped.
+ */
+export async function pullProviderPlugins<TProvider>(
+  loaders: ProviderPluginLoaders,
+  host: ProviderPluginHost<TProvider>,
+): Promise<PullProviderPluginsResult<TProvider>> {
+  const paths = Object.keys(loaders).sort()
+  const modules: Record<string, unknown> = {}
+  const failed: PullProviderPluginsResult<TProvider>['failed'] = []
+
+  const settled = await Promise.allSettled(paths.map(path => loaders[path]!()))
+
+  settled.forEach((outcome, index) => {
+    const path = paths[index]!
+    if (outcome.status === 'fulfilled')
+      modules[path] = outcome.value
+    else
+      failed.push({ path, error: outcome.reason })
+  })
+
+  return { ...installProviderPlugins(modules, host), failed }
 }
 
 const services = new Map<ProviderPluginService, unknown>()

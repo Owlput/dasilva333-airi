@@ -11,7 +11,7 @@ import { nextTick, ref, toRaw, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import { directorNotesRepo } from '../../database/repos/director-notes.repo'
-import { getArtistryDriver } from '../../libs/artistry/catalog'
+import { getArtistryDriver, pullArtistryDriversIfRegistered } from '../../libs/artistry/catalog'
 import { logMemoryProbe } from '../../utils/memory-sentinel'
 import { useBackgroundStore } from '../background'
 import { useChatSessionStore } from '../chat/session-store'
@@ -267,6 +267,9 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
     settings?: Record<string, unknown>
     image?: string
   }): Promise<{ imageUrl?: string, base64?: string, error?: string }> {
+    // Running a job is demand for the driver that declares it; the pull costs nothing if
+    // a settings surface already paid for it.
+    await pullArtistryDriversIfRegistered()
     const driver = getArtistryDriver(payload.provider ?? '')
     if (!driver)
       return { error: payload.provider ? `No artistry provider named '${payload.provider}' is installed.` : 'No artistry provider is selected.' }

@@ -10,7 +10,7 @@ import {
 } from 'reka-ui'
 import { ref, watch } from 'vue'
 
-import { getArtistryDriver } from '../../../../../../libs/artistry/catalog'
+import { getArtistryDriver, pullArtistryDriversIfRegistered } from '../../../../../../libs/artistry/catalog'
 import { useArtistryProviderSettingsStore } from '../../../../../../stores/modules/artistry-provider-settings'
 
 const props = defineProps<{
@@ -37,6 +37,7 @@ const generateInvoke = (window as any)?.electron ? useElectronEventaInvoke(artis
 
 /** Render one sample in the browser through the driver the selection names. */
 async function renderInBrowser() {
+  await pullArtistryDriversIfRegistered()
   const driver = getArtistryDriver(props.provider)
   if (!driver)
     throw new Error(`No artistry provider named '${props.provider}' is installed.`)

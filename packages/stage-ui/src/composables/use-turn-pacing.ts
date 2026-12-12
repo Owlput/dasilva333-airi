@@ -11,7 +11,7 @@ import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { readonly, ref, toRaw } from 'vue'
 
-import { resolveProvider } from '../libs/inference'
+import { ensureEnginesLoaded, resolveProvider } from '../libs/inference'
 import { createThinkingAudioFingerprintParams } from '../libs/pacing/pacing-cache'
 import { PacingPlaybackBridge, resolveFillerCandidate } from '../libs/pacing/pacing-playback-bridge'
 import { TurnPacingCoordinator } from '../libs/pacing/turn-pacing-coordinator'
@@ -33,6 +33,8 @@ interface NeedleProbeInput {
  */
 async function probeNeedle(input: NeedleProbeInput): Promise<string | null> {
   try {
+    // Needle is an engine this app pulls on demand, not one it loads at boot.
+    await ensureEnginesLoaded()
     // Needle's `null` abstention is folded to empty text at the erased boundary, so
     // the miss this function reports is that empty answer.
     const needle = await resolveProvider('needle')

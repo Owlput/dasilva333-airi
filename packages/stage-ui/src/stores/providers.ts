@@ -12,9 +12,10 @@ import type {
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 import { useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { providerCatalogueVersion } from './providers/catalog'
 import { createProviderRegistry } from './providers/registry'
 import { createProviderInstanceStore } from './providers/runtime/instance-store'
 import { createProviderInstances } from './providers/runtime/instances'
@@ -50,7 +51,20 @@ export const useProvidersStore = defineStore('providers', () => {
 
   // `createProviderRegistry` converts the definitions from `@proj-airi/provider-online`
   // and `@proj-airi/provider-local` into the metadata the stores read.
-  const providerMetadata = createProviderRegistry(t)
+  //
+  // An app that pulls its provider modules on demand creates this store before any plugin
+  // has arrived, so the catalogue starts empty. The object identity stays fixed — every
+  // selector below is closed over it — and its keys are filled in as plugins land.
+  const providerMetadata = reactive(createProviderRegistry(t)) as Record<string, ProviderMetadata>
+
+  watch(providerCatalogueVersion, () => {
+    const next = createProviderRegistry(t)
+    for (const providerId of Object.keys(providerMetadata)) {
+      if (!(providerId in next))
+        delete providerMetadata[providerId]
+    }
+    Object.assign(providerMetadata, next)
+  })
 
   // const validatedCredentials = ref<Record<string, string>>({})
   const providerRuntimeState = useLocalStorage<Record<string, ProviderRuntimeState>>('settings/providers/runtime', {})

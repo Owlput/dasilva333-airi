@@ -3,18 +3,21 @@
  *
  * A driver is a module whose default export declares how its vendor is asked for a
  * picture (`artistry-runtime.ts`). The module's *name* is the driver id, so no list of
- * vendors exists anywhere in app code:
+ * vendors exists anywhere in app code.
  *
- * - renderer: `artistryDrivers(import.meta.glob('../../../plugins/provider-*\/src/artistry/*.ts', { eager: true }))`
- * - Electron main: the same glob, relative to its own file
+ * Both pull the same files lazily and hand the loaded modules to `artistryDrivers`, so the
+ * set of vendors cannot differ between the path the settings page shows and the path the
+ * main process executes:
  *
- * Both call `artistryDrivers`, so the set of vendors cannot differ between the path the
- * settings page shows and the path the main process executes.
+ * - renderer: `import.meta.glob('../../../plugins/provider-*\/src/artistry/*.ts')` in
+ *   `packages/stage-ui/src/libs/artistry/catalog.ts`, pulled when a surface lists drivers
+ *   or a job runs one
+ * - Electron main: the same glob, relative to its own file, pulled on the first generation
  */
 
 import type { ArtistryDriverDeclaration } from './artistry-runtime'
 
-/** A module as Vite's `import.meta.glob(..., { eager: true })` hands it over. */
+/** A driver module's namespace, as Vite's glob hands it over eager or after an `import()`. */
 export interface ArtistryDriverModule {
   default?: ArtistryDriverDeclaration
 }

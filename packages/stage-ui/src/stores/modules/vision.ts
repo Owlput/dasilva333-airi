@@ -7,6 +7,7 @@ import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
+import { pullProviderCatalogueIfRegistered } from '../../libs/inference/catalogue'
 import { useChatOrchestratorStore } from '../chat'
 import { useProvidersStore } from '../providers'
 import { useAiriCardStore } from './airi-card'
@@ -20,6 +21,11 @@ export const useVisionStore = defineStore('vision', () => {
   const strategy = useLocalStorageManualReset<'direct' | 'forward'>('settings/vision/strategy', 'direct')
   const activeProvider = useLocalStorageManualReset<string>('settings/vision/active-provider', '')
   const activeModel = useLocalStorageManualReset<string>('settings/vision/active-model', '')
+
+  // A stored choice means the user has a provider, so the catalogue that describes it is
+  // pulled now rather than waiting for a surface to ask. A blank profile pulls nothing.
+  if (activeProvider.value)
+    void pullProviderCatalogueIfRegistered()
   const contextWindow = useLocalStorageManualReset<number>('settings/vision/context-window', 1) // Number of images to include in context
   const promptShimDirect = useLocalStorageManualReset<string>(
     'settings/vision/prompt-shim',

@@ -2,8 +2,8 @@
  * The online provider plugin: the cloud vendor catalogue plus the app half its
  * definitions ask for.
  *
- * - the app installs it with `installProviderPlugins`; nothing imports this package by
- *   name except the plugin glob
+ * - the app pulls it with `pullProviderPlugins` when it needs the catalogue; nothing
+ *   imports this package by name except the plugin glob
  * - `install` hands the definitions the session id, credential renewal and shared
  *   credential they cannot read themselves
  */

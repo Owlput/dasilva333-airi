@@ -29,7 +29,7 @@ import { defineStore, storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 
 import { stripMarkers } from '../../composables/response-categoriser'
-import { getArtistryDriver } from '../../libs/artistry/catalog'
+import { getArtistryDriver, pullArtistryDriversIfRegistered } from '../../libs/artistry/catalog'
 import { useBackgroundStore } from '../background'
 import { useChatOrchestratorStore } from '../chat'
 import { useChatSessionStore } from '../chat/session-store'
@@ -1460,6 +1460,8 @@ export const useDiscordStore = defineStore('discord', () => {
         }
       }
       else if (payload.commandName === 'status') {
+        // The driver catalogue is lazy; the status line wants the chosen driver's labels.
+        await pullArtistryDriversIfRegistered()
         const buildStatusContent = () => {
           const activeCardName = airiCard.activeCard?.name || 'None'
           const turns = chatSession.messages.length
@@ -1573,6 +1575,8 @@ export const useDiscordStore = defineStore('discord', () => {
         }
       }
       else if (payload.commandName === 'manage') {
+        // The driver catalogue is lazy; the widget labels each driver's "model" slot.
+        await pullArtistryDriversIfRegistered()
         const buildStatusContent = () => {
           const activeCardName = airiCard.activeCard?.name || 'None'
           const turns = chatSession.messages.length
@@ -1765,6 +1769,8 @@ export const useDiscordStore = defineStore('discord', () => {
         const action = payload.options.action
         const targetId = payload.options.id
 
+        // The widget re-renders through buildStatusContent below, which reads the lazy drivers.
+        await pullArtistryDriversIfRegistered()
         const buildStatusContent = () => {
           const activeCardName = airiCard.activeCard?.name || 'None'
           const turns = chatSession.messages.length

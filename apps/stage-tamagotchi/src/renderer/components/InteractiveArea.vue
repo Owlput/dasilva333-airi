@@ -13,9 +13,10 @@ import {
   JournalPreviewModal,
   MarkdownRenderer,
   ProducerGuidanceModal,
+  ProviderRequirementNotice,
   StageBackgroundDialogPicker,
 } from '@proj-airi/stage-ui/components'
-import { useProducer } from '@proj-airi/stage-ui/composables'
+import { useProducer, useProviderAvailability } from '@proj-airi/stage-ui/composables'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatMaintenanceStore } from '@proj-airi/stage-ui/stores/chat/maintenance'
@@ -78,6 +79,14 @@ const { activeCardId } = storeToRefs(airiCardStore)
 const { t } = useI18n()
 const providersStore = useProvidersStore()
 const { activeModel, activeProvider } = storeToRefs(useConsciousnessStore())
+// The composer renders the reason a send cannot run instead of only failing after the fact.
+const { reason: chatUnavailableReason } = useProviderAvailability('chat')
+
+function blockedSendMessage() {
+  return chatUnavailableReason.value === 'providers-not-loaded'
+    ? t('stage.provider-availability.blocked.providers-not-loaded')
+    : t('stage.provider-availability.blocked.no-provider')
+}
 const settingsChat = useSettingsChat()
 const isComposing = ref(false)
 const CHAT_WINDOW_TITLE = 'AIRI - Chat Window'
@@ -629,7 +638,7 @@ async function handleSend() {
         url: URL.createObjectURL(new Blob([Uint8Array.from(atob(att.data), c => c.charCodeAt(0))], { type: att.mimeType })),
       }))
     }
-    toast.error('Message failed to send. Draft restored.')
+    toast.error(chatUnavailableReason.value ? blockedSendMessage() : 'Message failed to send. Draft restored.')
   }
 }
 
@@ -1348,6 +1357,8 @@ defineExpose({
         <pre v-show="isScratchpadPreviewExpanded" class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-amber-100/30 p-2 text-[10px] text-amber-900 leading-normal font-mono scrollbar-thin dark:bg-amber-950/20 dark:text-amber-300/90">{{ latestDirectorScratchpad }}</pre>
       </div>
     </div>
+
+    <ProviderRequirementNotice capability="chat" />
 
     <div class="relative w-full flex items-end">
       <BasicTextarea

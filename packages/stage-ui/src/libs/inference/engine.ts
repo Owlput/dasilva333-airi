@@ -30,6 +30,8 @@ import type {
 
 import { resolveProvider, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 
+import { ensureEnginesLoaded } from './engines'
+
 /** The lifecycle state a local engine reports about its worker. */
 export interface EngineState {
   readonly state?: string
@@ -52,11 +54,13 @@ export interface ResidentEngine extends LocalEngine {
 
 /** Resolve one engine by the id its manifest declares. */
 export async function resolveEngine(engineId: string): Promise<LocalEngine> {
+  await ensureEnginesLoaded()
   return await resolveProvider(engineId) as LocalEngine
 }
 
 /** Resolve one engine, keeping `loaded.model` and `force` in view. */
 export async function resolveResidentEngine(engineId: string): Promise<ResidentEngine> {
+  await ensureEnginesLoaded()
   return await resolveProvider(engineId) as ResidentEngine
 }
 

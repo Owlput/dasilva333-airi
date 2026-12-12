@@ -9,7 +9,8 @@ import { createStorage } from 'unstorage'
 
 import { updateInferenceStatus } from '../../composables/use-inference-status'
 import { shouldDegradeBackgroundWork } from '../../utils/memory-sentinel'
-import { getInferenceHostCapabilities, requireInferenceHostCapability } from '../inference/host'
+import { ensureEnginesLoaded, requireEngineCapability } from '../inference/engines'
+import { getInferenceHostCapabilities } from '../inference/host'
 import {
   defaultScorerConfig,
   scoreHybridResults,
@@ -21,18 +22,20 @@ import { analyzeQuery, decomposeQuery, heuristicTriage } from './query-analyzer'
 let embeddingStatusSinkInstalled = false
 
 /** Install the app's status sink into the embedding engine, once, on first use. */
-function ensureEmbeddingStatusSink(): void {
+async function ensureEmbeddingStatusSink(): Promise<void> {
   if (embeddingStatusSinkInstalled)
     return
+  // The engines are pulled, not loaded at boot: the first search pays for them.
+  await ensureEnginesLoaded()
   const { configureEmbeddingStatusSink } = getInferenceHostCapabilities()
   configureEmbeddingStatusSink?.(updateInferenceStatus)
   embeddingStatusSinkInstalled = true
 }
 
-/** The embedding worker the index runs through; supplied by the local provider plugin. */
-function searchWorker() {
-  ensureEmbeddingStatusSink()
-  return requireInferenceHostCapability('embeddingSearchWorker')
+/** The embedding worker the index runs through; supplied by the engine plugin the app pulls. */
+async function searchWorker() {
+  await ensureEmbeddingStatusSink()
+  return requireEngineCapability('embeddingSearchWorker')
 }
 
 const indexStorage = createStorage({
@@ -116,7 +119,7 @@ export const layeredMemory = {
 
   async init() {
     const snapshot = await indexStorage.getItem('snapshot')
-    await searchWorker().init(snapshot)
+    await (await searchWorker()).init(snapshot)
   },
 
   async persist() {
@@ -129,7 +132,7 @@ export const layeredMemory = {
       return
     isPersisting = true
     try {
-      const snapshot = await searchWorker().persist()
+      const snapshot = await (await searchWorker()).persist()
       await indexStorage.setItem('snapshot', snapshot as any)
       lastPersistAt = Date.now()
     }
@@ -332,7 +335,7 @@ export const layeredMemory = {
       options?.signal?.throwIfAborted?.()
 
       // 1. Run primary query first to compute the base vector
-      const primaryRes = await searchWorker().search(
+      const primaryRes = await (await searchWorker()).search(
         analysis.expandedQuery,
         workerLimit,
         characterId,
@@ -345,7 +348,7 @@ export const layeredMemory = {
       const secondaryResults = await Promise.all(
         subQueries.slice(1).map(async (sq) => {
           const subAnalysis = analyzeQuery(sq, { anaphoraEnabled: false })
-          const res = await searchWorker().search(
+          const res = await (await searchWorker()).search(
             subAnalysis.expandedQuery,
             workerLimit,
             characterId,
@@ -453,7 +456,7 @@ export const layeredMemory = {
     else {
       // Standard Single-Pass Retrieval
       options?.signal?.throwIfAborted?.()
-      const rawResults = await searchWorker().search(
+      const rawResults = await (await searchWorker()).search(
         analysis.expandedQuery,
         workerLimit,
         characterId,
@@ -545,7 +548,7 @@ export const layeredMemory = {
       return
     isIndexing = true
     try {
-      await searchWorker().index(documents)
+      await (await searchWorker()).index(documents)
       await this.persist()
     }
     finally {
@@ -554,7 +557,7 @@ export const layeredMemory = {
   },
 
   async removeDocument(id: string) {
-    await searchWorker().remove(id)
+    await (await searchWorker()).remove(id)
     await this.persist()
   },
 }
