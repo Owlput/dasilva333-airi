@@ -4,80 +4,13 @@
  * functions-never-cross guard, and ownership through the real P1 registry.
  */
 
+import type { Peer, RemoteProvider } from './bridge-testkit'
+
 import { describe, expect, it, vi } from 'vitest'
 
+import { contributing, createScriptedSession, descriptorOf, installWith } from './bridge-testkit'
 import { createProviderPluginRegistry } from './provider-plugin'
 import { installBridgeProviders, PROVIDERS_BRIDGE_API } from './provider-plugin-bridge'
-
-type Handler = (msg: unknown) => void
-type Peer = (msg: Record<string, unknown>, respond: (reply: Record<string, unknown>) => void, push: (frame: Record<string, unknown>) => void) => void
-
-/**
- * A scripted peer behind a SessionView-shaped transport. `deliver` models the
- * hub-side gate: false = delivery blocked (§7.2), the write never lands.
- */
-function createScriptedSession(peer: Peer, { deliver = () => true }: { deliver?: () => boolean } = {}) {
-  const listeners = new Set<Handler>()
-  const session = {
-    send: (msg: unknown) => {
-      if (!deliver()) {
-        return false
-      }
-      const m = msg as { callId?: number }
-      queueMicrotask(() => {
-        peer(m as Record<string, unknown>, (reply) => {
-          for (const l of [...listeners]) {
-            l({ v: PROVIDERS_BRIDGE_API, callId: m.callId, ...reply })
-          }
-        }, (frame) => {
-          for (const l of [...listeners]) {
-            l(frame)
-          }
-        })
-      })
-      return true
-    },
-    onMessage: (handler: Handler) => listeners.add(handler),
-    offMessage: (handler: Handler) => listeners.delete(handler),
-  }
-  return { session, listenerCount: () => listeners.size }
-}
-
-function descriptorOf(over: Record<string, unknown> = {}) {
-  return {
-    id: 'companion-chat',
-    name: 'Companion Chat',
-    tasks: ['chat-completion'],
-    fields: { apiKey: { control: 'password', labelKey: 'x' }, baseUrl: { control: 'text', labelKey: 'y' } },
-    models: [{ id: 'mistral-small' }, { id: 'llama-3.3-70b' }],
-    ...over,
-  }
-}
-
-function contributing(providers: unknown[], extra: Record<string, unknown> = {}): Peer {
-  return (msg, respond) => {
-    if (msg.op === 'list') {
-      respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers, ...extra } })
-    }
-  }
-}
-
-interface RemoteProvider {
-  id: string
-  [key: string]: any
-}
-
-async function installWith(peer: Peer, opts: { deliver?: () => boolean, requestTimeoutMs?: number, registry?: ReturnType<typeof createProviderPluginRegistry<RemoteProvider>> } = {}) {
-  const { session } = createScriptedSession(peer, { deliver: opts.deliver })
-  const registry = opts.registry ?? createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
-  const installed = await installBridgeProviders({
-    session,
-    address: 'ai.moeru.companion',
-    host: registry.host,
-    rpcOptions: { requestTimeoutMs: opts.requestTimeoutMs },
-  })
-  return { session, registry, ...installed }
-}
 
 describe('bridge provider installation (§6.3 catalogue plane)', () => {
   it('turns descriptors into owned remote entries through the real registry', async () => {

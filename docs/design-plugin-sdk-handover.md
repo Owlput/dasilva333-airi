@@ -401,6 +401,12 @@ A shared test-pack per destination — `assertProviderContribution(module, hostH
 idempotent re-hand-off, withdraw-by-address on disable, timeout behaviour. **First-party packages
 run through the same kit as third-party fixtures** — the kit is the interface's executable
 definition, and a first-party failure is a plan failure.
+*Status: the `providers` kit ships with P5's tail (`packages/inference-sdk/src/provider-conformance.ts`,
+export `./provider-conformance`): one battery, two lane adapters (real `installProviderPlugin`/registry
+and real `installBridgeProviders` over the scripted peer), and sabotage lanes proving the kit fails a
+non-conforming destination. The timeout item is asserted where the lane has an await boundary (bridge);
+the synchronous in-process lane legitimately defers it to the platform core's hook-budget suite.
+`assertDriverContribution` belongs to P4 and stays unshipped with it.*
 
 ### 10.2 E2E-1 — bundled providers, full chain (Node, no Electron)
 

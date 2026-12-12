@@ -33,6 +33,7 @@
     "./hardware": "./src/hardware.ts",
     "./protocol": "./src/protocol.ts",
     "./provider-contract": "./src/provider-contract/index.ts",
+    "./provider-conformance": "./src/provider-conformance.ts",
     "./provider-form": "./src/provider-form.ts",
     "./provider-host": "./src/provider-host.ts",
     "./provider-plugin": "./src/provider-plugin.ts",
