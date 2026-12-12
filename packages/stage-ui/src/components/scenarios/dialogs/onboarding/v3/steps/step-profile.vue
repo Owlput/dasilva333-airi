@@ -224,8 +224,9 @@ function applyArchetype(archetype: UserArchetype) {
         ]"
       >
         <div :class="['flex flex-col gap-1.5']">
-          <label :class="['text-xs text-neutral-700 font-bold dark:text-neutral-300']">{{ t('onboarding.steps.profile.userName.label') }}</label>
+          <label for="onboarding-v3-profile-user-name" :class="['text-xs text-neutral-700 font-bold dark:text-neutral-300']">{{ t('onboarding.steps.profile.userName.label') }}</label>
           <input
+            id="onboarding-v3-profile-user-name"
             v-model="draft.state.userName"
             type="text"
             :placeholder="t('onboarding.steps.profile.userName.placeholder')"

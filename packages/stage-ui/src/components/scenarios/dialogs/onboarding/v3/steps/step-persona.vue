@@ -29,7 +29,7 @@ import { listProviderDefinitions } from '../../../../../../stores/providers/cata
 import { providerProvides } from '../../../../../../stores/providers/derived'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
-import { buildArtistryPromptFromPersona } from '../types'
+import { buildArtistryPromptFromPersona, ONBOARDING_V3_STEPS } from '../types'
 
 const props = defineProps<{
   onNext: () => void
@@ -39,7 +39,7 @@ const presetLive2dPreview = new URL('../../../../../../assets/live2d/models/hiyo
 const presetVrmAvatarAPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
 const presetVrmAvatarBPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const draft = useOnboardingV3Draft()
 const displayModelsStore = useDisplayModelsStore()
@@ -1104,11 +1104,22 @@ const activePersonaLabel = computed(() => {
 })
 
 const nextButtonText = computed(() => {
+  // The next chapter is whichever one the journey still offers: a pruned hearing or speech
+  // step must not be promised by this button, so the label follows the same module bundle
+  // the panel's own `activeSteps` filter reads.
+  const modules = draft.state.modules
+  const personaIndex = ONBOARDING_V3_STEPS.findIndex(step => step.id === 'persona')
+  const next = ONBOARDING_V3_STEPS
+    .slice(personaIndex + 1)
+    .find(step => !step.moduleKey || modules[step.moduleKey])
+  const key = next ? `onboarding.steps.${next.id}.label` : ''
+  const nextLabel = next ? (te(key) ? t(key) : next.label) : ''
+
   if (activeTab.value === 'creator' || draft.state.personaSource === 'creator') {
     const name = customName.value.trim() || 'Companion'
-    return `Lock In ${name} & Continue to Hearing`
+    return nextLabel ? `Lock In ${name} & Continue to ${nextLabel}` : `Lock In ${name} & Continue`
   }
-  return 'Next: Hearing (STT)'
+  return nextLabel ? `Next: ${nextLabel}` : 'Continue'
 })
 
 function handleNextStep() {

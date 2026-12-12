@@ -131,10 +131,19 @@ function handleClose() {
   }
   emit('close')
 }
+
+// The journey the panel resolved and the step it is showing, for a host that mounts it
+// outside the app shell: a test reads what the panel decided instead of re-deriving it.
+defineExpose({
+  activeSteps,
+  currentStepId,
+})
 </script>
 
 <template>
   <div
+    :data-onboarding-step="currentStepId"
+    :data-onboarding-mode="isQuickStartMode ? 'quick-start' : 'guided'"
     :class="[
       'h-full w-full flex flex-col justify-between select-none relative text-neutral-900 dark:text-white overflow-hidden',
       'bg-neutral-50/85 dark:bg-neutral-950/85 backdrop-blur-2xl backdrop-saturate-150',

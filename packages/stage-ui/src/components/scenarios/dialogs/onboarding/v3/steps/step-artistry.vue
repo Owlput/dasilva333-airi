@@ -247,8 +247,10 @@ function handleNext() {
           </div>
         </div>
 
-        <!-- Everything this provider needs, rendered from its own declaration. -->
-        <div v-if="selectedProvider !== 'none'" :class="['pt-2 border-t border-neutral-200 dark:border-white/5']">
+        <!-- Everything this provider needs, rendered from its own declaration. Nothing is
+             selected on a first run, so there is nothing to configure yet: an empty id is
+             not a missing provider. -->
+        <div v-if="selectedProvider && selectedProvider !== 'none'" :class="['pt-2 border-t border-neutral-200 dark:border-white/5']">
           <ArtistryDriverSettings :driver-id="selectedProvider" />
         </div>
       </div>

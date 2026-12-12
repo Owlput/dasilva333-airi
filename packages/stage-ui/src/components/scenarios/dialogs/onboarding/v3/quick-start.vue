@@ -9,7 +9,6 @@ import { activateEngine, resolveResidentEngine } from '../../../../../libs/infer
 import { useSpeechStore } from '../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../stores/providers/catalog'
-import { ProviderNotConfiguredError } from '../../../../../stores/providers/selection'
 import { useSettingsAudioDevice } from '../../../../../stores/settings'
 import { ensureWhisperLoaded } from '../v2/whisper-loader'
 import { useStarterCardCommit } from './composables/useStarterCardCommit'
@@ -595,16 +594,15 @@ async function handleStartChatting() {
     // Warm whichever resident engine the user chose; a provider with no resident engine
     // has nothing to preload and answers the call itself.
     const mindProviderId = llmProvider.value
-    if (!mindProviderId)
-      throw new ProviderNotConfiguredError('mind')
-
-    prepSteps.value[0].desc = 'Checking the on-device model cache...'
+    prepSteps.value[0].desc = mindProviderId
+      ? 'Checking the on-device model cache...'
+      : 'No brain chosen yet - configure it in Settings'
     try {
       // `loaded` is the engine's own progress bookkeeping, not part of the provider
       // contract: the handle is widened at the one call site that asks "is the model I
-      // want already resident?".
-      const engine = await resolveResidentEngine(mindProviderId)
-      if (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value) {
+      // want already resident?". Nothing is resident when nothing was chosen.
+      const engine = mindProviderId ? await resolveResidentEngine(mindProviderId) : undefined
+      if (engine && (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value)) {
         prepSteps.value[0].desc = 'Downloading model weights...'
         await activateEngine(mindProviderId, {
           profileId: DEFAULT_PROVIDER_PROFILE_ID,
@@ -626,7 +624,7 @@ async function handleStartChatting() {
     }
 
     // A cloud provider is configured by storing what the user typed.
-    if (apiKey.value) {
+    if (mindProviderId && apiKey.value) {
       providersStore.providers[mindProviderId] = {
         ...providersStore.providers[mindProviderId],
         apiKey: apiKey.value,
@@ -643,10 +641,12 @@ async function handleStartChatting() {
     // Step 1: Hearing Acoustics (STT)
     // ----------------------------------------------------
     prepSteps.value[1].status = 'active'
-    if (isHearingEnabled.value) {
+    if (isHearingEnabled.value && !sttEngine.value) {
+      prepSteps.value[1].desc = 'No microphone engine chosen yet - configure it in Settings'
+      await new Promise(resolve => setTimeout(resolve, 150))
+    }
+    else if (isHearingEnabled.value) {
       const hearingProviderId = sttEngine.value
-      if (!hearingProviderId)
-        throw new ProviderNotConfiguredError('hearing')
 
       // The definition names the engine it runs on; a cloud vendor has no weights to load.
       const hearingEngineId = getProviderDefinition(hearingProviderId)?.engine
@@ -688,10 +688,11 @@ async function handleStartChatting() {
     // ----------------------------------------------------
     prepSteps.value[2].status = 'active'
     const speechProviderId = ttsProvider.value
-    if (isVoiceEnabled.value) {
-      if (!speechProviderId)
-        throw new ProviderNotConfiguredError('speech')
-
+    if (isVoiceEnabled.value && !speechProviderId) {
+      prepSteps.value[2].desc = 'No voice engine chosen yet - configure it in Settings'
+      await new Promise(resolve => setTimeout(resolve, 150))
+    }
+    else if (isVoiceEnabled.value) {
       // The definition names the engine it runs on; activating it is the same call for
       // every local synthesiser, and a cloud vendor simply has no weights to load.
       prepSteps.value[2].desc = 'Preparing the voice engine...'

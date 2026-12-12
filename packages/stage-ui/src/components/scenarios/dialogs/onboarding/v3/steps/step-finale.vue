@@ -729,7 +729,10 @@ async function handleLaunch() {
           </div>
 
           <!-- Manifest Summary Pill -->
-          <div :class="['rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-100/70 dark:bg-neutral-900/60 px-3.5 py-2 text-xs flex items-center justify-between flex-wrap gap-2 text-neutral-600 dark:text-neutral-300']">
+          <div
+            data-finale-manifest
+            :class="['rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-100/70 dark:bg-neutral-900/60 px-3.5 py-2 text-xs flex items-center justify-between flex-wrap gap-2 text-neutral-600 dark:text-neutral-300']"
+          >
             <div :class="['flex items-center gap-3 flex-wrap']">
               <span :class="['font-semibold text-neutral-800 dark:text-neutral-200']">Manifest:</span>
               <span :class="['flex items-center gap-1 font-mono text-[11px]']">
@@ -744,12 +747,14 @@ async function handleLaunch() {
               <span class="text-neutral-300 dark:text-neutral-700">•</span>
               <span :class="['flex items-center gap-1 font-mono text-[11px]']">
                 <span class="text-neutral-400">Brain:</span>
-                <strong>{{ draft.state.llmModel || 'gpt-4o' }}</strong>
+                <!-- A draft with no brain has no model; naming one would promise a mind the
+                     user never configured, which is the opposite of this page's job. -->
+                <strong>{{ draft.state.llmModel || 'Not configured' }}</strong>
               </span>
               <span class="text-neutral-300 dark:text-neutral-700">•</span>
               <span :class="['flex items-center gap-1 font-mono text-[11px]']">
                 <span class="text-neutral-400">Voice:</span>
-                <strong>{{ draft.state.modules.speech ? (draft.state.ttsVoiceId || 'af_bella') : 'None' }}</strong>
+                <strong>{{ draft.state.modules.speech ? (draft.state.ttsVoiceId || 'No voice') : 'None' }}</strong>
               </span>
             </div>
           </div>
@@ -767,6 +772,7 @@ async function handleLaunch() {
               <div
                 v-for="item in honestyMatrix"
                 :key="item.id"
+                :data-finale-pillar="item.id"
                 :class="[
                   'rounded-xl border p-3 flex items-start gap-3 transition-all',
                   item.theme === 'green'

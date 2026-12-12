@@ -249,11 +249,11 @@ function resetProvider() {
 </script>
 
 <template>
-  <div v-if="!driver" :class="['rounded-xl border border-amber-500/30 bg-amber-500/8 p-5 text-sm text-amber-700 dark:text-amber-300']">
+  <div v-if="!driver && props.driverId" :class="['rounded-xl border border-amber-500/30 bg-amber-500/8 p-5 text-sm text-amber-700 dark:text-amber-300']">
     No artistry provider named "{{ props.driverId }}" is installed in this build.
   </div>
 
-  <div v-else :class="['flex flex-col gap-6']">
+  <div v-else-if="driver" :class="['flex flex-col gap-6']">
     <div :class="['flex items-start justify-between gap-4 border border-neutral-200 rounded-xl p-5 dark:border-neutral-800']">
       <div :class="['flex items-start gap-3']">
         <div :class="[driver.icon ?? 'i-solar:gallery-round-bold-duotone', 'text-3xl text-primary-500']" />

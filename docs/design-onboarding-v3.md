@@ -403,6 +403,14 @@ packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/
 └── types.ts                           # Canonical 18-step TypeScript definitions & module mappings
 ```
 
+The panel is mounted by three app shells (`apps/stage-tamagotchi/src/renderer/pages/onboarding-v3.vue`,
+`apps/stage-web/src/App.vue`, `apps/stage-pocket/src/App.vue`) and by a fourth, test-only host in
+`scripts/tests/onboarding-ui-harness/`. That host is not a reimplementation: it mounts
+`onboarding-v3.vue` itself and supplies only what the app shell would — Pinia, vue-i18n,
+`MotionPlugin`, the provider catalogue and a place to render. It reads the journey through the
+refs the panel exposes (`activeSteps`, `currentStepId`) rather than recomputing the pruning rules,
+so a host that lies about the platform cannot make the test agree with itself.
+
 ---
 
 ## 7. Implementation Progress Journal
@@ -450,3 +458,40 @@ packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/
 - [x] Implement `step-finale.vue` (4-pillar honesty readiness verification matrix).
 - [x] Implement atomic card synthesis (compile draft store into target `AiriCard` and `AiriExtension`).
 - [x] Implement Turn 0 continuity transition into live stage runtime.
+
+### Phase 7: Mockable Host & Walkthrough Test
+- [x] `onboarding-v3.vue` exposes `activeSteps` and `currentStepId`, and draws them as
+  `data-onboarding-step` / `data-onboarding-mode` — a host outside the app shell reads what
+  the panel decided instead of re-deriving the pruning rules.
+- [x] `scripts/tests/onboarding-ui-harness/` mounts the shipped panel in Chromium behind a
+  mocked host (no app shell, no Electron main, network closed except loopback) and walks the
+  whole journey: Welcome → 19 steps → Finale's atomic commit of one card and its Turn 0
+  session. `quickstart` covers the 60-second cockpit. Screenshots per step and a
+  machine-readable summary land in `tmp/onboarding-ui-e2e/`.
+- [x] The walkthrough pins the first-run contract on the way: no archetype pruning surprise
+  (the `casual` journey is 16 chapters until the Swiss Army archetype turns on every
+  module), the profile name reaches the draft, `hearing` cannot unlock Continue without a
+  spoken word, and neither `consciousness`, `speech` nor `artistry` preselects a provider —
+  each leaves the draft blank and offers an explicit skip or off switch.
+- [x] Edge scenarios in the same harness: Back re-mounts a step from the draft, a reload
+  restarts the wizard at Welcome with the draft intact, turning modules off from the
+  Experience drawer prunes the chapters *and* the navigation (the persona CTA now names the
+  next chapter that exists instead of a hard-coded `Hearing`), the panel fits 390×844, and
+  both ways of leaving early reach the host as `close`/`skip` with nothing committed.
+- [x] Draft scenarios, seeded by writing `onboarding/v3-draft` and reloading so the panel
+  mounts over storage like a second launch: `partial` / `cockpit-partial` (a half-finished
+  draft — the journey comes from the stored module bundle, the stored brain survives its
+  step, and an unchosen ear, voice or artistry provider is drawn as `Not configured` and
+  committed as silence rather than a guess), `legacy` (a draft holding only a name, and one
+  written before the `sensory` split and the retired `performer` archetype), and `stale` (a
+  draft naming providers this build does not ship — the panel draws, keeps the strings, and
+  the artistry step says which provider is missing). The finale's readiness rows carry
+  `data-finale-pillar` and its manifest pill `data-finale-manifest`, so a test reads what the
+  draft produced; the manifest now prints `Not configured` / `No voice` instead of the
+  `gpt-4o` / `af_bella` it used to name for a draft that never chose either.
+- [x] The cockpit was the one path that could not commit a blank draft: it threw
+  `ProviderNotConfiguredError` for a missing mind, ear or voice, swallowed it, and still
+  reported completion, so a fresh fast path finished with no companion card. It now commits
+  and lets the stage report the unconfigured capability when it is used — the same contract
+  the guided path already honoured.
+

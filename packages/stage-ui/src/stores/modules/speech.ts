@@ -106,6 +106,12 @@ export const useSpeechStore = defineStore('speech', () => {
       const config = providersStore.getProviderConfig(provider)
       const metadata = providersStore.getProviderMetadata(provider)
 
+      // A provider this build does not ship has no metadata to read. A stored draft can
+      // still name one, so it has no voices rather than a null dereference.
+      if (!metadata) {
+        return []
+      }
+
       // Only attempt to fetch voices if the provider is actually configured
       if (metadata.validators?.validateProviderConfig) {
         const validation = await metadata.validators.validateProviderConfig(config)
