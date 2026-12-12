@@ -49,8 +49,12 @@ export interface ProviderSessionRuntime {
 export interface ProviderPluginHost<TProvider = any> {
   /** Add catalogue entries, deduplicated by id, in the order the plugins are installed. */
   addProviders: (providers: TProvider[]) => void
-  /** Register a service implementation; `readProviderPluginService` reads it back. */
-  addService: (service: ProviderPluginService, implementation: unknown) => void
+  /**
+   * Register a service implementation; `readProviderPluginService` reads it back.
+   * `owner` identifies the contributing record (plugin id or plugin address) so a
+   * disable can withdraw exactly that owner's services — a later call wins.
+   */
+  addService: (service: ProviderPluginService, implementation: unknown, owner?: string) => void
   /** App state a vendor may ask for. */
   readonly session: ProviderSessionRuntime
 }
@@ -122,11 +126,25 @@ export function installProviderPlugins<TProvider>(
       continue
     }
     host.addProviders(plugin.providers)
-    plugin.install?.(host)
+    // The install sees a host whose addService defaults to this plugin as the owner:
+    // services a plugin registers are withdrawable with it (per-record ownership).
+    plugin.install?.(withServiceOwner(host, plugin.id))
     installed.push(plugin)
   }
 
   return { installed, skipped }
+}
+
+/** The host a plugin's `install` receives: same surface, services tagged with `owner`. */
+function withServiceOwner<TProvider>(host: ProviderPluginHost<TProvider>, owner: string): ProviderPluginHost<TProvider> {
+  return {
+    // `session` is a live getter on the app's host; keep it live, do not snapshot it.
+    get session() {
+      return host.session
+    },
+    addProviders: providers => host.addProviders(providers),
+    addService: (service, implementation, serviceOwner) => host.addService(service, implementation, serviceOwner ?? owner),
+  }
 }
 
 /** One module the host has not loaded yet, e.g. `() => import('./plugin')`. */
@@ -169,25 +187,56 @@ export async function pullProviderPlugins<TProvider>(
   return { ...installProviderPlugins(modules, host), failed }
 }
 
-const services = new Map<ProviderPluginService, unknown>()
+/**
+ * Services are owned: every implementation carries the record that installed it, so a
+ * disable can withdraw exactly one contributor's services without touching the others'.
+ */
+interface ServiceRecord {
+  implementation: unknown
+  /** Plugin id or plugin address; `app` for non-plugin installers (tests, harnesses). */
+  owner: string
+}
 
-/** Install a service. Called from the host's `addService`; a later call wins. */
-export function setProviderPluginService(service: ProviderPluginService, implementation: unknown): void {
-  services.set(service, implementation)
+const services = new Map<ProviderPluginService, ServiceRecord>()
+
+const DEFAULT_SERVICE_OWNER = 'app'
+
+/**
+ * Install a service. Called from the host's `addService`; a later call wins and takes
+ * ownership of the slot.
+ */
+export function setProviderPluginService(service: ProviderPluginService, implementation: unknown, owner: string = DEFAULT_SERVICE_OWNER): void {
+  services.set(service, { implementation, owner })
 }
 
 /** One service implementation, or `undefined` when no plugin offers it. */
 export function getProviderPluginService<T>(service: ProviderPluginService): T | undefined {
-  return services.get(service) as T | undefined
+  return services.get(service)?.implementation as T | undefined
 }
 
 /** One service implementation; throws when no plugin offers it. */
 export function requireProviderPluginService<T>(service: ProviderPluginService): T {
-  const implementation = services.get(service)
-  if (!implementation) {
+  const record = services.get(service)
+  if (!record) {
     throw new Error(`[provider-plugin] No plugin implements the "${service}" service. Check the app's provider plugins.`)
   }
-  return implementation as T
+  return record.implementation as T
+}
+
+/**
+ * Withdraw every service installed by `owner` — the disposal half of per-record
+ * ownership (plugin disable). Slots taken over by a later owner are not touched.
+ */
+export function withdrawProviderPluginServices(owner: string): void {
+  for (const [service, record] of [...services.entries()]) {
+    if (record.owner === owner)
+      services.delete(service)
+  }
+}
+
+/** The owner currently holding a service slot, or `undefined` when none does. */
+export function getProviderPluginServiceOwner(service: ProviderPluginService): string | undefined {
+  return services.get(service)?.owner
 }
 
 /** Drop every service. For tests. */

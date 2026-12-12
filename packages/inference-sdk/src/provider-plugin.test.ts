@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   defineProviderPlugin,
   getProviderPluginService,
+  getProviderPluginServiceOwner,
   installProviderPlugins,
   isProviderPlugin,
   PROVIDER_PLUGIN_API,
@@ -13,6 +14,7 @@ import {
   requireProviderPluginService,
   resetProviderPluginServices,
   setProviderPluginService,
+  withdrawProviderPluginServices,
 } from './provider-plugin'
 
 function createHost() {
@@ -159,5 +161,106 @@ describe('provider plugin services', () => {
     resetProviderPluginServices()
 
     expect(getProviderPluginService('streamInputTranscription')).toBeUndefined()
+  })
+})
+
+describe('per-record service ownership', () => {
+  // A host that writes through to the module registry the consumers actually read.
+  function createForwardingHost() {
+    const providers: unknown[] = []
+    const host: ProviderPluginHost<{ id: string }> = {
+      addProviders: next => providers.push(...next),
+      addService: (service, implementation, owner) => setProviderPluginService(service, implementation, owner),
+      session: {},
+    }
+    return { host, providers }
+  }
+
+  it('installProviderPlugins tags services with the plugin id', () => {
+    resetProviderPluginServices()
+    const { host } = createForwardingHost()
+    const plugin = defineProviderPlugin({
+      id: 'provider-owned',
+      providers: [],
+      install: scoped => scoped.addService('embeddingSearchWorker', { worker: true }),
+    })
+
+    installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+
+    expect(getProviderPluginService('embeddingSearchWorker')).toEqual({ worker: true })
+    expect(getProviderPluginServiceOwner('embeddingSearchWorker')).toBe('provider-owned')
+  })
+
+  it('an explicit owner passed to addService wins over the plugin id', () => {
+    resetProviderPluginServices()
+    const { host } = createForwardingHost()
+    const plugin = defineProviderPlugin({
+      id: 'provider-owned',
+      providers: [],
+      install: scoped => scoped.addService('exportMotionToVRMA', () => new Uint8Array(), 'addr:override'),
+    })
+
+    installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+
+    expect(getProviderPluginServiceOwner('exportMotionToVRMA')).toBe('addr:override')
+  })
+
+  it('keeps the session getter live through the scoped host', () => {
+    let sessionValue = 'first'
+    const host = {
+      addProviders() {},
+      addService() {},
+      get session() {
+        return { current: () => sessionValue }
+      },
+    } as unknown as ProviderPluginHost<{ id: string }>
+    let scopedHost: ProviderPluginHost<{ id: string }> | undefined
+    const plugin = defineProviderPlugin<{ id: string }>({
+      id: 'provider-live',
+      providers: [],
+      install: (scoped) => {
+        scopedHost = scoped
+      },
+    })
+
+    installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+    sessionValue = 'second'
+
+    // Read at access time, not snapshot time: withServiceOwner keeps the getter live.
+    const session = scopedHost!.session as unknown as { current: () => string }
+    expect(session.current()).toBe('second')
+  })
+
+  it('withdraw removes only that owner services', () => {
+    resetProviderPluginServices()
+    setProviderPluginService('embeddingSearchWorker', { worker: 'a' }, 'owner-a')
+    setProviderPluginService('exportMotionToVRMA', () => new Uint8Array(), 'owner-b')
+    setProviderPluginService('configureEmbeddingStatusSink', () => {}, 'owner-a')
+
+    withdrawProviderPluginServices('owner-a')
+
+    expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
+    expect(getProviderPluginService('configureEmbeddingStatusSink')).toBeUndefined()
+    expect(getProviderPluginService('exportMotionToVRMA')).toBeDefined()
+    expect(getProviderPluginServiceOwner('exportMotionToVRMA')).toBe('owner-b')
+  })
+
+  it('does not withdraw a slot a later owner took over', () => {
+    resetProviderPluginServices()
+    setProviderPluginService('embeddingSearchWorker', { worker: 'first' }, 'owner-a')
+    setProviderPluginService('embeddingSearchWorker', { worker: 'second' }, 'owner-b')
+
+    withdrawProviderPluginServices('owner-a')
+
+    // The second install owns the slot now; withdrawing the first must leave it intact.
+    expect(getProviderPluginService('embeddingSearchWorker')).toEqual({ worker: 'second' })
+    expect(getProviderPluginServiceOwner('embeddingSearchWorker')).toBe('owner-b')
+  })
+
+  it('defaults owner to app when none is given', () => {
+    resetProviderPluginServices()
+    setProviderPluginService('streamInputTranscription', () => {})
+
+    expect(getProviderPluginServiceOwner('streamInputTranscription')).toBe('app')
   })
 })

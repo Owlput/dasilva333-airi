@@ -48,8 +48,8 @@ export function createInferenceHost(): ProviderPluginHost<ProviderDefinition> {
         bumpProviderCatalogueVersion()
     },
 
-    addService(service, implementation) {
-      setProviderPluginService(service, implementation)
+    addService(service, implementation, owner) {
+      setProviderPluginService(service, implementation, owner)
     },
   }
 }
