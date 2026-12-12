@@ -1582,6 +1582,13 @@ When implementing MOSS-TTS-Nano voice cloning, the voice profile store should fo
 | File | Role |
 | :--- | :--- |
 | `packages/stage-ui/src/database/storage.ts` | Core `unstorage` setup + outbox monkey-patch |
+| `apps/stage-tamagotchi/src/main/services/airi/plugins/index.ts` | Plugin host owner: reads/writes the policy file and mounts the user plugin folder (below) |
+
+### Electron main process files (outside web storage)
+| Path | Shape | Notes |
+| :--- | :--- | :--- |
+| `{userData}/plugins-v1.json` | `{ enabled: string[], disabled: string[], boot: string[], known: string[] }` | The plugin platform policy (§7.1 of `docs/design-plugin-architecture.md`): every list keyed by record **address** (§4.5 — manifest `id`, else the manifest path), never by display name. Written via tmp+rename. Entries are never silently removed — the only automatic discard is the §7.2 terminal-removal fault; a legacy name-keyed file (`{ enabled: string[], known: Record<name, {path}> }`) is migrated once to addresses on first hydrate. |
+| `{userData}/plugins/v1/<folder>/airi_plugin_manifest.json` | `ManifestV1` | The user plugin folder (§8.1). Discovery scans folders carrying exactly this filename; a folder without it is invisible, an unreadable manifest is still listed (invalid). Plugin bytes live beside the manifest — nothing of theirs enters the catalog. |
 | `packages/stage-ui/src/database/repos/characters.repo.ts` | Character catalog repo |
 | `packages/stage-ui/src/database/repos/chat-sessions.repo.ts` | Chat session index + records repo |
 | `packages/stage-ui/src/database/repos/text-journal.repo.ts` | Long-term memory repo |

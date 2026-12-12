@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@moeru/eventa": "catalog:",
-    "@xsai/shared-chat": "catalog:"
+    "@xsai/shared-chat": "catalog:",
+    "valibot": "catalog:"
   }
 }

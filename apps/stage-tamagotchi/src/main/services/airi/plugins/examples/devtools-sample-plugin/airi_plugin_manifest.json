@@ -1,0 +1,12 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "id": "ai.moeru.devtools-sample-plugin",
+  "name": "devtools-sample-plugin",
+  "version": "1.0.0",
+  "description": "Sample plugin for verifying the plugin host lifecycle in devtools.",
+  "entrypoints": {
+    "default": "./entry.mjs"
+  },
+  "sdkKeys": ["providers"]
+}

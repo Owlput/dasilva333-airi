@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type {
-  PluginHostSessionSummary,
-  PluginManifestSummary,
-} from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
+import type { PluginRecordSummary } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { Button, Callout, Input, Section } from '@proj-airi/ui'
@@ -11,40 +8,22 @@ import { toast } from 'vue-sonner'
 
 const store = usePluginHostInspectorStore()
 const filter = ref('')
-const selectedPluginName = ref('')
 
 const discoveredPlugins = computed(() => {
   const query = filter.value.trim().toLowerCase()
-  const plugins = store.discoveredPlugins.slice().sort((left, right) => left.name.localeCompare(right.name))
+  const plugins = store.discoveredPlugins.slice().sort((left, right) => left.address.localeCompare(right.address))
   if (!query)
     return plugins
   return plugins.filter(plugin =>
     plugin.name.toLowerCase().includes(query)
-    || plugin.path.toLowerCase().includes(query),
+    || plugin.address.toLowerCase().includes(query)
+    || (plugin.path ?? '').toLowerCase().includes(query),
   )
 })
 
-const enabledPlugins = computed(() => {
-  return discoveredPlugins.value.filter(plugin => plugin.enabled)
-})
+type ChipTheme = 'neutral' | 'emerald' | 'amber' | 'rose'
 
-const loadedPlugins = computed(() => {
-  return discoveredPlugins.value.filter(plugin => plugin.loaded)
-})
-
-const sessionByPluginName = computed(() => {
-  const map = new Map<string, PluginHostSessionSummary>()
-  for (const session of store.sessions) {
-    map.set(session.manifestName, session)
-  }
-  return map
-})
-
-const readyCapabilitiesCount = computed(() => {
-  return store.capabilities.filter(capability => capability.state === 'ready').length
-})
-
-function chipClasses(theme: 'neutral' | 'emerald' | 'amber') {
+function chipClasses(theme: ChipTheme) {
   if (theme === 'emerald') {
     return [
       'bg-emerald-100',
@@ -67,6 +46,17 @@ function chipClasses(theme: 'neutral' | 'emerald' | 'amber') {
     ]
   }
 
+  if (theme === 'rose') {
+    return [
+      'bg-rose-100',
+      'text-rose-700',
+      'dark:bg-rose-900/50',
+      'dark:text-rose-300',
+      'border-rose-300',
+      'dark:border-rose-700',
+    ]
+  }
+
   return [
     'bg-neutral-100',
     'text-neutral-700',
@@ -77,13 +67,24 @@ function chipClasses(theme: 'neutral' | 'emerald' | 'amber') {
   ]
 }
 
-function phaseChipTheme(phase: string) {
-  if (phase === 'ready')
+// The state vocabulary is published (§5.6); this is display grouping only.
+function stateTheme(state: string): ChipTheme {
+  if (state === 'loaded' || state === 'handed-off' || state === 'connected')
     return 'emerald'
-  if (phase === 'failed')
+  if (state === 'invalid')
+    return 'rose'
+  if (state === 'faulted' || state === 'enabled' || state === 'disconnected')
     return 'amber'
-  if (phase === 'loading' || phase === 'authenticating' || phase === 'preparing')
+  return 'neutral'
+}
+
+function sdkTheme(status: string): ChipTheme {
+  if (status === 'handed-off')
+    return 'emerald'
+  if (status === 'unfulfilled-SDK' || status === 'blocked-wiring')
     return 'amber'
+  if (status === 'handoff-failed')
+    return 'rose'
   return 'neutral'
 }
 
@@ -92,7 +93,7 @@ async function refresh() {
     await store.refreshAll()
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : 'Failed to refresh plugin host debug state.')
+    toast.error(error instanceof Error ? error.message : 'Failed to refresh plugin host state.')
   }
 }
 
@@ -105,49 +106,31 @@ async function loadEnabled() {
   }
 }
 
-async function setEnabled(plugin: PluginManifestSummary, enabled: boolean) {
+async function setEnabled(plugin: PluginRecordSummary, enabled: boolean) {
   try {
-    await store.setEnabled({
-      name: plugin.name,
-      enabled,
-      path: plugin.path,
-    })
+    await store.setEnabled({ address: plugin.address, enabled })
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : `Failed to update enabled state for ${plugin.name}.`)
+    toast.error(error instanceof Error ? error.message : `Failed to update enablement for ${plugin.address}.`)
   }
 }
 
-async function loadPlugin(plugin: PluginManifestSummary) {
+async function loadPlugin(plugin: PluginRecordSummary) {
   try {
-    await store.load({ name: plugin.name })
+    await store.load({ address: plugin.address })
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : `Failed to load plugin ${plugin.name}.`)
+    toast.error(error instanceof Error ? error.message : `Failed to load plugin ${plugin.address}.`)
   }
 }
 
-async function unloadPlugin(plugin: PluginManifestSummary) {
+async function reloadPlugin(plugin: PluginRecordSummary, reimport = false) {
   try {
-    await store.unload({ name: plugin.name })
+    await store.reload({ address: plugin.address, reimport })
+    toast.success(reimport ? `Reimported ${plugin.name}.` : `Reloaded ${plugin.name} (hot).`)
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : `Failed to unload plugin ${plugin.name}.`)
-  }
-}
-
-async function loadSelectedPlugin() {
-  const name = selectedPluginName.value.trim()
-  if (!name) {
-    toast.error('Enter a plugin name to load.')
-    return
-  }
-
-  try {
-    await store.load({ name })
-  }
-  catch (error) {
-    toast.error(error instanceof Error ? error.message : `Failed to load plugin ${name}.`)
+    toast.error(error instanceof Error ? error.message : `Failed to reload plugin ${plugin.address}.`)
   }
 }
 
@@ -199,10 +182,10 @@ onMounted(async () => {
       </div>
       <div :class="['rounded-xl', 'bg-neutral-100', 'p-3', 'dark:bg-neutral-900/70']">
         <div :class="['text-xs', 'uppercase', 'opacity-70']">
-          Capabilities
+          Invalid
         </div>
-        <div :class="['text-2xl', 'font-semibold']">
-          {{ readyCapabilitiesCount }} / {{ store.capabilities.length }}
+        <div :class="['text-2xl', 'font-semibold', ...store.invalidPlugins.length ? ['text-rose-600'] : []]">
+          {{ store.invalidPlugins.length }}
         </div>
       </div>
     </div>
@@ -210,7 +193,7 @@ onMounted(async () => {
     <div :class="['flex', 'flex-wrap', 'items-center', 'gap-2']">
       <Input
         v-model="filter"
-        placeholder="Filter discovered plugins..."
+        placeholder="Filter by name, address, or path..."
         class="max-w-[440px] min-w-[280px]"
       />
       <Button
@@ -229,22 +212,6 @@ onMounted(async () => {
       />
     </div>
 
-    <div :class="['flex', 'flex-wrap', 'items-center', 'gap-2']">
-      <Input
-        v-model="selectedPluginName"
-        placeholder="Load discovered plugin by exact name..."
-        class="max-w-[520px] min-w-[320px]"
-      />
-      <Button
-        label="Load Plugin"
-        icon="i-solar:download-minimalistic-bold-duotone"
-        size="sm"
-        :disabled="!selectedPluginName.trim()"
-        :loading="store.loading"
-        @click="loadSelectedPlugin"
-      />
-    </div>
-
     <Section
       title="Discovered Plugins"
       icon="i-solar:list-check-bold-duotone"
@@ -260,146 +227,179 @@ onMounted(async () => {
       <div v-else :class="['grid', 'gap-3']">
         <div
           v-for="plugin in discoveredPlugins"
-          :key="plugin.path"
-          :class="['rounded-xl', 'border', 'border-neutral-300', 'bg-white/70', 'p-3', 'dark:border-neutral-800', 'dark:bg-neutral-950/60']"
+          :key="plugin.recordKey"
+          :class="[
+            'rounded-xl',
+            'border',
+            'p-3',
+            plugin.state === 'invalid' ? 'border-rose-300' : 'border-neutral-300',
+            'bg-white/70',
+            'dark:border-neutral-800',
+            'dark:bg-neutral-950/60',
+          ]"
         >
           <div :class="['flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2']">
             <div :class="['flex', 'flex-wrap', 'items-center', 'gap-2']">
               <div :class="['font-semibold']">
                 {{ plugin.name }}
               </div>
-              <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(plugin.enabled ? 'emerald' : 'neutral')]">
-                {{ plugin.enabled ? 'enabled' : 'disabled' }}
+              <span v-if="plugin.version" :class="['text-xs', 'opacity-60']">v{{ plugin.version }}</span>
+              <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(stateTheme(plugin.state))]">
+                {{ plugin.state }}
               </span>
-              <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(plugin.loaded ? 'emerald' : 'neutral')]">
-                {{ plugin.loaded ? 'loaded' : 'not loaded' }}
+              <span v-if="plugin.faultKind" :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses('amber')]">
+                fault: {{ plugin.faultKind }}
               </span>
               <span v-if="plugin.isNew" :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses('amber')]">
                 new
+              </span>
+              <span v-if="plugin.boot" :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses('neutral')]">
+                boot
               </span>
             </div>
             <div :class="['flex', 'flex-wrap', 'items-center', 'gap-2']">
               <Button
                 size="sm"
                 variant="secondary"
-                :label="plugin.enabled ? 'Disable' : 'Enable'"
-                :icon="plugin.enabled ? 'i-solar:lock-keyhole-minimalistic-unlocked-bold-duotone' : 'i-solar:lock-keyhole-bold-duotone'"
+                :label="plugin.state === 'disabled' || plugin.state === 'invalid' ? 'Enable' : 'Disable'"
+                :icon="plugin.state === 'disabled' ? 'i-solar:lock-keyhole-bold-duotone' : 'i-solar:lock-keyhole-minimalistic-unlocked-bold-duotone'"
                 :loading="store.loading"
-                @click="setEnabled(plugin, !plugin.enabled)"
+                @click="setEnabled(plugin, plugin.state === 'disabled')"
               />
               <Button
                 size="sm"
                 variant="secondary"
                 label="Load"
                 icon="i-solar:play-bold-duotone"
-                :disabled="plugin.loaded"
+                :disabled="plugin.state === 'loaded' || plugin.state === 'invalid'"
                 :loading="store.loading"
                 @click="loadPlugin(plugin)"
               />
               <Button
                 size="sm"
                 variant="ghost"
-                label="Unload"
-                icon="i-solar:stop-bold-duotone"
-                :disabled="!plugin.loaded"
+                label="Reload"
+                icon="i-solar:refresh-circle-bold-duotone"
+                :disabled="plugin.state !== 'loaded'"
                 :loading="store.loading"
-                @click="unloadPlugin(plugin)"
+                @click="reloadPlugin(plugin)"
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Reimport"
+                icon="i-solar:import-bold-duotone"
+                :disabled="plugin.state !== 'loaded'"
+                :loading="store.loading"
+                @click="reloadPlugin(plugin, true)"
               />
             </div>
           </div>
 
           <div :class="['mt-2', 'text-xs', 'opacity-70', 'font-mono', 'break-all']">
+            {{ plugin.address }}
+          </div>
+          <div v-if="plugin.path" :class="['mt-1', 'text-xs', 'opacity-50', 'font-mono', 'break-all']">
             {{ plugin.path }}
           </div>
-          <div :class="['mt-2', 'text-xs', 'opacity-70']">
-            entrypoints: {{ JSON.stringify(plugin.entrypoints) }}
-          </div>
+
           <div
-            v-if="sessionByPluginName.get(plugin.name)"
-            :class="['mt-2', 'flex', 'items-center', 'gap-2', 'text-sm']"
+            v-if="plugin.validation.status === 'invalid' && plugin.validation.reasons.length"
+            :class="['mt-2', 'rounded-lg', 'bg-rose-50', 'p-2', 'text-xs', 'text-rose-700', 'dark:bg-rose-900/30', 'dark:text-rose-300']"
           >
-            <span>phase:</span>
-            <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(phaseChipTheme(sessionByPluginName.get(plugin.name)!.phase))]">
-              {{ sessionByPluginName.get(plugin.name)!.phase }}
+            <div v-for="reason in plugin.validation.reasons" :key="reason">
+              {{ reason }}
+            </div>
+          </div>
+
+          <div :class="['mt-2', 'flex', 'flex-wrap', 'items-center', 'gap-2', 'text-xs']">
+            <span :class="['opacity-60']">sdkKeys:</span>
+            <span
+              v-for="key in plugin.sdkKeys"
+              :key="`${plugin.address}-${key}`"
+              :class="['rounded-full', 'border', 'px-2', 'py-0.5', ...chipClasses(sdkTheme(plugin.sdkStatuses[key] ?? ''))]"
+            >
+              {{ key }}{{ plugin.sdkStatuses[key] ? `: ${plugin.sdkStatuses[key]}` : '' }}
             </span>
-            <span :class="['opacity-70', 'font-mono']">{{ sessionByPluginName.get(plugin.name)!.moduleId }}</span>
           </div>
         </div>
       </div>
     </Section>
 
     <Section
-      title="Enabled Plugins"
-      icon="i-solar:check-circle-bold-duotone"
-      inner-class="gap-2"
-    >
-      <div :class="['text-sm', 'opacity-80']">
-        {{ enabledPlugins.length }} plugin(s) enabled in registry.
-      </div>
-      <div :class="['flex', 'flex-wrap', 'gap-2']">
-        <span
-          v-for="plugin in enabledPlugins"
-          :key="`enabled-${plugin.path}`"
-          :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses('emerald')]"
-        >
-          {{ plugin.name }}
-        </span>
-      </div>
-    </Section>
-
-    <Section
-      title="Loaded Plugins"
+      title="Live Sessions"
       icon="i-solar:play-circle-bold-duotone"
       inner-class="gap-2"
     >
-      <div :class="['text-sm', 'opacity-80']">
-        {{ loadedPlugins.length }} plugin(s) currently loaded in host sessions.
+      <div
+        v-if="store.sessions.length === 0"
+        :class="['text-sm', 'opacity-70']"
+      >
+        No live sessions. (A record appears here once loaded or handed off, §8.3.)
       </div>
-      <div :class="['grid', 'gap-2']">
+      <div v-else :class="['grid', 'gap-2']">
         <div
-          v-for="plugin in loadedPlugins"
-          :key="`loaded-${plugin.path}`"
+          v-for="session in store.sessions"
+          :key="session.sessionId"
           :class="['rounded-lg', 'bg-neutral-100', 'p-2', 'dark:bg-neutral-900/70']"
         >
           <div :class="['flex', 'items-center', 'justify-between', 'gap-2']">
-            <span :class="['font-semibold']">{{ plugin.name }}</span>
-            <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(phaseChipTheme(sessionByPluginName.get(plugin.name)?.phase ?? 'unknown'))]">
-              {{ sessionByPluginName.get(plugin.name)?.phase ?? 'unknown' }}
+            <div :class="['flex', 'items-center', 'gap-2']">
+              <span :class="['font-semibold']">{{ session.name }}</span>
+              <span :class="['opacity-60', 'font-mono', 'text-xs']">{{ session.address }}</span>
+            </div>
+            <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(stateTheme(session.phase))]">
+              {{ session.phase }}
             </span>
+          </div>
+          <div :class="['mt-1', 'flex', 'flex-wrap', 'gap-2', 'text-xs', 'opacity-70']">
+            <span>{{ session.runtime }}</span>
+            <span>{{ session.category }}</span>
+            <span v-for="(status, key) in session.sdkStatuses" :key="key">{{ key }}: {{ status }}</span>
           </div>
         </div>
       </div>
     </Section>
 
     <Section
-      title="Capabilities"
-      icon="i-solar:widget-2-bold-duotone"
+      title="Recent Transitions"
+      icon="i-solar:history-bold-duotone"
       inner-class="gap-2"
     >
       <div
-        v-if="store.capabilities.length === 0"
+        v-if="store.transitions.length === 0"
         :class="['text-sm', 'opacity-70']"
       >
-        No capabilities announced.
+        No registry transitions recorded.
       </div>
-      <div v-else :class="['grid', 'gap-2']">
+      <div v-else :class="['grid', 'gap-1']">
         <div
-          v-for="capability in store.capabilities"
-          :key="capability.key"
-          :class="['rounded-lg', 'border', 'border-neutral-300', 'bg-white/60', 'p-3', 'dark:border-neutral-800', 'dark:bg-neutral-950/60']"
+          v-for="(event, index) in store.transitions.slice().reverse().slice(0, 20)"
+          :key="`${event.at}-${index}`"
+          :class="['flex', 'items-center', 'gap-2', 'text-xs', 'font-mono']"
         >
-          <div :class="['flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2']">
-            <span :class="['font-mono', 'text-xs', 'sm:text-sm']">{{ capability.key }}</span>
-            <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', 'text-xs', ...chipClasses(capability.state === 'ready' ? 'emerald' : 'amber')]">
-              {{ capability.state }}
-            </span>
-          </div>
-          <div :class="['mt-2', 'text-xs', 'opacity-70']">
-            updated: {{ new Date(capability.updatedAt).toLocaleString() }}
-          </div>
-          <pre :class="['mt-2', 'overflow-auto', 'rounded-lg', 'bg-neutral-100', 'p-2', 'text-xs', 'dark:bg-neutral-900/70']">{{ JSON.stringify(capability.metadata ?? {}, null, 2) }}</pre>
+          <span :class="['opacity-50']">{{ new Date(event.at).toLocaleTimeString() }}</span>
+          <span>{{ event.address }}</span>
+          <span :class="['rounded-full', 'border', 'px-2', 'py-0.5', ...chipClasses(stateTheme(event.to))]">
+            {{ event.from }} → {{ event.to }}
+          </span>
+          <span v-if="event.reason" :class="['opacity-60']">{{ event.reason }}</span>
         </div>
       </div>
+    </Section>
+
+    <Section
+      title="Persisted Policy"
+      icon="i-solar:shield-user-bold-duotone"
+      inner-class="gap-2"
+    >
+      <div
+        v-if="!store.policy"
+        :class="['text-sm', 'opacity-70']"
+      >
+        No policy loaded.
+      </div>
+      <pre v-else :class="['mt-2', 'overflow-auto', 'rounded-lg', 'bg-neutral-100', 'p-2', 'text-xs', 'dark:bg-neutral-900/70']">{{ JSON.stringify(store.policy, null, 2) }}</pre>
     </Section>
   </div>
 </template>

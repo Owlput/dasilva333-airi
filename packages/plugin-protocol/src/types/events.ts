@@ -1,5 +1,7 @@
 import type { AssistantMessage, CommonContentPart, Message, ToolMessage, UserMessage } from '@xsai/shared-chat'
 
+import type { AnnounceV1 } from './manifest'
+
 import { defineEventa } from '@moeru/eventa'
 
 export interface DiscordGuildMember {
@@ -540,9 +542,52 @@ interface ErrorEvent {
 interface ModuleAnnounceEvent<C = undefined> {
   name: string
   identity: ModuleIdentity
+  /**
+   * @deprecated §9.2 — superseded by `manifest.sdkKeys`. Kept for the legacy
+   * relay peers that still announce with it; the plugin platform hub ignores
+   * it entirely (there is no event-level declaration or drop-filter).
+   */
   possibleEvents: Array<(keyof ProtocolEvents<C>)>
+  /**
+   * §9.2 step 2 — the contract-shaped announcement (§4.5 identity grammar,
+   * minus `entrypoints`). A peer that carries this field announces AS a
+   * plugin-platform bridge: the hub validates it, creates/claims the record
+   * by `id`, and gates its delivery by enablement (§7.1, §9.2). A peer that
+   * omits it is a plain transport peer — the platform records nothing for it.
+   */
+  manifest?: AnnounceV1
   configSchema?: ModuleConfigSchema
   dependencies?: ModuleDependency[]
+}
+
+interface PluginAnnounceOkEvent {
+  /**
+   * §4.2/§5.2 — declared SDK keys with no registered hook: recorded as
+   * unfulfilled, partial coverage is the plugin's choice, and the platform
+   * tells the peer what went unfulfilled.
+   */
+  unfulfilled: string[]
+}
+
+interface PluginAnnounceFailEvent {
+  /**
+   * §4.2/§4.5 — `invalid`: the announcement failed the manifest grammar
+   * (unknown `apiVersion` included; the reasons carry the distinction the UI
+   * reads). `late-join`: the announced `id` belongs to a live record; no
+   * record was created and the incumbent is unaffected.
+   */
+  status: 'invalid' | 'late-join'
+  reasons: string[]
+}
+
+interface PluginSdkFrameEvent {
+  /**
+   * The §5.1 hand-off seam: which declared SDK key the frame belongs to. The
+   * payload itself (`msg`) is SDK vocabulary — the platform routes it without
+   * interpretation (§3, §9.2).
+   */
+  key: string
+  msg: unknown
 }
 
 interface ModuleAnnouncedEvent {
@@ -854,6 +899,9 @@ export const error = defineEventa<ErrorEvent>('error')
 export const moduleAnnounce = defineEventa<ModuleAnnounceEvent>('module:announce')
 export const moduleAnnounced = defineEventa<ModuleAnnouncedEvent>('module:announced')
 export const moduleDeAnnounced = defineEventa<ModuleDeAnnouncedEvent>('module:de-announced')
+export const pluginAnnounceOk = defineEventa<PluginAnnounceOkEvent>('plugin:announce:ok')
+export const pluginAnnounceFail = defineEventa<PluginAnnounceFailEvent>('plugin:announce:fail')
+export const pluginSdkFrame = defineEventa<PluginSdkFrameEvent>('plugin:sdk')
 export const modulePrepared = defineEventa<ModulePreparedEvent>('module:prepared')
 export const moduleConfigurationNeeded = defineEventa<ModuleConfigurationNeededEvent>('module:configuration:needed')
 export const moduleStatus = defineEventa<ModuleStatusEvent>('module:status')
@@ -946,6 +994,22 @@ export interface ProtocolEvents<C = undefined> {
    * Broadcast to all peers when a module successfully announces.
    */
   'module:announced': ModuleAnnouncedEvent
+  /**
+   * §9.2 — the platform's announce verdict (host → peer): the declared keys
+   * that went unfulfilled, so partial coverage stays the plugin's own choice.
+   */
+  'plugin:announce:ok': PluginAnnounceOkEvent
+  /**
+   * §9.2 — the platform refused the announcement (grammar-invalid listing, or
+   * a late-join over a live record's id).
+   */
+  'plugin:announce:fail': PluginAnnounceFailEvent
+  /**
+   * §5.1/§9.2 — one opaque frame on a handed-off SDK session channel. Which
+   * declared `sdkKey` it belongs to is the hand-off seam; the payload is SDK
+   * vocabulary the platform never interprets.
+   */
+  'plugin:sdk': PluginSdkFrameEvent
   /**
    * Broadcast to all peers when a module is unregistered (disconnect, heartbeat expiry, error, etc).
    */

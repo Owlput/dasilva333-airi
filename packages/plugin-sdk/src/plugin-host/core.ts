@@ -1,1123 +1,583 @@
-import type {
-  ProtocolEvents,
-  ModuleConfigEnvelope as ProtocolModuleConfigEnvelope,
-  ModuleIdentity as ProtocolModuleIdentity,
-  ModulePhase as ProtocolModulePhase,
-  PluginIdentity as ProtocolPluginIdentity,
-} from '@proj-airi/plugin-protocol/types'
-import type { ActorRefFrom } from 'xstate'
+import type { ManifestV1 } from '@proj-airi/plugin-protocol/types'
 
-import type { definePlugin } from '../plugin'
-import type { createApis } from '../plugin/apis/client'
-import type { CapabilityDescriptor } from '../plugin/apis/protocol'
-import type { Plugin } from '../plugin/shared'
-import type { PluginTransport } from './transports'
+import type { Logger, PluginCategory, RegistryRecord, RegistryStateType } from './registry'
 
-import { isAbsolute, join } from 'node:path'
-import { cwd } from 'node:process'
+import { manifestV1Schema, PLUGIN_API_VERSION } from '@proj-airi/plugin-protocol/types'
+import { safeParse } from 'valibot'
 
-import { defineInvokeHandler } from '@moeru/eventa'
-import {
-  moduleAnnounce,
-  moduleAuthenticate,
-  moduleAuthenticated,
-  moduleCompatibilityRequest,
-  moduleCompatibilityResult,
-  moduleConfigurationConfigured,
-  moduleConfigurationNeeded,
-  modulePrepared,
-  moduleStatus,
-  registryModulesSync,
-} from '@proj-airi/plugin-protocol/types'
-import {
-  literal,
-  object,
-  optional,
-  string,
-} from 'valibot'
-import { createActor, createMachine } from 'xstate'
-
-import { createApis as createBoundApis } from '../plugin/apis/client'
-import { protocolCapabilitySnapshot, protocolCapabilityWait } from '../plugin/apis/protocol'
-import { protocolListProvidersEventName, protocolProviders } from '../plugin/apis/protocol/resources/providers'
-import { createPluginContext } from './runtimes/node'
+import { createHookStore } from './hooks'
+import { createPolicy } from './policy'
+import { createRegistry, FaultKind as Fault, noopLogger, RegistryState as State } from './registry'
 
 /**
- * Plugin Host lifecycle overview (transport-aware):
+ * §5 — Loading. The host accepts sources, SDK hooks, and a policy; discovery
+ * collects records and NEVER executes plugin code; loading respects the
+ * policy — the policy sits ahead of the bytes (§5.2). A loaded entrypoint is
+ * handed to every registered SDK hook its manifest declares; the core stores
+ * and routes, never interprets (§3).
  *
- * - The host loads a plugin entrypoint (local or remote).
- * - The host resolves a per-plugin transport (in-memory, worker, WebSocket, electron).
- * - The host creates an Eventa context bound to that transport.
- * - The host binds SDK APIs to the context and passes them into plugin.init.
- *
- * This design allows multiple plugins in one host without shared global channels.
- * Each plugin instance has its own context and transport, so local and remote
- * plugins share the same API surface while remaining isolated.
- */
-/**
- * One plugin could contribute multiple modules.
- *
- * For plugin itself, there are two ways to implement it, either local plugin, or remote plugin.
- * Since we have @moeru/eventa as underlying event transmission, we can drive everything in event.
- *
- * It's ok that local plugin doesn't implement the remote protocol to handle the remote plugin
- * RPC if doesn't wish for. Purely local UI manipulation or local resource registration is normal.
- *
- * In another word, we could implement the plugin in same eventa definition, while switching
- * between two different transport.
- *
- * For local plugin, local context for in-memory transport will be used.
- * For remote plugin, server-runtime for WebSocket based transport will be used.
- *
- *
- * The procedure looks like this (regardless to the underlying transport since we will implement
- * in both):
- *
- * 0.  Channel Gateway sits on top of all channels
- * 1.  Connect to control plane channel (from plugin-sdk, or any language implementation will impl)
- * 2.  Authenticate with module:authenticate
- * 3.  Negotiate protocol/api compatibility before lifecycle work starts:
- *     1. Plugin sends module:compatibility:request with:
- *        - plugin protocol version
- *        - plugin sdk api version
- *        - optional supported ranges for backward/forward compatibility
- *     2. Plugin Host replies module:compatibility:result with:
- *        - accepted version tuple (protocol + api)
- *        - compatibility mode (exact, downgraded, rejected)
- *        - deterministic reason if rejected
- *     3. If rejected, host MUST stop initialization for that plugin and emit module:status
- *        with incompatible-version details for Configurator visibility.
- * 4.  Plugin Host will send registry:modules:sync, this ensures the auto plugin / dependency discovery
- * 5.  Module will now announce itself to the entire system through module:announce
- * 6.  Module will now sync to Plugin Host that module now preparing, declaring its:
- *    1. Dependencies to other plugins / modules
- *    2. Initial Configuration (doesn't relate to capabilities)
- *       Note that for capabilities requires Database configuration, and perhaps Memory manipulation,
- *       plugin should orchestrate itself to contribute many capabilities / features, and the needed
- *       configurations and credentials should be requested and configured for each capabilities
- *       instead.
- * 7.  During this phase, if module failed to find the needed dependency, module:status will be emitted
- *     to allow the Plugin Host to surface errors or notice up to Configurator layer, to display the
- *     needed warning and status.
- *
- *     It's ok for module to stay online / connected to channels. In this phase, module:announce
- *     could happen multiple times. Module is ok to listen to the sync events and decide whether to enter
- *     the next phases if needed.
- * 8.  During this phase, if plugin successfully configured itself and calculated / computed the possible
- *     contributing capabilities / features, it will emit module:prepared.
- * 9.  During this phase, if module requires more configuration to fill and enable in order to go next
- *     phase, it's ok, it will emit module:configuration:needed.
- * 10. Module should now emit module:prepared.
- * 11. Module should now emit module:configuration:needed, for telling the shape to Configurator.
- *     In between, for user side / Configurator side:
- *       - module:configuration:validate:request (static check, zod/valibot or programmatic checks)
- *       - module:configuration:validate:status (with parent event id)
- *       - module:configuration:validate:response
- *       - module:configuration:plan:request (actually dry-run, ensures anything during runtime works)
- *       - module:configuration:plan:status (with parent event id)
- *       - module:configuration:plan:response
- *       - module:configuration:commit
- *       - module:configuration:commit:status (with parent event id)
- * 12. Module previously configured will get validate, plan, and commit automatically, if failed, status
- *     will surface to the Configurator side for further noticing to user.
- * 13. Module should now emit module:configuration:configured.
- * 14. Module should now be able to calculate / compute possible capabilities / features to be able to
- *     contribute to the system / Plugin Host, once calculated, module:contribute:capability:offer will
- *     be emitted in (length of) capabilities times.
- *
- *     This means for 1 module that offers 5 capabilities, 5 * module:contribute:capability:offer will
- *     be emitted.
- * 15. Next, module will now enter the capability / feature fill-in phase, during this phase, it's ok
- *     to say that the plugin is running but nothing gets contributed if none of them were configured.
- *
- *     For any capabilities without further configuration and fill-in from Configurator and User side,
- *     it can be automatically activated now (which is next phase for module:contribute:capability:*
- *     events), module:contribute:capability:configuration:configured,
- *     module:contribute:capability:activated will be emitted.
- *
- *     If further configuration and actions needed, module:contribute:capability:configuration:needed
- *     will be emitted.
- *
- *     To configure the capabilities in sequence and correct order,
- *       - module:contribute:capability:configuration:validate:request (static check, zod/valibot or programmatic checks)
- *       - module:contribute:capability:configuration:validate:status (with parent event id)
- *       - module:contribute:capability:configuration:validate:response
- *       - module:contribute:capability:configuration:plan:request (actually dry-run, ensures anything during runtime works)
- *       - module:contribute:capability:configuration:plan:status (with parent event id)
- *       - module:contribute:capability:configuration:plan:response
- *       - module:contribute:capability:configuration:commit
- *       - module:contribute:capability:configuration:commit:status (with parent event id)
- *    similar to module:configuration are accepted.
- *
- * 16. No matter what happens, the module:status should emit with ready status now.
- * 17. Any time the module need to re-calculate / re-compute, or wish to be re-configured, it's ok to
- *     emit module:status:change with needed phase to update, if need to rollback to announced phase,
- *     Plugin Host should treat the Module to be un-prepared status, the needed procedure will be called.
+ * Platform-agnostic core: no `node:` imports (§5.5). Byte handles come from
+ * the sources; import mechanics are the source's decision (§5.1).
  */
 
-type PluginLifecycleEvent
-  = | { type: 'SESSION_LOADED' }
-    | { type: 'START_AUTHENTICATION' }
-    | { type: 'AUTHENTICATED' }
-    | { type: 'ANNOUNCED' }
-    | { type: 'START_PREPARING' }
-    | { type: 'WAITING_DEPENDENCIES' }
-    | { type: 'PREPARED' }
-    | { type: 'CONFIGURATION_NEEDED' }
-    | { type: 'CONFIGURED' }
-    | { type: 'READY' }
-    | { type: 'SESSION_FAILED' }
-    | { type: 'REANNOUNCE' }
-    | { type: 'STOP' }
-
-const pluginLifecycleMachine = createMachine({
-  id: 'plugin-lifecycle',
-  initial: 'loading',
-  states: {
-    'loading': {
-      on: {
-        SESSION_LOADED: 'loaded',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'loaded': {
-      on: {
-        START_AUTHENTICATION: 'authenticating',
-        STOP: 'stopped',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'authenticating': {
-      on: {
-        AUTHENTICATED: 'authenticated',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'authenticated': {
-      on: {
-        ANNOUNCED: 'announced',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'announced': {
-      on: {
-        START_PREPARING: 'preparing',
-        CONFIGURATION_NEEDED: 'configuration-needed',
-        STOP: 'stopped',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'preparing': {
-      on: {
-        WAITING_DEPENDENCIES: 'waiting-deps',
-        PREPARED: 'prepared',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'waiting-deps': {
-      on: {
-        PREPARED: 'prepared',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'prepared': {
-      on: {
-        CONFIGURATION_NEEDED: 'configuration-needed',
-        CONFIGURED: 'configured',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'configuration-needed': {
-      on: {
-        CONFIGURED: 'configured',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'configured': {
-      on: {
-        READY: 'ready',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'ready': {
-      on: {
-        REANNOUNCE: 'announced',
-        CONFIGURATION_NEEDED: 'configuration-needed',
-        STOP: 'stopped',
-        SESSION_FAILED: 'failed',
-      },
-    },
-    'failed': {
-      on: {
-        STOP: 'stopped',
-      },
-    },
-    'stopped': {
-      type: 'final',
-    },
-  },
-})
-
-const lifecycleTransitionEvents: Record<PluginSessionPhase, Partial<Record<PluginSessionPhase, PluginLifecycleEvent['type']>>> = {
-  'loading': { loaded: 'SESSION_LOADED', failed: 'SESSION_FAILED' },
-  'loaded': { authenticating: 'START_AUTHENTICATION', stopped: 'STOP', failed: 'SESSION_FAILED' },
-  'authenticating': { authenticated: 'AUTHENTICATED', failed: 'SESSION_FAILED' },
-  'authenticated': { announced: 'ANNOUNCED', failed: 'SESSION_FAILED' },
-  'announced': { 'preparing': 'START_PREPARING', 'configuration-needed': 'CONFIGURATION_NEEDED', 'failed': 'SESSION_FAILED', 'stopped': 'STOP' },
-  'preparing': { 'waiting-deps': 'WAITING_DEPENDENCIES', 'prepared': 'PREPARED', 'failed': 'SESSION_FAILED' },
-  'waiting-deps': { prepared: 'PREPARED', failed: 'SESSION_FAILED' },
-  'prepared': { 'configuration-needed': 'CONFIGURATION_NEEDED', 'configured': 'CONFIGURED', 'failed': 'SESSION_FAILED' },
-  'configuration-needed': { configured: 'CONFIGURED', failed: 'SESSION_FAILED' },
-  'configured': { ready: 'READY', failed: 'SESSION_FAILED' },
-  'ready': { 'announced': 'REANNOUNCE', 'configuration-needed': 'CONFIGURATION_NEEDED', 'failed': 'SESSION_FAILED', 'stopped': 'STOP' },
-  'failed': { stopped: 'STOP' },
-  'stopped': {},
+export interface DiscoveredRaw {
+  /** Source path of the manifest file, or null where none exists (bridges). */
+  path: string | null
+  /** Raw manifest data — validation happens in the host, not the source. */
+  manifest: unknown
+  /** §5.1 byte handle: invoked only when policy permits; `{ fresh }` busts caches (§8.3). */
+  byteHandle?: ((options?: { fresh?: boolean }) => Promise<unknown>) | null
 }
 
-function assertTransition(session: PluginHostSession, to: PluginSessionPhase) {
-  const eventType = lifecycleTransitionEvents[session.phase][to]
-  if (!eventType) {
-    throw new Error(`Invalid plugin lifecycle transition: ${session.phase} -> ${to} for module ${session.identity.id}`)
-  }
-
-  const event: PluginLifecycleEvent = { type: eventType }
-  const snapshot = session.lifecycle.getSnapshot()
-  if (!snapshot.can(event)) {
-    throw new Error(`Invalid plugin lifecycle transition: ${session.phase} -> ${to} for module ${session.identity.id}`)
-  }
-
-  session.lifecycle.send(event)
-  session.phase = session.lifecycle.getSnapshot().value as PluginSessionPhase
-}
-
-function markFailedTransition(session: PluginHostSession) {
-  const event: PluginLifecycleEvent = { type: 'SESSION_FAILED' }
-  const snapshot = session.lifecycle.getSnapshot()
-  if (snapshot.can(event)) {
-    session.lifecycle.send(event)
-    session.phase = session.lifecycle.getSnapshot().value as PluginSessionPhase
-    return
-  }
-
-  if (session.phase !== 'failed') {
-    session.phase = 'failed'
-  }
-}
-
-function isPluginDefinition(value: unknown): value is ReturnType<typeof definePlugin> {
-  return typeof value === 'object'
-    && value !== null
-    && 'setup' in value
-    && typeof (value as { setup?: unknown }).setup === 'function'
-}
-
-async function coercePluginFromModule(moduleValue: unknown): Promise<Plugin> {
-  if (isPluginDefinition(moduleValue)) {
-    return await moduleValue.setup()
-  }
-
-  if (typeof moduleValue === 'object' && moduleValue !== null) {
-    if ('default' in moduleValue && isPluginDefinition((moduleValue as { default?: unknown }).default)) {
-      return await (moduleValue as { default: ReturnType<typeof definePlugin> }).default.setup()
-    }
-
-    if ('default' in moduleValue && typeof (moduleValue as { default?: unknown }).default === 'object') {
-      const defaultPlugin = (moduleValue as { default: Plugin }).default
-      if (typeof defaultPlugin.init === 'function' || typeof defaultPlugin.setupModules === 'function') {
-        return defaultPlugin
-      }
-    }
-
-    const plugin = moduleValue as Plugin
-    if (typeof plugin.init === 'function' || typeof plugin.setupModules === 'function') {
-      return plugin
-    }
-  }
-
-  throw new Error('Failed to resolve plugin module. The entrypoint must export either definePlugin(...) or Plugin hooks.')
-}
-
-function createModuleIdentity(name: string, index: number): ModuleIdentity {
-  const sanitizedName = name.trim() || 'plugin'
-
-  return {
-    id: `${sanitizedName}-${index}`,
-    kind: 'plugin',
-    plugin: {
-      id: sanitizedName,
-    },
-  }
-}
-
-// TODO: Maybe support more complex version formats.
-function normalizeVersionList(versions: string[]) {
-  return [...new Set(versions.map(version => version.trim()).filter(Boolean))]
-}
-
-function resolveSupportedVersions(preferredVersion: string, supportedVersions?: string[]) {
-  return normalizeVersionList([preferredVersion, ...(supportedVersions ?? [])])
-}
-
-function resolveNegotiatedVersion(preferredVersion: string, hostSupportedVersions: string[], peerSupportedVersions?: string[]) {
-  const normalizedPreferredVersion = preferredVersion.trim()
-  const normalizedHostSupportedVersions = normalizeVersionList(hostSupportedVersions)
-  const normalizedPeerSupportedVersions = peerSupportedVersions && peerSupportedVersions.length > 0
-    ? normalizeVersionList(peerSupportedVersions)
-    : undefined
-
-  if (!normalizedPeerSupportedVersions?.length) {
-    if (normalizedHostSupportedVersions.includes(normalizedPreferredVersion)) {
-      return {
-        acceptedVersion: normalizedPreferredVersion,
-        exact: true,
-      }
-    }
-
-    return {
-      exact: false,
-      reason: `Host does not support preferred version "${normalizedPreferredVersion}".`,
-    }
-  }
-
-  if (normalizedPeerSupportedVersions.includes(normalizedPreferredVersion)
-    && normalizedHostSupportedVersions.includes(normalizedPreferredVersion)) {
-    return {
-      acceptedVersion: normalizedPreferredVersion,
-      exact: true,
-    }
-  }
-
-  for (const version of normalizedHostSupportedVersions) {
-    if (normalizedPeerSupportedVersions.includes(version)) {
-      return {
-        acceptedVersion: version,
-        exact: false,
-      }
-    }
-  }
-
-  return {
-    exact: false,
-    reason: `No overlapping supported versions. host=[${normalizedHostSupportedVersions.join(', ')}]; peer=[${normalizedPeerSupportedVersions.join(', ')}].`,
-  }
-}
-
-export type PluginRuntime = 'electron' | 'node' | 'web'
-
-export type ModulePhase = ProtocolModulePhase
-
-export type PluginSessionPhase
-  = | 'loading'
-    | 'loaded'
-    | 'authenticating'
-    | 'authenticated'
-    | 'waiting-deps'
-    | ModulePhase
-    | 'stopped'
-
-export type PluginIdentity = ProtocolPluginIdentity
-
-export type ModuleIdentity = ProtocolModuleIdentity
-
-export type ModuleConfigEnvelope<C = Record<string, unknown>> = ProtocolModuleConfigEnvelope<C>
-
-export type ModuleCompatibilityRequest = ProtocolEvents['module:compatibility:request']
-
-export type ModuleCompatibilityResult = ProtocolEvents['module:compatibility:result']
-
-export interface ManifestV1 {
-  apiVersion: 'v1'
-  kind: 'manifest.plugin.airi.moeru.ai'
-  name: string
-  entrypoints: {
-    default?: string
-    electron?: string
-    node?: string
-    web?: string
-  }
-}
-
-export const manifestV1Schema = object({
-  apiVersion: literal('v1'),
-  kind: literal('manifest.plugin.airi.moeru.ai'),
-  name: string(),
-  entrypoints: object({
-    default: optional(string()),
-    electron: optional(string()),
-    node: optional(string()),
-    web: optional(string()),
-  }),
-})
-
-export interface PluginLoadOptions {
-  cwd?: string
-  runtime?: PluginRuntime
-}
-
-export interface PluginHostOptions {
-  runtime?: PluginRuntime
-  transport?: PluginTransport
-  protocolVersion?: string
-  apiVersion?: string
-  supportedProtocolVersions?: string[]
-  supportedApiVersions?: string[]
-}
-
-export interface PluginStartOptions {
-  cwd?: string
-  runtime?: PluginRuntime
-  requireConfiguration?: boolean
-  compatibility?: Omit<ModuleCompatibilityRequest, 'protocolVersion' | 'apiVersion'>
-  requiredCapabilities?: string[]
-  capabilityWaitTimeoutMs?: number
-}
-
-export interface PluginHostSession {
-  manifest: ManifestV1
-  plugin: Plugin
+export interface PluginSource {
   id: string
-  index: number
-  cwd: string
-  identity: ModuleIdentity
-  phase: PluginSessionPhase
-  lifecycle: ActorRefFrom<typeof pluginLifecycleMachine>
-  transport: PluginTransport
-  runtime: PluginRuntime
-  channels: {
-    host: ReturnType<typeof createPluginContext>
+  category: PluginCategory
+  discover: () => Promise<DiscoveredRaw[]>
+  /** §7.2 — disappearance probe, called by the host (not by discovery). */
+  probe?: (record: RegistryRecord) => Promise<boolean>
+}
+
+export interface LoadResult {
+  address: string
+  namespace: unknown
+  alreadyLoaded?: boolean
+}
+
+export interface CreateHostOptions {
+  registry?: ReturnType<typeof createRegistry>
+  policy?: ReturnType<typeof createPolicy>
+  hooks?: ReturnType<typeof createHookStore>
+  log?: Logger
+  /**
+   * §5.2 / §7.5 — the platform's byte-acquisition guard around the record's
+   * byte handle. Exceeding it faults the record (distinct from an SDK-declared
+   * hook guard, which is per-SDK status only).
+   */
+  byteTimeoutMs?: number
+}
+
+export function createPluginHost({
+  registry = createRegistry(),
+  policy = createPolicy(),
+  hooks = createHookStore({ registry }),
+  log = noopLogger,
+  byteTimeoutMs = 0,
+}: CreateHostOptions = {}) {
+  const sources: PluginSource[] = []
+  // recordKey -> namespace. §7.2: re-enable of the SAME record re-hands the
+  // SAME cached namespace (§8.3 hot reload, §7.2 re-enable). Keyed by record,
+  // not by id/name — names repeat and addresses can collide (§4.5).
+  const cachedNamespaces = new Map<string, unknown>()
+  const invalidatedRecords = new Set<string>()
+
+  function addSource(source: PluginSource): PluginSource {
+    if (typeof source?.discover !== 'function') {
+      throw new TypeError('A source must implement discover()')
+    }
+    sources.push(source)
+    return source
   }
-  apis: ReturnType<typeof createApis>
+
+  /**
+   * §5.3 — discovery collects records from ALL sources; the scan is
+   * re-requestable and on-demand. Manifests only: no entry byte is imported
+   * here (§5.2, §6 declaration law — discovery never executes plugin code).
+   */
+  async function discover(): Promise<Array<RegistryRecord>> {
+    const collected: Array<{ source: PluginSource, raw: DiscoveredRaw }> = []
+    for (const source of sources) {
+      const rawRecords = await source.discover()
+      for (const raw of rawRecords) {
+        collected.push({ source, raw })
+      }
+    }
+    for (const { source, raw } of collected) {
+      registerRecord(source, raw)
+    }
+    markAddressCollisions()
+    return registry.view()
+  }
+
+  function registerRecord(source: PluginSource, raw: DiscoveredRaw): RegistryRecord {
+    const validation = validateManifestGrammar(raw.manifest)
+    const manifest = raw.manifest as Record<string, unknown> | null
+    const id = typeof manifest?.id === 'string' && manifest.id.length > 0 ? manifest.id : null
+    const name = typeof manifest?.name === 'string' && manifest.name.length > 0
+      ? manifest.name
+      : (raw.path ?? '(unreadable)')
+    const address = id ?? raw.path ?? `${source.id}:${name}`
+    const recordKey = `${source.id}:${raw.path ?? address}`
+
+    const existing = registry.get(recordKey)
+    if (existing) {
+      if (existing.faultKind !== Fault.Terminal) {
+        // Rescan of an unchanged record: refresh the manifest and validation
+        // (a fixed grammar lifts `invalid` on the next pass, §4.5), keep the
+        // state otherwise. Identity is re-derived: re-iding a colliding
+        // manifest is exactly how the user fixes §4.5, and it must clear.
+        const repaired = existing.state === State.Invalid
+          && !invalidatedRecords.has(recordKey)
+          && validation.status === 'ok'
+        existing.address = address
+        existing.manifest = (raw.manifest as ManifestV1 | null) ?? existing.manifest
+        existing.validation = validation
+        existing.byteHandle = raw.byteHandle ?? existing.byteHandle
+        if (repaired) {
+          applyInitialState(existing, validation)
+        }
+        return existing
+      }
+      // §7.2 — a record discarded by terminal removal fault is GONE; its path
+      // may even be identical (the folder came back). This is a FRESH
+      // discovery with category defaults.
+      registry.remove(recordKey)
+    }
+
+    const record = registry.add({
+      recordKey,
+      address,
+      name,
+      category: source.category,
+      sourceId: source.id,
+      path: raw.path ?? null,
+      manifest: (raw.manifest as ManifestV1 | null) ?? null,
+      byteHandle: raw.byteHandle ?? null,
+      validation,
+      state: State.Discovered,
+      faultKind: null,
+      sdkStatuses: {},
+      updatedAt: Date.now(),
+    })
+    // §4.5 — the `known` stamp happens after collision detection
+    // (markAddressCollisions): a quarantined address gets NO policy entry at
+    // all, not even the seen-before marker.
+    applyInitialState(record, validation)
+    return record
+  }
+
+  function applyInitialState(record: RegistryRecord, validation: { status: 'ok' | 'invalid', reasons: string[] }): void {
+    if (validation.status === 'invalid') {
+      // §4.2 — grammar failure of any kind (unknown `apiVersion` included —
+      // `incompatible` is not a state) is listed as `invalid`, never dropped,
+      // never loadable, regardless of enablement.
+      registry.setState(record.recordKey, State.Invalid, validation.reasons.join('; '))
+      return
+    }
+    // §7.1 — the category default (or persisted enablement) decides
+    // enabled vs disabled at discovery; loading still waits for policy + ask.
+    registry.setState(
+      record.recordKey,
+      policy.isAllowed(record.address, record.category) ? State.Enabled : State.Disabled,
+      'policy applied',
+    )
+  }
+
+  /**
+   * §4.5 — address collisions: two records resolving to the same address are
+   * both `invalid`, listed and nowhere else; the condition clears only when
+   * the user fixes the sources and rescans, never automatically.
+   */
+  function markAddressCollisions(): void {
+    const grouped = new Map<string, Array<RegistryRecord>>()
+    for (const record of registry.view()) {
+      const group = grouped.get(record.address) ?? []
+      group.push(record)
+      grouped.set(record.address, group)
+    }
+    for (const [address, group] of grouped) {
+      if (group.length < 2) {
+        // §7.1 seen-before marker: stamped only for addresses that are not
+        // quarantined by this scan (§4.5 — a collision lives nowhere else).
+        void policy.noteKnown(address)
+        continue
+      }
+      for (const record of group) {
+        invalidatedRecords.add(record.recordKey)
+        registry.setState(
+          record.recordKey,
+          State.Invalid,
+          `address collision: ${group.length} records resolve to "${address}" (§4.5)`,
+        )
+      }
+    }
+    // Collisions that the user resolved (one record removed or re-ided) are
+    // recomputed away by the pass above; re-validate the survivors.
+    for (const [, group] of grouped) {
+      if (group.length === 1) {
+        const record = group[0]!
+        if (record.state === State.Invalid && invalidatedRecords.has(record.recordKey)) {
+          invalidatedRecords.delete(record.recordKey)
+          applyInitialState(record, record.validation)
+        }
+      }
+    }
+  }
+
+  function findRecord(address: string): RegistryRecord | undefined {
+    // §4.5: distinct records stay distinctly addressable; an ambiguous
+    // (collided) address resolves to the collision-invalid records, and every
+    // load/hand-off path refuses `invalid` regardless.
+    return registry.recordsAtAddress(address)[0]
+  }
+
+  /**
+   * §5.2 + §7.4 — policy-gated load with the developer override. The override
+   * bypasses enablement only; invalid records — grammar failures and address
+   * collisions — are never loadable. Boot-time and automatic loading never
+   * bypass the enablement list.
+   */
+  async function load(address: string, { override = false, fresh = false, reason = null }: { override?: boolean, fresh?: boolean, reason?: string | null } = {}): Promise<LoadResult> {
+    const entry = findRecord(address)
+    if (!entry) {
+      throw new Error(`No discovered record at address "${address}"`)
+    }
+    if (entry.state === State.Invalid) {
+      // §4.2 / §4.5 / §7.4 — bytes never load, the Load override never
+      // bypasses invalidity.
+      throw new Error(`Record "${address}" is invalid (${entry.validation.reasons.join('; ') || entry.state}); bytes never load (§4.2)`)
+    }
+    if (sdkKeysOf(entry).some(key => hooks.isCollided(key))) {
+      // §5.2 — a colliding hook key disables declaring plugins with NO
+      // partial hand-off; loading bytes would be pointless.
+      throw new Error(`Wiring fault: duplicate SDK-hook key for "${address}"; no partial hand-off (§5.2)`)
+    }
+    if (entry.state === State.Loaded && cachedNamespaces.has(entry.recordKey)) {
+      return { address, namespace: cachedNamespaces.get(entry.recordKey), alreadyLoaded: true }
+    }
+    if (entry.category === 'bridge') {
+      throw new Error(`Bridge records hand off at session establishment, not module load (§5.4). Use the hub path for "${address}".`)
+    }
+    if (!override && !policy.isAllowed(address, entry.category)) {
+      // §5.2 — the policy sits ahead of the bytes. Disabled: never load.
+      throw new Error(`Plugin "${address}" is disabled; bytes not loaded (§7.1). Load override is the only bypass (§7.4).`)
+    }
+
+    try {
+      // §2 goal 1 / §5.2 — error containment: the byte handle is guarded and
+      // timed; a hanging acquisition faults THIS record (§7.5), never the host.
+      const handle = entry.byteHandle
+      if (!handle) {
+        throw new TypeError(`record "${address}" carries no byte handle (§5.1)`)
+      }
+      const namespace = await withTimeout(handle({ fresh }), byteTimeoutMs, `byte acquisition timed out after ${byteTimeoutMs}ms (§5.2)`)
+      cachedNamespaces.set(entry.recordKey, namespace)
+
+      // §5.2 — hand-off to EVERY registered hook the manifest declares.
+      // Order not guaranteed; partial coverage is the plugin's choice.
+      for (const key of sdkKeysOf(entry)) {
+        await hooks.handoff({ key, record: entry, payload: namespace, category: 'in-process', reason })
+      }
+
+      registry.setState(entry.recordKey, State.Loaded, 'entrypoint handed off')
+      return { address, namespace }
+    }
+    catch (error) {
+      // §7.5 — crash / byte-acquisition timeout => faulted (runtime). Persisted
+      // enablement untouched; no automatic crash-loop retry.
+      registry.setState(entry.recordKey, State.Faulted, { faultKind: Fault.Runtime, detail: String((error as Error)?.message ?? error) })
+      throw error
+    }
+  }
+
+  /**
+   * §5.4 — "a demand-loaded plugin with no surface asking for it does not
+   * run": ensureLoaded is the ask; it never bypasses enablement.
+   */
+  async function ensureLoaded(address: string): Promise<unknown | null> {
+    const entry = findRecord(address)
+    if (!entry || entry.state === State.Invalid) {
+      return null
+    }
+    if (entry.state === State.Faulted && !cachedNamespaces.has(entry.recordKey)) {
+      // §5.6 / §7.5 — faulted retries only on explicit ask, never automatically.
+      return null
+    }
+    if (!policy.isAllowed(address, entry.category)) {
+      return null
+    }
+    if (entry.state === State.Loaded && cachedNamespaces.has(entry.recordKey)) {
+      return cachedNamespaces.get(entry.recordKey)
+    }
+    return (await load(address)).namespace
+  }
+
+  /**
+   * §5.4 — by default NO plugin module bytes load at boot; only enabled +
+   * boot opt-in in-process plugins. Manifests are discovery data and may
+   * fetch; the guarantee is user awareness and control, not prohibition.
+   */
+  async function boot(): Promise<string[]> {
+    const loadedAtBoot: string[] = []
+    for (const entry of registry.view()) {
+      if (entry.category === 'bridge' || entry.state === State.Invalid) {
+        continue // bridges have no module bytes to boot-load (§5.4)
+      }
+      if (policy.wantsBootLoad(entry.address, entry.category)) {
+        try {
+          await load(entry.address)
+          loadedAtBoot.push(entry.address)
+        }
+        catch (error) {
+          log.warn('boot load failed', { address: entry.address, error: String((error as Error)?.message ?? error) })
+        }
+      }
+    }
+    return loadedAtBoot
+  }
+
+  /**
+   * §7.2 — live toggle. Enabling a record that was loaded before re-hands the
+   * SAME cached module namespace to the declared hooks, addressed by record
+   * identity (§4.5). Colliding or invalid addresses cannot be enabled at all
+   * (§4.5 — "neither may be enabled until the user fixes the collision").
+   */
+  async function enable(address: string): Promise<void> {
+    const records = registry.recordsAtAddress(address)
+    if (records.length > 1) {
+      throw new Error(`"${address}" is an address collision; neither record may be enabled until it is resolved (§4.5)`)
+    }
+    const entry = records[0]
+    if (!entry) {
+      // Enablement is an address-scoped permission that may be granted before
+      // a record exists — e.g. an enabled bridge is handed off at connect (§6).
+      // Persist the permission; discovery will apply it.
+      await policy.setEnabled(address, true)
+      return
+    }
+    if (entry.state === State.Invalid) {
+      throw new Error(`"${address}" is invalid; an invalid record is not enable-able (§4.2, §4.5)`)
+    }
+    await policy.setEnabled(address, true)
+    if (entry.category === 'bridge') {
+      return // bridge hand-off is the hub's path (§9.2 step 3)
+    }
+    registry.setState(entry.recordKey, State.Enabled, 'user enabled')
+    if (cachedNamespaces.has(entry.recordKey)) {
+      // Re-enable re-hands the same cached namespace (no fresh import).
+      const namespace = cachedNamespaces.get(entry.recordKey)
+      for (const key of sdkKeysOf(entry)) {
+        await hooks.handoff({ key, record: registry.get(entry.recordKey)!, payload: namespace, category: 'in-process', reason: 're-enable' })
+      }
+      registry.setState(entry.recordKey, State.Loaded, 're-handed cached namespace')
+    }
+  }
+
+  async function disable(address: string): Promise<void> {
+    const entry = findRecord(address)
+    if (!entry) {
+      throw new Error(`Cannot disable undiscovered record "${address}"`)
+    }
+    await policy.setEnabled(address, false)
+    if (entry.category === 'bridge') {
+      // The hub owns bridge disable semantics (§7.2: delivery cut is external
+      // and the socket may stay open). Platform dispatches to it — hub pass.
+      return
+    }
+    if (entry.state === State.Loaded || entry.state === State.HandedOff) {
+      // §7.2 — the host notifies the declared SDKs; resident code cannot be
+      // cut externally and no inertness is promised (namespace stays cached).
+      await hooks.notifyDisable({ record: entry, category: 'in-process', reason: 'user-disabled' })
+    }
+    if (entry.state !== State.Invalid) {
+      registry.setState(entry.recordKey, State.Disabled, 'user disabled')
+    }
+  }
+
+  /**
+   * §8.3 — developer-tools session reload. The platform only re-runs ITS
+   * half of the contract: disable notification with reason `reload`, then
+   * hand-off. Refresh semantics are plugin/SDK-defined — the hooks see reason
+   * 'reload' on both notifications and may keep warm state, exactly as they
+   * own the vocabulary. Default mode is HOT: the same cached namespace is
+   * re-handed, no byte re-acquisition. `{ reimport: true }` asks the source
+   * to re-acquire bytes with the module cache busted, so the entry
+   * re-executes. Reload never mutates enablement and applies only to a live
+   * session.
+   */
+  async function reload(address: string, { reimport = false }: { reimport?: boolean } = {}): Promise<{ address: string, namespace: unknown, mode: 'hot' | 'reimport' }> {
+    const entry = findRecord(address)
+    if (!entry) {
+      throw new Error(`No discovered record at address "${address}"`)
+    }
+    if (entry.category === 'bridge') {
+      throw new Error(`"${address}" is a bridge: its reload is the reconnect — the connection is its own ask (§6, §8.3)`)
+    }
+    if (entry.state !== State.Loaded && entry.state !== State.HandedOff) {
+      throw new Error(`Reload applies to a live session; "${address}" is ${entry.state} (§8.3)`)
+    }
+
+    await hooks.notifyDisable({ record: entry, category: 'in-process', reason: 'reload' })
+    registry.setState(entry.recordKey, State.Enabled, reimport ? 'reload: re-acquiring bytes' : 'reload: hot refresh')
+
+    if (!reimport && cachedNamespaces.has(entry.recordKey)) {
+      const namespace = cachedNamespaces.get(entry.recordKey)
+      for (const key of sdkKeysOf(entry)) {
+        await hooks.handoff({ key, record: registry.get(entry.recordKey)!, payload: namespace, category: 'in-process', reason: 'reload' })
+      }
+      registry.setState(entry.recordKey, State.Loaded, 'reload: re-handed cached namespace')
+      return { address, namespace, mode: 'hot' }
+    }
+
+    // Reimport can fail: the record then faults per §7.5 and the previously
+    // live session is gone (§8.3 — destructive by design). The teardown rides
+    // the contract's own machinery: `reload-failed` carries no pinned
+    // semantics, so it behaves as a plain disable (§7.2) and every declared
+    // SDK releases its session.
+    cachedNamespaces.delete(entry.recordKey)
+    try {
+      const result = await load(address, { override: true, fresh: true, reason: 'reload' })
+      return { address, namespace: result.namespace, mode: 'reimport' }
+    }
+    catch (error) {
+      await hooks.notifyDisable({ record: registry.get(entry.recordKey) ?? entry, category: 'in-process', reason: 'reload-failed' })
+      throw error
+    }
+  }
+
+  /**
+   * §5.2 — duplicate SDK-hook key: every plugin declaring the colliding key is
+   * disabled with no partial hand-off. This is runtime wiring, so persisted
+   * enablement is NOT mutated; it clears when the wiring is fixed. Disable
+   * notifications still reach ALL hooks under the colliding key (§5.2).
+   */
+  async function applyWiringFault(key: string): Promise<void> {
+    for (const entry of registry.view()) {
+      if (!sdkKeysOf(entry).includes(key)) {
+        continue
+      }
+      if (entry.state === State.Loaded || entry.state === State.HandedOff) {
+        await hooks.notifyDisable({ record: entry, category: entry.category === 'bridge' ? 'bridge' : 'in-process', reason: 'wiring-fault' })
+      }
+      registry.setState(entry.recordKey, State.Faulted, { faultKind: Fault.Wiring, detail: `duplicate SDK-hook key "${key}"` })
+    }
+  }
+
+  /**
+   * §7.5 — recovery is "fix the registration", not user re-enable: records
+   * fall back to their policy state; loading happens on the next explicit ask.
+   */
+  function clearWiringFault(key: string): void {
+    for (const entry of registry.view()) {
+      if (entry.faultKind !== Fault.Wiring || !sdkKeysOf(entry).includes(key)) {
+        continue
+      }
+      const state: RegistryStateType = policy.isAllowed(entry.address, entry.category) ? State.Enabled : State.Disabled
+      registry.setState(entry.recordKey, state, 'wiring fixed')
+    }
+  }
+
+  /**
+   * §7.2 — if a running plugin's source disappears: terminal fault, dispose
+   * the session, notify the declared SDKs, inform the user (the registry
+   * event is the user-facing signal); no restart restores it and the
+   * persisted entry is DISCARDED (the one documented non-user removal).
+   */
+  async function checkSources(): Promise<string[]> {
+    const removed: string[] = []
+    for (const source of sources) {
+      if (typeof source.probe !== 'function') {
+        continue
+      }
+      for (const entry of registry.view()) {
+        if (entry.sourceId !== source.id || entry.faultKind === Fault.Terminal) {
+          continue
+        }
+        const alive = await source.probe(entry)
+        if (alive) {
+          continue
+        }
+        if (entry.state === State.Loaded || entry.state === State.HandedOff) {
+          await hooks.notifyDisable({ record: entry, category: 'in-process', reason: 'source-removed' })
+        }
+        // Fresh discovery on reappearance must import fresh bytes, not a
+        // cached namespace (§7.2: no action can restore the previous state).
+        cachedNamespaces.delete(entry.recordKey)
+        registry.setState(entry.recordKey, State.Faulted, { faultKind: Fault.Terminal, detail: 'plugin source disappeared' })
+        await policy.forget(entry.address)
+        removed.push(entry.address)
+      }
+    }
+    return removed
+  }
+
+  function cachedNamespace(address: string): unknown | undefined {
+    const entry = findRecord(address)
+    return entry ? cachedNamespaces.get(entry.recordKey) : undefined
+  }
+
+  return {
+    addSource,
+    discover,
+    load,
+    reload,
+    ensureLoaded,
+    boot,
+    enable,
+    disable,
+    applyWiringFault,
+    clearWiringFault,
+    checkSources,
+    cachedNamespace,
+    findRecord,
+    registry,
+    policy,
+    hooks,
+  }
+}
+
+export type PluginHost = ReturnType<typeof createPluginHost>
+
+/** §4.1: the declared SDK keys of a record — empty when the manifest is unreadable. */
+export function sdkKeysOf(record: RegistryRecord | null | undefined): string[] {
+  const keys = record?.manifest ? (record.manifest as { sdkKeys?: unknown }).sdkKeys : undefined
+  return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : []
+}
+
+export { createHookStore } from './hooks'
+export type { DisableInfo, HandoffInfo, SdkHook } from './hooks'
+export { createPolicy } from './policy'
+export type { CreatePolicyOptions, PolicyState, PolicyStore } from './policy'
+export { createRegistry, FaultKind, RegistryState, SdkStatus } from './registry'
+export type { CreateRegistryOptions, FaultKindType, Logger, PluginCategory, RegistryEvent, RegistryRecord, RegistrySdkStatusEvent, RegistryStateType, RegistryTransitionEvent, SdkStatusType } from './registry'
+
+export interface GrammarValidation {
+  status: 'ok' | 'invalid'
+  reasons: string[]
 }
 
 /**
- * In-memory Plugin Host MVP.
- *
- * Procedure placement:
- * - `load(...)` covers step 0 and step 1 preparation:
- *   - create channel gateway/context
- *   - prepare per-plugin isolated runtime resources
- *   - load plugin module from manifest entrypoint
- * - `init(...)` covers protocol/lifecycle step 2 onwards:
- *   - authentication
- *   - compatibility negotiation
- *   - registry sync + announce/prepare/configure/ready flow
- *
- * The design intentionally keeps `load` and `init` separate so callers can:
- * - inspect/patch session state before booting,
- * - batch-load many plugins first, then initialize deterministically.
+ * §4.1 / §4.2 — the canonical grammar check. Unknown `apiVersion` is a
+ * grammar failure like any other: `incompatible` is not a platform state,
+ * only the reason differs and the UI distinguishes it from the record's own
+ * content (§4.2).
  */
-export class PluginHost {
-  private readonly loader: FileSystemLoader
-  private readonly sessions = new Map<string, PluginHostSession>()
-  private readonly runtime: PluginRuntime
-  private readonly transport: PluginTransport
-  private readonly protocolVersion: string
-  private readonly apiVersion: string
-  private readonly supportedProtocolVersions: string[]
-  private readonly supportedApiVersions: string[]
-  private readonly capabilities = new Map<string, CapabilityDescriptor>()
-  private readonly capabilityWaiters = new Map<string, Set<(descriptor: CapabilityDescriptor) => void>>()
-  private providersListResolver: () => Promise<Array<{ name: string }>> | Array<{ name: string }> = () => []
-  private sessionCounter = 0
-
-  constructor(options: PluginHostOptions = {}) {
-    this.loader = new FileSystemLoader()
-    this.runtime = options.runtime ?? 'electron'
-    this.transport = options.transport ?? { kind: 'in-memory' }
-    this.protocolVersion = options.protocolVersion ?? 'v1'
-    this.apiVersion = options.apiVersion ?? 'v1'
-    this.supportedProtocolVersions = resolveSupportedVersions(this.protocolVersion, options.supportedProtocolVersions)
-    this.supportedApiVersions = resolveSupportedVersions(this.apiVersion, options.supportedApiVersions)
-    this.markCapabilityReady(protocolListProvidersEventName, { source: 'plugin-host' })
+export function validateManifestGrammar(data: unknown): GrammarValidation {
+  const result = safeParse(manifestV1Schema, data)
+  if (result.success) {
+    return { status: 'ok', reasons: [] }
   }
-
-  listSessions() {
-    return [...this.sessions.values()]
+  const reasons = result.issues.map(issue => issue.message)
+  if (typeof data === 'object' && data !== null && 'apiVersion' in data && (data as { apiVersion?: unknown }).apiVersion !== PLUGIN_API_VERSION) {
+    reasons.unshift(`apiVersion must be "${PLUGIN_API_VERSION}"`)
   }
-
-  getSession(sessionId: string) {
-    return this.sessions.get(sessionId)
-  }
-
-  async load(manifest: ManifestV1, options: PluginLoadOptions = {}): Promise<PluginHostSession> {
-    // Step 0 (channel gateway preparation): resolve runtime and transport for this plugin.
-    const runtime = options.runtime ?? this.runtime
-    const sessionCwd = options.cwd ?? cwd() // Explicitly assign the default CWD.
-    const transport = this.transport
-
-    // TODO: implement other transports and runtime bindings.
-    // alpha scope guard:
-    // we intentionally fail fast for non in-memory transports while iterating on lifecycle design.
-    if (transport.kind !== 'in-memory') {
-      throw new Error(`Only in-memory transport is currently supported by PluginHost alpha. Got: ${transport.kind}`)
-    }
-
-    // Build deterministic per-session identity.
-    // `sessionCounter` gives stable ordering for registry sync and debugging.
-    const sessionIndex = this.sessionCounter
-    this.sessionCounter += 1
-
-    const id = `plugin-session-${sessionIndex}`
-    const identity = createModuleIdentity(manifest.name, sessionIndex)
-
-    // Step 1 (connect/control-plane prep): create an isolated Eventa context per plugin.
-    // All invokes/events for this plugin go through this context to prevent cross-talk.
-    const hostChannel = createPluginContext(transport)
-    const lifecycle = createActor(pluginLifecycleMachine)
-    lifecycle.start()
-    defineInvokeHandler(hostChannel, protocolCapabilityWait, async (payload) => {
-      return await this.waitForCapability(payload.key, payload?.timeoutMs)
-    })
-    defineInvokeHandler(hostChannel, protocolCapabilitySnapshot, async () => {
-      return this.listCapabilities()
-    })
-    defineInvokeHandler(hostChannel, protocolProviders.listProviders, async () => {
-      return await this.providersListResolver()
-    })
-
-    const session: PluginHostSession = {
-      manifest,
-      plugin: {},
-      id,
-      index: sessionIndex,
-      cwd: sessionCwd,
-      identity,
-      phase: lifecycle.getSnapshot().value as PluginSessionPhase,
-      lifecycle,
-      transport,
-      runtime,
-      channels: {
-        host: hostChannel,
-      },
-      apis: createBoundApis(hostChannel),
-    }
-
-    // Register session before loading so failure paths still have observable state.
-    this.sessions.set(id, session)
-
-    try {
-      // Load plugin module from manifest-selected runtime entrypoint.
-      // This is where malformed entrypoints or import errors surface.
-      session.plugin = await this.loader.loadPluginFor(manifest, {
-        cwd: sessionCwd,
-        runtime,
-      })
-
-      // Assert lifecycle progression (`loading` -> `loaded`) to keep transition rules explicit.
-      // This prevents accidental phase drift if the method evolves later.
-      assertTransition(session, 'loaded')
-      return session
-    }
-    catch (error) {
-      // Load failure is terminal for this session (`loading` -> `failed`).
-      // Emit status so Configurator/observers can show deterministic diagnostics.
-      markFailedTransition(session)
-      session.channels.host.emit(moduleStatus, {
-        identity: session.identity,
-        phase: 'failed',
-        reason: error instanceof Error ? error.message : 'Failed to load plugin.',
-      })
-
-      throw error
-    }
-  }
-
-  async init(sessionId: string, options: PluginStartOptions = {}): Promise<PluginHostSession> {
-    // `init` starts at procedure step 2 (authenticate) and drives lifecycle to ready.
-    const session = this.sessions.get(sessionId)
-    if (!session) {
-      throw new Error(`Unable to initialize plugin session: ${sessionId}`)
-    }
-
-    // Safety gate: initialization can only begin from a successfully loaded plugin.
-    if (session.phase !== 'loaded') {
-      throw new Error(`Session ${sessionId} cannot initialize from phase ${session.phase}. Expected loaded.`)
-    }
-
-    try {
-      let preparedEmitted = false
-
-      // Step 2: authenticate module against host control plane.
-      assertTransition(session, 'authenticating')
-      session.channels.host.emit(moduleAuthenticate, {
-        token: `${session.id}:${session.identity.id}`,
-      })
-
-      // Mark local lifecycle after authentication handshake.
-      assertTransition(session, 'authenticated')
-      session.channels.host.emit(moduleAuthenticated, { authenticated: true })
-
-      // Step 3: protocol/api compatibility negotiation.
-      const compatibilityRequest: ModuleCompatibilityRequest = {
-        protocolVersion: this.protocolVersion,
-        apiVersion: this.apiVersion,
-        supportedProtocolVersions: options.compatibility?.supportedProtocolVersions,
-        supportedApiVersions: options.compatibility?.supportedApiVersions,
-      }
-
-      session.channels.host.emit(moduleCompatibilityRequest, compatibilityRequest)
-      const protocolNegotiation = resolveNegotiatedVersion(
-        compatibilityRequest.protocolVersion,
-        this.supportedProtocolVersions,
-        compatibilityRequest.supportedProtocolVersions,
-      )
-      const apiNegotiation = resolveNegotiatedVersion(
-        compatibilityRequest.apiVersion,
-        this.supportedApiVersions,
-        compatibilityRequest.supportedApiVersions,
-      )
-
-      const rejectionReasons = [
-        ...protocolNegotiation.acceptedVersion ? [] : [`protocol: ${protocolNegotiation.reason}`],
-        ...apiNegotiation.acceptedVersion ? [] : [`api: ${apiNegotiation.reason}`],
-      ]
-
-      if (rejectionReasons.length > 0) {
-        const reason = `Negotiation rejected: ${rejectionReasons.join('; ')}`
-        session.channels.host.emit(moduleCompatibilityResult, {
-          protocolVersion: compatibilityRequest.protocolVersion,
-          apiVersion: compatibilityRequest.apiVersion,
-          mode: 'rejected',
-          reason,
-        })
-        throw new Error(reason)
-      }
-
-      session.channels.host.emit(moduleCompatibilityResult, {
-        protocolVersion: protocolNegotiation.acceptedVersion!,
-        apiVersion: apiNegotiation.acceptedVersion!,
-        mode: protocolNegotiation.exact && apiNegotiation.exact ? 'exact' : 'downgraded',
-      })
-
-      // Step 4: broadcast currently known modules for dependency discovery/bootstrap.
-      session.channels.host.emit(registryModulesSync, {
-        modules: this.listSessions()
-          .filter(item => item.phase !== 'stopped')
-          .map(item => ({
-            name: item.manifest.name,
-            index: item.index,
-            identity: item.identity,
-          })),
-      })
-
-      // Step 5: module announcement to the shared control plane.
-      assertTransition(session, 'announced')
-      session.channels.host.emit(moduleAnnounce, {
-        name: session.manifest.name,
-        identity: session.identity,
-        possibleEvents: [],
-      })
-      session.channels.host.emit(moduleStatus, {
-        identity: session.identity,
-        phase: 'announced',
-      })
-
-      // Step 6/7: preparing phase (dependency/config preparation may happen inside plugin init).
-      assertTransition(session, 'preparing')
-      session.channels.host.emit(moduleStatus, {
-        identity: session.identity,
-        phase: 'preparing',
-      })
-
-      // Optional dependency gate before plugin-owned initialization.
-      if (options.requiredCapabilities?.length) {
-        const capabilityTimeoutMs = options.capabilityWaitTimeoutMs ?? 15000
-        const unresolvedCapabilities = options.requiredCapabilities.filter(key => !this.isCapabilityReady(key))
-        assertTransition(session, 'waiting-deps')
-        session.channels.host.emit(moduleStatus, {
-          identity: session.identity,
-          phase: 'preparing',
-          reason: `Waiting for capabilities: ${options.requiredCapabilities.join(', ')}`,
-          details: {
-            // For richer observability
-            lifecyclePhase: 'waiting-deps',
-            requiredCapabilities: options.requiredCapabilities,
-            unresolvedCapabilities,
-            timeoutMs: capabilityTimeoutMs,
-          },
-        })
-
-        await this.waitForCapabilities(options.requiredCapabilities, capabilityTimeoutMs)
-        assertTransition(session, 'prepared')
-        session.channels.host.emit(modulePrepared, {
-          identity: session.identity,
-        })
-        session.channels.host.emit(moduleStatus, {
-          identity: session.identity,
-          phase: 'prepared',
-        })
-        preparedEmitted = true
-      }
-
-      // Run plugin-owned init hook. Returning `false` explicitly aborts startup.
-      const initResult = await session.plugin.init?.({
-        channels: session.channels,
-        apis: session.apis,
-      })
-
-      if (initResult === false) {
-        throw new Error(`Plugin initialization aborted by plugin: ${session.manifest.name}`)
-      }
-
-      // Step 8/10: module prepared.
-      if (!preparedEmitted) {
-        assertTransition(session, 'prepared')
-        session.channels.host.emit(modulePrepared, {
-          identity: session.identity,
-        })
-        session.channels.host.emit(moduleStatus, {
-          identity: session.identity,
-          phase: 'prepared',
-        })
-      }
-
-      // Step 9/11: allow host to stop at explicit "configuration-needed".
-      if (options.requireConfiguration) {
-        assertTransition(session, 'configuration-needed')
-        session.channels.host.emit(moduleConfigurationNeeded, {
-          identity: session.identity,
-          reason: 'Host requested configuration before activation.',
-        })
-        session.channels.host.emit(moduleStatus, {
-          identity: session.identity,
-          phase: 'configuration-needed',
-        })
-
-        return session
-      }
-
-      // Step 12/13: apply default config path for alpha when no manual configuration is required.
-      await this.applyConfiguration(session.id, {
-        configId: `${session.identity.id}:default`,
-        revision: 1,
-        schemaVersion: 1,
-        full: {},
-      })
-
-      // Step 14/15: plugin contributes modules/capabilities in setup hook.
-      await session.plugin.setupModules?.({
-        channels: session.channels,
-        apis: session.apis,
-      })
-
-      // Step 16: mark ready after setup/contribution flow completes.
-      assertTransition(session, 'ready')
-      session.channels.host.emit(moduleStatus, {
-        identity: session.identity,
-        phase: 'ready',
-      })
-
-      return session
-    }
-    catch (error) {
-      // Any init failure is normalized into failed phase + status event for observability.
-      markFailedTransition(session)
-
-      session.channels.host.emit(moduleStatus, {
-        identity: session.identity,
-        phase: 'failed',
-        reason: error instanceof Error ? error.message : 'Plugin host initialization failed.',
-      })
-
-      throw error
-    }
-  }
-
-  async start(manifest: ManifestV1, options: PluginStartOptions = {}) {
-    // Convenience wrapper: "start" = load + init in sequence.
-    // Keep this tiny so callers can still call `load`/`init` separately when needed.
-    const session = await this.load(manifest, {
-      cwd: options.cwd,
-      runtime: options.runtime,
-    })
-
-    return this.init(session.id, options)
-  }
-
-  async applyConfiguration(sessionId: string, config: ModuleConfigEnvelope) {
-    // Configuration is allowed only after prepare, during configuration-needed, or while re-configuring.
-    const session = this.sessions.get(sessionId)
-    if (!session) {
-      throw new Error(`Unable to configure plugin session: ${sessionId}`)
-    }
-
-    if (!['prepared', 'configuration-needed', 'configured'].includes(session.phase)) {
-      throw new Error(`Session ${sessionId} cannot accept configuration during phase ${session.phase}.`)
-    }
-
-    // Move into configured once per cycle; repeated apply is allowed while already configured.
-    if (session.phase !== 'configured') {
-      assertTransition(session, 'configured')
-    }
-
-    // Emit configured payload + status so Configurator can sync active config state.
-    session.channels.host.emit(moduleConfigurationConfigured, {
-      identity: session.identity,
-      config,
-    })
-
-    session.channels.host.emit(moduleStatus, {
-      identity: session.identity,
-      phase: 'configured',
-    })
-
-    return session
-  }
-
-  setProvidersListResolver(resolver: () => Promise<Array<{ name: string }>> | Array<{ name: string }>) {
-    this.providersListResolver = resolver
-    this.markCapabilityReady(protocolListProvidersEventName, { source: 'plugin-host-override' })
-  }
-
-  announceCapability(key: string, metadata?: Record<string, unknown>) {
-    const current = this.capabilities.get(key)
-    const descriptor: CapabilityDescriptor = {
-      key,
-      state: 'announced',
-      metadata: metadata ?? current?.metadata,
-      updatedAt: Date.now(),
-    }
-
-    this.capabilities.set(key, descriptor)
-    return descriptor
-  }
-
-  markCapabilityReady(key: string, metadata?: Record<string, unknown>) {
-    const current = this.capabilities.get(key)
-    const descriptor: CapabilityDescriptor = {
-      key,
-      state: 'ready',
-      metadata: metadata ?? current?.metadata,
-      updatedAt: Date.now(),
-    }
-
-    this.capabilities.set(key, descriptor)
-    const waiters = this.capabilityWaiters.get(key)
-    if (waiters) {
-      for (const resolve of waiters) {
-        resolve(descriptor)
-      }
-      this.capabilityWaiters.delete(key)
-    }
-
-    return descriptor
-  }
-
-  markCapabilityDegraded(key: string, metadata?: Record<string, unknown>) {
-    const current = this.capabilities.get(key)
-    const descriptor: CapabilityDescriptor = {
-      key,
-      state: 'degraded',
-      metadata: metadata ?? current?.metadata,
-      updatedAt: Date.now(),
-    }
-
-    this.capabilities.set(key, descriptor)
-    return descriptor
-  }
-
-  withdrawCapability(key: string, metadata?: Record<string, unknown>) {
-    const current = this.capabilities.get(key)
-    const descriptor: CapabilityDescriptor = {
-      key,
-      state: 'withdrawn',
-      metadata: metadata ?? current?.metadata,
-      updatedAt: Date.now(),
-    }
-
-    this.capabilities.set(key, descriptor)
-    return descriptor
-  }
-
-  listCapabilities() {
-    return [...this.capabilities.values()]
-  }
-
-  isCapabilityReady(key: string) {
-    return this.capabilities.get(key)?.state === 'ready'
-  }
-
-  async waitForCapabilities(keys: string[], timeoutMs: number = 15000) {
-    await Promise.all(keys.map(async key => await this.waitForCapability(key, timeoutMs)))
-  }
-
-  async waitForCapability(key: string, timeoutMs: number = 15000) {
-    const existing = this.capabilities.get(key)
-    if (existing?.state === 'ready') {
-      return existing
-    }
-
-    return await new Promise<CapabilityDescriptor>((resolve, reject) => {
-      let timeout: ReturnType<typeof setTimeout> | undefined
-      const onReady = (descriptor: CapabilityDescriptor) => {
-        if (timeout) {
-          clearTimeout(timeout)
-        }
-        resolve(descriptor)
-      }
-
-      const waiters = this.capabilityWaiters.get(key) ?? new Set()
-      waiters.add(onReady)
-      this.capabilityWaiters.set(key, waiters)
-
-      timeout = setTimeout(() => {
-        const currentWaiters = this.capabilityWaiters.get(key)
-        currentWaiters?.delete(onReady)
-        if (currentWaiters && currentWaiters.size === 0) {
-          this.capabilityWaiters.delete(key)
-        }
-        reject(new Error(`Capability \`${key}\` is not ready after ${timeoutMs}ms.`))
-      }, timeoutMs)
-    })
-  }
-
-  markConfigurationNeeded(sessionId: string, reason?: string) {
-    // Explicit rollback/forward hook into "configuration-needed" phase.
-    // Mirrors procedure step 17 where module may request reconfiguration.
-    const session = this.sessions.get(sessionId)
-    if (!session) {
-      throw new Error(`Unable to update plugin session: ${sessionId}`)
-    }
-
-    if (!['prepared', 'configured', 'ready', 'announced'].includes(session.phase)) {
-      throw new Error(`Session ${sessionId} cannot move to configuration-needed from ${session.phase}.`)
-    }
-
-    // Assert guarded transition to avoid illegal phase jumps.
-    assertTransition(session, 'configuration-needed')
-    session.channels.host.emit(moduleConfigurationNeeded, {
-      identity: session.identity,
-      reason,
-    })
-    session.channels.host.emit(moduleStatus, {
-      identity: session.identity,
-      phase: 'configuration-needed',
-      reason,
-    })
-
-    return session
-  }
-
-  stop(sessionId: string) {
-    // Stop removes session from active registry. Lifecycle first transitions to `stopped`.
-    const session = this.sessions.get(sessionId)
-    if (!session) {
-      return undefined
-    }
-
-    // Prefer guarded transition when allowed; otherwise force-close as a safety fallback.
-    if (session.phase !== 'stopped') {
-      const canStop = session.lifecycle.getSnapshot().can({ type: 'STOP' })
-      if (canStop) {
-        assertTransition(session, 'stopped')
-      }
-      else {
-        session.phase = 'stopped'
-      }
-    }
-
-    session.lifecycle.stop()
-    this.sessions.delete(session.id)
-    return session
-  }
-
-  async reload(sessionId: string, options: PluginStartOptions = {}) {
-    // Reload preserves manifest/runtime intent, then performs stop + fresh start.
-    // This intentionally creates a new session identity for deterministic re-bootstrap.
-    const previous = this.sessions.get(sessionId)
-    if (!previous) {
-      throw new Error(`Unable to reload missing plugin session: ${sessionId}`)
-    }
-
-    const manifest = previous.manifest
-    this.stop(sessionId)
-    return this.start(manifest, {
-      ...options,
-      cwd: options.cwd ?? previous.cwd,
-      runtime: options.runtime ?? previous.runtime,
-    })
-  }
+  return { status: 'invalid', reasons }
 }
 
-export class FileSystemLoader {
-  /**
-   * Filesystem-backed plugin module loader.
-   *
-   * Responsibilities:
-   * - Resolve runtime-specific entrypoints from `ManifestV1`.
-   * - Import plugin modules from local disk.
-   * - Normalize module exports into either:
-   *   - lazy plugin definition (`definePlugin(...)`) via `loadLazyPluginFor`, or
-   *   - executable plugin hooks (`Plugin`) via `loadPluginFor`.
-   */
-  constructor() {
-
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  if (!ms || ms <= 0) {
+    return promise
   }
-
-  /**
-   * Resolve a manifest entrypoint for the requested runtime.
-   *
-   * Resolution order:
-   * 1) `entrypoints.<runtime>`
-   * 2) `entrypoints.default`
-   * 3) `entrypoints.electron` (legacy fallback for current local plugin manifests)
-   *
-   * Throws an actionable error when no entrypoint can be selected.
-   */
-  resolveEntrypointFor(manifest: ManifestV1, options?: PluginLoadOptions) {
-    const runtime = options?.runtime ?? 'electron'
-    const root = options?.cwd ?? cwd()
-    const entrypoint
-      = manifest.entrypoints[runtime]
-        ?? manifest.entrypoints.default
-        ?? manifest.entrypoints.electron
-
-    if (!entrypoint) {
-      throw new Error(''
-        + `Plugin entrypoint is required for runtime \`${runtime}\`. `
-        + 'Define one of `entrypoints.<runtime>`, `entrypoints.default`, '
-        + 'or `entrypoints.electron` in the plugin manifest.',
-      )
-    }
-
-    return isAbsolute(entrypoint) ? entrypoint : join(root, entrypoint)
-  }
-
-  /**
-   * Load a lazy plugin definition (`definePlugin(...)`) without executing setup.
-   *
-   * Use this when host logic wants to inspect plugin metadata/setup contract first
-   * and control when `setup()` is called.
-   */
-  async loadLazyPluginFor(manifest: ManifestV1, options?: PluginLoadOptions) {
-    const entrypoint = this.resolveEntrypointFor(manifest, options)
-    const pluginModule = await import(entrypoint)
-
-    if (isPluginDefinition(pluginModule)) {
-      return pluginModule
-    }
-
-    if (typeof pluginModule === 'object' && pluginModule !== null) {
-      const defaultExport = (pluginModule as { default?: unknown }).default
-      if (isPluginDefinition(defaultExport)) {
-        return defaultExport
-      }
-    }
-
-    throw new Error('Plugin lazy loader expects a definePlugin(...) export.')
-  }
-
-  /**
-   * Load and normalize a plugin entrypoint into executable `Plugin` hooks.
-   *
-   * Accepts:
-   * - a direct `Plugin` export
-   * - a default `Plugin` export
-   * - `definePlugin(...)` (calls `setup()` and returns the resulting `Plugin`)
-   */
-  async loadPluginFor(manifest: ManifestV1, options?: PluginLoadOptions) {
-    const entrypoint = this.resolveEntrypointFor(manifest, options)
-    const pluginModule = await import(entrypoint)
-    return coercePluginFromModule(pluginModule)
-  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
 }

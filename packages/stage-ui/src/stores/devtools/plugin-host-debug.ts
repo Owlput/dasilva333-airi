@@ -1,50 +1,72 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-export interface PluginManifestSummary {
+// Mirror of the plugin SDK's published model (docs/design-plugin-architecture.md
+// §5.6), transported over the tamagotchi IPC seam. Duplicated shapes until
+// stage-ui can import @proj-airi/plugin-sdk types without coupling.
+export interface PluginRecordSummary {
+  recordKey: string
+  /** §4.5 identity: manifest `id`, or the source path when absent. */
+  address: string
   name: string
-  entrypoints: Record<string, string | undefined>
-  path: string
-  enabled: boolean
-  loaded: boolean
+  category: 'bundled' | 'user' | 'bridge'
+  state: string
+  faultKind: string | null
+  validation: { status: 'ok' | 'invalid', reasons: string[] }
+  sdkStatuses: Record<string, string>
+  path: string | null
+  version: string | null
+  sdkKeys: string[]
+  /** First sight (§7.1): the address is not in the policy's `known` set. */
   isNew: boolean
+  boot: boolean
 }
 
 export interface PluginRegistrySnapshot {
   root: string
-  plugins: PluginManifestSummary[]
-}
-
-// TODO: Replace with re-export of CapabilityDescriptor from
-// @proj-airi/plugin-sdk once stage-ui can depend on the SDK.
-export interface PluginCapabilityState {
-  key: string
-  state: 'announced' | 'ready' | 'degraded' | 'withdrawn'
-  metadata?: Record<string, unknown>
-  updatedAt: number
+  plugins: PluginRecordSummary[]
 }
 
 export interface PluginHostSessionSummary {
-  id: string
-  manifestName: string
+  sessionId: string
+  address: string
+  name: string
+  category: 'bundled' | 'user' | 'bridge'
+  runtime: 'in-process' | 'out-of-process'
   phase: string
-  runtime: 'electron' | 'node' | 'web'
-  moduleId: string
+  sdkStatuses: Record<string, string>
+}
+
+export interface PluginHostTransitionSummary {
+  address: string
+  from: string
+  to: string
+  reason?: string
+  faultKind: string | null
+  at: number
+}
+
+export interface PluginHostPolicySummary {
+  enabled: string[]
+  disabled: string[]
+  boot: string[]
+  known: string[]
 }
 
 export interface PluginHostDebugSnapshot {
   registry: PluginRegistrySnapshot
   sessions: PluginHostSessionSummary[]
-  capabilities: PluginCapabilityState[]
+  transitions: PluginHostTransitionSummary[]
+  policy: PluginHostPolicySummary
   refreshedAt: number
 }
 
 interface PluginHostDebugBridge {
   list: () => Promise<PluginRegistrySnapshot>
-  setEnabled: (payload: { name: string, enabled: boolean, path?: string }) => Promise<PluginRegistrySnapshot>
+  setEnabled: (payload: { address: string, enabled: boolean }) => Promise<PluginRegistrySnapshot>
   loadEnabled: () => Promise<PluginRegistrySnapshot>
-  load: (payload: { name: string }) => Promise<PluginRegistrySnapshot>
-  unload: (payload: { name: string }) => Promise<PluginRegistrySnapshot>
+  load: (payload: { address: string }) => Promise<PluginRegistrySnapshot>
+  reload: (payload: { address: string, reimport?: boolean }) => Promise<PluginRegistrySnapshot>
   inspect: () => Promise<PluginHostDebugSnapshot>
 }
 
@@ -60,14 +82,17 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
   const bridge = ref<PluginHostDebugBridge>()
   const registry = ref<PluginRegistrySnapshot>()
   const sessions = ref<PluginHostSessionSummary[]>([])
-  const capabilities = ref<PluginCapabilityState[]>([])
+  const transitions = ref<PluginHostTransitionSummary[]>([])
+  const policy = ref<PluginHostPolicySummary>()
   const refreshedAt = ref<number>()
   const error = ref<string>()
   const loading = ref(false)
 
   const discoveredPlugins = computed(() => registry.value?.plugins ?? [])
-  const enabledPlugins = computed(() => discoveredPlugins.value.filter(plugin => plugin.enabled))
-  const loadedPlugins = computed(() => discoveredPlugins.value.filter(plugin => plugin.loaded))
+  const enabledPlugins = computed(() => discoveredPlugins.value.filter(plugin => plugin.state === 'enabled' || plugin.state === 'loaded'))
+  const loadedPlugins = computed(() => discoveredPlugins.value.filter(plugin => plugin.state === 'loaded'))
+  const invalidPlugins = computed(() => discoveredPlugins.value.filter(plugin => plugin.state === 'invalid'))
+  const faultedPlugins = computed(() => discoveredPlugins.value.filter(plugin => plugin.state === 'faulted'))
   const isAvailable = computed(() => Boolean(bridge.value))
 
   function setBridge(nextBridge: PluginHostDebugBridge) {
@@ -87,22 +112,15 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
   function assignInspection(snapshot: PluginHostDebugSnapshot) {
     assignRegistry(snapshot.registry)
     sessions.value = snapshot.sessions
-    capabilities.value = snapshot.capabilities
+    transitions.value = snapshot.transitions
+    policy.value = snapshot.policy
     refreshedAt.value = snapshot.refreshedAt
   }
 
   async function withBridge<T>(run: (activeBridge: PluginHostDebugBridge) => Promise<T>) {
-    // Single guard/flow wrapper for every debug action.
-    //
-    // What it does:
-    // 1) Runtime gate: blocks actions until bridge is registered.
-    // 2) Loading lifecycle: toggles `loading` in a centralized place.
-    // 3) Error normalization: stores user-facing error text for the debug page.
-    //
-    // Why debug store needs this:
-    // - Debug actions are async IPC calls and may fail for runtime/setup reasons.
-    // - A shared wrapper avoids duplicated try/catch/loading logic across each action.
-    // - It gives deterministic UI behavior (same errors/spinner semantics for all commands).
+    // Single guard/flow wrapper for every debug action: runtime gate, loading
+    // lifecycle, and error normalization — the registry errors (collision,
+    // invalid, disabled) surface here as the user-facing reason (§4.5, §7.4).
     if (!bridge.value) {
       const message = 'Plugin host debug bridge is not available in this runtime.'
       error.value = message
@@ -139,7 +157,7 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
     return refreshInspection()
   }
 
-  async function setEnabled(payload: { name: string, enabled: boolean, path?: string }) {
+  async function setEnabled(payload: { address: string, enabled: boolean }) {
     const nextRegistry = await withBridge(activeBridge => activeBridge.setEnabled(payload))
     assignRegistry(nextRegistry)
     await refreshInspection()
@@ -153,15 +171,15 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
     return nextRegistry
   }
 
-  async function load(payload: { name: string }) {
+  async function load(payload: { address: string }) {
     const nextRegistry = await withBridge(activeBridge => activeBridge.load(payload))
     assignRegistry(nextRegistry)
     await refreshInspection()
     return nextRegistry
   }
 
-  async function unload(payload: { name: string }) {
-    const nextRegistry = await withBridge(activeBridge => activeBridge.unload(payload))
+  async function reload(payload: { address: string, reimport?: boolean }) {
+    const nextRegistry = await withBridge(activeBridge => activeBridge.reload(payload))
     assignRegistry(nextRegistry)
     await refreshInspection()
     return nextRegistry
@@ -170,13 +188,16 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
   return {
     registry,
     sessions,
-    capabilities,
+    transitions,
+    policy,
     refreshedAt,
     loading,
     error,
     discoveredPlugins,
     enabledPlugins,
     loadedPlugins,
+    invalidPlugins,
+    faultedPlugins,
     isAvailable,
 
     setBridge,
@@ -187,6 +208,6 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
     setEnabled,
     loadEnabled,
     load,
-    unload,
+    reload,
   }
 })

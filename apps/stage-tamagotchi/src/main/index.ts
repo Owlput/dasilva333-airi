@@ -432,7 +432,7 @@ app.whenReady().then(async () => {
 
   const pluginHost = injeca.provide('modules:plugin-host', {
     dependsOn: { serverChannel },
-    build: () => setupPluginHost(),
+    build: async ({ dependsOn }) => setupPluginHost({ serverChannel: dependsOn.serverChannel }),
   })
 
   const beatSync = injeca.provide('windows:beat-sync', () => setupBeatSync())

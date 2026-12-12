@@ -6,7 +6,7 @@ import type {
   RouteMiddleware,
   RoutingPolicy,
 } from './middlewares'
-import type { AuthenticatedPeer, Peer } from './types'
+import type { AuthenticatedPeer, HubPeerConn, Peer } from './types'
 
 import { availableLogLevelStrings, Format, LogLevelString, logLevelStringToLogLevelMap, useLogg } from '@guiiai/logg'
 import { MessageHeartbeat, MessageHeartbeatKind, WebSocketEventSource } from '@proj-airi/server-shared/types'
@@ -116,7 +116,19 @@ export interface AppOptions {
     readTimeout?: number
     message?: MessageHeartbeat | string
   }
+  /**
+   * Per-connection observer seam for platform layers (e.g. the plugin bridge
+   * hub): called for every inbound WebSocket. Deliberately transport-only —
+   * the hub keeps owning authentication and relay, and nothing here changes
+   * the behavior of existing peers.
+   */
+  connections?: {
+    onOpen?: (conn: HubPeerConn) => void
+  }
 }
+
+export type { RouteContext, RouteDecision, RouteMiddleware, RoutingPolicy } from './middlewares'
+export type { Peer as HubPeer, HubPeerConn } from './types'
 
 export function normalizeLoggerConfig(options?: AppOptions) {
   const appLogLevel = optionOrEnv(options?.logger?.app?.level, 'LOG_LEVEL', LogLevelString.Log, { validator: (value): value is LogLevelString => availableLogLevelStrings.includes(value as LogLevelString) })
@@ -162,6 +174,42 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
   const peers = new Map<string, AuthenticatedPeer>()
   const peersByModule = new Map<string, Map<number | undefined, AuthenticatedPeer>>()
   const allowedOrigins = options?.allowedOrigins
+  // Per-connection observer state (AppOptions.connections): the platform
+  // seam. Dispatch-only — this never intercepts, mutates, or re-routes.
+  interface ConnObs {
+    listeners: Set<(event: WebSocketEvent) => void>
+    authListeners: Set<() => void>
+    closeListeners: Set<() => void>
+  }
+  const conns = new Map<string, ConnObs>()
+
+  function notifyConn(connId: string, kind: 'message' | 'auth' | 'close', event?: WebSocketEvent): void {
+    const obs = conns.get(connId)
+    if (!obs) {
+      return
+    }
+    try {
+      if (kind === 'message') {
+        for (const listener of [...obs.listeners]) {
+          listener(event!)
+        }
+      }
+      else if (kind === 'auth') {
+        for (const listener of [...obs.authListeners]) {
+          listener()
+        }
+      }
+      else {
+        for (const listener of [...obs.closeListeners]) {
+          listener()
+        }
+        conns.delete(connId)
+      }
+    }
+    catch {
+      // An observer fault must never take the hub's own message loop down.
+    }
+  }
   const heartbeatTtlMs = options?.heartbeat?.readTimeout ?? DEFAULT_HEARTBEAT_TTL_MS
   const heartbeatMessage = options?.heartbeat?.message ?? MessageHeartbeat.Pong
   const routingMiddleware = [
@@ -318,6 +366,48 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         logger.warn('No AUTHENTICATION_TOKEN provided. Gateway will only accept empty tokens for authentication. This is INSECURE.')
       }
 
+      const obs: ConnObs = { listeners: new Set(), authListeners: new Set(), closeListeners: new Set() }
+      conns.set(peer.id, obs)
+      const conn: HubPeerConn = {
+        id: peer.id,
+        get name() {
+          return peers.get(peer.id)?.name ?? ''
+        },
+        get identity() {
+          return peers.get(peer.id)?.identity
+        },
+        get authenticated() {
+          return peers.get(peer.id)?.authenticated ?? false
+        },
+        send: event => send(peer, event as WebSocketEvent<Record<string, unknown>>),
+        close: () => {
+          try {
+            peer.close?.()
+          }
+          catch {
+            // already gone
+          }
+        },
+        onMessage: (listener) => {
+          obs.listeners.add(listener)
+          return () => obs.listeners.delete(listener)
+        },
+        onAuthenticated: (listener) => {
+          obs.authListeners.add(listener)
+          return () => obs.authListeners.delete(listener)
+        },
+        onClose: (listener) => {
+          obs.closeListeners.add(listener)
+          return () => obs.closeListeners.delete(listener)
+        },
+      }
+      try {
+        options?.connections?.onOpen?.(conn)
+      }
+      catch (error) {
+        logger.withFields({ peer: peer.id }).withError(error as Error).warn('connection observer threw on open')
+      }
+
       logger.withFields({ peer: peer.id, activePeers: peers.size }).debug('[TESTING] connected')
     },
     message: (peer, message) => {
@@ -381,6 +471,12 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         send(peer, error)
 
         return
+      }
+
+      // Observer dispatch: authenticated traffic only, so a platform layer
+      // never sees raw auth attempts (tokens are not its business).
+      if (authenticatedPeer?.authenticated) {
+        notifyConn(peer.id, 'message', event)
       }
 
       switch (event.type) {
@@ -461,6 +557,9 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
               authenticatedPeer.authenticated = true
               authenticatedPeer.caller = caller
               authenticatedPeer.purpose = purpose
+              // The session is established: platform observers may now bind
+              // policy to this connection (e.g. the plugin bridge hand-off).
+              notifyConn(peer.id, 'auth')
             }
 
             sendRegistrySync(peer, event.metadata?.event.id)
@@ -652,6 +751,11 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
       const p = peers.get(peer.id)
       if (p)
         unregisterModulePeer(p, 'connection closed')
+
+      // Dispatch before dropping the peer record so observers can still read
+      // connection facts (name, identity) while unwinding.
+      notifyConn(peer.id, 'close')
+      conns.delete(peer.id)
 
       logger.withFields({ peer: peer.id, peerRemote: peer.remoteAddress, details, activePeers: peers.size }).debug('[TESTING] closed')
       peers.delete(peer.id)

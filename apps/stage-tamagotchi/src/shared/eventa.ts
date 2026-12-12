@@ -23,16 +23,19 @@ export interface ElectronServerChannelConfig {
 export const electronGetServerChannelConfig = defineInvokeEventa<ElectronServerChannelConfig>('eventa:invoke:electron:server-channel:get-config')
 export const electronApplyServerChannelConfig = defineInvokeEventa<ElectronServerChannelConfig, Partial<ElectronServerChannelConfig>>('eventa:invoke:electron:server-channel:apply-config')
 
+// Plugin platform IPC (docs/design-plugin-architecture.md §8.3). Records are
+// addressed by identity (`id`, or source path when absent — §4.5), never by
+// display name: names may repeat and collide.
 export const electronPluginList = defineInvokeEventa<PluginRegistrySnapshot>('eventa:invoke:electron:plugins:list')
-export const electronPluginSetEnabled = defineInvokeEventa<PluginRegistrySnapshot, { name: string, enabled: boolean, path?: string }>('eventa:invoke:electron:plugins:set-enabled')
+export const electronPluginSetEnabled = defineInvokeEventa<PluginRegistrySnapshot, { address: string, enabled: boolean }>('eventa:invoke:electron:plugins:set-enabled')
 export const electronPluginLoadEnabled = defineInvokeEventa<PluginRegistrySnapshot>('eventa:invoke:electron:plugins:load-enabled')
-export const electronPluginLoad = defineInvokeEventa<PluginRegistrySnapshot, { name: string }>('eventa:invoke:electron:plugins:load')
-export const electronPluginUnload = defineInvokeEventa<PluginRegistrySnapshot, { name: string }>('eventa:invoke:electron:plugins:unload')
+export const electronPluginLoad = defineInvokeEventa<PluginRegistrySnapshot, { address: string }>('eventa:invoke:electron:plugins:load')
+export const electronPluginReload = defineInvokeEventa<PluginRegistrySnapshot, { address: string, reimport?: boolean }>('eventa:invoke:electron:plugins:reload')
 export const electronPluginInspect = defineInvokeEventa<PluginHostDebugSnapshot>('eventa:invoke:electron:plugins:inspect')
-export const electronPluginUpdateCapability = defineInvokeEventa<PluginCapabilityState, PluginCapabilityPayload>('eventa:invoke:electron:plugins:capability:update')
 
-export const pluginProtocolListProvidersEventName = 'proj-airi:plugin-sdk:apis:protocol:resources:providers:list-providers'
-export const pluginProtocolListProviders = defineInvokeEventa<Array<{ name: string }>>(pluginProtocolListProvidersEventName)
+// The renderer owns the provider catalogue; the app's `providers` SDK hook
+// pulls definitions through this seam (transport, not capability negotiation).
+export const pluginProtocolListProviders = defineInvokeEventa<Array<{ name: string }>>('proj-airi:plugin-sdk:apis:protocol:resources:providers:list-providers')
 
 export const captionFollowStagePositionChanged = defineEventa<boolean>('eventa:event:electron:windows:caption-overlay:follow-stage-position-changed')
 export const captionGetFollowStagePosition = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:caption-overlay:get-follow-stage-position')
@@ -180,48 +183,64 @@ export interface WidgetSnapshot {
   ttlMs: number
 }
 
-export interface PluginManifestSummary {
+// Mirrors the plugin SDK's platform view (§5.6): one published model, the UI
+// derives everything else. Duplicated shapes until stage-ui and this file can
+// import the SDK types without coupling (§10 hand-off notes).
+export interface PluginRecordSummary {
+  recordKey: string
+  /** §4.5 identity: manifest `id`, or the source path when absent. */
+  address: string
   name: string
-  entrypoints: Record<string, string | undefined>
-  path: string
-  enabled: boolean
-  loaded: boolean
+  category: 'bundled' | 'user' | 'bridge'
+  state: string
+  faultKind: string | null
+  validation: { status: 'ok' | 'invalid', reasons: string[] }
+  sdkStatuses: Record<string, string>
+  path: string | null
+  version: string | null
+  sdkKeys: string[]
+  /** First sight (§7.1): the address is not in the policy's `known` set. */
   isNew: boolean
+  /** Boot opt-in state (§5.4). */
+  boot: boolean
 }
 
 export interface PluginRegistrySnapshot {
   root: string
-  plugins: PluginManifestSummary[]
-}
-
-// TODO: Replace these manually duplicated IPC types with re-exports from
-// @proj-airi/plugin-sdk (CapabilityDescriptor) once stage-ui and the shared
-// eventa layer can depend on the SDK without introducing unwanted coupling.
-export interface PluginCapabilityPayload {
-  key: string
-  state: 'announced' | 'ready' | 'degraded' | 'withdrawn'
-  metadata?: Record<string, unknown>
-}
-
-export interface PluginCapabilityState {
-  key: string
-  state: 'announced' | 'ready' | 'degraded' | 'withdrawn'
-  metadata?: Record<string, unknown>
-  updatedAt: number
+  plugins: PluginRecordSummary[]
 }
 
 export interface PluginHostSessionSummary {
-  id: string
-  manifestName: string
+  sessionId: string
+  address: string
+  name: string
+  category: 'bundled' | 'user' | 'bridge'
+  runtime: 'in-process' | 'out-of-process'
   phase: string
-  runtime: 'electron' | 'node' | 'web'
-  moduleId: string
+  sdkStatuses: Record<string, string>
+}
+
+export interface PluginHostTransitionSummary {
+  address: string
+  from: string
+  to: string
+  reason?: string
+  faultKind: string | null
+  at: number
+}
+
+export interface PluginHostPolicySummary {
+  enabled: string[]
+  disabled: string[]
+  boot: string[]
+  known: string[]
 }
 
 export interface PluginHostDebugSnapshot {
   registry: PluginRegistrySnapshot
   sessions: PluginHostSessionSummary[]
-  capabilities: PluginCapabilityState[]
+  transitions: PluginHostTransitionSummary[]
+  policy: PluginHostPolicySummary
   refreshedAt: number
 }
 

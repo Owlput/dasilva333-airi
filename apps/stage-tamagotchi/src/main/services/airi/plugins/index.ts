@@ -1,352 +1,267 @@
-import type { ManifestV1 } from '@proj-airi/plugin-sdk/plugin-host'
+import type { Logger, PolicyState, PolicyStore } from '@proj-airi/plugin-sdk/plugin-host'
+import type { ManifestV1 } from '@proj-airi/plugin-sdk/types'
 
 import type {
   PluginHostDebugSnapshot,
-  PluginManifestSummary,
+  PluginHostTransitionSummary,
+  PluginRecordSummary,
   PluginRegistrySnapshot,
 } from '../../../../shared/eventa'
+import type { HubServerChannelLike } from './bridge'
 
-import { mkdir, readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { dirname, extname, join } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
-import { manifestV1Schema, PluginHost } from '@proj-airi/plugin-sdk/plugin-host'
+import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { createDirectorySource, createFilePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/node'
 import { app, ipcMain } from 'electron'
-import { array, object, record, safeParse, string } from 'valibot'
 
 import {
   electronPluginInspect,
   electronPluginList,
   electronPluginLoad,
   electronPluginLoadEnabled,
+  electronPluginReload,
   electronPluginSetEnabled,
-  electronPluginUnload,
-  electronPluginUpdateCapability,
   pluginProtocolListProviders,
-  pluginProtocolListProvidersEventName,
 } from '../../../../shared/eventa'
-import { createConfig } from '../../../libs/electron/persistence'
+import { createHubBridge } from './bridge'
 
-interface PluginHostService {
-  host: PluginHost
+/**
+ * The Electron plugin host (docs/design-plugin-architecture.md). The app is
+ * the RUNTIME supplier (§5.5): it points the core at the user plugin folder
+ * and the persisted policy file, registers its SDK hooks, and exposes the
+ * devtools seam over IPC. The core stores and routes; nothing here is
+ * re-interpreted by it (§3).
+ *
+ * Layout:
+ * - plugins: %USER_DATA%/plugins/v1/<folder>/airi_plugin_manifest.json (§8.1;
+ *   a folder whose manifest is missing or unreadable is listed invalid, never
+ *   dropped — §4.2)
+ * - policy:  %USER_DATA%/plugins-v1.json, address-keyed
+ *            { enabled, disabled, boot, known } (§7.1, §4.5)
+ */
+
+export interface PluginHostService {
+  platform: ReturnType<typeof createPlatform>
   manifests: ManifestV1[]
-}
-
-interface CapabilityAwarePluginHost extends PluginHost {
-  setProvidersListResolver: (resolver: () => Promise<Array<{ name: string }>> | Array<{ name: string }>) => void
-  announceCapability: (key: string, metadata?: Record<string, unknown>) => {
-    key: string
-    state: 'announced' | 'ready' | 'degraded' | 'withdrawn'
-    metadata?: Record<string, unknown>
-    updatedAt: number
-  }
-  markCapabilityReady: (key: string, metadata?: Record<string, unknown>) => {
-    key: string
-    state: 'announced' | 'ready' | 'degraded' | 'withdrawn'
-    metadata?: Record<string, unknown>
-    updatedAt: number
-  }
-}
-
-interface PluginConfig {
-  enabled: string[]
-  known: Record<string, { path: string }>
-}
-
-interface ManifestEntry {
-  manifest: ManifestV1
-  path: string
-}
-
-const pluginConfigSchema = object({
-  enabled: array(string()),
-  known: record(string(), object({
-    path: string(),
-  })),
-})
-
-function isManifestV1(value: unknown): value is ManifestV1 {
-  return safeParse(manifestV1Schema, value).success
-}
-
-async function loadManifestsFrom(dir: string, log: ReturnType<typeof useLogg>): Promise<ManifestEntry[]> {
-  await mkdir(dir, { recursive: true })
-  const entries = await readdir(dir, { withFileTypes: true })
-  const manifests: ManifestEntry[] = []
-  const manifestPaths: string[] = []
-
-  for (const entry of entries) {
-    if (!entry.isDirectory())
-      continue
-
-    const pluginDir = join(dir, entry.name)
-    const pluginEntries = await readdir(pluginDir, { withFileTypes: true })
-    for (const pluginEntry of pluginEntries) {
-      if (pluginEntry.isSymbolicLink()) {
-        try {
-          const resolvedPath = await realpath(join(pluginDir, pluginEntry.name))
-
-          const stats = await stat(resolvedPath)
-          if (!stats.isFile()) {
-            continue
-          }
-          if (extname(resolvedPath) !== '.json') {
-            continue
-          }
-        }
-        catch (error) {
-          log.withError(error).withFields({ name: pluginEntry.name }).warn('failed to resolve symlink, skipping')
-
-          continue
-        }
-
-        manifestPaths.push(join(pluginDir, pluginEntry.name))
-      }
-      if (pluginEntry.isFile() && extname(pluginEntry.name) === '.json') {
-        manifestPaths.push(join(pluginDir, pluginEntry.name))
-      }
-
-      continue
-    }
-  }
-
-  for (const path of manifestPaths) {
-    try {
-      const raw = await readFile(path, 'utf-8')
-      const parsed = JSON.parse(raw) as unknown
-      if (!isManifestV1(parsed)) {
-        log.warn('invalid plugin manifest schema', { path })
-        continue
-      }
-
-      manifests.push({ manifest: parsed, path })
-    }
-    catch (error) {
-      log.withError(error).withFields({ path }).error('failed to read plugin manifest')
-    }
-  }
-
-  return manifests
-}
-
-function createPluginSummary(entry: ManifestEntry, config: PluginConfig, loaded: Set<string>): PluginManifestSummary {
-  const name = entry.manifest.name
-  return {
-    name,
-    entrypoints: entry.manifest.entrypoints,
-    path: entry.path,
-    enabled: config.enabled.includes(name),
-    loaded: loaded.has(name),
-    isNew: !config.known[name],
-  }
+  bridge: ReturnType<typeof createHubBridge>
 }
 
 /**
- * Initializes the Electron plugin host and wires IPC handlers.
- * Call once during app startup; it loads manifests, returns the host instance,
- * and registers Eventa handlers for listing, enabling, and loading plugins.
- *
- * Loads plugin manifests from the app config directory under `plugins/v1`.
- *
- * - Windows: %APPDATA%\${appId}\plugins\v1
- * - Linux: $XDG_CONFIG_HOME/${appId}/plugins/v1 or ~/.config/${appId}/plugins/v1
- * - macOS: ~/Library/Application Support/${appId}/plugins/v1
- *
- * Persists enablement/known state to `plugins-v1.json` alongside config data.
- *
- * - Windows: %APPDATA%\${appId}\plugins-v1.json
- * - Linux: $XDG_CONFIG_HOME/${appId}/plugins-v1.json or ~/.config/${appId}/plugins-v1.json
- * - macOS: ~/Library/Application Support/${appId}/plugins-v1.json
+ * §7.1 — persisted entries never vanish silently; this store only ADDS
+ * information. The one documented rewrite is the migration off the retired
+ * name-keyed shape: old manifests carried no `id`, so their address IS the
+ * manifest path (§4.5) and names resolve through the old `known` map.
  */
-export async function setupPluginHost(): Promise<PluginHostService> {
+function migrateLegacyPolicy(raw: Record<string, unknown>): Partial<PolicyState> {
+  const knownMap = (typeof raw.known === 'object' && raw.known !== null ? raw.known : {}) as Record<string, { path?: string }>
+  const legacyEnabled = Array.isArray(raw.enabled) ? raw.enabled.filter((entry): entry is string => typeof entry === 'string') : []
+  const resolve = (name: string) => knownMap[name]?.path ?? name
+  return {
+    enabled: [...new Set(legacyEnabled.map(resolve))],
+    disabled: [],
+    boot: [],
+    known: [...new Set([
+      ...Object.keys(knownMap).map(name => knownMap[name]?.path ?? name),
+      ...legacyEnabled.map(resolve),
+    ])],
+  }
+}
+
+function createMigratedPolicyStore(path: string): PolicyStore {
+  const base = createFilePolicyStore(path)
+  return {
+    async load() {
+      const raw = await base.load()
+      if (!raw) {
+        return null
+      }
+      const looksNew = Array.isArray((raw as Partial<PolicyState>).known) && Array.isArray((raw as Partial<PolicyState>).enabled)
+      if (looksNew) {
+        return raw
+      }
+      const migrated = migrateLegacyPolicy(raw as unknown as Record<string, unknown>)
+      // Rewrite the file once, immediately: keeping the legacy shape on disk
+      // would re-migrate every boot (and hide the true persisted state from
+      // the devtools inspector). Decisions are preserved, never dropped.
+      await base.save(migrated as PolicyState)
+      return migrated
+    },
+    save: state => base.save(state),
+  }
+}
+
+function createLogger(): Logger {
+  const logg = useLogg('main/plugin-host').useGlobalConfig()
+  return {
+    debug: (message, fields) => logg.withFields(fields ?? {}).debug(message),
+    info: (message, fields) => logg.withFields(fields ?? {}).log(message),
+    warn: (message, fields) => logg.withFields(fields ?? {}).warn(message),
+    error: (message, fields) => logg.withFields(fields ?? {}).error(message),
+  }
+}
+
+export async function setupPluginHost(params: { serverChannel: HubServerChannelLike }): Promise<PluginHostService> {
   const log = useLogg('main/plugin-host').useGlobalConfig()
   const pluginsRoot = join(app.getPath('userData'), 'plugins', 'v1')
+  await mkdir(pluginsRoot, { recursive: true })
 
-  const pluginConfig = createConfig('plugins', 'v1.json', pluginConfigSchema, {
-    default: {
-      enabled: [],
-      known: {},
-    },
-    autoHeal: true,
+  const platform = createPlatform({
+    store: createMigratedPolicyStore(join(app.getPath('userData'), 'plugins-v1.json')),
+    log: createLogger(),
+    // §5.2 — the platform's own byte-acquisition guard. Local imports are
+    // fast; this only catches wedged sources (network drives, dead mounts).
+    byteTimeoutMs: 30_000,
   })
+  platform.addSource(createDirectorySource({
+    id: 'user',
+    dir: pluginsRoot,
+    category: 'user',
+    runtime: 'electron',
+  }))
 
-  pluginConfig.setup()
-
-  const host = new PluginHost({ runtime: 'electron' })
-
-  // NOTICE: stage-tamagotchi currently typechecks against package exports while plugin-sdk changes
-  // are source-local in this workspace. Cast keeps the bridge typed until package dist is regenerated.
-  const capabilityHost = host as CapabilityAwarePluginHost
-  log.withFields({ pluginsRoot }).log('loading plugin manifests')
-
-  let entries = await loadManifestsFrom(pluginsRoot, log)
-  log.withFields({ count: entries.length }).log('plugin manifests loaded')
-
-  let manifests = entries.map((entry) => {
-    log.withFields({ name: entry.manifest.name, path: entry.path }).log('plugin manifest found')
-
-    return entry.manifest
-  })
-
-  const loaded = new Set<string>()
-  const loadedSessionIds = new Map<string, string>()
-
-  const refreshManifests = async () => {
-    entries = await loadManifestsFrom(pluginsRoot, log)
-    manifests = entries.map(entry => entry.manifest)
-  }
-
-  const getConfig = (): PluginConfig => {
-    return pluginConfig.get() ?? { enabled: [], known: {} }
-  }
-
-  const toSnapshot = (): PluginRegistrySnapshot => {
-    const config = getConfig()
-    return {
-      root: pluginsRoot,
-      plugins: entries.map(entry => createPluginSummary(entry, config, loaded)),
-    }
-  }
-
-  const toDebugSnapshot = (): PluginHostDebugSnapshot => {
-    return {
-      registry: toSnapshot(),
-      sessions: host.listSessions().map(session => ({
-        id: session.id,
-        manifestName: session.manifest.name,
-        phase: session.phase,
-        runtime: session.runtime,
-        moduleId: session.identity.id,
-      })),
-      capabilities: capabilityHost.listCapabilities(),
-      refreshedAt: Date.now(),
-    }
-  }
-
-  const findManifestEntry = (name: string) => {
-    return entries.find(entry => entry.manifest.name === name)
-  }
-
-  const loadPluginByName = async (name: string) => {
-    if (loaded.has(name))
-      return
-
-    const entry = findManifestEntry(name)
-    if (!entry) {
-      throw new Error(`Plugin manifest not found: ${name}`)
-    }
-
-    const session = await host.start(entry.manifest, { cwd: dirname(entry.path) })
-    loaded.add(name)
-    loadedSessionIds.set(name, session.id)
-    log.log('plugin loaded', { plugin: name, sessionId: session.id })
-  }
-
-  const unloadPluginByName = (name: string) => {
-    const sessionId = loadedSessionIds.get(name)
-    if (!sessionId) {
-      loaded.delete(name)
-      return
-    }
-
-    host.stop(sessionId)
-    loadedSessionIds.delete(name)
-    loaded.delete(name)
-    log.log('plugin unloaded', { plugin: name, sessionId })
-  }
-
-  const loadEnabled = async () => {
-    const config = getConfig()
-    for (const entry of entries) {
-      const name = entry.manifest.name
-      if (!config.enabled.includes(name))
-        continue
-      if (loaded.has(name))
-        continue
-
-      try {
-        await loadPluginByName(name)
-      }
-      catch (error) {
-        log.withError(error).withFields({ plugin: name }).error('plugin failed to start')
-      }
-    }
-  }
+  // §9 — out-of-process plugins ride the 6121 hub: announcements record,
+  // hand-off follows enablement, and the platform's delivery verdict is
+  // enforced on the relay path (§7.2). The hub keeps owning tokens; this seam
+  // only translates and observes (§9.1).
+  const bridge = createHubBridge(platform, params.serverChannel)
 
   const { context } = createContext(ipcMain)
   const invokePluginProtocolListProviders = defineInvoke(context, pluginProtocolListProviders)
 
+  // The app's own SDK hook (§5.1): `providers` is vocabulary between this
+  // hook and its plugins — the core never sees it. The renderer owns the
+  // provider catalogue, so the handed-off API pulls through that seam.
+  await platform.registerSdkHook('providers', {
+    onHandoffInProcess: (namespace) => {
+      const setup = (namespace as { setupProviders?: (api: { listProviders: () => Promise<Array<{ name: string }>> }) => unknown } | null)?.setupProviders
+      if (typeof setup !== 'function') {
+        return
+      }
+      return setup({ listProviders: async () => await invokePluginProtocolListProviders() })
+    },
+  })
+
+  log.withFields({ pluginsRoot }).log('starting plugin host')
+  // `isNew` (§7.1 first-sight badge) must be measured BEFORE this run's
+  // discovery stamps the seen set.
+  const knownAtBoot = new Set((await platform.policy.hydrate()).known)
+  const boot = await platform.start() // hydrate → discover → boot (§5.4)
+  log.withFields({ loadedAtBoot: boot.loadedAtBoot.length }).log('plugin host started')
+
+  // §7.2 — disappearance sweep at startup so removed folders terminal-fault
+  // before anything asks the registry.
+  const removed = await platform.checkSources()
+  if (removed.length > 0) {
+    log.withFields({ removed }).warn('plugin sources disappeared; entries discarded')
+  }
+
+  function toRegistrySnapshot(): PluginRegistrySnapshot {
+    const policy = platform.policy.snapshot()
+    const plugins: PluginRecordSummary[] = platform.view().map(record => ({
+      recordKey: record.recordKey,
+      address: record.address,
+      name: record.name,
+      category: record.category,
+      state: record.state,
+      faultKind: record.faultKind,
+      validation: record.validation,
+      sdkStatuses: record.sdkStatuses,
+      path: record.path,
+      version: (record.manifest as ManifestV1 | null)?.version ?? null,
+      sdkKeys: (record.manifest as { sdkKeys?: string[] } | null)?.sdkKeys ?? [],
+      isNew: !knownAtBoot.has(record.address),
+      boot: policy.boot.includes(record.address),
+    }))
+    return { root: pluginsRoot, plugins }
+  }
+
+  function toDebugSnapshot(): PluginHostDebugSnapshot {
+    const transitions: PluginHostTransitionSummary[] = platform.transitions()
+      .filter(event => event.type === 'transition')
+      .slice(-50)
+      .map(event => ({
+        address: event.address,
+        from: event.from,
+        to: event.to,
+        reason: event.reason,
+        faultKind: event.faultKind,
+        at: event.at,
+      }))
+    return {
+      registry: toRegistrySnapshot(),
+      sessions: platform.sessions().map(session => ({
+        sessionId: session.sessionId,
+        address: session.address,
+        name: session.name,
+        category: session.category,
+        runtime: session.runtime,
+        phase: session.phase,
+        sdkStatuses: session.sdkStatuses,
+      })),
+      transitions,
+      policy: platform.policy.snapshot(),
+      refreshedAt: Date.now(),
+    }
+  }
+
   defineInvokeHandler(context, electronPluginList, async () => {
-    // IPC: fetch current plugin list by refreshing manifests and returning a snapshot.
-    await refreshManifests()
-    return toSnapshot()
+    // §5.3 — listing IS a re-requestable scan: new folders appear without a
+    // restart, collisions re-quarantine, fixed records clear.
+    await platform.discover()
+    return toRegistrySnapshot()
   })
 
   defineInvokeHandler(context, electronPluginSetEnabled, async (payload) => {
-    // IPC: toggle a plugin's enabled state, persist config, and return updated snapshot.
-    await refreshManifests()
-    const config = getConfig()
-    const enabled = new Set(config.enabled)
-    if (payload?.enabled)
-      enabled.add(payload.name)
+    // §7.1 enablement by ADDRESS; §4.5 collided/invalid addresses throw and
+    // the renderer surfaces the reason.
+    if (payload.enabled)
+      await platform.enable(payload.address)
     else
-      enabled.delete(payload.name)
+      await platform.disable(payload.address)
 
-    const entry = entries.find(candidate => candidate.manifest.name === payload.name)
-    const manifestPath = entry?.path ?? payload.path ?? ''
-    const nextConfig: PluginConfig = {
-      enabled: [...enabled],
-      known: {
-        ...config.known,
-        [payload.name]: { path: manifestPath },
-      },
-    }
-
-    pluginConfig.update(nextConfig)
-
-    return toSnapshot()
-  })
-
-  defineInvokeHandler(context, electronPluginLoadEnabled, async () => {
-    // IPC: load all enabled plugins and return the latest snapshot.
-    await refreshManifests()
-    await loadEnabled()
-    return toSnapshot()
+    return toRegistrySnapshot()
   })
 
   defineInvokeHandler(context, electronPluginLoad, async (payload) => {
-    await refreshManifests()
-    await loadPluginByName(payload.name)
-    return toSnapshot()
+    // Policy-gated load (§7.1): disabled throws; invalid never loads (§4.2).
+    await platform.load(payload.address)
+    return toRegistrySnapshot()
   })
 
-  defineInvokeHandler(context, electronPluginUnload, async (payload) => {
-    unloadPluginByName(payload.name)
-    return toSnapshot()
+  defineInvokeHandler(context, electronPluginLoadEnabled, async () => {
+    // Explicit bulk ask (§5.4): every enabled in-process record is loaded.
+    // A failure faults that record alone (§7.5) and the sweep continues.
+    for (const record of platform.view()) {
+      if (record.category === 'bridge' || record.state === 'invalid') {
+        continue
+      }
+      if (record.state === 'enabled' || record.state === 'faulted') {
+        await platform.load(record.address).catch(() => {})
+      }
+    }
+    return toRegistrySnapshot()
+  })
+
+  defineInvokeHandler(context, electronPluginReload, async (payload) => {
+    // §8.3 — the platform re-runs its half only. Default hot; reimport busts
+    // the module cache. Never touches enablement.
+    await platform.reload(payload.address, { reimport: payload.reimport ?? false })
+    return toRegistrySnapshot()
   })
 
   defineInvokeHandler(context, electronPluginInspect, async () => {
-    await refreshManifests()
+    await platform.discover()
     return toDebugSnapshot()
   })
 
-  defineInvokeHandler(context, electronPluginUpdateCapability, async (payload) => {
-    if (payload.key === pluginProtocolListProvidersEventName && payload.state === 'ready') {
-      capabilityHost.setProvidersListResolver(async () => await invokePluginProtocolListProviders())
-    }
+  const manifests = platform.view()
+    .map(record => record.manifest as ManifestV1 | null)
+    .filter((manifest): manifest is ManifestV1 => manifest !== null)
 
-    if (payload.state === 'announced') {
-      return capabilityHost.announceCapability(payload.key, payload.metadata)
-    }
-
-    return capabilityHost.markCapabilityReady(payload.key, payload.metadata)
-  })
-
-  // Initialize enabled plugins during module setup so startup is bound to injeca lifecycle.
-  await refreshManifests()
-  await loadEnabled()
-
-  return { host, manifests }
+  return { platform, manifests, bridge }
 }

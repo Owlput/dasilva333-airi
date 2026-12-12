@@ -1,3 +1,4 @@
+import type { HubPeerConn, RouteContext, RouteDecision, RouteMiddleware } from '@proj-airi/server-runtime'
 import type { Server } from '@proj-airi/server-runtime/server'
 import type { Lifecycle } from 'injeca'
 
@@ -213,7 +214,19 @@ async function getOrCreateCertificate() {
   return { cert, key }
 }
 
-export async function setupServerChannel(params: { lifecycle: Lifecycle }): Promise<Server> {
+/**
+ * Channel-level seams for platform layers built on top of the hub. Both are
+ * late-bound: `setupServerChannel` may run before consumers exist (injeca
+ * order), and peers may connect before a subsystem attaches.
+ */
+export interface ServerChannel extends Server {
+  /** Observe every hub connection as a dispatch-only {@link HubPeerConn}. */
+  onPeerConnection: (callback: (conn: HubPeerConn) => void) => () => void
+  /** Append a routing middleware consulted after hub-internal ones. */
+  addRoutingMiddleware: (middleware: RouteMiddleware) => () => void
+}
+
+export async function setupServerChannel(params: { lifecycle: Lifecycle }): Promise<ServerChannel> {
   channelServerConfigStore.setup()
 
   const storedConfig = await getChannelServerConfig()
@@ -231,12 +244,49 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
     console.log('[Main/ServerChannel] Using existing authToken:', storedConfig.authToken)
   }
 
+  // NOTICE: late-bound collections. The hub holds one fixed dispatcher for
+  // its lifetime (restarts reuse the same options object), while platform
+  // layers register and unregister freely against these arrays.
+  const peerConnectionCallbacks = new Set<(conn: HubPeerConn) => void>()
+  const lateBoundMiddlewares: RouteMiddleware[] = []
+
   const serverChannel = createServer({
     ...storedConfig,
     auth: { token: storedConfig.authToken },
     port: getServerChannelPort(),
     hostname: storedConfig.hostname || env.SERVER_RUNTIME_HOSTNAME || '127.0.0.1',
     tlsConfig: storedConfig.tlsConfig ? await getOrCreateCertificate() : null,
+    connections: {
+      onOpen: (conn) => {
+        for (const callback of [...peerConnectionCallbacks]) {
+          try {
+            callback(conn)
+          }
+          catch (error) {
+            console.error('[Main/ServerChannel] peer connection observer threw:', error)
+          }
+        }
+      },
+    },
+    routing: {
+      middleware: [
+        (context: RouteContext): RouteDecision | void => {
+          for (const middleware of lateBoundMiddlewares) {
+            let decision: RouteDecision | void
+            try {
+              decision = middleware(context)
+            }
+            catch (error) {
+              console.error('[Main/ServerChannel] routing middleware threw, ignoring:', error)
+              continue
+            }
+            if (decision) {
+              return decision
+            }
+          }
+        },
+      ],
+    },
   })
 
   const mutex = new Mutex()
@@ -386,6 +436,19 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
         release()
       }
     },
+    onPeerConnection(callback) {
+      peerConnectionCallbacks.add(callback)
+      return () => peerConnectionCallbacks.delete(callback)
+    },
+    addRoutingMiddleware(middleware) {
+      lateBoundMiddlewares.push(middleware)
+      return () => {
+        const at = lateBoundMiddlewares.indexOf(middleware)
+        if (at !== -1) {
+          lateBoundMiddlewares.splice(at, 1)
+        }
+      }
+    },
   }
 }
 
@@ -449,5 +512,3 @@ export async function createServerChannelService(params: { serverChannel: Server
     }
   })
 }
-
-export type { Server as ServerChannel }

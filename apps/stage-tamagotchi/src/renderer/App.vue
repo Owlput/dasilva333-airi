@@ -29,7 +29,7 @@ import { useDiscordStore } from '@proj-airi/stage-ui/stores/modules/discord'
 import { useScreenWatcherStore } from '@proj-airi/stage-ui/stores/modules/screen-watcher'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { usePerfTracerBridgeStore } from '@proj-airi/stage-ui/stores/perf-tracer-bridge'
-import { listProvidersForPluginHost, shouldPublishPluginHostCapabilities } from '@proj-airi/stage-ui/stores/plugin-host-capabilities'
+import { listProvidersForPluginHost } from '@proj-airi/stage-ui/stores/plugin-host-capabilities'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings/control-strip'
@@ -57,9 +57,8 @@ import {
   electronPluginList,
   electronPluginLoad,
   electronPluginLoadEnabled,
+  electronPluginReload,
   electronPluginSetEnabled,
-  electronPluginUnload,
-  electronPluginUpdateCapability,
   electronSettingsNavigate,
   electronShowToastEvent,
   electronSplashReportMilestone,
@@ -68,7 +67,6 @@ import {
   electronWindowSetTitle,
   i18nSetLocale,
   pluginProtocolListProviders,
-  pluginProtocolListProvidersEventName,
 } from '../shared/eventa'
 import { bootstrapModelDriverAdapter, modelDriverPrompts, preloadBoundStage } from './libs/model-drivers'
 import { whenStageModelReady } from './libs/stage-window-boot'
@@ -164,9 +162,8 @@ const listPlugins = useElectronEventaInvoke(electronPluginList)
 const setPluginEnabled = useElectronEventaInvoke(electronPluginSetEnabled)
 const loadEnabledPlugins = useElectronEventaInvoke(electronPluginLoadEnabled)
 const loadPlugin = useElectronEventaInvoke(electronPluginLoad)
-const unloadPlugin = useElectronEventaInvoke(electronPluginUnload)
+const reloadPlugin = useElectronEventaInvoke(electronPluginReload)
 const inspectPluginHost = useElectronEventaInvoke(electronPluginInspect)
-const reportPluginCapability = useElectronEventaInvoke(electronPluginUpdateCapability)
 const listMcpTools = useElectronEventaInvoke(electronMcpListTools)
 const callMcpTool = useElectronEventaInvoke(electronMcpCallTool)
 const getMcpRuntimeStatus = useElectronEventaInvoke(electronMcpGetRuntimeStatus)
@@ -186,7 +183,7 @@ pluginHostInspectorStore.setBridge({
   setEnabled: payload => setPluginEnabled(payload),
   loadEnabled: () => loadEnabledPlugins(),
   load: payload => loadPlugin(payload),
-  unload: payload => unloadPlugin(payload),
+  reload: payload => reloadPlugin(payload),
   inspect: () => inspectPluginHost(),
 })
 
@@ -591,18 +588,9 @@ async function bootWindow(startupAt: number): Promise<void> {
     }, 1000)
   }
 
-  // Expose stage provider definitions to plugin host APIs.
+  // Provider catalogue seam for the main-process `providers` SDK hook: the
+  // renderer owns the definitions, main pulls them on demand.
   defineInvokeHandler(context.value, pluginProtocolListProviders, async () => listProvidersForPluginHost())
-
-  if (shouldPublishPluginHostCapabilities()) {
-    await reportPluginCapability({
-      key: pluginProtocolListProvidersEventName,
-      state: 'ready',
-      metadata: {
-        source: 'stage-ui',
-      },
-    })
-  }
 
   // Auto-start Discord service if previously enabled and token is configured
   if (discordStore.enabled && discordStore.configured) {

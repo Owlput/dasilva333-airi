@@ -1,4 +1,28 @@
-import type { MetadataEventSource } from '@proj-airi/server-shared/types'
+import type { MetadataEventSource, WebSocketEvent } from '@proj-airi/server-shared/types'
+
+/**
+ * The peer-connection surface handed to `AppOptions.connections.onOpen`.
+ * It is the seam platform layers (e.g. the plugin bridge hub, §9 of
+ * docs/design-plugin-architecture.md) attach to: per-peer inbound events after
+ * the transport's own authentication, replies, close, and the auth-established
+ * signal. The hub keeps owning token policy and relay — this exposes them, it
+ * interprets nothing.
+ */
+export interface HubPeerConn {
+  id: string
+  /** Announced module name ('' before announce). */
+  name: string
+  /** Last-seen event metadata source identity. */
+  identity?: MetadataEventSource
+  authenticated: boolean
+  send: (event: WebSocketEvent<Record<string, unknown>> | string) => void
+  close: () => void
+  /** Inbound events, dispatched after the hub's authentication gate. */
+  onMessage: (listener: (event: WebSocketEvent) => void) => () => void
+  /** Fired once, when `module:authenticate` is accepted (§9.1 established session). */
+  onAuthenticated: (listener: () => void) => () => void
+  onClose: (listener: () => void) => () => void
+}
 
 export interface Peer {
   /**

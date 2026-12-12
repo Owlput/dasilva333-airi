@@ -20,9 +20,20 @@
       "types": "./dist/index.d.mts",
       "default": "./dist/index.mjs"
     },
+    "./types": {
+      "types": "./dist/types.d.mts",
+      "default": "./dist/types.mjs"
+    },
     "./plugin-host": {
       "types": "./dist/plugin-host/index.d.mts",
-      "node": "./dist/plugin-host/runtimes/node/index.mjs",
+      "default": "./dist/plugin-host/index.mjs"
+    },
+    "./plugin-host/node": {
+      "types": "./dist/plugin-host/runtimes/node/index.d.mts",
+      "default": "./dist/plugin-host/runtimes/node/index.mjs"
+    },
+    "./plugin-host/web": {
+      "types": "./dist/plugin-host/runtimes/web/index.d.mts",
       "default": "./dist/plugin-host/runtimes/web/index.mjs"
     }
   },
@@ -40,10 +51,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@moeru/eventa": "catalog:",
     "@proj-airi/plugin-protocol": "workspace:*",
-    "@proj-airi/server-shared": "workspace:*",
-    "valibot": "^1.2.0",
-    "xstate": "^5.28.0"
+    "valibot": "catalog:"
   }
 }
