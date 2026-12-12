@@ -399,6 +399,9 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
     getConnectionHost() {
       return serverChannel.getConnectionHost()
     },
+    getPort() {
+      return serverChannel.getPort()
+    },
     async start() {
       const release = await mutex.acquire()
       try {

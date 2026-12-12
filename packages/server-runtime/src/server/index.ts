@@ -30,6 +30,13 @@ export interface Server {
   stop: () => Promise<void>
   restart: () => Promise<void>
   updateConfig: (newOptions: ServerOptions) => void
+  /**
+   * The port actually bound — equal to the configured port normally, and the
+   * OS-assigned port when started with `port: 0` (ephemeral). Undefined before
+   * a successful start. Ephemeral binding is what lets conformance suites (and
+   * port-conflict-free launches) run a real hub without squatting 6121.
+   */
+  getPort: () => number | undefined
 }
 
 export function getLocalIPs(): string[] {
@@ -77,6 +84,7 @@ export function createServer(opts?: ServerOptions): Server {
   const log = useLogg('@proj-airi/server-runtime/server').withLogLevelString(appLogLevel).withFormat(appLogFormat)
   let serverInstance: ServerInstance | null = null
   let startTask: Promise<void> | null = null
+  let activePort: number | undefined
 
   log.withFields({ hasTlsConfig: !!options?.tlsConfig }).log('creating server channel')
 
@@ -104,6 +112,7 @@ export function createServer(opts?: ServerOptions): Server {
     }
     finally {
       serverInstance = null
+      activePort = undefined
     }
   }
 
@@ -149,25 +158,49 @@ export function createServer(opts?: ServerOptions): Server {
 
       const servePromise = instance.serve()
       if (servePromise instanceof Promise) {
-        servePromise.catch((error) => {
+        try {
+          await servePromise
+        }
+        catch (error) {
           serverInstance = null
           log.withError(error).error('Error serving WebSocket server')
-        })
+          // Fall through: the probe below fails on a dead listener, which is how
+          // start() has always surfaced bind errors.
+        }
       }
 
-      await waitForPortReady(port!, hostname)
+      // Port 0 is an ephemeral bind: the OS picked the port, and `ready()`/`url`
+      // is where srvx surfaces it. The TCP probe is skipped on this path —
+      // `ready()` already proves the listener is up, and a loopback probe right
+      // after an ephemeral bind hits a Windows quirk (EADDRNOTAVAIL on the
+      // probe's own source-port selection).
+      let boundPort = port
+      if (port === 0) {
+        await instance.ready()
+        const raw = instance.url ?? ''
+        const parsed = raw.startsWith('http') ? Number(new URL(raw).port) : (/^\d+$/.test(raw) ? Number(raw) : Number.NaN)
+        if (!Number.isFinite(parsed) || parsed === 0) {
+          throw new Error(`ephemeral bind did not surface a bound port (srvx url: "${raw}")`)
+        }
+        boundPort = parsed
+      }
+      else {
+        await waitForPortReady(boundPort!, hostname)
+      }
+      activePort = boundPort
 
       const protocol = secureEnabled ? 'wss' : 'ws'
       if (hostname === '0.0.0.0') {
         const ips = getLocalIPs().filter(ip => ip !== '127.0.0.1' && ip !== '::1')
         const targets = ips.length > 0 ? ips.join(', ') : 'localhost'
-        log.log(`@proj-airi/server-runtime started on ${protocol}://0.0.0.0:${port} (reachable via: ${targets})`)
+        log.log(`@proj-airi/server-runtime started on ${protocol}://0.0.0.0:${boundPort} (reachable via: ${targets})`)
       }
       else {
-        log.log(`@proj-airi/server-runtime started on ${protocol}://${hostname}:${port}`)
+        log.log(`@proj-airi/server-runtime started on ${protocol}://${hostname}:${boundPort}`)
       }
     })().catch((error) => {
       serverInstance = null
+      activePort = undefined
       log.withError(error).error('failed to start WebSocket server')
       throw error
     }).finally(() => {
@@ -234,6 +267,7 @@ export function createServer(opts?: ServerOptions): Server {
     getConnectionHost: () => {
       return getLocalIPs()
     },
+    getPort: () => activePort,
     start,
     stop,
     restart,

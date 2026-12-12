@@ -1,4 +1,5 @@
 import type {
+  AnnounceV1,
   MetadataEventSource,
   ModuleConfigSchema,
   ModuleDependency,
@@ -31,6 +32,15 @@ export interface ClientOptions<C = undefined> {
   }
   caller?: string
   purpose?: string
+  /**
+   * Platform-bridge announcement (handover plan §6.3, contract §9.2). When set,
+   * it rides inside `module:announce`'s `data.manifest` and is what makes this
+   * client a listed plugin record — with no manifest the hub treats the peer as
+   * a legacy fork: connected, functional, invisible to the plugin platform.
+   * The grammar is plugin-protocol's `AnnounceV1` (manifest grammar, `id`
+   * required, no entrypoints — a bridge has no module bytes).
+   */
+  manifest?: AnnounceV1
   onError?: (error: unknown) => void
   onClose?: () => void
   autoConnect?: boolean
@@ -59,7 +69,7 @@ export class Client<C = undefined> {
   private consecutiveAuthFailures = 0
   private readonly identity: MetadataEventSource
 
-  private readonly opts: Required<Omit<ClientOptions<C>, 'token'>> & Pick<ClientOptions<C>, 'token'>
+  private readonly opts: Required<Omit<ClientOptions<C>, 'token' | 'manifest'>> & Pick<ClientOptions<C>, 'token' | 'manifest'>
   private readonly eventListeners = new Map<
     keyof WebSocketEvents<C>,
     Set<(data: WebSocketBaseEvent<any, any>) => void | Promise<void>>
@@ -79,6 +89,7 @@ export class Client<C = undefined> {
       possibleEvents: [],
       dependencies: [],
       configSchema: undefined,
+      manifest: undefined,
       onError: () => {},
       onClose: () => {},
       autoConnect: true,
@@ -271,6 +282,7 @@ export class Client<C = undefined> {
         possibleEvents: this.opts.possibleEvents,
         dependencies: this.opts.dependencies,
         configSchema: this.opts.configSchema,
+        manifest: this.opts.manifest,
       },
     })
   }

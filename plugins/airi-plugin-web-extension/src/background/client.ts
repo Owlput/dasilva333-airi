@@ -1,10 +1,11 @@
-import type { ContextUpdate } from '@proj-airi/server-sdk'
+import type { AnnounceV1, ContextUpdate } from '@proj-airi/server-sdk'
 
 import type { ExtensionSettings, ExtensionStatus, PageContextPayload, SubtitlePayload, VideoContextPayload } from '../shared/types'
 
 import { Client, ContextUpdateStrategy } from '@proj-airi/server-sdk'
 import { nanoid } from 'nanoid'
 
+import pluginManifestJSON from '../../airi_plugin_manifest.json'
 import packageJSON from '../../package.json'
 
 const PLUGIN_NAME = 'proj-airi:plugin-web-extension'
@@ -28,14 +29,14 @@ export function createClientState(): ClientState {
 
 function createIdentity() {
   return {
-    kind: 'plugin',
+    kind: 'plugin' as const,
     plugin: {
       id: PLUGIN_NAME,
       version: typeof packageJSON.version === 'string' ? packageJSON.version : undefined,
     },
     id: nanoid(),
     labels: {
-      runtime: 'web-extension',
+      runtime: 'web-extension' as const,
     },
   }
 }
@@ -64,6 +65,9 @@ export async function ensureClient(state: ClientState, settings: ExtensionSettin
 
   const client = new Client({
     name: PLUGIN_NAME,
+    // §6.3 announce-migration: carrying the manifest makes this companion a
+    // platform-visible bridge record. Version tracks package.json at connect.
+    manifest: { ...pluginManifestJSON, version: packageJSON.version } as AnnounceV1,
     url: settings.wsUrl,
     token: settings.token || undefined,
     identity: createIdentity(),

@@ -1,6 +1,7 @@
 import type { Buffer } from 'node:buffer'
 
 import type { HookInput } from '@anthropic-ai/claude-code'
+import type { AnnounceV1 } from '@proj-airi/server-sdk'
 
 import { argv, exit, stdin } from 'node:process'
 
@@ -9,6 +10,8 @@ import debug from 'debug'
 import { Format, LogLevel, LogLevelString, useLogg } from '@guiiai/logg'
 import { Client } from '@proj-airi/server-sdk'
 import { cac } from 'cac'
+
+import pluginManifestJSON from '../airi_plugin_manifest.json'
 
 import { name, version } from '../package.json'
 import { resolveComma, toArray } from './utils/general'
@@ -68,7 +71,13 @@ cli
     const hookEvent = JSON.parse(stdinInput) as HookInput
 
     if (hookEvent.hook_event_name === 'UserPromptSubmit') {
-      const channelServer = new Client({ name: 'proj-airi:plugin-claude-code', autoConnect: false })
+      const channelServer = new Client({
+        name: 'proj-airi:plugin-claude-code',
+        // §6.3 announce-migration: platform-visible bridge record; version
+        // tracks package.json at connect.
+        manifest: { ...pluginManifestJSON, version } as AnnounceV1,
+        autoConnect: false,
+      })
       await channelServer.connect()
 
       channelServer.send({ type: 'input:text', data: { text: hookEvent.prompt } })
