@@ -22,7 +22,8 @@ vocabulary. It stays extensible per SDK, and runs on native and web behind abstr
 
 1. A crashing or leaking plugin MUST NOT freeze the application. Out-of-process plugins satisfy this
    by process separation. In-process plugins are contained by error containment — guarded lifecycle
-   hooks and init timeouts — so a throwing plugin cannot take down the host. Execution isolation
+   hooks and timeout guards at both the platform's byte acquisition and the SDK's own hand-off (§7.5)
+   — so a throwing plugin cannot take down the host. Execution isolation
    (workers / iframes) is an implementation mechanism, not specified by this contract.
 2. Dual-plane separation: lifecycle, configuration, permissions, and UI contributions run on a
    **control plane**; event streams run on a **data plane**.
@@ -80,7 +81,7 @@ vocabulary.**
 | Installation   | shipped bundle, or a folder in the per-user plugin directory | independent daemon or service                   |
 | Discovery      | boot scan / bundle manifests; re-requestable rescan | dynamic connection via WebSocket handshake       |
 | Trust handshake| none (trusted code; enablement-gated)               | two independent gates: auth SDK session, then enablement |
-| Isolation      | error containment (guarded hooks, init timeouts); execution isolation is implementation | inherent (a separate process)                    |
+| Isolation      | error containment (guarded hooks, §7.5 timeout guards); execution isolation is implementation | inherent (a separate process)                    |
 | Best for       | lifecycle hooks, OS integration, SDK extensions     | chat ingest, game telemetry, home automation, browser hooks |
 
 ## 4. Manifests and declarations
@@ -91,9 +92,15 @@ The manifest type and its validation schema live in the protocol package as the 
 types-only, no platform imports, consumed by the plugin SDK, SDKs, and apps alike. The plugin SDK
 re-ships them from its types entry.
 
-- `apiVersion` MUST be `v1`; `kind` MUST be `manifest.plugin.airi.moeru.ai`; `name` is a kebab-case
-  identifier, globally unique across both categories and all sources; it is the enablement and
-  re-enable identity. `version` is required (semver); `description` is optional.
+- `apiVersion` MUST be `v1`; `kind` MUST be `manifest.plugin.airi.moeru.ai`; `version` is required
+  (semver); `description` is optional.
+- `id` is the record's machine identity: the enablement key (§7.1), the hand-off addressing (§8.2),
+  and the registry key. Format is an opaque, stable, author-chosen string. A record whose `id` is
+  absent is addressed by its source path instead; two records that resolve to the same address
+  collide: both are `invalid` and live only in the listing (§4.5).
+- `name` is a human-facing display label: kebab-case, with no uniqueness guarantee anywhere. Records
+  sharing a name are legal and load independently (§4.5); duplicate-name warning is the
+  application's concern (§11).
 - `entrypoints` is a per-runtime map `{ default?, electron?, node?, web? }`; paths resolve relative
   to the manifest location.
 - `sdkKeys` is required and non-empty: the **SDK keys** the plugin hooks. The manifest carries no
@@ -103,19 +110,23 @@ re-ships them from its types entry.
 
 ### 4.2 Version handling
 
-Discovery validates the manifest before any bytes load. Outcomes are listed, never silently dropped:
+Discovery validates the manifest before any bytes load. Outcomes are listed, never silently dropped.
+There is no `incompatible` platform state: a version rejection is `invalid` like any other grammar
+failure — only the reason differs, and telling the reasons apart is the UI's job, from the record's
+own content (§4.5, §11).
 
 | Condition | Status | Bytes load? | Notes |
 | :--- | :--- | :--- | :--- |
-| unknown `apiVersion` | incompatible | never | enablement does not override version rejection; listed if name/version/description still readable |
-| empty `sdkKeys` | invalid | never | listed, not dropped |
+| unknown `apiVersion` | invalid | never | enablement does not override version rejection; listed with whatever identity fields remain readable (name, id, version, description), falling back to path — the `apiVersion` in the record is what the UI reads to say "version" |
+| grammar failure (e.g. empty `sdkKeys`) | invalid | never | listed, not dropped; the listing shows the manifest's readable name/id/description, falling back to path when absent — exact fallback behavior is implementation detail (§5.6) |
+| address collision at discovery (§4.5) | invalid | never | both colliding records listed, and nowhere else — no policy entry, no hand-off; the UI surfaces that they conflict |
 | declared SDK key with no registered hook | unfulfilled-SDK | yes (partial) | hand-off proceeds to registered hooks (§5.2); accepting partial coverage is the plugin's choice |
 
 How these statuses are resolved is implementation.
 
 ### 4.3 Bundled manifests
 
-Every bundled plugin package commits a manifest in the same grammar as external plugins, so one
+Every bundled plugin package commits an `airi_plugin_manifest.json` in the same grammar as external plugins, so one
 discovery seam serves both worlds. Bundled manifests are hand-written and schema-validated; the
 grammar is small and stable enough that no generator or parity machinery is required.
 
@@ -126,32 +137,53 @@ connected/enabled state. The platform defines no listing vocabulary; the SDK own
 derives enablement, load, and fault state from the core registry (§5.6); the SDK MAY add its own
 vocabulary on top, but keeps no parallel truth about whether a plugin is enabled.
 
-### 4.5 Identity and conflict
+### 4.5 Identity and names
 
-`name` is the platform identity: at most one record per name is ever loaded. Conflicting records are
-explicitly marked **conflict** in the registry and never auto-load.
+`id` is the record's machine identity. A record's **address** is its manifest `id`, or its source
+path where the `id` is absent; a record with no path — a bridge — MUST carry an `id`, or it is
+`invalid` (§4.2). The address keys enablement (§7.1), hand-off addressing (§5.1, §8.2), and the
+registry (§5.6).
+
+Two records whose addresses collide at a discovery scan are simply **invalid**: each lives only in the
+plugin SDK's listing (§4.4) — no policy entry, no load, no hand-off, no override, nowhere else — and
+the application's UI can tell the user that the records conflict (§4.2, §11). The condition clears
+only when the user fixes the sources and rescans; it is never automatic.
+
+A bridge is never handed a live record's identity: an announcement whose `id` collides with an
+address already in the registry is a **late join and rejected** — the hub refuses the announce, no
+record is created, no delivery is established, and the incumbent record is unaffected. Two peers
+announcing the same id: the second is likewise rejected. Rejection is the peer's problem, not the
+user's: no invalid record is created and nothing is GC'd. A peer re-announcing the id of its own
+disconnected record — the retained entry of §7.2 — is a reconnect, not a late join: it reclaims
+its record rather than colliding with it.
+
+`name` is human-facing: a display label carrying no uniqueness guarantee. Two records MAY share a
+name — both are enabled, loaded, and handed off independently, each addressed by id. Detecting and
+warning about duplicate names is the application's job, not a platform mechanism (§11).
 
 | Scenario | Outcome |
 | :--- | :--- |
-| two conflicting records, neither loaded | neither auto-loads; both marked conflict |
-| loaded incumbent + conflicting newcomer | incumbent keeps running; newcomer stays disabled, marked conflict |
-| bridge announces a taken name | rejected at announce; listed as conflict |
-| resolution | user disables the incumbent, then enables the other — the enablement list is the mechanism; no separate winner-override |
-| developer Load override (§7.4) | bypasses enablement only, never the conflict rule |
+| two records share a `name` | both load / hand off independently; the application MAY warn |
+| two records share an address | both listed `invalid`, nowhere else; the UI can surface the conflict; clears on fixed rescan |
+| bridge announces a live record's id, or two peers announce the same id | late join: the announce is rejected, no record, the incumbent is unaffected; a peer reclaiming its own disconnected record is a reconnect (§7.2) |
+| SDK receives same-named contributions | hand-off info carries the record id (§8.2); contributions key on id |
+| bridge announces a duplicate name | accepted; announce validation is grammar plus collision only (§4.2, §9.2) |
+| developer Load override (§7.4) | bypasses enablement, never invalidity |
 
 ## 5. Loading
 
 ### 5.1 Actors
 
 - A **record** pairs a manifest with a byte handle: loading turns bytes into a module, and the source
-  decides how (dynamic import, fetched script).
+  decides how (dynamic import, fetched script). A record is addressed by id (§4.5).
 - A **source** discovers records: manifests and byte handles only, no execution.
 - A **policy** decides which records' bytes load, from enablement (permission) and boot preference
   (timing).
 - An **SDK hook** is a per-SDK registration under a stable key. It receives the entrypoint — the raw
   ESM module namespace — (in-process) or the established session (out-of-process) for plugins
-  declaring that key, and is notified when a plugin is disabled. The SDK interprets the hand-off; the
-  core never does.
+  declaring that key, and is notified when a plugin is disabled. The hand-off info identifies the
+  record by id and name; ids are the machine key because names may repeat across records (§4.5).
+  The SDK interprets the hand-off; the core never does.
 
 ### 5.2 Host rules
 
@@ -169,7 +201,13 @@ loading respects the policy.
   off only established sessions of enabled plugins.
 - Duplicate SDK-hook key registration is a first-party wiring error: every plugin declaring the
   colliding key is disabled with no partial hand-off. This is a runtime wiring fault, never a mutation
-  of persisted enablement; it clears when the wiring is fixed.
+  of persisted enablement; it clears when the wiring is fixed. The disable notification still reaches
+  **all** hooks registered under the colliding key: notification is a lifecycle fact, distinct from
+  hand-off routing, which stays blocked — otherwise an SDK holding an earlier hand-off never learns
+  to stop (§7.2).
+- Two timeout guards exist and fault differently: the platform's byte-acquisition guard around the
+  record's byte handle (§5.1) → the record faults (§7.5); an SDK-declared hook guard around its own
+  hand-off → per-SDK status only, never a record fault (§7.5).
 - SDK concerns live outside core: capability announcements and resource handlers belong to the SDK
   that owns the vocabulary; SDKs detect each other's capabilities. Core carries no capability
   machinery and bootstraps none.
@@ -224,11 +262,10 @@ state names are implementation; the semantic states are:
 | disabled | policy forbids load / hand-off | both |
 | loaded | entrypoint imported; bytes resident | in-process |
 | faulted | runtime or wiring failure; retry only on explicit ask (§7.5) | both |
-| incompatible | unknown `apiVersion`; bytes never load regardless of enablement (§4.2) | both |
+| invalid | manifest fails grammar (e.g. empty `sdkKeys`), declares an unknown `apiVersion`, or its address collides with another discovered record; listed per §4.2/§4.5, nowhere else, never loadable regardless of enablement | in-process (bridge announce failures are rejections, not records: §4.5 late join, §9.2) |
 | unfulfilled-SDK | a declared SDK key has no registered hook; partial hand-off proceeds (§5.2) | both |
-| conflict | name collision; never auto-load; resolved via enablement (§4.5) | both |
 | connected | bridge session established | bridge |
-| handed-off | bridge session delivered to its declared SDKs | bridge |
+| handed-off | bridge hand-off loop completed — a completion record, observable, never a delivery gate (§9.2) | bridge |
 | disconnected | bridge peer dropped its connection; normal lifecycle, not a fault (§7.2) | bridge |
 
 One state model spans both categories; the rule is a single published model, not per-category truths.
@@ -260,8 +297,9 @@ and no module scope.
 
 ### 7.1 The policy
 
-Enablement persists alongside application configs (`{ enabled, known }`). The same defaults apply on
-native and web; the policy is core behavior, only the sources differ.
+Enablement persists alongside application configs (`{ enabled, known }`), its entries keyed by record
+address (§4.5). The same defaults apply on native and web; the policy is core behavior, only the sources
+differ.
 
 | Category | Connection gate | Load / hand-off gate | Default enablement |
 | :--- | :--- | :--- | :--- |
@@ -274,14 +312,19 @@ native and web; the policy is core behavior, only the sources differ.
   boot preference is timing. Boot preference is in-process only.
 - The user sees which plugins run, and what loads at boot. Enable/disable is visible to the core
   registry (§5.6), never app-private.
+- `enabled` is the permission, keyed by address; `known` marks addresses the platform has seen
+  before — it is what separates §7.1's new-peer default from a retained decision. Policy entries are
+  **never silently removed**: entries orphaned by an `id` rename or a deleted source are inert —
+  nothing addresses them — and clear only through an explicit user action.
 
 ### 7.2 Live toggle
 
 - Disabling a running plugin: the host notifies the declared SDKs, which disconnect the plugin's
   contributions through the SDK disposal interface. The platform guarantee is one-way: after disable,
   no SDK call may reach the plugin — nothing else. Disable notification order across SDKs is not
-  guaranteed, same as hand-off. Re-enabling reconnects the same plugin identity (its manifest `name`);
-  contribution reconciliation and dedupe are SDK-owned, not platform rules. No app restart is required.
+  guaranteed, same as hand-off. Re-enabling reconnects the same plugin identity (its record id,
+  §4.5); contribution reconciliation and dedupe are SDK-owned, not platform rules. No app restart is
+  required.
 
 The enforcement asymmetry is physical, not policy:
 
@@ -293,9 +336,14 @@ The enforcement asymmetry is physical, not policy:
 | Session / socket | namespace stays resident (ESM cannot unload) | socket may stay open; closing is auth/host discretion, never the disable mechanism |
 | Re-enable | re-hands the same cached module namespace | re-hands the same live session |
 
-- Disable is not a state reset; the plugin handles its own persistence. Reload restarts the session;
-  refresh semantics are plugin-defined — the platform guarantees no code freshness and relies on no
-  plugin reload behavior. Reload is optional, never the enable/disable apply mechanism.
+- Disable is not a state reset; the plugin handles its own persistence. Reload restarts the session by
+  re-running only the platform half — a disable notification with reason `reload`, then hand-off
+  (§8.3). What survives the reload is SDK-defined: the SDK/plugin pair owns refresh semantics, and the
+  platform guarantees no code freshness and relies on no plugin reload behavior. Reload is optional,
+  never the enable/disable apply mechanism.
+- The disable notification carries a `reason`. `reload` (§8.3) has pinned semantics: SDKs may keep
+  warm state across it. Any reason without pinned semantics — unknown ones included — behaves as a
+  plain disable.
 - If a running plugin's source disappears, the host detects a terminal fault, disposes the session,
   notifies the declared SDKs, and informs the user; no restart is required and no action can restore
   the previous state. The persisted entry is discarded; reappearance plus rescan is a fresh discovery
@@ -313,11 +361,10 @@ security boundary.
 
 ### 7.4 Developer override
 
-The developer-tools Load action is a sanctioned developer override: it loads a discovered plugin even
+The developer-tools Load action is a sanctioned developer override: it loads a discovered record even
 when disabled, for debugging, and applies to both categories — a disabled connected bridge can be
-handed off for debugging too. The override bypasses enablement only, never the conflict rule (§4.5):
-at most one record per name is ever loaded. Boot-time and automatic loading never bypass the
-enablement list.
+handed off for debugging too. The override bypasses enablement only; invalid records — collisions
+included (§4.5) — are never loadable. Boot-time and automatic loading never bypass the enablement list.
 
 ### 7.5 Fault model
 
@@ -325,9 +372,10 @@ Failures never silently mutate persisted enablement.
 
 | Event | Status | Persisted enablement | Recovery |
 | :--- | :--- | :--- | :--- |
-| crash / init timeout | faulted (runtime) | untouched | next explicit ask or enable toggle; never an automatic crash-loop retry |
-| duplicate SDK-hook key | wiring fault; all plugins declaring the key disabled, no partial hand-off | untouched | fix the registration (§5.2); not user re-enable |
-| partial hand-off failure | per-SDK status; plugin loads, failed SDKs visible | untouched | plugin/SDK-driven; successful hand-offs not rolled back |
+| crash / byte-acquisition timeout | faulted (runtime) | untouched | next explicit ask or enable toggle; never an automatic crash-loop retry |
+| discovery address collision | all colliding records invalid — listed only, nowhere else (§4.5) | untouched (no policy entry exists for them) | user fixes the sources and rescans; never automatic |
+| duplicate SDK-hook key | wiring fault; all plugins declaring the key disabled, no partial hand-off; disable notifications still delivered to every hook under the key (§5.2) | untouched | fix the registration (§5.2); not user re-enable |
+| partial hand-off failure — hook throw or SDK-declared hook guard timeout | per-SDK status; plugin loads, failed SDKs visible; a hook guard never faults the record | untouched | plugin/SDK-driven; successful hand-offs not rolled back |
 | source disappears | terminal fault | entry discarded | none; reappearance + rescan is fresh discovery with category defaults (§7.2) |
 | peer disconnects | disconnected (normal lifecycle, not a fault) | retained | reconnect re-hands if still enabled; no fault prompt (§7.2) |
 
@@ -335,7 +383,7 @@ Failures never silently mutate persisted enablement.
 
 ### 8.1 Installation
 
-A user-installed plugin is a folder containing a JSON manifest and an ESM entrypoint, in a per-user
+A user-installed plugin is a folder containing `airi_plugin_manifest.json` and an ESM entrypoint, in a per-user
 plugin directory under the OS application-data location. The native host scans it at boot and on
 demand. Enablement state and known paths persist alongside application configs. The scan reads
 manifests only; discovery does not execute plugin code (§5.2).
@@ -343,18 +391,29 @@ manifests only; discovery does not execute plugin code (§5.2).
 ### 8.2 Entrypoint and hand-off
 
 The host imports the entrypoint and hands the raw ESM module namespace to the SDKs the manifest
-declares. The platform defines no export contract; each SDK defines its own entrypoint vocabulary and
-disposal interface. After hand-off the SDK drives the plugin: it runs its own handshake, invokes the
-entrypoint's hooks, and supplies its own APIs and channels. The plugin SDK steps back. The platform
-contract ends at hand-off and disable notification.
+declares. The hand-off info identifies the record by id (§4.5); SDKs key contributions on the id —
+names may repeat across records and are display-only. The platform defines no export contract; each
+SDK defines its own entrypoint vocabulary and disposal interface. After hand-off the SDK drives the
+plugin: it runs its own handshake, invokes the entrypoint's hooks, and supplies its own APIs and
+channels. The plugin SDK steps back. The platform contract ends at hand-off and disable notification.
 
 ### 8.3 Developer tools
 
 A developer-tools surface exposes: the registry view (discovered manifests, resolved paths,
-enabled/loaded/incompatible/conflict/faulted status), the session inspector (session ids, lifecycle
+enabled/loaded/invalid/faulted status), the session inspector (session ids, lifecycle
 phases, module ids), the capability matrix (announced and ready capabilities), and interactive controls
-(session reload with plugin-defined refresh semantics, enablement toggle without restarting the shell,
-Load/Unload with the sanctioned override).
+(enablement toggle without restarting the shell, Load/Unload with the sanctioned override, session
+reload).
+
+Reload re-runs the platform half only: a disable notification with reason `reload`, then hand-off
+(§7.2). What a reload means for contributions is SDK-defined — an SDK may keep warm state across a
+reload that it must drop on a real disable. Reload never mutates enablement or boot preference, and it
+applies only to a live session. Fetch modes: **hot** (default) re-hands the cached namespace with
+no byte acquisition; **reimport** asks the source to re-acquire bytes through the byte handle with its
+module cache busted (§5.1 — only the source knows import mechanics), so the entry re-executes into a
+fresh namespace. Reimport can fail: the record then faults per §7.5 and the previously live session is
+gone. Bridge records do not reload bytes — their reload is reconnect: the connection is its own ask
+(§6).
 
 ### 8.4 Native convergence
 
@@ -378,8 +437,8 @@ An out-of-process plugin reaches the platform through a minimal path:
 | Step | Owner | Platform enforcement |
 | :--- | :--- | :--- |
 | 1. Establish session | auth SDK | established session before hand-off |
-| 2. Announce | plugin | same identity grammar as a manifest (`apiVersion`, `name`, `version`, `sdkKeys`), validated before hand-off with the same statuses (§4.2): unknown version rejected, unregistered keys recorded, a taken name rejected at announce and listed as conflict (§4.5) |
-| 3. Hand-off | host | established session handed to declared SDKs only if enabled; enablement is an independent gate (§7.1). A disabled peer may hold a live session but is never handed off, and the hub delivers nothing from it to any SDK (§7.2). An enabled bridge is handed off at connect; the connection is its own ask |
+| 2. Announce | plugin | same identity grammar as a manifest (`apiVersion`, `id`, `name`, `version`, `sdkKeys`), validated before hand-off with the same statuses (§4.2): unknown version or missing `id` — announce rejected, the same invalid grammar (§4.2) — unregistered keys recorded; a duplicate `name` is never a rejection — announcements are id-addressed, and duplicate-name warning is the application's concern (§4.5); an `id` colliding with a live record address is a late join and rejected — no record is created, the incumbent unaffected; re-announcing one's own disconnected record is a reconnect (§4.5, §7.2) |
+| 3. Hand-off | host | established session handed to declared SDKs only if enabled; enablement is an independent gate (§7.1). A disabled peer may hold a live session but is never handed off, and the hub delivers nothing from it to any SDK (§7.2). An enabled bridge is handed off at connect; the connection is its own ask. Delivery enforcement reads enablement and the established session — never hand-off completion: `handed-off` (§5.6) records that the hook loop has settled, so a peer sending during its own handshake is never gated behind it |
 
 Everything after hand-off — configuration, capability exchange, readiness, and data-plane events
 (`context:update` / `spark:notify`) — is the SDK's own handshake and vocabulary. The platform enforces
@@ -394,28 +453,35 @@ by the auth SDK and channel client.
 
 ## 10. Conformance
 
-1. **Unit** — discovery without execution, policy-gated loading, hand-off routing, disable
-   notification (no ordering guarantee), old manifests validate unchanged, incompatible-version
-   listing (enablement does not override), `sdkKeys` validation (non-empty, unregistered-key recording,
-   partial hand-off, collision-disable without enablement mutation), conflict marking and no-auto-load
-   (loaded incumbent keeps running; override never bypasses conflict), bridge enablement gating and
-   announce validation, disabled-bridge delivery block, boot-preference gating, on-demand rescan,
-   terminal removal-fault (entry discarded, fresh discovery on reappearance), peer disconnect as normal
-   lifecycle, registry transition observability, and manifest-name identity on re-enable (same cached
-   namespace).
+1. **Unit** — discovery without execution, policy-gated loading, hand-off routing keyed on record ids,
+   disable notification (no ordering guarantee; delivered under collided keys too; unknown `reason` behaves as plain disable (§7.2)), old manifests
+   validate unchanged, invalid listing covering unknown versions, grammar failures, and collisions (enablement does not override)
+   listed with identity fields or path fallback and UI-distinguished reasons (§4.2), `sdkKeys` validation (non-empty, unregistered-key
+   recording, partial hand-off, duplicate-hook-key disable without enablement mutation), byte-acquisition
+   timeout faulting the record while a hook guard timeout stays per-SDK, same-named records loading
+   and handing off independently, and address collisions leaving both records invalid — listed only, with no policy entry and no hand-off (§4.5), bridge enablement gating, announce validation, and announced-id late-join rejection with the incumbent unaffected (§4.5),
+   disabled-bridge delivery block independent of hand-off completion, boot-preference gating,
+   on-demand rescan, terminal removal-fault (entry discarded, fresh discovery on reappearance), peer
+   disconnect as normal lifecycle, registry transition observability, re-enable identity by record id
+   (same cached namespace), and session reload — hot re-hand-off without byte acquisition, reimport
+   re-executing the entry (§8.3).
 2. **Typecheck** — every affected workspace.
 3. **Build + runtime** — a web production build against the web SDK export; a browser harness asserts
    zero plugin module bytes at boot by default (boot-opt-in plugins excepted; manifests may fetch),
    and the default run reproduces today's numbers.
 4. **Manual** — live enable/disable (disconnect/reconnect without restart), bridge disable delivery
-   block and re-enable on the live session, developer-tools override (both categories, never conflict),
-   conflict prompt and resolution via enablement, removal-fault notification, boot opt-in behavior,
-   external peer flow unbroken.
+   block and re-enable on the live session, developer-tools override (both categories) and the listing-only presence of invalid collision records with the UI surfacing the conflict (§4.5), duplicate-name
+   warning surfaced by the application while both records function (§4.5), developer-tools reload (hot
+   and reimport, live sessions only), removal-fault notification, boot opt-in behavior, external peer
+   flow unbroken.
 
 ## 11. Scope boundaries
 
 - The web discovery/serving server implementation: provided by the hosting side; outside this
   document.
+- Duplicate plugin-name detection and warning: application-owned; the platform only guarantees that
+  distinct records remain addressable by id (§4.5). Explaining an invalid collision listing to the
+  user is likewise application UI, not platform vocabulary (§4.2).
 - Capability exchange, contribution reconciliation, peer compatibility negotiation, and data-plane
   routing: SDK-owned; outside the platform contract.
 - Session establishment, token policy, and connection security: auth-SDK-owned; outside the platform

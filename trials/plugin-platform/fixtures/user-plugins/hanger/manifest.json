@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "hanger",
+  "version": "1.0.0",
+  "description": "chat handshake never resolves — SDK hand-off timeout path",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}

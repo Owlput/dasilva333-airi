@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "dup-plugin",
+  "version": "1.0.0",
+  "description": "conflict record A — same name as dup-two (§4.5)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}

@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v2",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "bad-version",
+  "version": "1.0.0",
+  "description": "unknown apiVersion — incompatible: listed, bytes never load, enablement cannot override (§4.2)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}

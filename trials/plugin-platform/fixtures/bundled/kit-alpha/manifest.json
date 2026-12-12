@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "kit-alpha",
+  "version": "0.4.1",
+  "description": "bundled plugin — same grammar, one discovery seam (§4.3); enabled by default (§7.1)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat", "telemetry"]
+}

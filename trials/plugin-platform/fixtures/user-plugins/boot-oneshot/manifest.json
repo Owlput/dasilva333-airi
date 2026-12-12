@@ -1,0 +1,8 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "boot-oneshot",
+  "version": "0.1.0",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}

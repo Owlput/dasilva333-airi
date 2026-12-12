@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "boomer",
+  "version": "9.9.9",
+  "description": "crashes at import — must fault only itself, never the host (§2 goal 1)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}

@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "partial-keys",
+  "version": "1.0.0",
+  "description": "declares chat + a vendor SDK that has no registered hook (§4.2 unfulfilled-SDK)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat", "unobtainium"]
+}

@@ -1,0 +1,6 @@
+# Trial scratch: copied fixtures, policy stores, activity/peer logs — all disposable.
+state/
+# Safety net: fixture entries log next to themselves only when run without a
+# scenario copy; never commit activity side effects.
+fixtures/**/activity.log
+node_modules/

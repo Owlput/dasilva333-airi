@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "empty-keys",
+  "version": "1.0.0",
+  "description": "empty sdkKeys — invalid: listed, never loaded (§4.2)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": []
+}

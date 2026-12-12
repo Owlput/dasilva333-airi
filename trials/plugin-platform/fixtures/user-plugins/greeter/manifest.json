@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "greeter",
+  "version": "1.0.0",
+  "description": "user-installed chat plugin (enabled only by explicit user action, §7.1)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}

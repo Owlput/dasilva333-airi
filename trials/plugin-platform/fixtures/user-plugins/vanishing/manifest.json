@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "name": "vanishing",
+  "version": "1.0.0",
+  "description": "source disappears mid-flight in the removal-fault scenario (§7.2)",
+  "entrypoints": { "default": "entry.mjs" },
+  "sdkKeys": ["chat"]
+}
