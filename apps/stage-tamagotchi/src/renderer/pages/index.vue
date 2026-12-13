@@ -12,16 +12,14 @@ import {
   useElectronRelativeMouse,
 } from '@proj-airi/electron-vueuse'
 import { debug } from '@proj-airi/stage-shared'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
 import { WidgetStage } from '@proj-airi/stage-ui/components/scenes'
 import { useAudioRecorder } from '@proj-airi/stage-ui/composables/audio/audio-recorder'
+import { useIdleAnimations } from '@proj-airi/stage-ui/composables/use-idle-animations'
 import { createVoiceInputBinding } from '@proj-airi/stage-ui/libs/audio'
 import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { usePlatformCursor } from '@proj-airi/stage-ui/libs/model-drivers/platform-cursor'
 import { useVAD } from '@proj-airi/stage-ui/stores/ai/models/vad'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
-import { useLive2d } from '@proj-airi/stage-ui/stores/live2d'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
@@ -35,7 +33,7 @@ import { useSettings, useSettingsAudioDevice, useSettingsControlStrip } from '@p
 import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { useBroadcastChannel } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import {
@@ -88,8 +86,6 @@ const getMainWindowConfig = useElectronEventaInvoke(electronGetMainWindowConfig)
 const setIgnoreMouseEvents = useElectronEventaInvoke(electron.window.setIgnoreMouseEvents)
 const requestNotice = useElectronEventaInvoke(noticeWindowEventa.openWindow)
 
-const modelStore = useModelStore()
-
 const isLoading = ref(true)
 
 const isIgnoringMouseEvents = ref(false)
@@ -129,9 +125,7 @@ const setStageMateViewportMode = useElectronEventaInvoke(electronStageMateSetVie
 const liveSessionStore = useLiveSessionStore()
 
 const cardStore = useAiriCardStore()
-const { activeCard } = storeToRefs(cardStore)
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
-const vrmIdleAnimation = toRef(modelStore as any, 'vrmIdleAnimation')
+const { activeCard, activeCardId } = storeToRefs(cardStore)
 
 let lastIpcCaptionOpen: boolean | null = null
 let lastIpcStageEnabled: boolean | null = null
@@ -689,51 +683,58 @@ function handleOpenSettings(e: Event) {
   openSettings({ route })
 }
 
+// Rewired (redesign v24): the idle cycle walks HOST records — the card's own `acting.idleAnimations` pool,
+// falling back to the display model's stored motion-capability catalogue (`useIdleAnimations`, the same
+// enumeration the settings modals use). Playback rides the official short ACT motion token through
+// ControlStripHost's `window.testMotion` pipeline to the card's bound driver as a MOTION cue; the driver
+// performs the animation, AIRI only knows the pool and the last pick.
+const idleAnimations = useIdleAnimations()
+const idleCycleIndex = ref(0)
+
+function activeDisplayMotionKeys(): string[] {
+  return idleAnimations.getAvailableModelMotions((activeCard.value as any)?.extensions?.airi?.modules?.displayModelId)
+}
+
 function cycleAnimation() {
-  if (stageModelRenderer.value === 'mmd') {
-    const mmdStore = useMmd()
-    const allKeys = mmdStore.availableMotions
-    if (allKeys.length === 0) {
-      toast.error('No MMD motions available', { id: 'animation-cycle' })
-      return
-    }
-    const currentKey = mmdStore.currentMotion
-    const currentIndex = allKeys.indexOf(currentKey)
-    const nextIndex = (currentIndex + 1) % allKeys.length
-    const nextAnimation = allKeys[nextIndex]
+  const card = activeCard.value
+  const pool = (card as any)?.extensions?.airi?.acting?.idleAnimations || []
 
-    mmdStore.currentMotion = nextAnimation
-    toast.info(`Cycling MMD: ${nextAnimation}`, { id: 'animation-cycle' })
+  // "Character Fixed" parity with pre-v24: a single locked idle animation advances to the model's next
+  // recorded motion, persisted back onto the card record — pure host data, so the write survives here.
+  if (pool.length === 1 && card && activeCardId.value) {
+    const motions = activeDisplayMotionKeys()
+    const current = pool[0]
+    const next = motions.length === 0 ? current : motions[(motions.indexOf(current) + 1) % motions.length]
+    if (next !== current) {
+      void cardStore.updateCard(activeCardId.value, {
+        ...card,
+        extensions: {
+          ...card.extensions,
+          airi: {
+            ...(card.extensions as any)?.airi,
+            acting: {
+              ...(card.extensions as any)?.airi?.acting,
+              idleAnimations: [next],
+            },
+          },
+        },
+      } as any)
+    }
+    ;(window as any).testMotion?.(next)
+    toast.info(`Character Fixed: ${next}`, { id: 'animation-cycle' })
     return
   }
 
-  const cardIdleAnimations = activeCard.value?.extensions?.airi?.acting?.idleAnimations || []
-  const allKeys = customVrmAnimationsStore.animationKeys
-  const hasCardSubset = cardIdleAnimations.length > 0
-
-  if (cardIdleAnimations.length === 1) {
-    const currentKey = cardIdleAnimations[0]
-    const currentIndex = allKeys.indexOf(currentKey)
-    const nextIndex = (currentIndex + 1) % allKeys.length
-    const nextAnimation = allKeys[nextIndex]
-
-    if (activeCard.value?.extensions?.airi?.acting) {
-      activeCard.value.extensions.airi.acting.idleAnimations = [nextAnimation]
-    }
-    toast.info(`Character Fixed: ${customVrmAnimationsStore.animationLabelByKey[nextAnimation] || nextAnimation}`, { id: 'animation-cycle' })
+  const keys = pool.length > 0 ? pool : activeDisplayMotionKeys()
+  if (keys.length === 0) {
+    toast.info('No idle motions recorded for this card or model', { id: 'animation-cycle' })
     return
   }
 
-  const keys = hasCardSubset ? cardIdleAnimations.filter(k => allKeys.includes(k)) : allKeys
-  const finalKeys = keys.length > 0 ? keys : allKeys
-
-  const currentKey = vrmIdleAnimation.value
-  const currentIndex = finalKeys.indexOf(currentKey)
-  const nextIndex = (currentIndex + 1) % finalKeys.length
-  const nextAnimation = finalKeys[nextIndex]
-
-  vrmIdleAnimation.value = nextAnimation
-  toast.info(`Cycling: ${customVrmAnimationsStore.animationLabelByKey[nextAnimation] || nextAnimation}`, { id: 'animation-cycle' })
+  const key = keys[idleCycleIndex.value % keys.length]
+  idleCycleIndex.value++
+  ;(window as any).testMotion?.(key)
+  toast.info(`Cycling: ${key}`, { id: 'animation-cycle' })
 }
 
 function handleControlStripAction(e: Event) {
@@ -773,20 +774,15 @@ function handleControlStripAction(e: Event) {
     const current = settingsStore.captionDocking ?? 'none'
     syncCaptionDocking(current)
   }
-  else if (action === 'viewport-reset-coordinates') {
-    const key = stageModelSelected.value
-    positioningStore.setPosition(key, { x: 0, y: 0, scale: 1 })
-    if (stageModelRenderer.value === 'live2d') {
-      const live2dStore = useLive2d()
-      live2dStore.resetState()
-    }
-    else {
-      modelStore.modelOffset = { x: 0, y: 0, z: 0 }
-      modelStore.cameraDistance = modelStore.modelSize.z * 10
-    }
-  }
   else if (action === 'actor-idle-animations') {
     cycleAnimation()
+  }
+  else if (action === 'viewport-reset-coordinates') {
+    // NOTICE (redesign v24): the legacy store writes (live2d resetState, three modelOffset/cameraDistance)
+    // are gone with the detached renderer; the durable host position record still resets here, and driver
+    // mounts read it through `positioningStore` / their own panels own view framing.
+    const key = stageModelSelected.value
+    positioningStore.setPosition(key, { x: 0, y: 0, scale: 1 })
   }
 }
 

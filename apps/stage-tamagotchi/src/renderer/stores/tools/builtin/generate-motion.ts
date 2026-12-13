@@ -1,6 +1,5 @@
 import type { Tool } from '@xsai/shared-chat'
 
-import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useTextToMotionStore } from '@proj-airi/stage-ui/stores/modules/text-to-motion'
@@ -38,7 +37,6 @@ async function resolveActiveModelFormat(): Promise<DisplayModelFormat | null> {
 async function executeGenerateMotion(params: { id: string, prompt: string, overwrite?: boolean }) {
   const cleanId = params.id.trim().replace(/\W/g, '_')
   const cleanPrompt = params.prompt.trim()
-  const overwrite = params.overwrite ?? false
 
   if (!cleanId || !cleanPrompt)
     return 'Error: Both id and prompt parameters are required.'
@@ -75,22 +73,12 @@ async function executeGenerateMotion(params: { id: string, prompt: string, overw
     return `Error: Active character model format "${format}" is unsupported for motion generation.`
   }
 
-  // --- Existence check before compiling ---
-  const customVrmAnimationsStore = useCustomVrmAnimationsStore()
-  await customVrmAnimationsStore.loadCustomAnimations()
-
-  const existingKey = `custom-vrma:${cleanId}`
-  const alreadyExists = existingKey in customVrmAnimationsStore.customAnimations
-
-  if (alreadyExists && !overwrite) {
-    return `A motion called '${cleanId}' already exists. You can either pick a different name, or call generate_motion again with the same id and set overwrite to true if you want to replace it.`
-  }
-
-  if (alreadyExists && overwrite) {
-    await customVrmAnimationsStore.removeCustomAnimation(cleanId)
-  }
-
   // --- Delegate to central TextToMotionStore (FlowMDM or Procedural based on user settings) ---
+  // Rewired (redesign v24): the custom-VRMA library was legacy renderer state. Motion catalogues are now
+  // the driver's own (`model.{id}.vrma.*` in driver-VRM), and host code may not write driver storage, so
+  // the tool generates the file and delivers it to disk instead of self-learning it; the user attaches it
+  // through Settings → Model → the VRM Motion panel (its Import .vrma… control), which publishes it into
+  // the acting vocabulary. The existence/overwrite check rode the dead library and is gone with it.
   try {
     const textToMotionStore = useTextToMotionStore()
     const result = await textToMotionStore.generateMotion(cleanPrompt, {
@@ -100,12 +88,9 @@ async function executeGenerateMotion(params: { id: string, prompt: string, overw
     // Override filename to match requested tool ID
     result.fileName = `${cleanId}.vrma`
 
-    await textToMotionStore.saveResultToLibrary(
-      result,
-      file => customVrmAnimationsStore.addCustomAnimation(file),
-    )
+    textToMotionStore.downloadResultToDisk(result)
 
-    return `Success: You have successfully learned the new motion '${cleanId}'. You can now perform it by placing '<|ACT:motion="${cleanId}"|>' in your response. For example: '<|ACT:motion="${cleanId}"|> Look! I am doing the ${cleanId.replace(/_/g, ' ')}!'`
+    return `Success: Motion '${cleanId}' was generated and downloaded as ${result.fileName}. It is NOT on stage yet — the user must import the file in Settings → Model → Motion panel for the active VRM; until then '<|ACT:motion="${cleanId}"|>' names nothing.`
   }
   catch (err: any) {
     console.error('generate_motion failed:', err)

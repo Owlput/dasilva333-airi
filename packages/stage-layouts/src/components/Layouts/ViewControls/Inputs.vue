@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useModelStore } from '@proj-airi/stage-ui-three'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { RoundRange } from '@proj-airi/ui'
@@ -16,13 +15,15 @@ const {
   stageViewControlsMode: mode,
   stageModelSelected,
 } = storeToRefs(useSettings())
-const { modelOffset: vrmPosition, modelSize: vrmModelSize } = storeToRefs(useModelStore())
-
 const positioningStore = usePositioningStore()
 
-const vrmControlsDisabled = computed(() => {
-  return stageModelRenderer.value === 'vrm' && false // vrmSceneMutationLocked was removed upstream
-})
+// NOTICE (redesign v24): all four sliders ride the host positioning record (`{x,y,scale}`) — exactly what
+// the driver mounts read, so nothing here touches the detached renderer store any more. Two removals:
+//  - the Z-depth slider wrote the legacy VRM scene offset; the host record has no z dimension, and view
+//    framing beyond the record is the driver panels' surface (Settings → Model).
+//  - the always-false `vrmControlsDisabled` gate (its lock flag died upstream).
+// VRM slider bounds were derived from the legacy renderer's measured model size; they become constants
+// generous enough to contain every previously storable position, like the other formats already had.
 
 const activeMode = computed(() => props.mode ?? mode.value)
 
@@ -44,9 +45,6 @@ const viewControlsValueX = computed({
       case 'live2d':
       case 'spine':
       case 'mmd': {
-        if (stageModelRenderer.value === 'vrm' && vrmControlsDisabled.value)
-          break
-
         const current = positioningStore.getPosition(stageModelSelected.value)
         positioningStore.setPosition(stageModelSelected.value, { ...current, x: value })
         break
@@ -64,7 +62,7 @@ const viewControlsValueXMin = computed(() => {
     return -2000
   if (stageModelRenderer.value === 'mmd')
     return -1000
-  return (-vrmModelSize.value.x - 10) * 10
+  return -200
 })
 
 const viewControlsValueXMax = computed(() => {
@@ -74,7 +72,7 @@ const viewControlsValueXMax = computed(() => {
     return 2000
   if (stageModelRenderer.value === 'mmd')
     return 1000
-  return (vrmModelSize.value.x + 10) * 10
+  return 200
 })
 
 const viewControlsValueY = computed({
@@ -99,9 +97,6 @@ const viewControlsValueY = computed({
       case 'live2d':
       case 'spine':
       case 'mmd': {
-        if (stageModelRenderer.value === 'vrm' && vrmControlsDisabled.value)
-          break
-
         const current = positioningStore.getPosition(stageModelSelected.value)
         positioningStore.setPosition(stageModelSelected.value, { ...current, y: value })
         break
@@ -119,7 +114,7 @@ const viewControlsValueYMin = computed(() => {
     return -2000
   if (stageModelRenderer.value === 'mmd')
     return -1000
-  return (-vrmModelSize.value.y - 10) * 10
+  return -200
 })
 
 const viewControlsValueYMax = computed(() => {
@@ -129,41 +124,7 @@ const viewControlsValueYMax = computed(() => {
     return 2000
   if (stageModelRenderer.value === 'mmd')
     return 1000
-  return (vrmModelSize.value.y + 10) * 10
-})
-
-const viewControlsValueZ = computed({
-  get: () => {
-    switch (stageModelRenderer.value) {
-      case 'live2d':
-        return 0
-      case 'vrm':
-        return vrmPosition.value.z
-      default:
-        return 0
-    }
-  },
-  set: (value) => {
-    switch (stageModelRenderer.value) {
-      case 'live2d':
-        break
-      case 'vrm':
-        if (vrmControlsDisabled.value)
-          break
-        vrmPosition.value.z = value
-        break
-      default:
-        break
-    }
-  },
-})
-
-const viewControlsValueZMin = computed(() => {
-  return stageModelRenderer.value === 'live2d' ? -500 : -vrmModelSize.value.z - 10
-})
-
-const viewControlsValueZMax = computed(() => {
-  return stageModelRenderer.value === 'live2d' ? 500 : vrmModelSize.value.z + 10
+  return 200
 })
 
 const viewControlsValueScale = computed({
@@ -184,9 +145,6 @@ const viewControlsValueScale = computed({
       case 'live2d':
       case 'spine':
       case 'mmd': {
-        if (stageModelRenderer.value === 'vrm' && vrmControlsDisabled.value)
-          break
-
         const current = positioningStore.getPosition(stageModelSelected.value)
         positioningStore.setPosition(stageModelSelected.value, { ...current, scale: value })
         break
@@ -205,9 +163,6 @@ function resetOnMode() {
     case 'y':
       viewControlsValueY.value = 0
       break
-    case 'z':
-      viewControlsValueZ.value = 0
-      break
     case 'scale':
       viewControlsValueScale.value = 1
       break
@@ -221,28 +176,22 @@ defineExpose({
 
 <template>
   <Transition name="fade-side-pops-in">
-    <div v-if="stageViewControlsEnabled" :class="vrmControlsDisabled ? ['opacity-60', 'pointer-events-none'] : []">
+    <div v-if="stageViewControlsEnabled">
       <Transition name="fade-side-pops-in" mode="out-in">
         <div v-if="activeMode === 'x'" relative class="[&_.round-range-tooltip]:hover:opacity-100">
-          <RoundRange v-model="viewControlsValueX" :min="viewControlsValueXMin" :max="viewControlsValueXMax" :step="0.01" :disabled="vrmControlsDisabled" data-direction="vertical" h="50%" write-vertical-left />
+          <RoundRange v-model="viewControlsValueX" :min="viewControlsValueXMin" :max="viewControlsValueXMax" :step="0.01" data-direction="vertical" h="50%" write-vertical-left />
           <div class="round-range-tooltip" top="50%" translate-y="[-50%]" absolute left-10 font-mono op-0 transition="all duration-200 ease-in-out">
             {{ viewControlsValueX.toFixed(2) }}
           </div>
         </div>
         <div v-else-if="activeMode === 'y'" relative class="[&_.round-range-tooltip]:hover:opacity-100">
-          <RoundRange v-model="viewControlsValueY" :min="viewControlsValueYMin" :max="viewControlsValueYMax" :step="0.01" :disabled="vrmControlsDisabled" write-vertical-left h="50%" data-direction="vertical" />
+          <RoundRange v-model="viewControlsValueY" :min="viewControlsValueYMin" :max="viewControlsValueYMax" :step="0.01" write-vertical-left h="50%" data-direction="vertical" />
           <div class="round-range-tooltip" top="50%" translate-y="[-50%]" absolute left-10 font-mono op-0 transition="all duration-200 ease-in-out">
             {{ viewControlsValueY.toFixed(2) }}
           </div>
         </div>
-        <div v-else-if="stageModelRenderer === 'vrm' && activeMode === 'z'" relative class="[&_.round-range-tooltip]:hover:opacity-100">
-          <RoundRange v-model="viewControlsValueZ" :min="viewControlsValueZMin" :max="viewControlsValueZMax" :step="0.01" :disabled="vrmControlsDisabled" write-vertical-left h="50%" data-direction="vertical" />
-          <div class="round-range-tooltip" top="50%" translate-y="[-50%]" absolute left-10 font-mono op-0 transition="all duration-200 ease-in-out">
-            {{ viewControlsValueZ.toFixed(2) }}
-          </div>
-        </div>
         <div v-else-if="activeMode === 'scale'" relative class="[&_.round-range-tooltip]:hover:opacity-100">
-          <RoundRange v-model="viewControlsValueScale" :min="0" :max="15" :step="0.0001" :disabled="vrmControlsDisabled" write-vertical-left h="50%" data-direction="vertical" />
+          <RoundRange v-model="viewControlsValueScale" :min="0" :max="15" :step="0.0001" write-vertical-left h="50%" data-direction="vertical" />
           <div class="round-range-tooltip" top="50%" translate-y="[-50%]" absolute left-10 font-mono op-0 transition="all duration-200 ease-in-out">
             {{ viewControlsValueScale.toFixed(2) }}
           </div>

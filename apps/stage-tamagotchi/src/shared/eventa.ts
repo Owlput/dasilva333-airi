@@ -357,28 +357,10 @@ export interface ElectronWindowLifecycleState {
 export const electronGetWindowLifecycleState = defineInvokeEventa<ElectronWindowLifecycleState>('eventa:invoke:electron:windows:lifecycle:get')
 export const electronWindowLifecycleChanged = defineEventa<ElectronWindowLifecycleState>('eventa:event:electron:windows:lifecycle:changed')
 
-export type StageThreeRuntimeTraceEnvelope
-  = | { type: 'three-render-info', payload: any }
-    | { type: 'three-hit-test-read', payload: any }
-    | { type: 'vrm-update-frame', payload: any }
-    | { type: 'vrm-load-start', payload: any }
-    | { type: 'vrm-load-end', payload: any }
-    | { type: 'vrm-load-error', payload: any }
-    | { type: 'vrm-dispose-start', payload: any }
-    | { type: 'vrm-dispose-end', payload: any }
-
-export interface StageThreeRuntimeTraceForwardedPayload {
-  envelope: StageThreeRuntimeTraceEnvelope
-  origin: string
-}
-
-export interface StageThreeRuntimeTraceRemoteControlPayload {
-  origin: string
-}
-
-export const stageThreeRuntimeTraceForwardedEvent = defineEventa<StageThreeRuntimeTraceForwardedPayload>('eventa:event:stage-three-runtime-trace:forwarded')
-export const stageThreeRuntimeTraceRemoteEnableEvent = defineEventa<StageThreeRuntimeTraceRemoteControlPayload>('eventa:event:stage-three-runtime-trace:remote-enable')
-export const stageThreeRuntimeTraceRemoteDisableEvent = defineEventa<StageThreeRuntimeTraceRemoteControlPayload>('eventa:event:stage-three-runtime-trace:remote-disable')
+// NOTICE (redesign v24): the StageThree runtime-trace events are gone with the performance-visualizer cluster —
+// they forwarded `@proj-airi/stage-ui-three/trace` payloads (frozen island, detached importers) to tama's devtools
+// windows. No driver emits mount telemetry yet (the SDK's optional HostDiagnosticsSink is unwired); re-adding a
+// perf surface means drivers trace through that sink first. See the v24 ledger.
 
 export const electronGetMainWindowConfig = defineInvokeEventa<any>('eventa:invoke:electron:windows:main:get-config')
 export const electronMainWindowConfigChanged = defineEventa<any>('eventa:event:electron:windows:main:config-changed')

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { MotionGenerationResult } from '@proj-airi/stage-ui/stores/modules/text-to-motion'
 
-import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three'
 import { useTextToMotionStore } from '@proj-airi/stage-ui/stores/modules/text-to-motion'
 import { Button, FieldInput } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
@@ -10,7 +9,6 @@ import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 
 const textToMotionStore = useTextToMotionStore()
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
 const { downloadProgress } = storeToRefs(textToMotionStore)
 
 // Motion Playground State
@@ -18,7 +16,6 @@ const prompt = ref('a person doing jumping jacks')
 const outputFormat = ref<'vrma' | 'vmd' | 'motion_json'>('vrma')
 const outputLength = ref<'60' | '120'>('60')
 const isGenerating = ref(false)
-const shouldDownloadBackup = ref(false)
 const statusLogs = ref<string[]>([])
 const lastResult = ref<MotionGenerationResult | null>(null)
 const isWebGPUAvailable = ref(false)
@@ -51,23 +48,13 @@ async function handleGenerateMotion() {
 
     lastResult.value = result
 
-    // Auto-save to library
-    try {
-      await textToMotionStore.saveResultToLibrary(result, customVrmAnimationsStore.addCustomAnimation)
-      addLog(`Saved to motion library: ${result.fileName}`)
-      toast.success('Motion saved to library!')
-    }
-    catch (dbErr: any) {
-      addLog(`[WARN] Library save failed: ${dbErr.message || String(dbErr)}`)
-      toast.error(`Library save failed: ${dbErr.message || String(dbErr)}`)
-    }
-
-    // Optional backup download
-    if (shouldDownloadBackup.value) {
-      textToMotionStore.downloadResultToDisk(result)
-      addLog(`Downloaded backup: ${result.fileName}`)
-      toast.success('Backup file downloaded!')
-    }
+    // Rewired (redesign v24): the legacy custom-VRMA library is gone with the detached renderer, and motion
+    // catalogues are the drivers' own storage. The generated file now downloads straight to disk — the user
+    // hands it to the driver that owns the target model (Settings → Model → VRM Motion panel imports .vrma
+    // into `model.{id}.vrma.*`, MMD Motion panel imports .vmd); the driver publishes it into the prompt.
+    textToMotionStore.downloadResultToDisk(result)
+    addLog(`Downloaded motion file: ${result.fileName}`)
+    toast.success('Motion generated — import it in Settings → Model (Motion panel) to put it on the stage!')
   }
   catch (err: any) {
     addLog(`[ERROR] ${err.message || String(err)}`)
@@ -255,14 +242,7 @@ function handleManualDownload() {
             />
           </div>
 
-          <label class="flex cursor-pointer select-none items-center gap-1.5 py-0.5">
-            <input
-              v-model="shouldDownloadBackup"
-              type="checkbox"
-              class="h-3 w-3 border-neutral-300 rounded text-primary-500 accent-primary-500 focus:ring-primary-500"
-            >
-            <span class="text-[10px] text-neutral-400 font-semibold dark:text-neutral-500">Also download backup file to disk</span>
-          </label>
+          <!-- NOTICE (redesign v24): the backup checkbox died with the library — the download IS the delivery now. -->
         </div>
 
         <!-- Result Actions (appears after generation) -->
@@ -273,7 +253,7 @@ function handleManualDownload() {
               {{ lastResult.fileName }}
             </div>
             <div class="text-[10px] text-emerald-600/70 dark:text-emerald-400/70">
-              Saved to motion library
+              Downloaded — import via Settings → Model, Motion panel
             </div>
           </div>
           <button

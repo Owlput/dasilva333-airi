@@ -417,6 +417,21 @@ export default defineConfig({
       '@proj-airi/vad': resolve(join(import.meta.dirname, '..', '..', 'packages', 'vad', 'src')),
       '@proj-airi/stage-layouts': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src')),
       '@proj-airi/electron-vueuse': resolve(join(import.meta.dirname, '..', '..', 'packages', 'electron-vueuse', 'src')),
+      // The RFC 0002 machinery for the dev driver host (redesign v24): source packages, aliased like the rest.
+      // NOTICE: same ordering law as kokoro above — the exact manifest and the non-uniform testing subpaths
+      // must be named before the prefix entries that would rewrite them.
+      '@proj-airi/model-driver-live2d/airi_plugin_manifest.json': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-live2d', 'airi_plugin_manifest.json')),
+      '@proj-airi/model-driver-vrm/airi_plugin_manifest.json': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-vrm', 'airi_plugin_manifest.json')),
+      '@proj-airi/model-driver-mmd/airi_plugin_manifest.json': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-mmd', 'airi_plugin_manifest.json')),
+      '@proj-airi/model-driver-spine/airi_plugin_manifest.json': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-spine', 'airi_plugin_manifest.json')),
+      '@proj-airi/stage-renderer-sdk/testing/components': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'testing', 'stub-modules.ts')),
+      '@proj-airi/stage-renderer-sdk/testing': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'testing', 'index.ts')),
+      '@proj-airi/stage-renderer-sdk/host': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'index.ts')),
+      '@proj-airi/stage-renderer-sdk': resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src')),
+      '@proj-airi/model-driver-live2d': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-live2d', 'src')),
+      '@proj-airi/model-driver-vrm': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-vrm', 'src')),
+      '@proj-airi/model-driver-mmd': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-mmd', 'src')),
+      '@proj-airi/model-driver-spine': resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-spine', 'src')),
     },
   },
   server: {

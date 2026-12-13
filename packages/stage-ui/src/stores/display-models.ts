@@ -1,5 +1,3 @@
-import type { MmdTextureFile } from '@proj-airi/stage-ui-mmd/utils/mmd-zip-extractor'
-
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { AiriOutfit } from './modules/airi-card'
 
@@ -7,12 +5,6 @@ import type JSZip from 'jszip'
 import localforage from 'localforage'
 
 import { debug } from '@proj-airi/stage-shared'
-import { decodeCp437Mojibake, isMojibakeMatch } from '@proj-airi/stage-ui-live2d/utils/live2d-cp437'
-import { loadLive2DModelPreview as generateLive2DPreview } from '@proj-airi/stage-ui-live2d/utils/live2d-preview'
-import { loadMMDModelPreview as generateMmdPreview } from '@proj-airi/stage-ui-mmd/utils/mmd-preview'
-import { loadSpineModelPreview as generateSpinePreview } from '@proj-airi/stage-ui-spine/utils/spine-preview'
-import { detectSpineVersionFromBinary, detectSpineVersionFromJson } from '@proj-airi/stage-ui-spine/utils/spine-version'
-import { loadVrmModelPreview as generateVrmPreview } from '@proj-airi/stage-ui-three/utils/vrm-preview'
 import { until, useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { acceptHMRUpdate, defineStore } from 'pinia'
@@ -21,10 +13,10 @@ import { toast } from 'vue-sonner'
 
 import { storage } from '../database/storage'
 import { buildExpressionCapabilities, buildMotionCapabilities } from '../libs/character/model-capabilities'
+import { useModelDriverHost } from '../libs/model-drivers/host'
+import { decodeCp437Mojibake, isMojibakeMatch } from '../utils/live2d-cp437'
 import { convertSpineSkeleton } from '../utils/spine-converter/converter'
-
-import '@proj-airi/stage-ui-live2d/utils/live2d-zip-loader'
-import '@proj-airi/stage-ui-live2d/utils/live2d-opfs-registration'
+import { detectSpineVersionFromBinary, detectSpineVersionFromJson } from '../utils/spine-version'
 
 export enum DisplayModelFormat {
   Live2dZip = 'live2d-zip',
@@ -56,7 +48,27 @@ export interface DisplayModelCloud {
   _searchKey?: string
 }
 
-export { DEFAULT_VFX_MAPPINGS } from '@proj-airi/stage-ui-three/vfx'
+// NOTICE (redesign v24): data copy of the aura engine's seed map (`stage-ui-three/vfx`
+// `DEFAULT_VFX_MAPPINGS`). The host must not import a frozen renderer package (guard 1); the island keeps
+// its original, and this copy only seeds the catalog's mappings editor — pure keywords, no renderer code.
+export const DEFAULT_VFX_MAPPINGS: Record<string, string[]> = {
+  fire: ['angry', 'anger', 'rage', 'furious', 'fire', 'burn'],
+  electric: ['excited', 'focused', 'spark', 'electric', 'shocked', 'energetic'],
+  magic: ['magic', 'mystic', 'arcane', 'wonder', 'spell', 'curious', 'think'],
+  verdant: ['peaceful', 'calm', 'verdant', 'nature', 'healed', 'relax'],
+}
+
+/**
+ * Structural copy of stage-ui-mmd's `MmdTextureFile` (redesign v24): a texture extracted from an MMD zip,
+ * keyed relative to the model directory. The catalog stores and returns these records without describing
+ * them through a renderer import; importers that mint them (selective-sync panel, flowmdm) adopt this shape.
+ */
+export interface MmdTextureFile {
+  /** Path relative to the model file's directory, e.g. "tex/body.png" or "body.png" */
+  relativePath: string
+  /** The extracted file blob */
+  file: File
+}
 
 export type DisplayModel
   = | DisplayModelFile
@@ -168,6 +180,10 @@ function tryRewrapModelFile(file: any, preferredName?: string): File | undefined
 let displayModelsEpoch = 0
 
 export const useDisplayModelsStore = defineStore('display-models', () => {
+  // Captured at setup (the dating-sim pattern): a window without a driver host answers `undefined`, and the
+  // preview surface below degrades to its honest message there.
+  const driverHost = useModelDriverHost()
+
   const displayModels = shallowRef<DisplayModel[]>([])
   const displayModelsFromIndexedDBLoading = ref(false)
   const remoteModelsCatalog = ref<any[]>([])
@@ -583,12 +599,6 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     const preset = displayModelsPresets.find(model => model.id === id)
     console.log(`[DisplayModels:getDisplayModel] Preset lookup result for "${id}":`, preset)
     return preset
-  }
-
-  const loadLive2DModelPreview = (file: File | string) => generateLive2DPreview(file)
-
-  async function loadVrmModelPreview(file: File | string) {
-    return generateVrmPreview(file)
   }
 
   // In-memory split resolution helpers
@@ -1243,26 +1253,18 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
     const newDisplayModel: DisplayModelFile = { id: `display-model-${nanoid()}`, format, type: 'file', file, name: file.name, importedAt: Date.now() }
 
+    // NOTICE (redesign v24): the host no longer renders a model to mint its thumbnail. The driver that draws
+    // a model stamps the preview on its own row (P3-D21), and `regenerateDisplayModelPreview` presents that
+    // row; a brand-new catalog row carries only the zip's own author icon until a driver serves it.
     if (format === DisplayModelFormat.Live2dZip) {
       try {
         const authorIcon = await extractAuthorIconFromZip(file)
         if (authorIcon) {
           newDisplayModel.authorIcon = authorIcon
         }
-        const previewImage = await loadLive2DModelPreview(file)
-        newDisplayModel.previewImage = previewImage
       }
       catch (e) {
-        console.error('[DisplayModels] Failed to generate Live2D preview:', e)
-      }
-    }
-    else if (format === DisplayModelFormat.VRM) {
-      try {
-        const previewImage = await loadVrmModelPreview(file)
-        newDisplayModel.previewImage = previewImage
-      }
-      catch (e) {
-        console.error('[DisplayModels] Failed to generate VRM preview:', e)
+        console.error('[DisplayModels] Failed to inspect Live2D zip:', e)
       }
     }
     else if (format === DisplayModelFormat.SpineZip) {
@@ -1271,11 +1273,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         if (authorIcon) {
           newDisplayModel.authorIcon = authorIcon
         }
-        const previewImage = await generateSpinePreview(file)
-        newDisplayModel.previewImage = previewImage
       }
       catch (e) {
-        console.error('[DisplayModels] Failed to generate Spine preview:', e)
+        console.error('[DisplayModels] Failed to inspect Spine zip:', e)
       }
     }
 
@@ -1294,14 +1294,8 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     await until(displayModelsFromIndexedDBLoading).toBe(false)
     const newDisplayModel: DisplayModelFile = { id: `display-model-${nanoid()}`, format, type: 'file', file: modelFile, name: modelFile.name, importedAt: Date.now() }
 
-    // Generate preview for MMD model
-    try {
-      const previewImage = await generateMmdPreview(modelFile, textureFiles)
-      newDisplayModel.previewImage = previewImage
-    }
-    catch (e) {
-      console.error('[DisplayModels] Failed to generate MMD preview:', e)
-    }
+    // NOTICE (redesign v24): no host-side MMD render at import (the preview generators were the frozen
+    // renderer's job); the row adopts a driver-stamped preview through `regenerateDisplayModelPreview`.
 
     displayModels.value = [newDisplayModel, ...displayModels.value]
 
@@ -1561,75 +1555,38 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
   // Alias for backward compatibility while migrating call sites
   const updateDisplayModelMappings = updateDisplayModelCapabilities
 
+  // Rewired (redesign v24): the host renders nothing. The driver that draws a model already processes its
+  // thumbnail — it stamps `ModelSummary.preview` on its row at first render (P3-D21) — so refreshing means
+  // PRESENTING the driver's row: pull every driver's rows and adopt the preview of the row serving this id.
+  // (The durable legacy-id join arrives with driver-side migration, P3-D20; until then a row matches by its
+  // own modelId and anything unserved says so.)
   async function regenerateDisplayModelPreview(id: string): Promise<string | undefined> {
     await until(displayModelsFromIndexedDBLoading).toBe(false)
+
+    const adapter = driverHost?.adapter.value
+    if (!adapter) {
+      throw new Error('No model-driver host in this window — thumbnails are produced by the driver that renders the model')
+    }
 
     // 1. Find the model metadata in memory
     const metaModel = displayModels.value.find(m => m.id === id)
 
-    // 2. Fetch the actual model containing the File/Blob
-    let file: File | undefined
-    let rawRecord: DisplayModelFile | undefined
-
-    if (id.startsWith('display-model-')) {
-      rawRecord = (await localforage.getItem<DisplayModelFile>(id)) ?? undefined
-      if (rawRecord?.file) {
-        file = tryRewrapModelFile(rawRecord.file, rawRecord.name || `${id}.bin`)
-      }
-    }
-
-    // Fallback to in-memory cache if available
-    if (!file && displayModelCache.has(id)) {
-      const cached = displayModelCache.get(id)!.model
-      if (cached.type === 'file' && (cached as DisplayModelFile).file) {
-        file = tryRewrapModelFile((cached as DisplayModelFile).file, cached.name || `${id}.bin`)
-      }
-    }
-
-    const format = metaModel?.format || rawRecord?.format
-    if (!format) {
-      throw new Error(`Cannot determine format for display model "${id}"`)
-    }
-
+    // 2. Present the preview a driver produced: the state read names the drivers, a pull takes the fresh rows.
+    const state = await adapter.hostState()
     let rawPreview: string | undefined
-
-    if (format === DisplayModelFormat.VRM) {
-      const input = file || (metaModel?.type === 'url' ? (metaModel as any).url : undefined)
-      if (!input) {
-        throw new Error(`VRM model file not found in storage for "${metaModel?.name || id}"`)
+    for (const driver of state.drivers) {
+      const pulled = await adapter.pullRows(driver.driverId)
+      if (!pulled.ok)
+        continue
+      const row = pulled.value.find(summary => summary.modelId === id)
+      if (row?.preview) {
+        rawPreview = row.preview
+        break
       }
-      rawPreview = await loadVrmModelPreview(input)
-    }
-    else if (format === DisplayModelFormat.Live2dZip || format === DisplayModelFormat.Live2dDirectory) {
-      const input = file || (metaModel?.type === 'url' ? (metaModel as any).url : undefined)
-      if (!input) {
-        throw new Error(`Live2D model file not found in storage for "${metaModel?.name || id}"`)
-      }
-      rawPreview = await loadLive2DModelPreview(input)
-    }
-    else if (format === DisplayModelFormat.SpineZip) {
-      if (!file) {
-        throw new Error(`Spine model file not found in storage for "${metaModel?.name || id}"`)
-      }
-      rawPreview = await generateSpinePreview(file)
-    }
-    else if (
-      format === DisplayModelFormat.PMXZip
-      || format === DisplayModelFormat.PMXDirectory
-      || format === DisplayModelFormat.PMD
-    ) {
-      if (!file) {
-        throw new Error(`MMD model file not found in storage for "${metaModel?.name || id}"`)
-      }
-      const textureFiles = await getDisplayModelTextures(id)
-      rawPreview = await generateMmdPreview(file, textureFiles)
-    }
-    else {
-      throw new Error(`Unsupported model format "${format}" for preview generation`)
     }
 
     if (!rawPreview) {
-      throw new Error(`Failed to generate preview for "${metaModel?.name || id}"`)
+      throw new Error(`No driver row carries a preview for "${metaModel?.name || id}" yet — the driver stamps one when a mount first renders the model`)
     }
 
     // 3. Compress preview to preserve storage quotas
@@ -1655,7 +1612,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
     // 6. Persist to IndexedDB if file-backed model
     if (id.startsWith('display-model-')) {
-      const persistedRecord = rawRecord || await localforage.getItem<DisplayModelFile>(id)
+      const persistedRecord = await localforage.getItem<DisplayModelFile>(id)
       if (persistedRecord) {
         const cleanModel: DisplayModelFile = {
           ...toRaw(persistedRecord),

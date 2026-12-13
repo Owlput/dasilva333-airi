@@ -1,21 +1,48 @@
 <script setup lang="ts">
-import { Live2DCanvas, Live2DModel } from '@proj-airi/stage-ui/components/scenes'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
+/**
+ * Dev-only route: `/devtools/polaroid`.
+ *
+ * The Live2D photo booth, on the driver machinery (redesign v24): the legacy `Live2DCanvas`/`Live2DModel` it
+ * mounted are detached, so the page hosts the driver's own mount through `MountHost`, drives it through the
+ * driver's own panels, and takes its shot through the contract's `CAPTURE` cue — no window ever touches a
+ * renderer's canvas again. The model import lives here because the web driver host is dev-scope and its storage
+ * is in-memory (`dev-host.ts`): each session re-imports its Hiyori.
+ */
+import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+
+import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
+import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
+import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
+import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
+import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { LIVE2D_DRIVER_ID } from '@proj-airi/model-driver-live2d'
 import { Screen } from '@proj-airi/ui'
-import { storeToRefs } from 'pinia'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
-const live2dCanvasRef = ref<InstanceType<typeof Live2DCanvas>>()
-const live2dModelRef = ref<InstanceType<typeof Live2DModel>>()
+import { startDevDriverHost } from '../../libs/model-drivers/dev-host'
 
-const stageModelStore = useSettingsStageModel()
-const { stageModelSelectedUrl } = storeToRefs(stageModelStore)
-const motion = ref<string>('idle')
-const motionGroupsList = ref<{
-  motionName: string
-  motionIndex: number
-  fileName: string
-}[]>([])
+const adapter = shallowRef<ModelDriverAdapter>()
+const adapterError = ref<string>()
+const rows = ref<ModelSummary[]>([])
+const selected = ref<ModelSummary>()
+const readiness = ref<RendererMountReadinessState>()
+const mountHost = ref<{ mountId?: string }>()
+const shotUrl = ref<string>()
+const shooting = ref(false)
+
+const mountModel = computed(() => selected.value
+  ? { modelId: selected.value.modelId, profileId: selected.value.profileId }
+  : null)
+
+onMounted(() => {
+  void startDevDriverHost().then((host) => {
+    if (!host)
+      adapterError.value = 'This window cannot host driver code (the in-process dev host failed to start).'
+    else
+      adapter.value = host.adapter
+  })
+})
 
 function download(href: string, name: string) {
   const link = document.createElement('a')
@@ -26,75 +53,143 @@ function download(href: string, name: string) {
   document.body.removeChild(link)
 }
 
-function handleSetMotion(motionName: string) {
-  live2dModelRef.value?.setMotion(motionName)
+function onSelect(selection: { modelId: string, profileId: string }) {
+  selected.value = rows.value.find(row => row.modelId === selection.modelId && row.profileId === selection.profileId)
+    ?? rows.value.find(row => row.modelId === selection.modelId)
 }
 
-watch(live2dModelRef, (model) => {
-  motionGroupsList.value = model?.listMotionGroups() || []
-}, { immediate: true })
-
-// This page renders the resolved stage model directly and the shell no longer
-// resolves it; the sibling devtools pages hydrate the same way.
-onMounted(() => {
-  void stageModelStore.updateStageModel('polaroid devtool mounted')
-})
-
-function handleModelLoaded() {
-  if (live2dModelRef.value) {
-    live2dModelRef.value?.setMotion(motion.value)
-    motionGroupsList.value = live2dModelRef.value.listMotionGroups()
+async function onImported() {
+  const current = adapter.value
+  if (!current)
+    return
+  const pulled = await current.pullRows(LIVE2D_DRIVER_ID)
+  if (pulled.ok) {
+    rows.value = pulled.value
+    selected.value ??= pulled.value[0]
   }
 }
 
-function handleShot() {
-  if (!live2dCanvasRef.value || !live2dModelRef.value)
-    return
-
-  const canvas = live2dCanvasRef.value.canvasElement()
-  const dataUrl = canvas!.toDataURL('image/png')
-  download(dataUrl, 'live2d-screenshot.png')
+function onStateChange(state: RendererMountReadinessState) {
+  readiness.value = state
 }
+
+/**
+ * The shot: a `CAPTURE` cue addressed to this page's own preview mount — the same shape the desktop selfie uses
+ * (RendererStage), with the same ArrayBuffer guard before it becomes an image.
+ */
+async function handleShot() {
+  const current = adapter.value
+  if (!current || !selected.value || shooting.value)
+    return
+  shooting.value = true
+  try {
+    const sent = await current.cues.send({
+      cues: [{ kind: CueKind.CAPTURE }],
+      source: CueSource.HOST,
+      override: true,
+      target: {
+        modelDriverId: LIVE2D_DRIVER_ID,
+        surface: RendererMountSurfaceKind.PREVIEW,
+        purpose: RendererMountPurpose.PREVIEW,
+      },
+    }, { timeoutMs: 10_000 })
+    if (!sent.ok)
+      return
+
+    const settled = await sent.value.settled
+    if (!settled.ok)
+      return
+
+    const captured = settled.value.results.find(result => result.status === 'resolved' && result.value.kind === CueKind.CAPTURE)
+    if (!captured || captured.status !== 'resolved' || captured.value.kind !== CueKind.CAPTURE)
+      return
+
+    const data = captured.value.data
+    if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data))
+      return
+
+    const url = URL.createObjectURL(new Blob([data], { type: captured.value.mime }))
+    shotUrl.value = url
+    download(url, 'polaroid.png')
+  }
+  finally {
+    shooting.value = false
+  }
+}
+
+onUnmounted(() => {
+  if (shotUrl.value)
+    URL.revokeObjectURL(shotUrl.value)
+})
 </script>
 
 <template>
-  <div flex flex-col items-center gap-4>
+  <div flex flex-col items-center gap-4 p-4>
+    <p v-if="adapterError" class="w-full max-w-xl rounded bg-red-500/10 p-2 text-xs text-red-300 font-mono">
+      {{ adapterError }}
+    </p>
+
     <div h-full w-full>
-      <Screen v-slot="{ width, height }" relative min-h-70dvh>
-        <Live2DCanvas
-          ref="live2dCanvasRef"
-          v-slot="{ app }"
-          :width="width"
-          :height="height"
-          :resolution="3"
-          rounded-full
+      <Screen v-slot="{ width }" relative min-h-70dvh>
+        <div
+          class="mx-auto overflow-hidden rounded-full border-2 border-neutral-200 dark:border-neutral-800"
+          :style="{ width: `${width}px`, maxWidth: '420px', aspectRatio: '3 / 4' }"
         >
-          <Live2DModel
-            ref="live2dModelRef"
-            :model-src="stageModelSelectedUrl"
-            :app="app"
-            :width="width"
-            :height="height"
-            :focus-at="{ x: width / 2, y: height / 2 }"
-            @model-loaded="handleModelLoaded"
+          <MountHost
+            v-if="adapter && mountModel"
+            ref="mountHost"
+            :adapter="adapter"
+            :driver-id="LIVE2D_DRIVER_ID"
+            :surface="RendererMountSurfaceKind.PREVIEW"
+            :purpose="RendererMountPurpose.PREVIEW"
+            :model="mountModel"
+            :visible="true"
+            @state-change="onStateChange"
           />
-        </Live2DCanvas>
+          <p v-else class="p-4 text-xs text-neutral-500 font-mono">
+            {{ adapter ? 'Import or pick a Live2D model to mount it.' : 'Starting the driver host…' }}
+          </p>
+        </div>
       </Screen>
     </div>
-    <div>
-      <select v-model="motion" rounded-lg px-3 py-2 @change="handleSetMotion(motion)">
-        <option v-for="motionItem in motionGroupsList" :key="motionItem.motionIndex" :value="motionItem.motionName">
-          {{ motionItem.fileName }}
-        </option>
-      </select>
-    </div>
+
     <div border="2px solid black dark:white" flex items-center justify-center rounded-full p-1>
       <button
         class="h-15 w-15 md:h-18 md:w-18"
         bg="black active:neutral-950 dark:white dark:active:neutral-50"
         rounded-full outline-none transition-colors duration-200 ease-in-out
+        :disabled="shooting || readiness !== RendererMountReadinessState.MODEL_LOADED"
         @click="handleShot"
       />
     </div>
+
+    <section v-if="adapter" class="w-full max-w-xl flex flex-col gap-2">
+      <h2 class="text-xs text-neutral-400 font-mono">
+        rows: {{ rows.length }} · mount: {{ readiness ?? 'unmounted' }}
+      </h2>
+      <DriverPickerHost
+        :adapter="adapter"
+        :driver-id="LIVE2D_DRIVER_ID"
+        :current-model-id="selected?.modelId"
+        :current-profile-id="selected?.profileId"
+        @select="onSelect"
+      />
+      <ModelImportPanel
+        :adapter="adapter"
+        :driver-ids="[LIVE2D_DRIVER_ID]"
+        @imported="onImported"
+      />
+      <DriverPanelHost
+        v-if="selected"
+        :adapter="adapter"
+        :driver-id="LIVE2D_DRIVER_ID"
+        :model-id="selected.modelId"
+        :profile-id="selected.profileId"
+        :mount-id="mountHost?.mountId"
+        :surface="RendererMountSurfaceKind.PREVIEW"
+        :host-surface="ModelDriverPanelHostSurface.SETTINGS"
+        :readiness="readiness ?? RendererMountReadinessState.UNMOUNTED"
+      />
+    </section>
   </div>
 </template>

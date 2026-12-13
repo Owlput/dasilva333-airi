@@ -17,6 +17,58 @@
       "@proj-airi/stage-layouts/*": [
         "../../packages/stage-layouts/src/*",
         "../../packages/stage-layouts/src/*/index.ts"
+      ],
+      "@proj-airi/stage-renderer-sdk": [
+        "../../packages/stage-renderer-sdk/src/index.ts"
+      ],
+      "@proj-airi/stage-renderer-sdk/host": [
+        "../../packages/stage-renderer-sdk/src/host/index.ts"
+      ],
+      "@proj-airi/stage-renderer-sdk/testing": [
+        "../../packages/stage-renderer-sdk/src/host/testing/index.ts"
+      ],
+      "@proj-airi/stage-renderer-sdk/testing/components": [
+        "../../packages/stage-renderer-sdk/src/host/testing/stub-modules.ts"
+      ],
+      "@proj-airi/model-driver-live2d": [
+        "../../packages/model-driver-live2d/src/index.ts"
+      ],
+      "@proj-airi/model-driver-live2d/airi_plugin_manifest.json": [
+        "../../packages/model-driver-live2d/airi_plugin_manifest.json"
+      ],
+      "@proj-airi/model-driver-live2d/*": [
+        "../../packages/model-driver-live2d/src/*",
+        "../../packages/model-driver-live2d/src/*/index.ts"
+      ],
+      "@proj-airi/model-driver-vrm": [
+        "../../packages/model-driver-vrm/src/index.ts"
+      ],
+      "@proj-airi/model-driver-vrm/airi_plugin_manifest.json": [
+        "../../packages/model-driver-vrm/airi_plugin_manifest.json"
+      ],
+      "@proj-airi/model-driver-vrm/*": [
+        "../../packages/model-driver-vrm/src/*",
+        "../../packages/model-driver-vrm/src/*/index.ts"
+      ],
+      "@proj-airi/model-driver-mmd": [
+        "../../packages/model-driver-mmd/src/index.ts"
+      ],
+      "@proj-airi/model-driver-mmd/airi_plugin_manifest.json": [
+        "../../packages/model-driver-mmd/airi_plugin_manifest.json"
+      ],
+      "@proj-airi/model-driver-mmd/*": [
+        "../../packages/model-driver-mmd/src/*",
+        "../../packages/model-driver-mmd/src/*/index.ts"
+      ],
+      "@proj-airi/model-driver-spine": [
+        "../../packages/model-driver-spine/src/index.ts"
+      ],
+      "@proj-airi/model-driver-spine/airi_plugin_manifest.json": [
+        "../../packages/model-driver-spine/airi_plugin_manifest.json"
+      ],
+      "@proj-airi/model-driver-spine/*": [
+        "../../packages/model-driver-spine/src/*",
+        "../../packages/model-driver-spine/src/*/index.ts"
       ]
     },
     "resolveJsonModule": true,

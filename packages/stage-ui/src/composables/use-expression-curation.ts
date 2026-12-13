@@ -2,12 +2,15 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelCapabilityItem } from '../stores/display-models'
 
+import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { storeToRefs } from 'pinia'
 import { computed, ref, toRaw } from 'vue'
 import { toast } from 'vue-sonner'
 
 import * as v from 'valibot'
 
+import { readCardBinding } from '../libs/model-drivers/binding'
+import { useModelDriverHost } from '../libs/model-drivers/host'
 import { useDisplayModelsStore } from '../stores/display-models'
 import { useLLM } from '../stores/llm'
 import { useAiriCardStore } from '../stores/modules/airi-card'
@@ -56,6 +59,7 @@ export function useExpressionCuration() {
   const displayModelsStore = useDisplayModelsStore()
   const airiCardStore = useAiriCardStore()
   const controlStripStore = useSettingsControlStrip()
+  const driverHost = useModelDriverHost()
 
   const { activeCard, activeCardId } = storeToRefs(airiCardStore)
   const { stageEnabled, stageMateEnabled } = storeToRefs(controlStripStore)
@@ -268,10 +272,12 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
 
   /**
    * Triggers a live test preview of a blendshape or expression on stage.
+   *
+   * NOTICE (redesign v24): the preview used to poke each legacy renderer store directly. The driver-side
+   * equivalent is an EXPRESSION cue against the card's bound driver (live2d/vrm both accept it); the
+   * Stage-Mate invoke stays. A card with no binding, or a model whose format has no driver (mmd/spine —
+   * those were the `previewExpression` / variant-skin store writes), has no live preview surface.
    */
-  // NOTICE: the renderer stores load dynamically on first preview: they are this
-  // composable's only reach into the renderer packages, and an eager import hoisted
-  // the whole three/pixi stack into every chunk that imports the curation flow.
   async function previewOnStage(modelType: string, rawKey: string) {
     if (!isStageOpen.value) {
       toast.info(`Stage window is closed. (Preview: ${rawKey})`)
@@ -279,14 +285,24 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
     }
 
     try {
-      if (modelType === 'live2d') {
-        const { useLive2d } = await import('@proj-airi/stage-ui-live2d/stores')
-        useLive2d().triggerEmotion(rawKey, 1.0)
-      }
-      else if (modelType === 'vrm') {
-        const { useModelStore } = await import('@proj-airi/stage-ui-three/stores/model-store')
-        useModelStore().triggerEmotion(rawKey, 1.0)
-        if (stageMateEnabled.value && typeof window !== 'undefined' && (window as any).electron) {
+      if (modelType === 'live2d' || modelType === 'vrm') {
+        const adapter = driverHost?.adapter.value
+        const binding = activeCard.value ? readCardBinding(activeCard.value).binding : undefined
+        if (!adapter || !binding) {
+          toast.info('No driver is bound to the active card — the live preview needs the driver path.')
+          return
+        }
+        await adapter.cues.send({
+          cues: [{ kind: CueKind.EXPRESSION, key: rawKey, value: 1.0 }],
+          source: CueSource.HOST,
+          override: true,
+          target: {
+            modelDriverId: binding.driverId,
+            surface: RendererMountSurfaceKind.STAGE,
+            purpose: RendererMountPurpose.STAGE,
+          },
+        }, { timeoutMs: 4_000 })
+        if (modelType === 'vrm' && stageMateEnabled.value && typeof window !== 'undefined' && (window as any).electron) {
           import('@proj-airi/electron-vueuse').then(({ useElectronEventaInvoke }) => {
             import('@proj-airi/stage-shared').then(({ electronStageMateTriggerExpression }) => {
               const triggerExpr = useElectronEventaInvoke(electronStageMateTriggerExpression)
@@ -295,26 +311,9 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
           }).catch(() => {})
         }
       }
-      else if (modelType === 'mmd') {
-        const { useMmd } = await import('@proj-airi/stage-ui-mmd/stores')
-        const mmdStore = useMmd()
-        mmdStore.previewExpression = rawKey
-        setTimeout(() => {
-          if (mmdStore.previewExpression === rawKey) {
-            mmdStore.previewExpression = null
-          }
-        }, 2000)
-      }
-      else if (modelType === 'spine') {
-        const { useSpine } = await import('@proj-airi/stage-ui-spine/stores')
-        const spineStore = useSpine()
-        const match = rawKey.match(/^(.+?)\s*\[(.+?)\]$/)
-        if (match) {
-          spineStore.selectVariantAndSkin(match[1].trim(), match[2].trim())
-        }
-        else {
-          spineStore.selectVariantAndSkin(rawKey, 'default')
-        }
+      else {
+        toast.info(`Live preview is only available for driver-rendered formats (tried: ${modelType}).`)
+        return
       }
       toast.success(`Previewing: ${rawKey}`)
     }

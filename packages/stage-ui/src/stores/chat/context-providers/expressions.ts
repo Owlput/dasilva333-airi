@@ -1,44 +1,32 @@
 import type { ContextMessage } from '../../../types/chat'
 
 import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
-import { useModelStore } from '@proj-airi/stage-ui-three'
 import { nanoid } from 'nanoid'
+
+import { useAiriCardStore } from '../../modules/airi-card'
 
 const EXPRESSIONS_CONTEXT_ID = 'system:expressions'
 
 /**
- * Creates a context message containing currently active visual expressions, props, and accessories.
- * This allows the LLM to know its current visual state (e.g., "Wearing Glasses", "Blushing").
+ * Creates a context message containing the active character's current visual expressions and props, so the
+ * LLM knows its visible state (e.g. "Wearing Glasses", "Blushing").
+ *
+ * Rewired (redesign v24): the legacy provider read `activeExpressions` live off the detached renderer
+ * stores. The source is now the record AIRI itself writes — the card's
+ * `extensions.airi.active_state.active_expressions`, kept durable by `applyOutfit` and manifestation sync.
+ * A driver's transient per-cue hold is the driver's business; the record is the visual state AIRI is
+ * allowed to know, and it is the same truth the outfit UI reads.
  */
 export function createExpressionsContext(): ContextMessage | null {
-  const live2dStore = useLive2d()
-  const vrmStore = useModelStore()
+  const cardStore = useAiriCardStore()
+  const activeExpressions = cardStore.activeCard?.extensions?.airi?.active_state?.active_expressions
 
-  const active = new Set<string>()
+  const list = Object.entries(activeExpressions ?? {})
+    .filter(([, weight]) => typeof weight === 'number' && weight > 0.1)
+    .map(([name]) => name)
 
-  // Collect from Live2D
-  if (live2dStore.activeExpressions) {
-    for (const [name, weight] of Object.entries(live2dStore.activeExpressions)) {
-      if (typeof weight === 'number' && weight > 0.1) {
-        active.add(name)
-      }
-    }
-  }
-
-  // Collect from VRM
-  if (vrmStore.activeExpressions) {
-    for (const [name, weight] of Object.entries(vrmStore.activeExpressions)) {
-      if (typeof weight === 'number' && weight > 0.1) {
-        active.add(name)
-      }
-    }
-  }
-
-  const list = Array.from(active)
-  if (list.length === 0) {
+  if (list.length === 0)
     return null
-  }
 
   return {
     id: nanoid(),

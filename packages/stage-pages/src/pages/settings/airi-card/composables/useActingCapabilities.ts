@@ -1,11 +1,6 @@
 import type { SpeechCapabilitiesInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { MaybeRefOrGetter } from 'vue'
 
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
-import { animations } from '@proj-airi/stage-ui-three/assets/vrm'
 import { DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -49,22 +44,18 @@ export interface UseActingCapabilitiesOptions {
 export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}) {
   const displayModelsStore = useDisplayModelsStore()
   const stageModelStore = useSettingsStageModel()
-  const modelStore = useModelStore()
-  const customVrmAnimationsStore = useCustomVrmAnimationsStore()
-  const live2dStore = useLive2d()
-  const mmdStore = useMmd()
-  const spineStore = useSpine()
   const speechStore = useSpeechStore()
   const providersStore = useProvidersStore()
   const cardStore = useAiriCardStore()
 
   const { stageModelSelected: defaultDisplayModelId } = storeToRefs(stageModelStore)
   const { activeSpeechProvider: defaultSpeechProvider, activeSpeechModel: defaultSpeechModel, activeSpeechVoiceId: defaultSpeechVoiceId } = storeToRefs(speechStore)
-  const { availableExpressions } = storeToRefs(modelStore)
-  const { animationOptions } = storeToRefs(customVrmAnimationsStore)
-  const { availableExpressions: live2dExpressions } = storeToRefs(live2dStore)
-  const { availableMorphs: mmdMorphs, availableMotions: mmdMotions, customMotions: mmdCustomMotions } = storeToRefs(mmdStore)
-  const { availableAnimations: spineAnimations } = storeToRefs(spineStore)
+  // NOTICE (redesign v24): the live-store fallback branches are gone with the detached renderers. The
+  // capability records stamped on the DisplayModel row (`expressionCapabilities` / `motionCapabilities`,
+  // refreshed from driver rows by display-models.ts) are now the only source — they are exactly what the
+  // bound drivers can perform. A model with no records yet lists nothing until its driver first serves it
+  // (Settings → Model); `isVrmaExpression` rode the frozen factory-animation constant and is gone too,
+  // with no consumer left in the card editor.
 
   const activeModelId = computed(() => {
     const selected = toValue(options.selectedDisplayModelId)
@@ -99,68 +90,24 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
 
   const actingModelEmotionOptions = computed(() => {
     const activeModel = activeCardModel.value
-    if (activeModel?.expressionCapabilities && activeModel.expressionCapabilities.length > 0) {
-      const mapped = activeModel.expressionCapabilities
-        .filter(c => c.usable)
-        .map(c => c.label || c.rawKey)
-      return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
-    }
-
-    if (isLive2d.value) {
-      const mapped = live2dExpressions.value.map(e => e.name)
-      return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
-    }
-
-    if (isMmd.value) {
-      const mapped = [...mmdMorphs.value]
-      return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
-    }
-
-    const mapped = [...availableExpressions.value]
+    const mapped = (activeModel?.expressionCapabilities ?? [])
+      .filter(c => c.usable)
+      .map(c => c.label || c.rawKey)
     return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
   })
 
   const actingIdleAnimationOptions = computed(() => {
     const activeModel = activeCardModel.value
 
-    if (activeModel?.motionCapabilities && activeModel.motionCapabilities.length > 0) {
-      const options = activeModel.motionCapabilities
-        .filter(m => m.usable)
-        .map(m => ({ label: m.label || m.rawKey, value: m.label || m.rawKey }))
-      return options.sort((a, b) => a.label.localeCompare(b.label))
-    }
-
-    if (isLive2d.value) {
-      const options: { label: string, value: string }[] = []
-      live2dStore.availableMotions.forEach((m) => {
-        const cleanName = m.fileName.split('/').pop()?.replace('.motion3.json', '').replace('.json', '') || m.fileName
-        options.push({ label: cleanName, value: cleanName })
-      })
-      return options.sort((a, b) => a.label.localeCompare(b.label))
-    }
-
-    if (isSpine.value) {
-      return spineAnimations.value
-        .map(a => ({ label: a.name, value: a.name }))
-        .sort((a, b) => a.label.localeCompare(b.label))
-    }
-
-    if (isMmd.value) {
-      const builtIn = mmdMotions.value.map(m => ({ label: m, value: m }))
-      const custom = mmdCustomMotions.value.map((m: any) => ({ label: m.name || m.id, value: m.name || m.id }))
-      return [...builtIn, ...custom].sort((a, b) => a.label.localeCompare(b.label))
-    }
-
-    return animationOptions.value
+    return (activeModel?.motionCapabilities ?? [])
+      .filter(m => m.usable)
+      .map(m => ({ label: m.label || m.rawKey, value: m.label || m.rawKey }))
+      .sort((a, b) => a.label.localeCompare(b.label))
   })
 
   const actingModelMotionOptions = computed(() => {
     return actingIdleAnimationOptions.value.map(opt => opt.value)
   })
-
-  function isVrmaExpression(name: string) {
-    return name in animations
-  }
 
   const actingSpeechCapabilities = ref<SpeechCapabilitiesInfo | null>(null)
   const actingSpeechCapabilitiesLoading = ref<boolean>(false)
@@ -255,7 +202,6 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
     actingModelEmotionOptions,
     actingIdleAnimationOptions,
     actingModelMotionOptions,
-    isVrmaExpression,
     actingSpeechCapabilities,
     actingSpeechCapabilitiesLoading,
     loadActingSpeechCapabilities,

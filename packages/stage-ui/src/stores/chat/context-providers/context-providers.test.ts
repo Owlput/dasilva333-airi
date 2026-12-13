@@ -9,14 +9,6 @@ import { createExpressionsContext } from './expressions'
 import { createScenesContext } from './scenes'
 import { createStickersContext } from './stickers'
 
-const mockLive2dStore = {
-  activeExpressions: null as Record<string, number> | null,
-}
-
-const mockVrmStore = {
-  activeExpressions: null as Record<string, number> | null,
-}
-
 const mockStickersStore = {
   currentLibrary: [] as Array<{ label: string }>,
 }
@@ -35,14 +27,6 @@ const mockActiveCardRef = ref<any>({
 const mockBackgroundStore = {
   entries: new Map<string, any>(),
 }
-
-vi.mock('@proj-airi/stage-ui-live2d', () => ({
-  useLive2d: () => mockLive2dStore,
-}))
-
-vi.mock('@proj-airi/stage-ui-three', () => ({
-  useModelStore: () => mockVrmStore,
-}))
 
 vi.mock('../../stickers', () => ({
   useStickersStore: () => mockStickersStore,
@@ -63,35 +47,29 @@ describe('chat context providers contracts', () => {
     const pinia = createTestingPinia({ createSpy: vi.fn, stubActions: false })
     setActivePinia(pinia)
 
-    mockLive2dStore.activeExpressions = null
-    mockVrmStore.activeExpressions = null
     mockStickersStore.currentLibrary = []
     mockActiveCardRef.value.extensions.airi.modules.activeBackgroundId = null
     mockBackgroundStore.entries.clear()
   })
 
   describe('createExpressionsContext', () => {
-    it('returns null when there are no active expressions', () => {
+    it('returns null when the card carries no active_expressions record', () => {
       expect(createExpressionsContext()).toBeNull()
     })
 
-    it('returns null when expressions have zero or low weights', () => {
-      mockLive2dStore.activeExpressions = { smile: 0.05, blush: 0 }
-      mockVrmStore.activeExpressions = { neutral: 0.1 }
-      expect(createExpressionsContext()).toBeNull()
-    })
-
-    it('returns formatted context with source="expressions" when expressions are active', () => {
-      mockLive2dStore.activeExpressions = { blush: 0.8 }
-      mockVrmStore.activeExpressions = { glasses: 1.0 }
-
+    it('feeds the card\'s durable active_expressions record, filtering negligible weights', () => {
+      // Rewired (redesign v24): the source is the host-written card record — no renderer store involved.
+      mockActiveCardRef.value.extensions.airi.active_state = {
+        active_expressions: { blush: 1, 'outfit-glasses': 0.8, ghost: 0.05 },
+      }
       const ctx = createExpressionsContext()
       expect(ctx).not.toBeNull()
       expect(ctx?.source).toBe('expressions')
       expect(ctx?.contextId).toBe('system:expressions')
-      expect(ctx?.text).toContain('Active Visual Expressions/Props:')
       expect(ctx?.text).toContain('blush')
-      expect(ctx?.text).toContain('glasses')
+      expect(ctx?.text).toContain('outfit-glasses')
+      expect(ctx?.text).not.toContain('ghost')
+      delete mockActiveCardRef.value.extensions.airi.active_state
     })
   })
 

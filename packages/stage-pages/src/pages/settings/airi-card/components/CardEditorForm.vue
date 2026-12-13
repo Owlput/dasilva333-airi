@@ -4,11 +4,6 @@ import type { AiriExtension, CharacterCueAllowlist } from '@proj-airi/stage-ui/s
 import type { SpeechCapabilitiesInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { ThinkingFillerPhrase } from '@proj-airi/stage-ui/types/pacing'
 
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
-import { animations } from '@proj-airi/stage-ui-three/assets/vrm'
 import { DEFAULT_ARTISTRY_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/artistry-instruction'
 import { DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT, DEFAULT_ARTISTRY_INTRUSION_PROMPT, DEFAULT_DREAM_INTRUSION_PROMPT, DEFAULT_HEARTBEATS_PROMPT, DEFAULT_JOURNAL_INTRUSION_PROMPT, DEFAULT_POST_HISTORY_INSTRUCTIONS, DEFAULT_TEXT_JOURNAL_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
@@ -30,7 +25,6 @@ import { storeToRefs } from 'pinia'
 import { DialogTitle } from 'reka-ui'
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
 import TabLoadingPlaceholder from './TabLoadingPlaceholder.vue'
@@ -124,23 +118,18 @@ const proactivityStore = useProactivityStore()
 const providersStore = useProvidersStore()
 const displayModelsStore = useDisplayModelsStore()
 const stageModelStore = useSettingsStageModel()
-const modelStore = useModelStore()
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
 const backgroundStore = useBackgroundStore()
-const live2dStore = useLive2d()
-const mmdStore = useMmd()
-const spineStore = useSpine()
+// NOTICE (redesign v24): the five legacy renderer stores are gone with the detached islands — the Acting
+// tab's option lists now read ONLY the capability records stamped on the DisplayModel row (the same rows
+// the drivers push; see stores/display-models.ts pullRows). A model with no records yet lists nothing
+// until its driver first serves it in Settings → Model. `isVrmaExpression` rode the frozen factory-VRMA
+// constant; the child chip it fed is inert for driver models.
 
 const { sensorPayload } = storeToRefs(proactivityStore)
 const { activeProvider: consciousnessProvider, activeModel: defaultConsciousnessModel } = storeToRefs(consciousnessStore)
 const { activeSpeechProvider: speechProvider, activeSpeechModel: defaultSpeechModel, activeSpeechVoiceId: defaultSpeechVoiceId } = storeToRefs(speechStore)
 const { stageModelSelected: defaultDisplayModelId } = storeToRefs(stageModelStore)
 const { activeProvider: defaultArtistryProvider } = storeToRefs(artistryStore)
-const { availableExpressions } = storeToRefs(modelStore)
-const { animationOptions } = storeToRefs(customVrmAnimationsStore)
-const { availableExpressions: live2dExpressions } = storeToRefs(live2dStore)
-const { availableMorphs: mmdMorphs, availableMotions: mmdMotions, customMotions: mmdCustomMotions } = storeToRefs(mmdStore)
-const { availableAnimations: spineAnimations } = storeToRefs(spineStore)
 
 // Determine if we're in edit mode
 const isEditMode = computed(() => !!props.cardId)
@@ -153,21 +142,8 @@ const isLive2d = computed(() => {
   return model.format === DisplayModelFormat.Live2dZip || model.format === DisplayModelFormat.Live2dDirectory
 })
 
-const isSpine = computed(() => {
-  const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  if (!model)
-    return false
-  return model.format === DisplayModelFormat.SpineZip
-})
-
-const isMmd = computed(() => {
-  const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  if (!model)
-    return false
-  return model.format === DisplayModelFormat.PMXZip || model.format === DisplayModelFormat.PMXDirectory || model.format === DisplayModelFormat.PMD
-})
+// NOTICE (redesign v24): isSpine/isMmd computeds died with the Acting-tab fallback branches they fed;
+// isLive2d survives because the Sparkle generator still shapes its prompt by format.
 
 // Chat model favorites reference (to validate custom favorites without wiping them)
 const chatFavorites = useLocalStorage<{ provider: string, model: string }[]>('airi:chat-model-favorites', [])
@@ -612,68 +588,24 @@ const activeCardModel = computed(() => {
 
 const actingModelEmotionOptions = computed(() => {
   const activeModel = activeCardModel.value
-  if (activeModel?.expressionCapabilities && activeModel.expressionCapabilities.length > 0) {
-    const mapped = activeModel.expressionCapabilities
-      .filter(c => c.usable)
-      .map(c => c.label || c.rawKey)
-    return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
-  }
-
-  if (isLive2d.value) {
-    const mapped = live2dExpressions.value.map(e => e.name)
-    return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
-  }
-
-  if (isMmd.value) {
-    const mapped = [...mmdMorphs.value]
-    return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
-  }
-
-  const mapped = [...availableExpressions.value]
+  const mapped = (activeModel?.expressionCapabilities ?? [])
+    .filter(c => c.usable)
+    .map(c => c.label || c.rawKey)
   return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
 })
 
 const actingIdleAnimationOptions = computed(() => {
   const activeModel = activeCardModel.value
 
-  if (activeModel?.motionCapabilities && activeModel.motionCapabilities.length > 0) {
-    const options = activeModel.motionCapabilities
-      .filter(m => m.usable)
-      .map(m => ({ label: m.label || m.rawKey, value: m.label || m.rawKey }))
-    return options.sort((a, b) => a.label.localeCompare(b.label))
-  }
-
-  if (isLive2d.value) {
-    const options: { label: string, value: string }[] = []
-    live2dStore.availableMotions.forEach((m) => {
-      const cleanName = m.fileName.split('/').pop()?.replace('.motion3.json', '').replace('.json', '') || m.fileName
-      options.push({ label: cleanName, value: cleanName })
-    })
-    return options.sort((a, b) => a.label.localeCompare(b.label))
-  }
-
-  if (isSpine.value) {
-    return spineAnimations.value
-      .map(a => ({ label: a.name, value: a.name }))
-      .sort((a, b) => a.label.localeCompare(b.label))
-  }
-
-  if (isMmd.value) {
-    const builtIn = mmdMotions.value.map(m => ({ label: m, value: m }))
-    const custom = mmdCustomMotions.value.map((m: any) => ({ label: m.name || m.id, value: m.name || m.id }))
-    return [...builtIn, ...custom].sort((a, b) => a.label.localeCompare(b.label))
-  }
-
-  return animationOptions.value
+  return (activeModel?.motionCapabilities ?? [])
+    .filter(m => m.usable)
+    .map(m => ({ label: m.label || m.rawKey, value: m.label || m.rawKey }))
+    .sort((a, b) => a.label.localeCompare(b.label))
 })
 
 const actingModelMotionOptions = computed(() => {
   return actingIdleAnimationOptions.value.map(opt => opt.value)
 })
-
-function isVrmaExpression(name: string) {
-  return name in animations
-}
 
 const actingExpressionTags = computed(() => actingSpeechCapabilities.value?.expressionTags || [])
 
@@ -1601,19 +1533,9 @@ const generatorFieldId = ref('')
 const generatorFieldLabel = ref('')
 const generatorFieldValue = ref('')
 
-// Emotion Calibration redirect confirm (retires the Sparkle flow for
-// actingModelExpression in favor of the dedicated studio route)
-const showEmotionCalibrationConfirm = ref(false)
-const router = useRouter()
-
-function openEmotionCalibration() {
-  showEmotionCalibrationConfirm.value = false
-  const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value
-  router.push({
-    path: '/settings/models/emotions',
-    query: modelId ? { model: modelId } : {},
-  })
-}
+// NOTICE (redesign v24): the Emotion Calibration studio route (/settings/models/emotions) was deleted with
+// the Live2D DSL dependency, so the acting-field redirect confirm is gone; the Sparkle prompt writer below
+// is host-only (providers store + card records) and serves the field again.
 
 // Image Tag Extractor Modal State
 const showTagExtractorModal = ref(false)
@@ -1670,11 +1592,6 @@ const generatorActingContext = computed(() => {
 })
 
 function openSparkleGenerator(fieldId: string) {
-  // Retired: model-expression curation moved to the Emotion Calibration studio
-  if (fieldId === 'actingModelExpression') {
-    showEmotionCalibrationConfirm.value = true
-    return
-  }
   generatorFieldId.value = fieldId
   if (fieldId === 'description') {
     generatorFieldLabel.value = t('settings.pages.card.creation.description')
@@ -1942,7 +1859,6 @@ function handleGeneratorSave(newValue: string) {
         :selected-speech-model="selectedSpeechModel || defaultSpeechModel"
         :selected-speech-voice-id="selectedSpeechVoiceId || defaultSpeechVoiceId"
         :is-live2d="isLive2d"
-        :is-vrma-expression="isVrmaExpression"
         :insert-model-emotion="insertModelEmotion"
         :insert-model-motion="insertModelMotion"
         :insert-model-vfx="insertModelVfx"
@@ -2112,49 +2028,6 @@ function handleGeneratorSave(newValue: string) {
         />
       </div>
     </template>
-  </div>
-
-  <!-- Emotion Calibration redirect confirm -->
-  <div
-    v-if="showEmotionCalibrationConfirm"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-    @click.self="showEmotionCalibrationConfirm = false"
-  >
-    <div class="max-w-md w-full flex flex-col gap-3 border border-neutral-200 rounded-2xl bg-white p-5 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900">
-      <div class="flex items-center gap-2.5">
-        <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-xl bg-primary-500/10 text-primary-500">
-          <div class="i-solar:smile-circle-bold-duotone text-lg" />
-        </div>
-        <div>
-          <div class="text-sm text-neutral-900 font-bold dark:text-neutral-100">
-            Curate expressions in Emotion Calibration?
-          </div>
-          <p class="text-[11px] text-neutral-400">
-            The per-field Sparkle writer for this field is retired.
-          </p>
-        </div>
-      </div>
-      <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
-        Model expressions now get the full studio: live avatar preview, AI naming, per-key verification,
-        and preset remaps. Your character's other fields stay exactly as they are.
-      </p>
-      <div class="flex items-center justify-end gap-2 pt-1">
-        <button
-          type="button"
-          class="cursor-pointer rounded-lg px-3.5 py-2 text-xs text-neutral-500 font-medium dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200"
-          @click="showEmotionCalibrationConfirm = false"
-        >
-          Not now
-        </button>
-        <button
-          type="button"
-          class="cursor-pointer rounded-lg bg-primary-600 px-4 py-2 text-xs text-white font-semibold shadow-sm transition-all hover:bg-primary-500"
-          @click="openEmotionCalibration"
-        >
-          Open Emotion Calibration →
-        </button>
-      </div>
-    </div>
   </div>
 
   <!-- Sparkle AI Generator Modal -->

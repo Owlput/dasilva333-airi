@@ -22,18 +22,18 @@ import {
   normalizeSearchText,
 } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
-import { useModelStore } from '@proj-airi/stage-ui-three'
+import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { useBroadcastChannel } from '@vueuse/core'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 
 import { stripMarkers } from '../../composables/response-categoriser'
 import { getArtistryDriver, pullArtistryDriversIfRegistered } from '../../libs/artistry/catalog'
+import { readCardBinding } from '../../libs/model-drivers/binding'
+import { useModelDriverHost } from '../../libs/model-drivers/host'
 import { useBackgroundStore } from '../background'
 import { useChatOrchestratorStore } from '../chat'
 import { useChatSessionStore } from '../chat/session-store'
-import { useSettings } from '../settings'
 import { useAiriCardStore } from './airi-card'
 import { useArtistryStore } from './artistry'
 import { useAutonomousArtistryStore } from './artistry-autonomous'
@@ -260,7 +260,8 @@ export const useDiscordStore = defineStore('discord', () => {
   const liveSessionStore = useLiveSessionStore()
   const speechStore = useSpeechStore()
   const visionStore = useVisionStore()
-  const settingsStore = useSettings()
+  // Captured at setup for the selfie ACT cue: `inject` only resolves while this store is being created.
+  const driverHost = useModelDriverHost()
   const { post: postCapture } = useBroadcastChannel<{ characterId: string, includeBg: boolean, channelId?: string }, { characterId: string, includeBg: boolean, channelId?: string }>({ name: 'airi:stage-capture' })
   // ── Persisted Config ───────────────────────────────────────────────────────
   const enabled = useLocalStorageManualReset<boolean>('settings/discord/enabled', false)
@@ -1555,13 +1556,22 @@ export const useDiscordStore = defineStore('discord', () => {
       else if (payload.commandName === 'selfie') {
         const emotion = payload.options.emotion?.toString()
         if (emotion) {
-          if (settingsStore.stageModelRenderer === 'live2d') {
-            const live2dStore = useLive2d()
-            live2dStore.triggerEmotion(emotion)
-          }
-          else if (settingsStore.stageModelRenderer === 'vrm') {
-            const vrmStore = useModelStore()
-            vrmStore.triggerEmotion(emotion, 1)
+          // NOTICE (redesign v24): the selfie pose used to be triggered on the legacy live2d/three stores by
+          // renderer setting. The pose now travels as an ACT cue to the card's bound driver; an unbound card
+          // or a driver-less window just captures whatever the stage shows.
+          const cueAdapter = driverHost?.adapter.value
+          const binding = airiCard.activeCard ? readCardBinding(airiCard.activeCard).binding : undefined
+          if (cueAdapter && binding) {
+            void cueAdapter.cues.send({
+              cues: [{ kind: CueKind.ACT, actToken: `<|ACT:emotion="${emotion}"|>` }],
+              source: CueSource.HOST,
+              override: true,
+              target: {
+                modelDriverId: binding.driverId,
+                surface: RendererMountSurfaceKind.STAGE,
+                purpose: RendererMountPurpose.STAGE,
+              },
+            })
           }
           await new Promise(resolve => setTimeout(resolve, 500))
         }

@@ -2,12 +2,17 @@
 import type { PerceptionState, VrmPoseTargets } from '@proj-airi/model-driver-mediapipe'
 import type { Vector3Like } from 'three'
 
-import { createMediaPipeBackend, createMocapEngine, createVrmPoseApplier, drawOverlay, poseToVrmTargets } from '@proj-airi/model-driver-mediapipe'
-import { ThreeScene } from '@proj-airi/stage-ui-three'
-import { animations } from '@proj-airi/stage-ui-three/assets/vrm'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
+/**
+ * Dev-only route: `/devtools/model-driver-mediapipe`.
+ *
+ * The MediaPipe mocap bench. The legacy VRM viewer it drove through `ThreeScene.setVrmFrameHook` is detached
+ * (redesign v24), and the driver side cannot take the feed yet: `model-driver-mediapipe` is not an RFC driver
+ * (no manifest/manager/provider), and no driver exposes a continuous pose-input interface — that capability is
+ * the driver's to build (tracked in rosetta), so the viewer panel shows the pose targets the applier *would*
+ * write instead. The engine half of this bench (detection, overlay, telemetry) is entirely host code and stays.
+ */
+import { createMediaPipeBackend, createMocapEngine, drawOverlay, poseToVrmTargets } from '@proj-airi/model-driver-mediapipe'
 import { Checkbox } from '@proj-airi/ui'
-import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 
 const status = ref<'idle' | 'starting' | 'running' | 'error'>('idle')
@@ -18,7 +23,6 @@ const ignoreErrorsUntil = ref(0)
 
 const videoRef = ref<HTMLVideoElement>()
 const canvasRef = ref<HTMLCanvasElement>()
-const sceneRef = ref<InstanceType<typeof ThreeScene>>()
 let stream: MediaStream | undefined
 let engine: ReturnType<typeof createMocapEngine> | undefined
 
@@ -53,18 +57,17 @@ const latestPoseTargets = ref<VrmPoseTargets>()
 const prevPoseTargets = ref<VrmPoseTargets>()
 const prevPoseForward = ref<Vector3Like>()
 
-// VRM pose applier
-const vrmPoseApplier = createVrmPoseApplier({ alpha: 1 })
-function onVrmFrame(vrm: Parameters<typeof vrmPoseApplier.applyPoseDirectionsToVrm>[0]) {
-  const targets = latestPoseTargets.value
-  if (!targets)
-    return
-  vrmPoseApplier.applyPoseTargetsToVrm(vrm, targets)
-}
-const vrmFrameHook = (vrm: Parameters<typeof vrmPoseApplier.applyPoseDirectionsToVrm>[0]) => onVrmFrame(vrm)
-
-const stageModelStore = useSettingsStageModel()
-const { stageModelRenderer, stageModelSelected, stageModelSelectedUrl, stageViewControlsEnabled } = storeToRefs(stageModelStore)
+/** The bones the applier would write, rendered as telemetry: what a future pose-capable driver would receive. */
+const poseTargetRows = computed(() => Object.entries(latestPoseTargets.value ?? {}).map(([bone, target]) => ({
+  bone,
+  text: (['rotation', 'pole', 'position'] as const)
+    .map((field) => {
+      const v = (target as unknown as Record<string, Vector3Like | undefined>)[field]
+      return v ? `${field} ${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}` : ''
+    })
+    .filter(Boolean)
+    .join(' · '),
+})))
 
 // Snapshot summary of the running state
 const summary = computed(() => {
@@ -246,11 +249,6 @@ watch(config, (val) => {
   engine?.updateConfig(toRaw(val))
 }, { deep: true })
 
-watch(sceneRef, (scene, prev) => {
-  prev?.setVrmFrameHook(undefined)
-  scene?.setVrmFrameHook(vrmFrameHook)
-}, { immediate: true })
-
 watch(pipelineEnabled, async (enabled) => {
   if (syncingToggleState.value)
     return
@@ -262,22 +260,12 @@ watch(pipelineEnabled, async (enabled) => {
 })
 
 onMounted(() => {
-  // Ensure a VRM model is selected for the viewer (preserve existing selection if already VRM).
-  const needsFallback = !stageModelSelectedUrl.value || stageModelRenderer.value !== 'vrm'
-  if (needsFallback)
-    stageModelSelected.value = 'preset-vrm-1'
-
-  stageModelStore.updateStageModel().catch((err) => {
-    console.error('Failed to init VRM model:', err)
-  })
-
   // Autostart for convenience
   if (pipelineEnabled.value)
     startCamera()
 })
 
 onUnmounted(() => {
-  sceneRef.value?.setVrmFrameHook(undefined)
   stop()
 })
 </script>
@@ -460,18 +448,28 @@ onUnmounted(() => {
       </div>
 
       <div :class="['rounded-2xl', 'border', 'border-neutral-300/40', 'dark:border-neutral-700/40', 'overflow-hidden']">
-        <div :class="['h-full', 'min-h-80']">
-          <ThreeScene
-            v-if="stageModelRenderer === 'vrm'"
-            ref="sceneRef"
-            :model-src="stageModelSelectedUrl"
-            :idle-animation="animations.idleLoop.toString()"
-            :show-axes="stageViewControlsEnabled"
-            :paused="false"
-            @error="console.error"
-          />
-          <div v-else :class="['p-4', 'text-sm', 'text-red-500']">
-            请选择 VRM 模型（当前模型类型不支持）。
+        <div :class="['h-full', 'min-h-80', 'overflow-y-auto', 'p-3']">
+          <div :class="['mb-2', 'text-xs', 'text-neutral-500']">
+            Pose targets (telemetry — the VRM viewer needs a pose-capable driver first)
+          </div>
+          <table v-if="poseTargetRows.length" :class="['w-full', 'text-xs', 'font-mono']">
+            <tbody>
+              <tr
+                v-for="row in poseTargetRows"
+                :key="row.bone"
+                class="border-b border-neutral-200/40 last:border-0 dark:border-neutral-800"
+              >
+                <td :class="['py-1', 'pr-2', 'text-neutral-400']">
+                  {{ row.bone }}
+                </td>
+                <td :class="['py-1', 'break-words', 'text-neutral-200']">
+                  {{ row.text }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-else :class="['text-sm', 'text-neutral-500']">
+            {{ status === 'running' ? 'No targets yet — face the camera.' : 'Pipeline stopped.' }}
           </div>
         </div>
       </div>

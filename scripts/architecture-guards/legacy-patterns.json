@@ -1,6 +1,6 @@
 {
   "skipTestFiles": true,
-  "generatedAt": "2026-12-02",
+  "generatedAt": "2026-12-13",
   "note": "The forbidden patterns of plan §8.5 live here and nowhere else: a guard that contained its own patterns would fail its own scan. `allow` is frozen per entry from a scan at Phase 2 start and may only ever shrink — `node scripts/assert-model-driver-guards.mjs` fails on a new match and on an allowlisted file that no longer matches. `landedInPhase` is the phase that created the invariant; a guard whose allowlist is empty is absolute from then on. `skipTestFiles` is deliberate: a suite's literal `{ displayModelId: 'x' }` is a fixture, not a writer, and including tests would bury the one production write that matters.",
   "guards": [
     {
@@ -9,27 +9,7 @@
       "why": "No host import of a renderer package outside the driver subpaths (guard 1).",
       "landedInPhase": 2,
       "allow": [
-        "apps/stage-pocket/src/pages/devtools/performance-playground.vue",
-        "apps/stage-tamagotchi/src/renderer/bridges/stage-three-runtime-trace.ts",
-        "apps/stage-tamagotchi/src/renderer/components/chat/chat_rehearsal.vue",
-        "apps/stage-tamagotchi/src/renderer/pages/devtools/live2d.vue",
-        "apps/stage-tamagotchi/src/renderer/pages/devtools/stage-vfx.vue",
-        "apps/stage-tamagotchi/src/renderer/pages/index.vue",
-        "apps/stage-tamagotchi/src/renderer/stores/stage-three-runtime-diagnostics.ts",
-        "apps/stage-tamagotchi/src/renderer/stores/tools/builtin/generate-motion.ts",
-        "apps/stage-web/src/pages/devtools/model-driver-mediapipe.vue",
-        "apps/stage-web/src/pages/devtools/performance-playground.vue",
-        "packages/stage-layouts/src/components/Layouts/ViewControls/Inputs.vue",
-        "packages/stage-pages/src/pages/devtools/beat-sync.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/components/CardEditorForm.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/composables/useActingCapabilities.ts",
-        "packages/stage-pages/src/pages/settings/providers/motion/flowmdm.vue",
         "packages/stage-ui/src/components/scenarios/acting/EmotionCalibrationStudio.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/model-selector/Live2DReportModal.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/model-selector/model-selector.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-finale.vue",
-        "packages/stage-ui/src/components/scenarios/layout/ControlStrip.vue",
-        "packages/stage-ui/src/components/scenarios/providers/selective-sync-panel.vue",
         "packages/stage-ui/src/components/scenarios/settings/model-settings/ModelCustomizer.vue",
         "packages/stage-ui/src/components/scenarios/settings/model-settings/ModelSettingsLegacyPreview.vue",
         "packages/stage-ui/src/components/scenarios/settings/model-settings/components/WardrobeMeshTreeNode.vue",
@@ -41,21 +21,8 @@
         "packages/stage-ui/src/components/scenarios/settings/model-settings/vrm-expressions.vue",
         "packages/stage-ui/src/components/scenarios/settings/model-settings/vrm-vhack/HackerPanel.vue",
         "packages/stage-ui/src/components/scenarios/settings/model-settings/vrm.vue",
-        "packages/stage-ui/src/components/scenes/ControlStripHost.vue",
-        "packages/stage-ui/src/components/scenes/HeadTetheredCaption.vue",
         "packages/stage-ui/src/components/scenes/RendererStageLegacy.vue",
-        "packages/stage-ui/src/components/scenes/index.ts",
-        "packages/stage-ui/src/composables/use-control-strip-action.ts",
-        "packages/stage-ui/src/composables/use-data-maintenance.ts",
-        "packages/stage-ui/src/composables/use-idle-animations.ts",
-        "packages/stage-ui/src/features/motions/live2d/use-live2d-stage-ambient-motion.ts",
-        "packages/stage-ui/src/libs/vfx/index.ts",
-        "packages/stage-ui/src/stores/chat/context-providers/expressions.ts",
-        "packages/stage-ui/src/stores/display-models.ts",
-        "packages/stage-ui/src/stores/live2d.ts",
-        "packages/stage-ui/src/stores/modules/airi-card.ts",
-        "packages/stage-ui/src/stores/modules/discord.ts",
-        "packages/stage-ui/src/utils/index.ts"
+        "packages/stage-ui/src/features/motions/live2d/use-live2d-stage-ambient-motion.ts"
       ]
     },
     {
@@ -77,8 +44,6 @@
       "why": "Only the allowlisted per-format panels and legacy stores may read a format's settings keys (guard 4).",
       "landedInPhase": 2,
       "allow": [
-        "apps/stage-tamagotchi/src/renderer/pages/devtools/live2d.vue",
-        "apps/stage-web/src/pages/devtools/live2d.vue",
         "packages/stage-pages/src/pages/settings/modules/cloud-sync.vue",
         "packages/stage-ui-live2d/src/components/scenes/live2d/Canvas.vue",
         "packages/stage-ui-live2d/src/stores/dsl-intimacy.ts",

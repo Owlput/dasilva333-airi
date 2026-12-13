@@ -748,12 +748,17 @@ prefix always ends with the separator (`local:model-drivers.models.`), never wit
 | `local:model-drivers.markers.model-migration.{modelId}` | marker | Written only after a model's import transaction commits. |
 | `local:model-drivers.markers.driver-migration.{driverId}` | marker | Written when every known legacy model of that driver has a `model-migration` marker. |
 
-Two more pieces live outside web storage:
+Three pieces live outside web storage:
 
 - **`{userData}/model-drivers/state.json`** (Electron main) — `enabled` flags, the last successful
   row cache (display-only), and `legacy-retention/{driverId}` (`{ cutoverVersion, removeAfterRelease }`).
   Main is the single owner of `legacy-retention`; the renderer reads it over IPC and never writes it.
   There is deliberately no row cache in web storage.
+- **Dev-driver-host platform keys** (localStorage, development roots only) — `airi:web-dev:model-drivers:v1`
+  (`apps/stage-web/src/libs/model-drivers/dev-host.ts`) and `airi:pocket-dev:model-drivers:v1`
+  (`apps/stage-pocket/src/libs/model-drivers/dev-host.ts`): the `createStoragePolicyStore` record of the window-local
+  driver platform (per-driver enable/install state), the localStorage sibling of `state.json` for the boots that have
+  no Electron main. Each app owns its key so a shared origin can never cross-adopt another app's platform.
 - **Driver storage** (renderer only) — one localforage instance `airi-driver.{driverId}` for payloads,
   and a namespaced key space for small values behind `HostStorageInterface`. That namespace is composed
   by the renderer adapter from the window's storage primitives (`airi-driver.{driverId}.…`, above the

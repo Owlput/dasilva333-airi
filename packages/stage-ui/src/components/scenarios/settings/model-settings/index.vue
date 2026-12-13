@@ -12,8 +12,6 @@ import MountHost from '../../../scenes/MountHost.vue'
 import DriverModelDialog from '../model-drivers/DriverModelDialog.vue'
 import DriverPanelHost from '../model-drivers/DriverPanelHost.vue'
 import UnavailableModelView from '../model-drivers/UnavailableModelView.vue'
-import ModelSettingsLegacyControls from './ModelSettingsLegacyControls.vue'
-import ModelSettingsLegacyPreview from './ModelSettingsLegacyPreview.vue'
 
 import { useCardAvatarState } from '../../../../libs/model-drivers/avatar-state'
 import { readCardBinding } from '../../../../libs/model-drivers/binding'
@@ -37,15 +35,13 @@ defineEmits<{
 const { t } = useI18n()
 
 const isStageExpanded = ref(false)
-/** Held here because the legacy picker (controls column) pauses the legacy preview (viewport column). */
-const modelSelectorOpen = ref(false)
 
 const airiCardStore = useAiriCardStore()
 const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 
 /**
- * The new path's entry point in settings: the driver's own picker, mounted by the host dialog that writes the
- * binding. Absent in a window with no host (web, pocket), which is exactly the window that draws the legacy page.
+ * The driver's picker, mounted by the host dialog that writes the binding — the only picker since the legacy
+ * renderer was detached (redesign v24).
  */
 const driverHost = useModelDriverHost()
 const driverAdapter = computed(() => driverHost?.adapter.value)
@@ -53,13 +49,13 @@ const driverPickerOpen = ref(false)
 const currentBinding = computed(() => activeCard.value ? readCardBinding(activeCard.value).binding : undefined)
 
 /**
- * The switch is the driver host, not the card (P3-D26): a host window renders the driver's mount and panels, and a
- * card without a binding gets the §5.6 verdict; a window with no host has only the legacy scene and its panels.
+ * The switch is the driver host, not the card (P3-D26), and the legacy alternative is detached (v24): every window
+ * renders the driver's mount and panels, and a card without a binding gets the §5.6 verdict.
  */
 const avatar = useCardAvatarState({
   card: () => activeCard.value,
   adapter: () => driverAdapter.value,
-  legacyRendererAvailable: () => !driverHost,
+  legacyRendererAvailable: () => false,
 })
 
 /**
@@ -153,19 +149,12 @@ function onPreviewError(failure: ContractFailure) {
 /** The driver id's last namespace segment (`ai.moeru.airi.live2d` → `live2d`), so the badge reads as the format. */
 const viewportFormat = computed(() => previewMount.value?.driverId.split('.').pop())
 
-const legacyPreviewRef = ref<InstanceType<typeof ModelSettingsLegacyPreview>>()
-const legacyControlsRef = ref<InstanceType<typeof ModelSettingsLegacyControls>>()
-
 /**
- * The parent page deep-links here (`?action=cloud`, `?action=browse`) to open a model picker. In a driver window that
- * picker is the driver's own dialog; the legacy selector would offer a `displayModelId` no driver draws.
+ * The parent page deep-links here (`?action=cloud`, `?action=browse`) to open a model picker: the driver's own
+ * dialog, since the legacy selector would offer a `displayModelId` no driver draws (detached, v24).
  */
-function openModelSelector(tab: 'library' | 'explore' | 'cloud' = 'library') {
-  if (driverHost) {
-    driverPickerOpen.value = true
-    return
-  }
-  legacyControlsRef.value?.openModelSelector(tab)
+function openModelSelector(_tab: 'library' | 'explore' | 'cloud' = 'library') {
+  driverPickerOpen.value = true
 }
 
 defineExpose({
@@ -174,12 +163,13 @@ defineExpose({
    * One frame of whatever this page is previewing, for the theme-colour extraction beside it.
    *
    * A bound card is captured through the driver's own `CAPTURE` cue and not by reaching into a renderer: `capture` is
-   * a cue kind precisely because a host must not hold a driver's canvas. The legacy preview keeps its scene refs.
+   * a cue kind precisely because a host must not hold a driver's canvas. The legacy preview it used to fall back to
+   * is detached (v24), so an unbound page simply has no frame.
    */
   captureFrame: async () => {
     const mount = previewMount.value
     if (!mount)
-      return (await legacyPreviewRef.value?.captureFrame()) ?? null
+      return null
 
     const sent = await mount.adapter.cues.send({
       cues: [{ kind: CueKind.CAPTURE }],
@@ -240,53 +230,43 @@ defineExpose({
         </button>
       </div>
 
-      <ModelSettingsLegacyPreview
-        v-if="!driverHost"
-        ref="legacyPreviewRef"
-        :paused="modelSelectorOpen"
-        :live2d-scene-class="props.live2dSceneClass"
-        :vrm-scene-class="props.vrmSceneClass"
-      />
-
-      <template v-else>
-        <!--
-          The driver's own mount, as this page's preview. `paused` is deliberately not passed — this is the one mount
-          that exists to be looked at while its settings are being changed.
-        -->
-        <div v-if="previewMount && previewRenders" class="absolute inset-0">
-          <MountHost
-            :key="`${previewMount.driverId}/${previewMount.model.modelId}/${previewMount.model.profileId}`"
-            :adapter="previewMount.adapter"
-            :driver-id="previewMount.driverId"
-            :surface="RendererMountSurfaceKind.PREVIEW"
-            :purpose="RendererMountPurpose.PREVIEW"
-            :character-id="activeCardId"
-            :model="previewMount.model"
-            @state-change="onPreviewState"
-            @load-failed="onPreviewFailure"
-            @error="onPreviewError"
-          />
-          <div
-            v-if="previewFailure"
-            :class="[
-              'absolute inset-x-2 bottom-2 z-30 rounded-lg px-2.5 py-1.5',
-              'bg-red-500/15 text-[11px] text-red-200 font-mono backdrop-blur-md',
-            ]"
-          >
-            {{ previewFailure }}
-          </div>
+      <!--
+        The driver's own mount, as this page's preview (`ModelSettingsLegacyPreview` detached, v24). `paused` is
+        deliberately not passed — this is the one mount that exists to be looked at while its settings are changed.
+      -->
+      <div v-if="previewMount && previewRenders" class="absolute inset-0">
+        <MountHost
+          :key="`${previewMount.driverId}/${previewMount.model.modelId}/${previewMount.model.profileId}`"
+          :adapter="previewMount.adapter"
+          :driver-id="previewMount.driverId"
+          :surface="RendererMountSurfaceKind.PREVIEW"
+          :purpose="RendererMountPurpose.PREVIEW"
+          :character-id="activeCardId"
+          :model="previewMount.model"
+          @state-change="onPreviewState"
+          @load-failed="onPreviewFailure"
+          @error="onPreviewError"
+        />
+        <div
+          v-if="previewFailure"
+          :class="[
+            'absolute inset-x-2 bottom-2 z-30 rounded-lg px-2.5 py-1.5',
+            'bg-red-500/15 text-[11px] text-red-200 font-mono backdrop-blur-md',
+          ]"
+        >
+          {{ previewFailure }}
         </div>
+      </div>
 
-        <!-- Driver window, no binding: §5.6 row 3. There is no second renderer behind this page to fall back to. -->
-        <div v-else-if="avatar.state.value" class="absolute inset-0 flex items-center justify-center">
-          <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />
-        </div>
+      <!-- No binding: §5.6 row 3. There is no second renderer behind this page to fall back to. -->
+      <div v-else-if="avatar.state.value" class="absolute inset-0 flex items-center justify-center">
+        <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />
+      </div>
 
-        <div v-if="viewportFormat" class="pointer-events-none absolute bottom-2 left-2 z-20 flex items-center gap-1.5 border border-white/10 rounded-full bg-neutral-900/70 px-2.5 py-1 text-[10px] text-neutral-300 font-semibold tracking-wider uppercase shadow-sm backdrop-blur-md">
-          <div class="size-1.5 animate-pulse rounded-full bg-primary-400" />
-          <span>{{ viewportFormat }}</span>
-        </div>
-      </template>
+      <div v-if="viewportFormat" class="pointer-events-none absolute bottom-2 left-2 z-20 flex items-center gap-1.5 border border-white/10 rounded-full bg-neutral-900/70 px-2.5 py-1 text-[10px] text-neutral-300 font-semibold tracking-wider uppercase shadow-sm backdrop-blur-md">
+        <div class="size-1.5 animate-pulse rounded-full bg-primary-400" />
+        <span>{{ viewportFormat }}</span>
+      </div>
     </div>
 
     <!-- Controls Container -->
@@ -302,17 +282,8 @@ defineExpose({
           : []),
       ]"
     >
-      <ModelSettingsLegacyControls
-        v-if="!driverHost"
-        ref="legacyControlsRef"
-        v-model:open="modelSelectorOpen"
-        :palette="props.palette"
-        :initial-tab="props.initialTab"
-        @extract-colors-from-model="$emit('extractColorsFromModel')"
-      />
-
-      <template v-else>
-        <div v-if="driverAdapter" :class="['flex w-full gap-2']">
+      <!-- The legacy controls column is detached (v24): the slot's driver content below is the whole column. -->
+      <div v-if="driverAdapter" :class="['flex w-full gap-2']">
           <Button variant="secondary" class="flex-1" @click="driverPickerOpen = true">
             {{ previewMount ? t('settings.pages.models.model-drivers.action.change-model') : t('settings.pages.models.model-drivers.action.choose-model') }}
           </Button>
@@ -366,7 +337,6 @@ defineExpose({
             @panels="onPanels"
           />
         </div>
-      </template>
     </div>
   </div>
 </template>

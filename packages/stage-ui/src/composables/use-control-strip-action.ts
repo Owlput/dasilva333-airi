@@ -1,4 +1,3 @@
-import { useModelStore } from '@proj-airi/stage-ui-three'
 import { useBroadcastChannel, useColorMode } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 
@@ -41,58 +40,32 @@ export function useControlStripAction() {
         controlStripStore.cycleStageMode()
         const mode = controlStripStore.stageMode
         settingsStore.stageViewControlsEnabled = (mode === 'dragMode')
-        try {
-          const modelStore = useModelStore()
-          if (mode === 'tactileMode')
-            modelStore.interactionMode = 'tactile'
-          else if (mode === 'dragMode')
-            modelStore.interactionMode = 'drag'
-          else if (mode === 'positionMode')
-            modelStore.interactionMode = 'positioning'
-          else if (mode === 'orbitMode')
-            modelStore.interactionMode = 'orbit'
-        }
-        catch {}
+        // NOTICE (redesign v24): the legacy `modelStore.interactionMode` mirror is gone — the driver mounts
+        // read the viewport mode from the host stores themselves.
         break
       }
 
       case 'viewport-tactile': {
         controlStripStore.stageMode = 'tactileMode'
         settingsStore.stageViewControlsEnabled = false
-        try {
-          useModelStore().interactionMode = 'tactile'
-        }
-        catch {}
         break
       }
 
       case 'viewport-drag': {
         controlStripStore.stageMode = 'dragMode'
         settingsStore.stageViewControlsEnabled = true
-        try {
-          useModelStore().interactionMode = 'drag'
-        }
-        catch {}
         break
       }
 
       case 'viewport-orbit': {
         controlStripStore.stageMode = 'orbitMode'
         settingsStore.stageViewControlsEnabled = false
-        try {
-          useModelStore().interactionMode = 'orbit'
-        }
-        catch {}
         break
       }
 
       case 'viewport-positioning': {
         controlStripStore.stageMode = 'positionMode'
         settingsStore.stageViewControlsEnabled = false
-        try {
-          useModelStore().interactionMode = 'positioning'
-        }
-        catch {}
         break
       }
 

@@ -13,7 +13,6 @@ export type OnboardingV3Step
     | 'hearing'
     | 'speech'
     | 'thinking'
-    | 'emotions'
     | 'vision'
     | 'screen'
     | 'proactivity'
@@ -46,7 +45,9 @@ export const ONBOARDING_V3_STEPS: OnboardingV3StepDef[] = [
   { id: 'hearing', label: 'Hearing', subtitle: 'Voice Transcription (STT)', index: 9, moduleKey: 'hearing' },
   { id: 'speech', label: 'Speech', subtitle: 'Neural Voice Studio (TTS)', index: 10, moduleKey: 'speech' },
   { id: 'thinking', label: 'Thinking', subtitle: 'Pacing & Subconscious Asides', index: 11, moduleKey: 'thinking' },
-  { id: 'emotions', label: 'Emotions', subtitle: '2-Pass ACT Expression Bridge', index: 12, moduleKey: 'emotions' },
+  // The `emotions` step (12) was dropped in redesign v24: it embedded `EmotionCalibrationStudio`, whose preview
+  // driver is the detached legacy renderer. The draft's emotion data (`modules.emotions`, cue allowlists) stays —
+  // the starter-card commit already tolerates empty mappings.
   { id: 'vision', label: 'Vision', subtitle: 'Chat Photo & Image Analysis', index: 13, moduleKey: 'vision' },
   { id: 'proactivity', label: 'Proactivity', subtitle: 'Schedule, Heartbeats & Screen', index: 14, moduleKey: 'proactivity' },
   { id: 'artistry', label: 'Artistry', subtitle: 'Visuals & Autonomous Director', index: 15, moduleKey: 'artistry' },

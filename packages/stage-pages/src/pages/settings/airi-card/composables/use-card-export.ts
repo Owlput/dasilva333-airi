@@ -11,8 +11,6 @@ import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
-import { storeToRefs } from 'pinia'
 import { toRaw } from 'vue'
 
 import cardExportFrameUrl from '../card-export-frame.png?url'
@@ -101,9 +99,7 @@ export function useCardExport() {
   const displayModelsStore = useDisplayModelsStore()
   const backgroundStore = useBackgroundStore()
   const speechStore = useSpeechStore()
-  const stageModelStore = useSettingsStageModel()
   const dataMaintenance = useDataMaintenance()
-  const { stageModelSelected } = storeToRefs(stageModelStore)
 
   /**
    * Collects the saved voice-profile IDs referenced by the card's speech module and
@@ -469,35 +465,12 @@ export function useCardExport() {
     if (previewImage === null) {
       previewImage = previewModel?.previewImage || (cardId ? getLatestSelfie(cardId) : null)
 
-      // If active on stage, take a live snapshot reflecting current outfits/expressions
-      if (previewModel && displayModelId === stageModelSelected.value) {
-        try {
-          const modelInput = previewModel.type === 'file' ? previewModel.file : (previewModel as any).url
-          if (previewModel.format === DisplayModelFormat.VRM) {
-            const [{ loadVrmModelPreview }, { useModelStore }] = await Promise.all([
-              import('@proj-airi/stage-ui-three/utils/vrm-preview'),
-              import('@proj-airi/stage-ui-three'),
-            ])
-            const modelStore = useModelStore()
-            const liveSnapshot = await loadVrmModelPreview(modelInput, modelStore.activeExpressions)
-            if (liveSnapshot)
-              previewImage = liveSnapshot
-          }
-          else if (previewModel.format === DisplayModelFormat.Live2dZip) {
-            const [{ loadLive2DModelPreview }, { useModelStore }] = await Promise.all([
-              import('@proj-airi/stage-ui-live2d/utils/live2d-preview'),
-              import('@proj-airi/stage-ui-three'),
-            ])
-            const modelStore = useModelStore()
-            const liveSnapshot = await loadLive2DModelPreview(modelInput, modelStore.activeExpressions)
-            if (liveSnapshot)
-              previewImage = liveSnapshot
-          }
-        }
-        catch (err) {
-          console.warn('[useCardExport] Failed to take live snapshot, using static preview:', err)
-        }
-      }
+      // NOTICE (redesign v24): the export-time offscreen snapshot is gone — it offscreen-rendered through the
+      // detached legacy preview utils (a dynamic import of the whole legacy scene) and read the legacy store's
+      // active expressions. Both images it could produce are already driver results the host presents instead:
+      // `previewModel.previewImage` is the frame the driver stamped when it first drew this model (P3-D21), and
+      // the live-outfit picture comes from the selfie path — the stage answers a CAPTURE cue and stores it, so
+      // `getLatestSelfie` carries current expressions. An export never renders; it adopts what was drawn.
     }
 
     // Determine raw image bytes

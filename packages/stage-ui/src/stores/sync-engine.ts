@@ -1523,7 +1523,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
 
       // 6. Download remote-only motions
-      let hasDownloads = false
       for (const [id, remoteMotion] of Object.entries(manifest.motions)) {
         if (deletedMotionIds.has(id))
           continue
@@ -1562,7 +1561,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
           await localforage.setItem(id, entry)
           await storage.setItemRaw(`local:sync-metadata/timestamps/${id}`, Date.now())
-          hasDownloads = true
         }
       }
 
@@ -1571,27 +1569,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         await client.writeFile('assets/mmd/manifest.json', JSON.stringify(manifest, null, 2))
       }
 
-      // If we downloaded any new motions, let's refresh the store custom motions array
-      if (hasDownloads) {
-        try {
-          const { useMmd } = await import('@proj-airi/stage-ui-mmd/stores/mmd')
-          const mmdStore = useMmd()
-          // Read localforage and rebuild customMotions list
-          const nextMotions: any[] = []
-          const keys1259 = await localforage.keys()
-          const motionKeys1259 = keys1259.filter(key => key.startsWith('mmd-motion-'))
-          for (const key of motionKeys1259) {
-            const val = await localforage.getItem<any>(key)
-            if (val) {
-              nextMotions.push({ id: val.id, name: val.name })
-            }
-          }
-          mmdStore.customMotions = nextMotions
-        }
-        catch (e) {
-          console.error('[SyncEngine] Failed to refresh MMD store:', e)
-        }
-      }
+      // NOTICE (redesign v24): the post-download refresh wrote `customMotions` into the legacy MMD store.
+      // The files and manifest below still sync (host storage), but no host code loads them anymore — the
+      // MMD renderer is detached, so there is no store left to notify.
     }
     catch (err) {
       console.error('[SyncEngine] MMD motion reconciliation error:', err)
@@ -1723,7 +1703,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
 
       // 6. Download remote-only animations
-      let hasDownloads = false
       for (const [id, remoteAnim] of Object.entries(manifest.animations)) {
         if (deletedAnimIds.has(id))
           continue
@@ -1763,7 +1742,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
           await localforage.setItem(`custom-vrma-animation-${id}`, entry)
           await storage.setItemRaw(`local:sync-metadata/timestamps/${id}`, Date.now())
-          hasDownloads = true
         }
       }
 
@@ -1772,18 +1750,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         await client.writeFile('assets/vrma/manifest.json', JSON.stringify(manifest, null, 2))
       }
 
-      // If downloaded new custom animations, reload custom animations in the store
-      if (hasDownloads) {
-        try {
-          const { useCustomVrmAnimationsStore } = await import('@proj-airi/stage-ui-three')
-          const store = useCustomVrmAnimationsStore()
-          store.customAnimationsLoaded = false
-          await store.loadCustomAnimations()
-        }
-        catch (e) {
-          console.error('[SyncEngine] Failed to reload VRMA animations store:', e)
-        }
-      }
+      // NOTICE (redesign v24): the reload target was the legacy custom-VRMA store; the VRMA files still
+      // sync above (host storage) but no host renderer reads them anymore.
     }
     catch (err) {
       console.error('[SyncEngine] VRMA animation reconciliation error:', err)

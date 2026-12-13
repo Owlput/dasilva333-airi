@@ -5,9 +5,7 @@ import type { VoiceProfile } from '../providers'
 
 import { debug } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useModelStore } from '@proj-airi/stage-ui-three'
+import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { until, useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { defineStore, getActivePinia, storeToRefs } from 'pinia'
@@ -26,14 +24,15 @@ import {
   STARTER_CHARACTERS,
 } from '../../constants/prompts/character-defaults'
 import { storage } from '../../database/storage'
+import { readCardBinding } from '../../libs/model-drivers/binding'
+import { useModelDriverHost } from '../../libs/model-drivers/host'
 import { AiriCardSchema } from '../../types/card.schema'
 import { useAuthStore } from '../auth'
 import { useBackgroundStore } from '../background'
 import { useChatSessionStore } from '../chat/session-store'
 import { useDatingSimStore } from '../dating-sim'
-import { DisplayModelFormat, useDisplayModelsStore } from '../display-models'
 import { useShortTermMemoryStore } from '../memory-short-term'
-import { isControlStripWindow, useSettingsStageModel } from '../settings/stage-model'
+import { useSettingsStageModel } from '../settings/stage-model'
 import { useArtistryStore } from './artistry'
 import { useConsciousnessStore } from './consciousness'
 import { useSpeechStore } from './speech'
@@ -455,10 +454,61 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   const consciousnessStore = useConsciousnessStore()
   const speechStore = useSpeechStore()
   const stageModelStore = useSettingsStageModel()
-  const live2dStore = useLive2d()
-  const vrmStore = useModelStore()
+  // Captured at setup: `inject` only resolves while this store is created. Expression application now
+  // travels as EXPRESSION cues to the card's bound driver (redesign v24) instead of writing legacy stores.
+  const driverHost = useModelDriverHost()
   const backgroundStore = useBackgroundStore()
   const isModelSyncPrevented = useLocalStorageManualReset<boolean>('airi-card/is-model-sync-prevented', false)
+
+  // Applies the card's expression record to the bound driver as EXPRESSION cues.
+  // NOTICE (redesign v24): the cue interface is transient-only — a driver holds an expression cue for a
+  // bounded time (`DEFAULT_EXPRESSION_HOLD_MS`) then returns to its profile's saved face, and no cue carries a
+  // "hold forever" spelling. So a persistent blend like an outfit flashes rather than sticks; the durable
+  // truth stays in the card record below, and a persistent per-key surface is the driver's to add (tracked gap).
+  function dispatchExpressionCues(expressions: Record<string, number>) {
+    const cueAdapter = driverHost?.adapter.value
+    const card = activeCard.value
+    const binding = card ? readCardBinding(card).binding : undefined
+    if (!cueAdapter || !binding)
+      return
+    const cues = Object.entries(expressions)
+      .filter(([, weight]) => typeof weight === 'number')
+      .map(([name, weight]) => ({ kind: CueKind.EXPRESSION as const, key: name, value: weight }))
+    if (cues.length === 0)
+      return
+    void cueAdapter.cues.send({
+      cues,
+      source: CueSource.HOST,
+      override: false,
+      target: {
+        modelDriverId: binding.driverId,
+        surface: RendererMountSurfaceKind.STAGE,
+        purpose: RendererMountPurpose.STAGE,
+      },
+    }, { timeoutMs: 4_000 })
+  }
+
+  async function updateCardExpressionsRecord(expressions: Record<string, number>, reason: string) {
+    const card = activeCard.value
+    if (!card || !activeCardId.value)
+      return
+    const extensions = (card.extensions ?? {}) as any
+    await updateCard(activeCardId.value, {
+      ...card,
+      extensions: {
+        ...extensions,
+        airi: {
+          ...extensions.airi,
+          active_state: {
+            ...extensions.airi?.active_state,
+            active_expressions: expressions,
+          },
+        },
+      },
+    } as any)
+    debug(`[AiriCard] outfit expressions recorded (${reason}); dispatching EXPRESSION cues`)
+    dispatchExpressionCues(expressions)
+  }
 
   // Production Watcher: Monitor concept stack for manifestation triggers.
   // NOTICE: A card switch belongs to the `activeCard` watcher below; this one exists for
@@ -835,82 +885,13 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       }
     }
 
-    // 3.5 Sync Manifestation Expressions (Unified for VRM/Live2D/Spine). Expressions are
-    // per-model variant state (ACT-setter pattern), not the physical model swap, so they
-    // stay on the force path: the concept watcher may refresh them even while the model
-    // itself is speech-gated.
+    // 3.5 Sync Manifestation Expressions. The card's `active_expressions` record now applies as EXPRESSION
+    // cues to the card's bound driver (redesign v24): the legacy writes — live2d/three `activeExpressions`,
+    // the Spine variant/skin projection, and the per-format mapping sync with `shouldUpdateView` — belonged
+    // to the detached renderer. The record itself stays host data on the card, persisted untouched.
     if (!isModelSyncPrevented.value || force) {
       const nextExpressions = extension.active_state?.active_expressions || {}
-      if (JSON.stringify(live2dStore.activeExpressions) !== JSON.stringify(nextExpressions)) {
-        live2dStore.activeExpressions = { ...nextExpressions }
-      }
-      if (JSON.stringify(vrmStore.activeExpressions) !== JSON.stringify(nextExpressions)) {
-        vrmStore.activeExpressions = { ...nextExpressions }
-      }
-
-      // Sync Spine variant and skin from active expressions
-      try {
-        const spineStore = useSpine()
-        const activeExprNames = Object.keys(nextExpressions).filter(k => nextExpressions[k] > 0)
-        for (const emotionName of activeExprNames) {
-          const match = emotionName.match(/^(.+?)\s*\[(.+?)\]$/)
-          if (match) {
-            const variant = match[1].trim()
-            const skin = match[2].trim()
-            spineStore.selectVariantAndSkin(variant, skin)
-          }
-          else if (spineStore.availableVariants.some(v => v.name === emotionName)) {
-            spineStore.selectVariantAndSkin(emotionName, 'default')
-          }
-        }
-      }
-      catch (e) {
-        // Spine store might not be loaded in non-stage contexts
-      }
-
-      // Surgical sync of model-local parameters if they belong to the active model.
-      // Gated on the (now change-only) model block having run: when the model is
-      // speech-gated we still refresh these only if they belong to the current model.
-      // NOTICE: The Control Strip draws no stage — the emotion maps below feed the
-      // stores of the window that renders the character, which are empty there. So
-      // the strip never resolves the display model, and never instantiates its catalog.
-      if (!isControlStripWindow()) {
-        const selectedModel = await useDisplayModelsStore().getDisplayModel(stageModelStore.stageModelSelected)
-        if (seq !== syncCardStateSequence)
-          return
-
-        const newModelId = extension.active_state?.displayModelId ?? extension.modules?.displayModelId
-        const modelChanged = newModelId && newModelId !== stageModelStore.stageModelSelected
-        if (selectedModel) {
-          const emotionMap: Record<string, string> = {}
-          if (selectedModel.expressionCapabilities) {
-            for (const item of selectedModel.expressionCapabilities) {
-              if (item.label && item.label !== item.rawKey)
-                emotionMap[item.rawKey] = item.label
-            }
-          }
-
-          if (selectedModel.format === DisplayModelFormat.Live2dZip) {
-            live2dStore.emotionMappings = emotionMap
-            if (force || modelChanged) {
-              live2dStore.shouldUpdateView()
-            }
-          }
-          else if (selectedModel.format === DisplayModelFormat.VRM) {
-            vrmStore.emotionMappings = emotionMap
-            if (force || modelChanged) {
-              vrmStore.shouldUpdateView()
-            }
-          }
-          else if (selectedModel.format === DisplayModelFormat.PMXZip || selectedModel.format === DisplayModelFormat.PMD || selectedModel.format === DisplayModelFormat.PMXDirectory) {
-            const mmdStore = await import('@proj-airi/stage-ui-mmd/stores/mmd').then(m => m.useMmd())
-            mmdStore.morphMappings = emotionMap
-            if (force || modelChanged) {
-              mmdStore.shouldUpdateView()
-            }
-          }
-        }
-      }
+      dispatchExpressionCues(nextExpressions)
     }
   }
 
@@ -1464,7 +1445,11 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       if (!outfit)
         return
 
-      const nextExpressions = { ...vrmStore.activeExpressions }
+      // NOTICE (redesign v24): the live-expression state moved off the legacy VRM store onto the card's own
+      // `active_state.active_expressions` record — same numbers, and they now survive restarts. Applying an
+      // outfit writes that record and dispatches EXPRESSION cues to the card's bound driver.
+      const activeState = extension.active_state ?? {}
+      const nextExpressions: Record<string, number> = { ...(activeState.active_expressions || {}) }
       const expressions = outfit.expressions || {}
 
       // Logic: If it's an overlay, check if it's already active to support toggling OFF
@@ -1478,8 +1463,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           for (const name of Object.keys(expressions)) {
             nextExpressions[name] = 0
           }
-          vrmStore.activeExpressions = nextExpressions
-          vrmStore.shouldUpdateView('outfit-toggled-off')
+          await updateCardExpressionsRecord(nextExpressions, 'outfit-toggled-off')
           return
         }
       }
@@ -1499,8 +1483,22 @@ export const useAiriCardStore = defineStore('airi-card', () => {
         nextExpressions[name] = weight
       }
 
-      vrmStore.activeExpressions = nextExpressions
-      vrmStore.shouldUpdateView('outfit-applied')
+      await updateCardExpressionsRecord(nextExpressions, 'outfit-applied')
+    },
+
+    /**
+     * Toggles one raw expression on the card's own `active_state.active_expressions` record and re-dispatches
+     * the map as EXPRESSION cues (redesign v24). This is the persistent counterpart of the transient
+     * ACT-token path: the record survives restarts, drives the outfit chips, and feeds the LLM context
+     * provider — the same truth `applyOutfit` writes, reached per-key for the Control Strip's grid.
+     */
+    async toggleCardExpression(name: string) {
+      if (!activeCard.value)
+        return
+      const extension = resolveAiriExtension(activeCard.value as any)
+      const record = { ...(extension.active_state?.active_expressions || {}) }
+      record[name] = (record[name] || 0) > 0.1 ? 0 : 1
+      await updateCardExpressionsRecord(record, 'strip-expression-toggled')
     },
 
     currentModels: computed<AiriExtension['modules']>(() => {

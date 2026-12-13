@@ -1,9 +1,12 @@
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
+import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
+import { readCardBinding } from '../libs/model-drivers/binding'
+import { useModelDriverHost } from '../libs/model-drivers/host'
 import { useAiriCardStore } from './modules/airi-card'
 
 export type GamePhase = 'idle' | 'conversation' | 'map' | 'action'
@@ -21,6 +24,9 @@ export interface Choice {
 }
 
 export const useDatingSimStore = defineStore('dating-sim', () => {
+  // Captured at store setup: `inject` only resolves while the component setup that instantiates this store
+  // is active, and `applyMood` runs later from broadcast handlers.
+  const driverHost = useModelDriverHost()
   const enabled = ref(false)
   const currentPhase = ref<GamePhase>('idle')
 
@@ -718,38 +724,28 @@ Generate 4 options for what the User could say next and the subtitle.`
   }
 
   function applyMood(newMood: string) {
-    import('@proj-airi/stage-ui-live2d/stores/live2d').then(({ useLive2d }) => {
-      const live2dStore = useLive2d()
-      if (live2dStore.model) {
-        const m = newMood.toLowerCase()
-        const specialSauceMap: Record<string, { group: string, index: number } | string> = {
-          happy: { group: 'Face#2', index: 1 },
-          surprised: { group: 'Face#2', index: 2 },
-          sad: { group: 'Face#2', index: 3 },
-          angry: { group: 'Face#2', index: 5 },
-          cool: { group: 'Face#2', index: 6 },
-          shy: { group: 'Face#2', index: 7 },
-          think: { group: 'Face#2', index: 8 },
-          neutral: { group: 'Face#2', index: 0 },
-          love: 'exp12',
-          blush: 'exp01',
-        }
-        if (m in specialSauceMap) {
-          const mapped = specialSauceMap[m]
-          if (typeof mapped === 'string') {
-            live2dStore.triggerEmotion(mapped)
-          }
-          else if (live2dStore.model?.internalModel?.motionManager) {
-            live2dStore.model.internalModel.motionManager.startMotion(mapped.group, mapped.index)
-          }
-          else {
-            live2dStore.triggerEmotion(m)
-          }
-        }
-        else {
-          live2dStore.triggerEmotion(m)
-        }
-      }
+    // NOTICE (redesign v24): mood used to poke the legacy Live2D model directly (hardcoded Face#2 groups,
+    // exp keys). Expressions are the bound driver's to perform (P3-D19): the mood travels as an ACT token
+    // against the card binding, and a card without a binding or a driver-less window has no performer.
+    const cueAdapter = driverHost?.adapter.value
+    if (!cueAdapter)
+      return
+    const cardStore = useAiriCardStore()
+    const card = cardStore.activeCard
+    if (!card)
+      return
+    const { binding } = readCardBinding(card)
+    if (!binding)
+      return
+    void cueAdapter.cues.send({
+      cues: [{ kind: CueKind.ACT, actToken: `<|ACT:emotion="${newMood.toLowerCase()}"|>` }],
+      source: CueSource.HOST,
+      override: true,
+      target: {
+        modelDriverId: binding.driverId,
+        surface: RendererMountSurfaceKind.STAGE,
+        purpose: RendererMountPurpose.STAGE,
+      },
     })
   }
 

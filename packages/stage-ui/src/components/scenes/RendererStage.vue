@@ -12,7 +12,6 @@ import UnavailableModelView from '../scenarios/settings/model-drivers/Unavailabl
 import DatingSimOverlay from './DatingSimOverlay.vue'
 import HeadTetheredRadialMenu from './HeadTetheredRadialMenu.vue'
 import MountHost from './MountHost.vue'
-import RendererStageLegacy from './RendererStageLegacy.vue'
 
 import { useStageCapture } from '../../composables/use-stage-capture'
 import { useCardAvatarState } from '../../libs/model-drivers/avatar-state'
@@ -28,6 +27,9 @@ const props = withDefaults(defineProps<{
   xOffset?: number | string
   yOffset?: number | string
   scale?: number
+  // NOTICE (redesign v24): `mouthOpenSize` survives from the legacy prop set but is inert on the driver path
+  // — lip-sync belongs to each driver (speech frames / its own meter). Callers still stream speaking state
+  // here; a driver-facing lip-sync surface is the drivers' to design, not the host's to fake.
   mouthOpenSize?: number
   currentAudioSource?: AudioBufferSourceNode
   isWindowResizing?: boolean
@@ -73,33 +75,22 @@ debug('[RendererStage.vue] Setup loaded with stage capture listener')
 
 const componentState = defineModel<'pending' | 'loading' | 'mounted'>('state', { default: 'pending' })
 
-/** The legacy scene renderer: mounted only in a window with no driver host (P3-D26). */
-const legacyStageRef = ref<InstanceType<typeof RendererStageLegacy>>()
-
 const settingsStore = useSettings()
 const cardStore = useAiriCardStore()
 const { activeCard, activeCardId } = storeToRefs(cardStore)
 const { stageModelRenderer } = storeToRefs(settingsStore)
 
-/** Scene instances for the radial menu; getters, so a scene mounted later still reaches the prop. */
-const live2dScene = computed(() => legacyStageRef.value?.getLive2dScene())
-const vrmScene = computed(() => legacyStageRef.value?.getVrmScene())
-const spineScene = computed(() => legacyStageRef.value?.getSpineScene())
-const mmdScene = computed(() => legacyStageRef.value?.getMmdScene())
-const radialScene = computed(() =>
-  stageModelRenderer.value === 'vrm'
-    ? vrmScene.value
-    : stageModelRenderer.value === 'mmd' ? mmdScene.value : spineScene.value)
-
-/** The one switch (P3-D26): a window with a driver host never renders the legacy scenes. */
+/** The one switch (P3-D26): the driver host is the renderer. */
 const driverHost = useModelDriverHost()
 const driverAdapter = computed(() => driverHost?.adapter.value)
 
 const avatar = useCardAvatarState({
   card: () => activeCard.value,
   adapter: () => driverAdapter.value,
-  // The switch is the host, not the adapter: the adapter resolves after first paint (P3-D26).
-  legacyRendererAvailable: () => !driverHost,
+  // The legacy scenes are detached (redesign v24): no window renders a legacy model, so a card on the
+  // legacy path is §5.6 row 3 — `UnavailableModelView` says exactly that. The switch is the host, not
+  // the adapter: the adapter resolves after first paint (P3-D26).
+  legacyRendererAvailable: () => false,
 })
 
 const driverId = computed(() => avatar.read.value?.binding?.driverId)
@@ -155,13 +146,17 @@ watch(() => activeCard.value?.extensions?.airi?.active_concepts, async (newConce
   }
 }, { deep: true })
 
-/** Forwarded from the legacy child: the selfie compositing fallback and the exposed surface address a canvas. */
+/**
+ * The legacy scene that owned these two is detached (redesign v24): the selfie compositing background and the
+ * region read had no driver-side equivalent, so both answer "nothing" and the callers fall back as they already
+ * do for a window whose renderer has not drawn yet (same shape as `ControlStripHost`'s stub).
+ */
 function canvasElement() {
-  return legacyStageRef.value?.canvasElement()
+  return undefined
 }
 
-function readRenderTargetRegionAtClientPoint(clientX: number, clientY: number, radius: number) {
-  return legacyStageRef.value?.readRenderTargetRegionAtClientPoint(clientX, clientY, radius) ?? null
+function readRenderTargetRegionAtClientPoint(_clientX: number, _clientY: number, _radius: number) {
+  return null
 }
 
 /** A capture encodes the whole canvas, so it gets a deadline; without one a hung driver blocks the selfie. */
@@ -202,8 +197,9 @@ async function captureFrame(): Promise<Blob | null> {
     return new Blob([data], { type: captured.value.mime })
   }
 
-  // No host and no binding: this window's only renderer is the legacy scene, and it owns the frame.
-  return legacyStageRef.value?.captureFrame() ?? null
+  // No adapter, driver, or bound model: the legacy scene that used to own this frame is detached
+  // (redesign v24), so there is no canvas to read.
+  return null
 }
 
 // Selfie requests from other windows; the flow lives in `useStageCapture`.
@@ -241,47 +237,23 @@ defineExpose({
     @pointerdown="onStagePointerDown"
     @contextmenu="onStageContextMenu"
   >
-    <!-- No driver host: the legacy scenes are this window's only renderer (P3-D26). -->
-    <RendererStageLegacy
-      v-if="!driverHost"
-      ref="legacyStageRef"
-      v-model:state="componentState"
+    <!-- The driver host is the renderer (P3-D26, detached v24): the card's binding, or the §5.6 verdict. -->
+    <MountHost
+      v-if="driverAdapter && driverId && driverModel && avatar.state.value?.renders"
+      :adapter="driverAdapter"
+      :driver-id="driverId"
+      :surface="RendererMountSurfaceKind.STAGE"
+      :purpose="RendererMountPurpose.STAGE"
+      :character-id="activeCardId"
+      :model="driverModel"
+      :visible="showModel"
       :paused="paused"
-      :focus-at="focusAt"
-      :x-offset="xOffset"
-      :y-offset="yOffset"
-      :scale="scale"
-      :mouth-open-size="mouthOpenSize"
-      :current-audio-source="currentAudioSource"
-      :is-window-resizing="isWindowResizing"
-      :vrm-active-animation="vrmActiveAnimation"
-      :vrm-effective-idle-cycle-enabled="vrmEffectiveIdleCycleEnabled"
-      :draggable="draggable"
-      @scale-change="(val) => emits('scaleChange', val)"
-      @offset-change="(val) => emits('offsetChange', val)"
-      @hit-area-hover="(val) => emits('hitAreaHover', val)"
-      @animation-finished="emits('animationFinished')"
-      @animation-play-status="(status) => emits('animationPlayStatus', status)"
+      @state-change="onDriverMountState"
+      @error="onDriverMountFailure"
     />
-    <template v-else>
-      <!-- Driver host: the card's binding, or the §5.6 verdict. -->
-      <MountHost
-        v-if="driverAdapter && driverId && driverModel && avatar.state.value?.renders"
-        :adapter="driverAdapter"
-        :driver-id="driverId"
-        :surface="RendererMountSurfaceKind.STAGE"
-        :purpose="RendererMountPurpose.STAGE"
-        :character-id="activeCardId"
-        :model="driverModel"
-        :visible="showModel"
-        :paused="paused"
-        @state-change="onDriverMountState"
-        @error="onDriverMountFailure"
-      />
-      <div v-else-if="avatar.state.value" class="h-full w-full flex items-center justify-center">
-        <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />
-      </div>
-    </template>
+    <div v-else-if="avatar.state.value" class="h-full w-full flex items-center justify-center">
+      <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />
+    </div>
 
     <DriverModelDialog
       v-if="driverAdapter"
@@ -300,8 +272,6 @@ defineExpose({
     <HeadTetheredRadialMenu
       v-if="radialMenuEnabled"
       v-model:open="radialMenuOpen"
-      :scene-ref="radialScene"
-      :live2d-scene-ref="live2dScene"
       :stage-model-renderer="stageModelRenderer"
       :show-background="showBackground"
       :show-model="showModel"

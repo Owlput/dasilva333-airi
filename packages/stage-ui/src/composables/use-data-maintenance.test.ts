@@ -178,12 +178,6 @@ vi.mock('../stores/settings', () => ({
   }),
 }))
 
-vi.mock('@proj-airi/stage-ui-live2d', () => ({
-  useLive2d: () => ({
-    resetState: vi.fn(),
-  }),
-}))
-
 describe('useDataMaintenance characterization tests', () => {
   beforeEach(() => {
     vi.clearAllMocks()

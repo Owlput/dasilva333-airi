@@ -808,11 +808,14 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     parentId: 'sys-developer',
     kind: 'tool',
   },
+  // The three renderer-adjacent benches survived the v24 detach REWIRED onto the driver machinery, so their
+  // catalog entries return with descriptions of what the pages do now (dev hosts: web/pocket boot-scope
+  // in-process, desktop the injected app host).
   {
     id: 'dev-beat-sync',
-    label: 'Beat Sync Visualizer',
+    label: 'Beat Sync Playground',
     shortLabel: 'BeatSync',
-    description: 'Plot V-motion targets, trajectory spring physics, and real-time audio FFT',
+    description: 'Page-owned spring sandbox driving a mounted driver Live2D through its live parameter channel',
     glyph: '律',
     clusterGroup: 'RUNTIME & NEURAL LABS 脳',
     route: '/devtools/beat-sync',
@@ -823,9 +826,9 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
   },
   {
     id: 'dev-live2d',
-    label: 'Live2D DSL Playground',
+    label: 'Live2D Driver Playground',
     shortLabel: 'Live2D',
-    description: 'Isolated Live2D .zip runner with real-time VarFloats inspector & intimacy sandbox',
+    description: 'Driver mount, picker, panels, and the MAGIC ambient bench on the live parameters channel',
     glyph: '演',
     clusterGroup: 'RUNTIME & NEURAL LABS 脳',
     route: '/devtools/live2d',
@@ -837,9 +840,9 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
   },
   {
     id: 'dev-stage-vfx',
-    label: 'Stage VFX & Elemental Abilities Playground',
-    shortLabel: 'VFX',
-    description: 'Procedural GLSL shaders, GPU instanced particles, bone-bound auras & portal sandbox',
+    label: 'Stage Cue Harness',
+    shortLabel: 'Cues',
+    description: 'VRM driver cue console — ACT tokens verbatim, expressions, motion, gaze; auras await a driver EFFECT surface',
     glyph: '術',
     clusterGroup: 'RUNTIME & NEURAL LABS 脳',
     route: '/devtools/stage-vfx',
@@ -847,7 +850,6 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 6,
     parentId: 'sys-developer',
     kind: 'tool',
-    desktopOnly: true,
   },
 
   // Cluster: DIAGNOSTICS & SYSTEM 診

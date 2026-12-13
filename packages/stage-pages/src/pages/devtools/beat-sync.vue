@@ -1,13 +1,30 @@
 <script setup lang="ts">
-import type { BeatSyncStyleName } from '@proj-airi/stage-ui-live2d'
+/**
+ * Dev-only route: `/devtools/beat-sync`.
+ *
+ * Rewired (redesign v24) off the frozen `@proj-airi/stage-ui-live2d` beat controller: the page keeps its own
+ * spring solver and trail canvas (they were always page code) and drives a mounted Live2D **driver** model
+ * through the driver's live parameter-override channel (`services.sharedValue`, key mirrors
+ * `model-driver-live2d/settings.ts` `modelParametersKey`; same trick as the desktop ambient-motion bench).
+ *
+ * What is gone with the controller is driver functionality, not host functionality: beat *styles*, BPM
+ * detection and the auto-shift live inside `createBeatSyncController`, the contract has no per-frame input,
+ * and AIRI/SDK gained no new interface this round (redesign rule). Until the Live2D driver grows its own beat
+ * layer, this bench feeds it hand-punched impulses and watches the head follow.
+ *
+ * Windows without an injected driver host (web, pocket) run the math sandbox only — the mount column says so.
+ */
+import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
 
-import { createBeatSyncController } from '@proj-airi/stage-ui-live2d'
-import { Button, Callout, FieldCheckbox, FieldRange, FieldSelect, Section } from '@proj-airi/ui'
+import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
+import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
+import { RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { Button, Callout, FieldRange, Section } from '@proj-airi/ui'
 import { useRafFn } from '@vueuse/core'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref } from 'vue'
 
 interface TrailPoint { x: number, y: number, t: number }
-interface ScalarSample { t: number, x: number, y: number, z: number }
 
 const baseAngleX = ref(0)
 const baseAngleY = ref(0)
@@ -15,105 +32,59 @@ const baseAngleZ = ref(0)
 const scale = ref(6) // px per degree
 const dampingOverlay = ref(0.08)
 const timeWindowMs = 4000
-const style = ref<BeatSyncStyleName>('punchy-v')
-const autoStyleShift = ref(false)
+const punch = ref(14) // degrees per hit
 
-const controller = createBeatSyncController({
-  baseAngles: () => ({ x: baseAngleX.value, y: baseAngleY.value, z: baseAngleZ.value }),
-  initialStyle: style.value,
-  autoStyleShift: autoStyleShift.value,
-})
+const trail = ref<TrailPoint[]>([])
+const canvasXY = ref<HTMLCanvasElement>()
+const nowTs = ref(performance.now())
 
 const state = reactive({
-  angleX: baseAngleX.value,
-  angleY: baseAngleY.value,
-  angleZ: baseAngleZ.value,
+  angleX: 0,
+  angleY: 0,
+  angleZ: 0,
   velX: 0,
   velY: 0,
   velZ: 0,
   last: performance.now(),
 })
 
-const trail = ref<TrailPoint[]>([])
-const scalars = ref<ScalarSample[]>([])
-const canvasXY = ref<HTMLCanvasElement>()
-const debugState = computed(() => controller.debugState())
-const nowTs = ref(performance.now())
-const styleOptions: Array<{ label: string, value: BeatSyncStyleName }> = [
-  { label: 'Punchy V (10/8/4)', value: 'punchy-v' },
-  { label: 'Balanced V (6/0/6)', value: 'balanced-v' },
-  { label: 'Swing L/R (A-shape side-to-side)', value: 'swing-lr' },
-  { label: 'Sway Sine (lifted arc between sides)', value: 'sway-sine' },
-]
-
-watch(style, val => controller.setStyle(val))
-watch(autoStyleShift, enabled => controller.setAutoStyleShift(enabled))
-
-const currentPose = computed(() => ({
-  x: controller.targetX.value,
-  y: controller.targetY.value,
-  z: controller.targetZ.value,
-}))
-
 const formatDegrees = (value: number) => `${value.toFixed(1)}°`
 const formatScale = (value: number) => `${value.toFixed(1)} px/deg`
 const formatFade = (value: number) => value.toFixed(2)
 
-function springTowardTarget(now: number) {
-  const dt = now - state.last
+function impulse() {
+  const p = punch.value
+  // Page-owned beat feel: a downward nod with a roll flick — the same shape the old V-sequence first beat had.
+  state.velY -= p
+  state.velZ += (Math.random() - 0.5) * p
+}
+
+function springTowardBase(now: number) {
+  const dt = Math.min((now - state.last) / 1000, 0.1)
   if (!Number.isFinite(dt))
     return
   state.last = now
 
-  controller.updateTargets(now)
-
-  // Same semi-implicit Euler params as runtime
+  // Semi-implicit Euler toward the base angles — the parameters panel's user pins stay under the live override,
+  // which is exactly what it looked like on the legacy hook too (the hook owned the channel while it ran).
   const stiffness = 120
   const damping = 16
-  const mass = 1
-
-  // X
-  {
-    const target = controller.targetX.value
-    const pos = state.angleX
-    const vel = state.velX
-    const accel = (stiffness * (target - pos) - damping * vel) / mass
-    state.velX = vel + accel * dt
-    state.angleX = pos + state.velX * dt
-  }
-
-  // Y
-  {
-    const target = controller.targetY.value
-    const pos = state.angleY
-    const vel = state.velY
-    const accel = (stiffness * (target - pos) - damping * vel) / mass
-    state.velY = vel + accel * dt
-    state.angleY = pos + state.velY * dt
-  }
-
-  // Z
-  {
-    const target = controller.targetZ.value
-    const pos = state.angleZ
-    const vel = state.velZ
-    const accel = (stiffness * (target - pos) - damping * vel) / mass
-    state.velZ = vel + accel * dt
-    state.angleZ = pos + state.velZ * dt
+  for (const key of ['angleX', 'angleY', 'angleZ'] as const) {
+    const base = key === 'angleX' ? baseAngleX.value : key === 'angleY' ? baseAngleY.value : baseAngleZ.value
+    const velKey = key.replace('angle', 'vel') as 'velX' | 'velY' | 'velZ'
+    const accel = stiffness * (base - state[key]) - damping * state[velKey]
+    state[velKey] += accel * dt
+    state[key] += state[velKey] * dt
   }
 }
 
 function pushSamples(now: number) {
   if (!Number.isFinite(state.angleX) || !Number.isFinite(state.angleZ))
     return
-
-  trail.value.push({ x: state.angleX, y: state.angleZ, t: now })
-  scalars.value.push({ t: now, x: state.angleX, y: state.angleY, z: state.angleZ })
+  trail.value.push({ x: state.angleY, y: state.angleZ, t: now })
   const cutoff = now - timeWindowMs
   while (trail.value.length && trail.value[0].t < cutoff)
     trail.value.shift()
-  while (scalars.value.length && scalars.value[0].t < cutoff)
-    scalars.value.shift()
 }
 
 function drawXY() {
@@ -171,83 +142,90 @@ function drawXY() {
     ctx.fill()
   }
 
-  // Current target marker
-  ctx.fillStyle = 'rgba(244,114,182,0.8)'
-  ctx.beginPath()
-  ctx.arc(centerX + controller.targetY.value * scale.value, centerY - controller.targetZ.value * scale.value, 4, 0, Math.PI * 2)
-  ctx.fill()
-
   ctx.restore()
+}
+
+// --- Driver mount (only where a host is injected) ---
+
+const host = useModelDriverHost()
+const adapter = computed<ModelDriverAdapter | undefined>(() => host?.adapter.value)
+const rows = ref<ModelSummary[]>([])
+const selected = ref<ModelSummary>()
+const readiness = ref<RendererMountReadinessState>()
+const live2dDriverId = ref<string>()
+let services: ReturnType<ModelDriverAdapter['servicesFor']> | undefined
+
+const mountModel = computed(() => selected.value
+  ? { modelId: selected.value.modelId, profileId: selected.value.profileId }
+  : null)
+
+/** Mirrors driver-live2d `modelParametersKey`; removal (not zero) hands the model back to its committed record. */
+const parametersKey = (modelId: string) => `settings.model.${modelId}.parameters`
+
+async function refreshRows() {
+  const current = adapter.value
+  if (!current)
+    return
+  // NOTICE: this package declares no driver dependency on purpose (pages reach the machinery only through
+  // stage-ui frames and the contract), so the Live2D driver is resolved from the host's own state — the
+  // manifest's `name` is a stable, locale-independent string, unlike any id this file could hardcode.
+  const state = await current.hostState()
+  const live2d = state.drivers.find(driver => driver.name === 'Live2D')
+  if (!live2d)
+    return
+  live2dDriverId.value = live2d.driverId
+  const entry = await current.ensureEntry(live2d.driverId)
+  if (!entry.ok)
+    return
+  services = current.servicesFor(live2d.driverId)
+  const pulled = await current.pullRows(live2d.driverId)
+  if (pulled.ok) {
+    rows.value = pulled.value
+    selected.value ??= pulled.value[0]
+  }
+}
+
+if (adapter.value)
+  void refreshRows()
+
+function onSelect(selection: { modelId: string, profileId: string }) {
+  selected.value = rows.value.find(row =>
+    row.modelId === selection.modelId && row.profileId === selection.profileId)
+    ?? rows.value.find(row => row.modelId === selection.modelId)
 }
 
 useRafFn(({ timestamp }) => {
   nowTs.value = timestamp
-  springTowardTarget(timestamp)
+  springTowardBase(timestamp)
   pushSamples(timestamp)
   drawXY()
+
+  const model = selected.value
+  if (services && model) {
+    services.sharedValue.set(parametersKey(model.modelId), {
+      ParamAngleX: state.angleX,
+      ParamAngleY: state.angleY,
+      ParamAngleZ: state.angleZ,
+    })
+  }
 })
 
-onMounted(() => {
-  // Seed initial trail
-  const now = performance.now()
-  pushSamples(now)
-  drawXY()
+onUnmounted(() => {
+  const model = selected.value
+  if (services && model)
+    services.sharedValue.remove(parametersKey(model.modelId))
 })
-
-function hitBeat() {
-  controller.scheduleBeat(performance.now())
-}
-
-function hitVSequence() {
-  const now = performance.now()
-  const spacing = 180
-  controller.scheduleBeat(now)
-  controller.scheduleBeat(now + spacing)
-  controller.scheduleBeat(now + spacing * 2)
-}
 </script>
 
 <template>
   <div class="grid gap-4 p-4 lg:grid-cols-[2fr_1fr]">
     <Section
-      title="Beat sync driver"
+      title="Beat sandbox (page-owned spring)"
       icon="i-solar:cursor-linear"
       inner-class="gap-4"
     >
       <div class="flex flex-wrap items-center gap-3">
-        <Button label="Hit beat" icon="i-solar:flash-bold-duotone" size="sm" @click="hitBeat" />
-        <Button
-          label="Hit V sequence"
-          icon="i-solar:repeat-one-minimalistic-bold-duotone"
-          size="sm"
-          variant="secondary"
-          @click="hitVSequence"
-        />
-        <FieldCheckbox
-          v-model="autoStyleShift"
-          class="min-w-[240px]"
-          label="Auto style by BPM"
-          description="Switch styles based on detected tempo"
-        />
-      </div>
-
-      <div class="grid gap-4 md:grid-cols-2">
-        <FieldSelect
-          v-model="style"
-          label="Style"
-          description="Choose how head motion is sculpted between beats"
-          :options="styleOptions"
-          layout="vertical"
-          select-class="w-full"
-        />
-        <Callout label="Current targets" theme="violet">
-          <div class="text-sm text-neutral-800 dark:text-neutral-100">
-            X/Y/Z: {{ currentPose.x.toFixed(2) }} / {{ currentPose.y.toFixed(2) }} / {{ currentPose.z.toFixed(2) }}
-          </div>
-          <div class="text-xs text-neutral-500 dark:text-neutral-400">
-            Live targets fed into the spring solver.
-          </div>
-        </Callout>
+        <Button label="Hit beat" icon="i-solar:flash-bold-duotone" size="sm" @click="impulse" />
       </div>
 
       <div class="grid gap-4 md:grid-cols-2">
@@ -279,6 +257,15 @@ function hitVSequence() {
           :format-value="formatDegrees"
         />
         <FieldRange
+          v-model="punch"
+          label="Punch"
+          description="Impulse strength per hit"
+          :min="2"
+          :max="40"
+          :step="1"
+          :format-value="formatDegrees"
+        />
+        <FieldRange
           v-model="scale"
           label="Scale (px/deg)"
           description="Trail & marker scale"
@@ -287,9 +274,6 @@ function hitVSequence() {
           :step="0.5"
           :format-value="formatScale"
         />
-      </div>
-
-      <div class="grid gap-4 md:grid-cols-2">
         <FieldRange
           v-model="dampingOverlay"
           label="Trail fade"
@@ -299,11 +283,6 @@ function hitVSequence() {
           :step="0.01"
           :format-value="formatFade"
         />
-        <Callout label="Controller" theme="lime">
-          <div class="text-xs text-neutral-700 dark:text-neutral-200">
-            Beat targets update each frame; the spring here mirrors the runtime Live2D hook.
-          </div>
-        </Callout>
       </div>
 
       <div class="h-80 w-full overflow-hidden border border-neutral-200/70 rounded-xl bg-neutral-900/80 dark:border-neutral-800/60">
@@ -312,33 +291,45 @@ function hitVSequence() {
     </Section>
 
     <Section
-      title="Signals & debug"
-      icon="i-solar:chart-2-bold-duotone"
+      title="Driver mount"
+      icon="i-solar:gallery-send-bold-duotone"
       inner-class="gap-4"
     >
-      <div class="space-y-3">
-        <div class="text-sm text-neutral-500 dark:text-neutral-400">
-          Scalars (Y / Z over time, last {{ (timeWindowMs / 1000).toFixed(1) }}s)
+      <template v-if="adapter && live2dDriverId">
+        <DriverPickerHost
+          :adapter="adapter"
+          :driver-id="live2dDriverId"
+          :current-model-id="selected?.modelId"
+          :current-profile-id="selected?.profileId"
+          @select="onSelect"
+        />
+        <div class="h-96 overflow-hidden border border-neutral-200/70 rounded-xl dark:border-neutral-800/60">
+          <MountHost
+            v-if="mountModel"
+            :adapter="adapter"
+            :driver-id="live2dDriverId"
+            :surface="RendererMountSurfaceKind.PREVIEW"
+            :purpose="RendererMountPurpose.PREVIEW"
+            :model="mountModel"
+            :visible="true"
+            @state-change="readiness = $event"
+          />
+          <p v-else class="p-3 text-xs text-neutral-500">
+            Pick a Live2D row to mount; the spring publishes to its live parameter overrides while it runs.
+          </p>
         </div>
-      </div>
-
-      <Callout label="Spring model" theme="orange">
+        <div class="text-xs text-neutral-500 font-mono">
+          rows: {{ rows.length }} · mount: {{ readiness ?? 'unmounted' }} · angles:
+          {{ state.angleX.toFixed(1) }} / {{ state.angleY.toFixed(1) }} / {{ state.angleZ.toFixed(1) }}
+        </div>
+      </template>
+      <Callout v-else label="No driver host in this window" theme="orange">
         <div class="text-xs text-neutral-700 dark:text-neutral-200">
-          Semi-implicit Euler spring matches Live2D hook (stiffness 120, damping 16). Targets driven by beat controller.
+          Web and Pocket boot without `provideModelDriverHost`, so this column is math-only there. The beat
+          controller's styles/BPM detection were legacy-renderer code; a beat layer is a driver-live2d
+          follow-up (see rosetta, redesign v24).
         </div>
       </Callout>
-
-      <div class="text-xs text-neutral-500 space-y-1 dark:text-neutral-400">
-        <div>Style: {{ debugState.style }}</div>
-        <div>BPM (avg): {{ debugState.bpm ? debugState.bpm.toFixed(1) : '—' }}</div>
-        <div>Primed: {{ debugState.primed }}</div>
-        <div>Pattern started: {{ debugState.patternStarted }}</div>
-        <div>Segments: {{ debugState.segments.length }}</div>
-        <div v-if="debugState.segments.length">
-          Next segment: toY {{ debugState.segments[0].toY.toFixed(2) }}, toZ {{ debugState.segments[0].toZ.toFixed(2) }},
-          starts in {{ Math.max(0, debugState.segments[0].start - nowTs).toFixed(0) }} ms
-        </div>
-      </div>
     </Section>
   </div>
 </template>

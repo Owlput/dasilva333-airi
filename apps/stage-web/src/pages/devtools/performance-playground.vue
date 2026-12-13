@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { ChatProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
 
 import { createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
-import { ThreeScene } from '@proj-airi/stage-ui-three'
-import { animations } from '@proj-airi/stage-ui-three/assets/vrm'
+import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
+import { ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm'
 import { useAudioContext, useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatMaintenanceStore } from '@proj-airi/stage-ui/stores/chat/maintenance'
@@ -11,10 +14,11 @@ import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-sto
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { generateSpeech } from '@xsai/generate-speech'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+
+import { startDevDriverHost } from '../../libs/model-drivers/dev-host'
 
 const currentAudioSource = ref<AudioBufferSourceNode>()
 
@@ -25,16 +29,40 @@ function setupAnalyser() {
     audioAnalyser.value = audioContext.createAnalyser()
 }
 
-const stageModelStore = useSettingsStageModel()
-const { stageModelRenderer, stageModelSelected, stageModelSelectedUrl, stageViewControlsEnabled } = storeToRefs(stageModelStore)
+/**
+ * The stage half, on the driver machinery (redesign v24): a `MountHost` of the VRM driver. The legacy seam it
+ * replaces (`ThreeScene` + `stageModelSelectedUrl` + `animations.idleLoop`) is detached; idle motion is the
+ * driver's own to manage now, and lip-sync stays absent here exactly as it is absent from the driver
+ * (`view.ts`: speech frames deferred) — this bench tests the chat/speech/playback layers, not a canvas.
+ */
+const adapter = shallowRef<ModelDriverAdapter>()
+const mountModel = ref<{ modelId: string, profileId: string } | null>(null)
+const mountError = ref<string>()
+const readiness = ref<RendererMountReadinessState>(RendererMountReadinessState.UNMOUNTED)
 
 onMounted(async () => {
-  const needsFallback = !stageModelSelectedUrl.value || stageModelRenderer.value !== 'vrm'
-  if (needsFallback)
-    stageModelSelected.value = 'preset-vrm-1'
-
-  await stageModelStore.updateStageModel()
-  setupAnalyser()
+  const host = await startDevDriverHost()
+  if (!host) {
+    mountError.value = 'This window cannot host driver code (the in-process dev host failed to start).'
+    return
+  }
+  const current = host.adapter
+  adapter.value = current
+  mountError.value = await (async () => {
+    const entry = await current.ensureEntry(VRM_DRIVER_ID)
+    if (!entry.ok)
+      return `VRM driver entry failed: ${entry.error.message}`
+    const pulled = await current.pullRows(VRM_DRIVER_ID)
+    if (!pulled.ok)
+      return `pullRows failed: ${pulled.error.message}`
+    const rows: ModelSummary[] = pulled.value
+    const first = rows[0]
+    if (!first)
+      return 'The (in-memory) web driver store is empty: import a VRM through a driver route first; a reload clears it.'
+    mountModel.value = { modelId: first.modelId, profileId: first.profileId }
+    setupAnalyser()
+    return undefined
+  })()
 })
 
 const providersStore = useProvidersStore()
@@ -235,19 +263,32 @@ onUnmounted(() => {
       Performance Layer Playground（复刻 Stage，去掉 Live2D）
     </div>
     <div grid gap-4 lg:grid-cols-2>
-      <div border="1 solid neutral-300/40 dark:neutral-700/40" h-100 min-h-80 overflow-hidden rounded-2xl>
-        <ThreeScene
-          v-if="stageModelRenderer === 'vrm'"
-          :model-src="stageModelSelectedUrl"
-          :idle-animation="animations.idleLoop.toString()"
-          :current-audio-source="currentAudioSource"
-          :show-axes="stageViewControlsEnabled"
+      <div border="1 solid neutral-300/40 dark:neutral-700/40" h-100 min-h-80 flex flex-col overflow-hidden rounded-2xl>
+        <MountHost
+          v-if="adapter && mountModel"
+          :adapter="adapter"
+          :driver-id="VRM_DRIVER_ID"
+          :surface="RendererMountSurfaceKind.PREVIEW"
+          :purpose="RendererMountPurpose.PREVIEW"
+          :model="mountModel"
+          :visible="true"
           :paused="false"
-          @error="console.error"
+          @state-change="readiness = $event"
         />
         <div v-else p-4 text-sm text-red-500>
-          请选择 VRM 模型（当前模型类型不支持）。
+          {{ mountError ?? 'Starting the driver host…' }}
         </div>
+        <DriverPanelHost
+          v-if="adapter && mountModel"
+          class="mt-auto max-h-64 overflow-y-auto"
+          :adapter="adapter"
+          :driver-id="VRM_DRIVER_ID"
+          :model-id="mountModel.modelId"
+          :profile-id="mountModel.profileId"
+          :surface="RendererMountSurfaceKind.PREVIEW"
+          :host-surface="ModelDriverPanelHostSurface.SETTINGS"
+          :readiness="readiness"
+        />
       </div>
 
       <div class="border border-neutral-300/50 rounded-xl p-3 text-xs leading-relaxed space-y-3 dark:border-neutral-700/60">

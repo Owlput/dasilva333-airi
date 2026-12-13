@@ -9,7 +9,6 @@ import type {
 import JSZip from 'jszip'
 
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
 import { nanoid } from 'nanoid'
 import { safeParse } from 'valibot'
 
@@ -58,7 +57,6 @@ export function useDataMaintenance() {
   const providersStore = useProvidersStore()
   const settingsStore = useSettings()
   const audioSettingsStore = useSettingsAudioDevice()
-  const live2dStore = useLive2d()
   const hearingStore = useHearingStore()
   const speechStore = useSpeechStore()
   const consciousnessStore = useConsciousnessStore()
@@ -780,7 +778,9 @@ export function useDataMaintenance() {
   async function resetSettingsState() {
     await settingsStore.resetState()
     audioSettingsStore.resetState()
-    live2dStore.resetState()
+    // NOTICE (redesign v24): the legacy live2d store reset is gone with the detached renderer. Driver-side
+    // state lives in the plugin platform store (`airi:{app}:model-drivers:*` keys, docs/data-catalog.md);
+    // no wipe-all interface for it exists in the SDK, so a full factory reset leaves driver rows imported.
     mcpStore.resetState()
     onboardingStore.resetSetupState()
     airiCardStore.resetState()

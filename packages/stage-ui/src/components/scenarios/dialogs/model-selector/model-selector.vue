@@ -1,12 +1,6 @@
 <script setup lang="ts">
-import type { Live2DValidationReport } from '@proj-airi/stage-ui-live2d'
-
 import type { DisplayModel } from '../../../../stores/display-models'
 
-import { validateLive2DZip } from '@proj-airi/stage-ui-live2d'
-import { useMmd } from '@proj-airi/stage-ui-mmd/stores/mmd'
-import { extractMmdFromZip } from '@proj-airi/stage-ui-mmd/utils/mmd-zip-extractor'
-import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three'
 import { Button } from '@proj-airi/ui'
 import { refDebounced, useFileDialog, useIntersectionObserver, useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -24,6 +18,12 @@ import { DisplayModelFormat, useDisplayModelsStore } from '../../../../stores/di
 import { imageCaptioningProviderId } from '../../../../libs/providers/image-captioning'
 import { useProvidersStore } from '../../../../stores/providers'
 import { useSyncEngineStore } from '../../../../stores/sync-engine'
+// Rewired (redesign v24): the Live2D zip validator and MMD zip extractor are local pure-parsing copies of the
+// frozen renderer utils (same NOTICE pattern as utils/live2d-cp437), so the import pipeline keeps its
+// validation UX and MMD texture extraction without importing a detached legacy renderer.
+import { validateLive2DZip } from '../../../../utils/live2d-validator'
+import type { Live2DValidationReport } from '../../../../utils/live2d-validator'
+import { extractMmdFromZip } from '../../../../utils/mmd-zip-extractor'
 
 const props = withDefaults(defineProps<{
   initialTab?: 'library' | 'explore' | 'cloud'
@@ -38,8 +38,6 @@ const emits = defineEmits<{
 const selectedModel = defineModel<DisplayModel | undefined>({ type: Object, required: false })
 
 const displayModelStore = useDisplayModelsStore()
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
-const mmdStore = useMmd()
 const providersStore = useProvidersStore()
 const syncStore = useSyncEngineStore()
 const { displayModelsFromIndexedDBLoading, displayModels, remoteModelsCatalog, remoteCatalogLoading } = storeToRefs(displayModelStore)
@@ -441,9 +439,11 @@ function handleRefreshPreview(model: DisplayModel) {
   toast.promise(
     displayModelStore.regenerateDisplayModelPreview(model.id),
     {
-      loading: `Generating new thumbnail for ${modelName}…`,
+      // Rewired (redesign v24): the host renders nothing — this adopts the preview the driver stamped on
+      // its row when it first rendered the model (P3-D21), so the copy says where the picture comes from.
+      loading: `Reading the driver's preview for ${modelName}…`,
       success: `Thumbnail refreshed for ${modelName}!`,
-      error: (err: any) => `Failed to refresh thumbnail: ${err?.message || err || 'Unknown error'}`,
+      error: (err: any) => `${err?.message || err || 'Could not refresh thumbnail.'}`,
     },
   )
 }
@@ -793,54 +793,21 @@ async function handleAddMmdModel(file: FileList | null) {
   }
 }
 
-async function handleAddVmdMotion(file: FileList | null) {
-  if (file === null || file.length === 0)
-    return
-
-  const vmdFile = file[0]
-  if (!vmdFile.name.toLowerCase().endsWith('.vmd'))
-    return
-
-  try {
-    const desc = await mmdStore.addMotion(vmdFile)
-    toast.success(`Custom motion "${desc.name}" imported successfully!`)
-  }
-  catch (error) {
-    console.error('[Model Selector] Failed to add VMD motion:', error)
-    toast.error(error instanceof Error ? error.message : 'Failed to add VMD motion.')
-  }
-}
-
-async function handleAddVrmaAnimation(file: FileList | null) {
-  if (file === null || file.length === 0)
-    return
-  if (!file[0].name.endsWith('.vrma'))
-    return
-
-  try {
-    await customVrmAnimationsStore.addCustomAnimation(file[0])
-    emits('close', undefined)
-    toast.success(`${file[0].name} was added. It now appears in the idle loops dropdown. If it does not start immediately, click Refresh on the stage and then select it there.`)
-  }
-  catch (error) {
-    console.error('[Model Selector] Failed to add VRMA animation', error)
-    toast.error('Failed to add custom VRMA animation.')
-  }
-}
+// NOTICE (redesign v24): the VRMA/VMD pickers are gone with the detached renderers — those libraries were
+// legacy runtime state nothing loads any more, and motion assets are now the drivers' own import surface:
+// driver-VRM's Motion panel ingests `.vrma` into its catalogue (`model.{id}.vrma.*`) and driver-MMD's Motion
+// panel ingests `.vmd`, both per driver-model and both published into the acting prompts. Entry point moved
+// to Settings → Model, per the detach rule; no host-side replacement exists or is needed.
 
 const live2dDialog = useFileDialog({ accept: '.zip', multiple: true, reset: true })
 const vrmDialog = useFileDialog({ accept: '.vrm', multiple: true, reset: true })
-const vrmaDialog = useFileDialog({ accept: '.vrma', multiple: false, reset: true })
 const spineDialog = useFileDialog({ accept: '.zip', multiple: true, reset: true })
 const mmdDialog = useFileDialog({ accept: '.zip', multiple: false, reset: true })
-const vmdDialog = useFileDialog({ accept: '.vmd', multiple: false, reset: true })
 
 live2dDialog.onChange(handleAddLive2DModel)
 vrmDialog.onChange(handleAddVRMModel)
-vrmaDialog.onChange(handleAddVrmaAnimation)
 spineDialog.onChange(handleAddSpineModel)
 mmdDialog.onChange(handleAddMmdModel)
-vmdDialog.onChange(handleAddVmdMotion)
 
 function handleFixError(err: string) {
   // eslint-disable-next-line no-console
@@ -1428,18 +1395,6 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
                   'data-[highlighted]:text-primary-400 dark:data-[highlighted]:text-primary-200',
                 ]"
                 transition="colors duration-200 ease-in-out"
-                @click="vrmaDialog.open()"
-              >
-                VRMA (.vrma)
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                :class="[
-                  'data-[disabled]:text-mauve8 relative flex cursor-pointer select-none items-center rounded-md px-3 py-2 leading-none outline-none data-[disabled]:pointer-events-none',
-                  'text-base sm:text-sm',
-                  'data-[highlighted]:bg-primary-300/20 dark:data-[highlighted]:bg-primary-100/20',
-                  'data-[highlighted]:text-primary-400 dark:data-[highlighted]:text-primary-200',
-                ]"
-                transition="colors duration-200 ease-in-out"
                 @click="spineDialog.open()"
               >
                 Spine (.zip)
@@ -1456,18 +1411,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
               >
                 MMD (.zip)
               </DropdownMenuItem>
-              <DropdownMenuItem
-                :class="[
-                  'data-[disabled]:text-mauve8 relative flex cursor-pointer select-none items-center rounded-md px-3 py-2 leading-none outline-none data-[disabled]:pointer-events-none',
-                  'text-base sm:text-sm',
-                  'data-[highlighted]:bg-primary-300/20 dark:data-[highlighted]:bg-primary-100/20',
-                  'data-[highlighted]:text-primary-400 dark:data-[highlighted]:text-primary-200',
-                ]"
-                transition="colors duration-200 ease-in-out"
-                @click="vmdDialog.open()"
-              >
-                VMD (.vmd)
-              </DropdownMenuItem>
+              <!-- NOTICE (redesign v24): VRMA/VMD entries moved to the drivers' Motion panels (Settings → Model). -->
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenuRoot>

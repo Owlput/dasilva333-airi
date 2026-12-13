@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import RendererStage from '@proj-airi/stage-ui/components/scenes/RendererStage.vue'
 
-import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
-import { useLive2d } from '@proj-airi/stage-ui-live2d/stores'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
-import { ModelCustomizer } from '@proj-airi/stage-ui/components/scenarios/settings/model-settings'
 import {
   buildPersonaContext,
   createSentenceStrideBuffer,
@@ -18,7 +12,7 @@ import { useLlmmarkerParser } from '@proj-airi/stage-ui/composables/llm-marker-p
 import { getSpeechBusContext, speechSegmentPlaybackEvent } from '@proj-airi/stage-ui/libs/speech/playback-events'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
-import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
+import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useAutonomousArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry-autonomous'
@@ -35,10 +29,6 @@ import { toast } from 'vue-sonner'
 
 import * as v from 'valibot'
 
-import { electronOpenSettings } from '../../../shared/eventa'
-
-const openSettings = useElectronEventaInvoke(electronOpenSettings)
-
 const airiCardStore = useAiriCardStore()
 const displayModelsStore = useDisplayModelsStore()
 const wizardStore = useAnimaDexWizardStore()
@@ -47,13 +37,8 @@ const llmStore = useLLM()
 const consciousnessStore = useConsciousnessStore()
 const providersStore = useProvidersStore()
 const orchestrator = useChatOrchestratorStore()
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
 const speechRuntimeStore = useSpeechRuntimeStore()
 const systemOneStore = useSystemOneStore()
-const live2dStore = useLive2d()
-const vrmModelStore = useModelStore()
-const mmdRehearsalStore = useMmd()
-const spineRehearsalStore = useSpine()
 
 const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 const { activeProvider, activeModel } = storeToRefs(consciousnessStore)
@@ -206,26 +191,6 @@ watch(selectedModel, (newVal) => {
 
 const activeModelId = computed<string | null>(() => {
   return selectedModel.value?.modelId || null
-})
-
-// Resolve Model Format
-const currentModel = computed(() => {
-  return displayModelsStore.displayModels.find(m => m.id === activeModelId.value)
-})
-
-const modelType = computed<'live2d' | 'vrm' | 'mmd' | 'spine' | 'unknown'>(() => {
-  if (!currentModel.value)
-    return 'unknown'
-  const fmt = currentModel.value.format
-  if (fmt === DisplayModelFormat.Live2dZip || fmt === DisplayModelFormat.Live2dDirectory)
-    return 'live2d'
-  if (fmt === DisplayModelFormat.VRM)
-    return 'vrm'
-  if (fmt === DisplayModelFormat.PMXZip || fmt === DisplayModelFormat.PMXDirectory || fmt === DisplayModelFormat.PMD)
-    return 'mmd'
-  if (fmt === DisplayModelFormat.SpineZip)
-    return 'spine'
-  return 'unknown'
 })
 
 // Experimental System1 auto-cues: tied directly to the character card's autoCuesEnabled state.
@@ -389,53 +354,10 @@ function stashJevSnapshot(extra: Record<string, any>) {
   catch {}
 }
 
-function triggerRehearsalEmotion(key: string) {
-  try {
-    const type = modelType.value
-    if (type === 'live2d') {
-      live2dStore.triggerEmotion(key, 1.0)
-    }
-    else if (type === 'vrm') {
-      vrmModelStore.triggerEmotion(key, 1.0)
-    }
-    else if (type === 'mmd') {
-      mmdRehearsalStore.previewExpression = key
-      setTimeout(() => {
-        if (mmdRehearsalStore.previewExpression === key) {
-          mmdRehearsalStore.previewExpression = null
-        }
-      }, 2000)
-    }
-    else if (type === 'spine') {
-      const match = key.match(/^(.+?)\s*\[(.+?)\]$/)
-      if (match) {
-        spineRehearsalStore.selectVariantAndSkin(match[1].trim(), match[2].trim())
-      }
-      else {
-        spineRehearsalStore.selectVariantAndSkin(key, 'default')
-      }
-    }
-  }
-  catch (err) {
-    console.error('[Rehearsal System1] Local trigger failed:', err)
-  }
-}
-
-// DIAG (temporary proving-ground instrumentation — remove before Phase E):
-// reads the live driver weight for a morph key. Undefined = no live manager;
-// 0 after firing = the trigger did not move this morph.
-function readLiveWeight(key: string): number | undefined {
-  try {
-    const em = (window as any)?.expressionManager
-    if (!em || typeof em.getValue !== 'function') {
-      return undefined
-    }
-    return em.getValue(key)
-  }
-  catch {
-    return undefined
-  }
-}
+// NOTICE (redesign v24): triggerRehearsalEmotion and the `window.expressionManager` DIAG probes are gone —
+// they wrote the legacy renderer stores / globals that no renderer instance populates any more. A rehearsal
+// cue resolves to a raw morph and reaches the avatar through the card's driver binding (ControlStripHost
+// dispatch path); the Jev readout below keeps logging what would have fired.
 const rigExpressionsCache = ref<{ modelId: string, expressions: string[] } | null>(null)
 
 async function getRigExpressions(modelId: string | null): Promise<string[]> {
@@ -457,31 +379,18 @@ async function getRigExpressions(modelId: string | null): Promise<string[]> {
   }
 }
 
-// Live rig truth: the mounted driver's expression map. File-caps lists (335)
-// and live maps (207) are different universes — resolution trusts live first.
-function liveMorphKeys(): string[] {
-  try {
-    const map = (window as any)?.expressionManager?.expressionMap
-    if (map && typeof map === 'object') {
-      return Object.keys(map)
-    }
-  }
-  catch {}
-  return []
-}
-
-// Resolve a curated actToken to a rig-playable raw morph key. Order:
 // Resolve a curated actToken to a rig-playable raw morph key using shared resolveCueToken.
+// The legacy `window.expressionManager` live-map shortcut is gone with v24: the rig truth here is the
+// model's file capabilities, which `getRigExpressions` caches per model.
 async function resolveActToken(token: string, modelId: string | null): Promise<string | null> {
   const allowlist = (activeCard.value as any)?.extensions?.airi?.acting?.cueAllowlist
     || (activeCard.value as any)?.extensions?.airi?.acting?.compiledWhitelist
   const model = modelId ? await displayModelsStore.getDisplayModel(modelId) : null
   const caps = model?.expressionCapabilities || []
-  const live = liveMorphKeys()
-  const rig = live.length > 0 ? live : (await getRigExpressions(modelId).catch(() => []))
+  const rig = await getRigExpressions(modelId).catch(() => [])
   const resolved = resolveCueToken(token, { allowlist, capabilities: caps, rigExpressions: rig })
   const rawKey = resolved?.rawKey || null
-  console.info('[Rehearsal System1] resolve', { token, resolved: rawKey, liveSize: live.length, rigSize: rig.length, t: Math.round(performance.now()) })
+  console.info('[Rehearsal System1] resolve', { token, resolved: rawKey, rigSize: rig.length, t: Math.round(performance.now()) })
   return rawKey
 }
 
@@ -496,13 +405,7 @@ async function injectJevCue(sentence: string, emotion: string): Promise<string |
     console.warn('[Rehearsal System1] unmapped cue — not fired (provenance=system_one_jev)', { sentence, emotion, t: Math.round(performance.now()) })
     return null
   }
-  // DIAG: weight before/after proves whether the driver actually moved.
-  const before = readLiveWeight(rawKey)
-  console.info('[Rehearsal System1] inject (provenance=system_one_jev)', { sentence, emotion, rawKey, weightBefore: before, t: Math.round(performance.now()) })
-  triggerRehearsalEmotion(rawKey)
-  window.setTimeout(() => {
-    console.info('[Rehearsal System1] inject-verify', { rawKey, weightBefore: before, weightAfter: readLiveWeight(rawKey), t: Math.round(performance.now()) })
-  }, 400)
+  console.info('[Rehearsal System1] inject (provenance=system_one_jev)', { sentence, emotion, rawKey, t: Math.round(performance.now()) })
   return rawKey
 }
 
@@ -626,44 +529,22 @@ async function runSystemOneSimulation(text: string) {
 const playgroundText = ref('<|ACT:emotion="happy"|> Hello world! Welcome to the Stage.')
 const isRehearsing = ref(false)
 const isGeneratingMotion = ref(false)
-const shouldDownloadBackup = ref(false)
 const isGeneratingAI = ref(false)
 const aiSuggestions = ref<Array<{ title: string, dialogue: string }>>([])
 
-// Retired: acting-instruction generation moved to the Emotion Calibration
-// studio (settings window). The button below confirms, then opens it.
-const showEmotionCalibrationConfirm = ref(false)
-
-function openEmotionCalibration() {
-  showEmotionCalibrationConfirm.value = false
-  const modelId = activeModelId.value
-  void openSettings({
-    route: modelId ? `/settings/models/emotions?model=${modelId}` : '/settings/models/emotions',
-  }).catch((err: any) => {
-    console.error('Failed to open Emotion Calibration:', err)
-  })
-}
-
+// NOTICE (redesign v24): visibleEmotions/visibleMotions were fed by ModelCustomizer's capability event and
+// the acting-instruction calibration redirect targeted the emotions studio page — both legacy-renderer
+// surfaces, detached. The lists stay (host data for prompt building) but are empty until a driver exposes
+// a catalogue-listing surface; the suggestion prompt renders "None" for them.
 const visibleEmotions = ref<string[]>([])
 const visibleMotions = ref<string[]>([])
 
-function handleVisibleCapabilitiesUpdate(payload: { emotions: string[], motions: string[] }) {
-  visibleEmotions.value = payload.emotions
-  visibleMotions.value = payload.motions
-}
-
-function handleInsertToken(token: string) {
-  if (playgroundText.value.trim().length > 0) {
-    playgroundText.value = `${playgroundText.value.trim()} ${token}`
-  }
-  else {
-    playgroundText.value = token
-  }
-  toast.success('Appended token to sandbox!')
-}
-
 const textToMotionStore = useTextToMotionStore()
 
+// The old flow saved into the legacy custom-vrm-animations store and staged the motion name for the legacy
+// scene, both detached (redesign v24). Generation itself is host code (`stores/modules/text-to-motion`), so
+// the button stays as generate → disk export; importing the .vrma into a driver is that driver's motion
+// panel's job (driver-vrm ships one).
 async function createMotion() {
   const prompt = playgroundText.value.trim()
   if (!prompt) {
@@ -679,36 +560,8 @@ async function createMotion() {
       format: 'vrma',
     })
 
-    // Save to Database (custom-vrm-animations store / localforage)
-    let dbSaveSuccess = false
-    let animationKey = ''
-    try {
-      animationKey = await textToMotionStore.saveResultToLibrary(result, customVrmAnimationsStore.addCustomAnimation)
-      toast.success('Motion saved to library successfully!')
-      dbSaveSuccess = true
-    }
-    catch (dbErr: any) {
-      console.error('[CreateMotion] Database save failed:', dbErr)
-      toast.error(`Library save failed: ${dbErr.message || String(dbErr)}. Running backup download...`)
-    }
-
-    // Failsafe backup download if requested or if DB save failed
-    if (shouldDownloadBackup.value || !dbSaveSuccess) {
-      textToMotionStore.downloadResultToDisk(result)
-
-      if (dbSaveSuccess) {
-        toast.success('Backup file downloaded successfully!')
-      }
-    }
-
-    // Automatically stage the ACT token and play the rehearsal
-    if (dbSaveSuccess && animationKey) {
-      const motionName = result.fileName.replace(/_\d+\.vrma$/, '')
-      playgroundText.value = `<|ACT:motion="${motionName}"|>`
-      setTimeout(() => {
-        void playRehearsal()
-      }, 500)
-    }
+    textToMotionStore.downloadResultToDisk(result)
+    toast.success('Motion exported to disk — import it through the driver\'s motion panel to use it.')
   }
   catch (err: any) {
     console.error('[CreateMotion] Failed:', err)
@@ -1168,8 +1021,8 @@ function selectModel(m: typeof onSetModels.value[0]) {
                   </button>
 
                   <button
-                    v-if="modelType === 'vrm'"
                     class="flex cursor-pointer items-center gap-1 rounded bg-indigo-500/10 px-2.5 py-1 text-[10px] text-indigo-600 font-bold transition-all hover:bg-indigo-500/20 dark:text-indigo-400 disabled:opacity-50"
+                    title="Generate a VRMA animation and export it to disk; import it through the driver's motion panel"
                     :disabled="isGeneratingMotion"
                     @click="createMotion"
                   >
@@ -1185,30 +1038,7 @@ function selectModel(m: typeof onSetModels.value[0]) {
                     <div :class="isGeneratingAI ? 'i-solar:spinner-bold animate-spin text-[10px]' : 'i-solar:magic-stick-3-bold-duotone'" />
                     {{ isGeneratingAI ? 'Generating...' : 'Suggest Dialog' }}
                   </button>
-
-                  <button
-                    class="flex cursor-pointer items-center gap-1 rounded bg-indigo-500/10 px-2.5 py-1 text-[10px] text-indigo-600 font-medium transition-all hover:bg-indigo-500/20 dark:text-indigo-400"
-                    @click="showEmotionCalibrationConfirm = true"
-                  >
-                    <div class="i-ph:sparkle animate-pulse text-[10px]" />
-                    Generate Acting Instructions
-                  </button>
                 </div>
-
-                <div v-if="modelType === 'vrm'" class="flex items-center gap-2 pl-0.5">
-                  <label class="flex cursor-pointer select-none items-center gap-1.5 py-0.5">
-                    <input
-                      v-model="shouldDownloadBackup"
-                      type="checkbox"
-                      class="h-3 w-3 border-neutral-300 rounded text-indigo-500 accent-indigo-500 focus:ring-indigo-500"
-                    >
-                    <span class="text-[9px] text-neutral-400 font-semibold dark:text-neutral-500">Download backup file to disk</span>
-                  </label>
-                </div>
-
-                <p class="text-[9px] text-neutral-400 leading-normal dark:text-neutral-500">
-                  Clicking this compiles all visible emotions, motions, and actor profiles into detailed markdown instructions that teach the AI how and when to emote. You can save these instructions directly to your character card's system settings.
-                </p>
               </div>
 
               <!-- System1 stride readout (Tier 2 proving ground) -->
@@ -1294,17 +1124,8 @@ function selectModel(m: typeof onSetModels.value[0]) {
             </p>
           </div>
 
-          <!-- ModelCustomizer powered by active model -->
-          <div v-else class="flex flex-col pb-4">
-            <ModelCustomizer
-              :key="activeModelId"
-              :model-id="activeModelId"
-              :show-insert-actions="true"
-              :local-stage="true"
-              @insert-token="handleInsertToken"
-              @update:visible-capabilities="handleVisibleCapabilitiesUpdate"
-            />
-          </div>
+          <!-- NOTICE (redesign v24): the embedded ModelCustomizer capability panel is gone with the legacy
+               renderer — token insertion lives on the Control Strip and the driver panels. -->
         </div>
 
         <!-- Right column: pinned local stage -->
@@ -1341,44 +1162,6 @@ function selectModel(m: typeof onSetModels.value[0]) {
                 @scale-change="handleInlineStageScaleChange"
               />
             </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Emotion Calibration redirect confirm -->
-      <div
-        v-if="showEmotionCalibrationConfirm"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        @click.self="showEmotionCalibrationConfirm = false"
-      >
-        <div class="max-w-sm w-full flex flex-col gap-2.5 border border-neutral-200 rounded-2xl bg-white p-4 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900">
-          <div class="flex items-center gap-2">
-            <div class="h-8 w-8 flex shrink-0 items-center justify-center rounded-xl bg-primary-500/10 text-primary-500">
-              <div class="i-solar:smile-circle-bold-duotone text-base" />
-            </div>
-            <div class="text-xs text-neutral-900 font-bold dark:text-neutral-100">
-              Open Emotion Calibration?
-            </div>
-          </div>
-          <p class="text-[11px] text-neutral-500 leading-relaxed dark:text-neutral-400">
-            Acting instructions moved to the full studio in the Settings window — live preview, AI naming,
-            verification, and remaps for this model's expressions.
-          </p>
-          <div class="flex items-center justify-end gap-2 pt-0.5">
-            <button
-              type="button"
-              class="cursor-pointer rounded-lg px-3 py-1.5 text-[11px] text-neutral-500 font-medium dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200"
-              @click="showEmotionCalibrationConfirm = false"
-            >
-              Not now
-            </button>
-            <button
-              type="button"
-              class="cursor-pointer rounded-lg bg-primary-600 px-3.5 py-1.5 text-[11px] text-white font-semibold shadow-sm transition-all hover:bg-primary-500"
-              @click="openEmotionCalibration"
-            >
-              Open in Settings →
-            </button>
           </div>
         </div>
       </div>

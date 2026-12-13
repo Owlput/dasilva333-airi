@@ -1,14 +1,12 @@
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three'
-
 import { useDisplayModelsStore } from '../stores/display-models'
 
 export function useIdleAnimations() {
   const displayModelsStore = useDisplayModelsStore()
-  const customVrmAnimationsStore = useCustomVrmAnimationsStore()
-  const mmdStore = useMmd()
 
-  // Dynamic, format-aware animation options resolver
+  // Dynamic, format-aware animation options resolver.
+  // NOTICE (redesign v24): the VRM branch used the legacy custom-vrm-animations library and the MMD branch the
+  // legacy mmd store; both stores belong to the detached renderer. Every format now lists from the model's
+  // stored capability record — the driver's own catalogue UI (panels) is where richer lists live.
   function getAvailableModelMotions(modelId: string | undefined): string[] {
     if (!modelId || modelId === 'inherit')
       return []
@@ -24,17 +22,6 @@ export function useIdleAnimations() {
         .filter(m => m.usable)
         .map(m => m.rawKey.split('/').pop() || m.rawKey)
         .sort((a, b) => (a || '').localeCompare(b || ''))
-    }
-
-    if (format.includes('vrm')) {
-      const options = customVrmAnimationsStore.animationOptions || []
-      return options.map(opt => opt.value).sort((a, b) => (a || '').localeCompare(b || ''))
-    }
-
-    if (format.includes('pmx') || format.includes('pmd') || format.includes('mmd')) {
-      const builtIn = mmdStore.availableMotions || []
-      const custom = (mmdStore.customMotions || []).map((m: any) => m.name || m.id)
-      return [...builtIn, ...custom].sort((a, b) => (a || '').localeCompare(b || ''))
     }
 
     return (model.motionCapabilities || []).filter(m => m.usable).map(m => m.rawKey)

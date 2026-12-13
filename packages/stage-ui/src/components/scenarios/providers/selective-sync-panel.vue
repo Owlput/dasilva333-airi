@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -33,8 +31,9 @@ const cloudflareStore = useCloudflareStore()
 const cardStore = useAiriCardStore()
 const backgroundStore = useBackgroundStore()
 const displayModelsStore = useDisplayModelsStore()
-const mmdStore = useMmd()
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
+// NOTICE (redesign v24): the local mmd/custom-VRMA store merges are gone with the detached renderers —
+// those libraries are legacy runtime state nothing loads on driver paths. The tree still lists REMOTE
+// VMD/VRMA manifest entries, so selective control over BYOS files synced from other devices is intact.
 
 const isRestoringVault = ref(false)
 
@@ -375,14 +374,7 @@ function updateSyncTree() {
       sizeBytes: remoteFile?.size || 0,
     })
   }
-  for (const m of mmdStore.customMotions || []) {
-    const existing = allVmdsMap.get(m.id)
-    allVmdsMap.set(m.id, {
-      id: m.id,
-      name: m.name,
-      sizeBytes: existing?.sizeBytes || 0,
-    })
-  }
+  // NOTICE (redesign v24): local custom-MMD-motion merge removed with the detached store; remote manifests above stand.
 
   // Merge VRMAs
   const allVrmasMap = new Map<string, any>()
@@ -395,15 +387,7 @@ function updateSyncTree() {
       sizeBytes: remoteFile?.size || 0,
     })
   }
-  for (const a of Object.values(customVrmAnimationsStore.customAnimations || {})) {
-    const id = (a as any).key.replace('custom-vrma:', '')
-    const existing = allVrmasMap.get(id)
-    allVrmasMap.set(id, {
-      id,
-      name: (a as any).name,
-      sizeBytes: existing?.sizeBytes || (a as any).file?.size || 0,
-    })
-  }
+  // NOTICE (redesign v24): local custom-VRMA merge removed with the detached store; remote manifests above stand.
 
   const animationChildren: TreeNode[] = []
   for (const m of allVmdsMap.values()) {
@@ -458,8 +442,6 @@ watch(
     () => backgroundStore.entries,
     () => displayModelsStore.displayModels,
     () => cardStore.cards,
-    () => mmdStore.customMotions,
-    () => customVrmAnimationsStore.customAnimations,
   ],
   () => {
     updateSyncTree()

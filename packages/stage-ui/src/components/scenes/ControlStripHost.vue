@@ -14,10 +14,6 @@ import { wlipsyncProfile } from '@proj-airi/model-driver-lipsync/shared/wlipsync
 import { alignSpokenSentences, createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
 import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { debug } from '@proj-airi/stage-shared'
-import { useLive2d } from '@proj-airi/stage-ui-live2d'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
 import { createQueue } from '@proj-airi/stream-kit'
 import { useBroadcastChannel, useEventListener } from '@vueuse/core'
 import { generateSpeech } from '@xsai/generate-speech'
@@ -33,14 +29,14 @@ import { categorizeResponse } from '../../composables/response-categoriser'
 import { containsExplicitActToken, normalizeStrideText, useAutonomousCues } from '../../composables/use-autonomous-cues'
 import { useTurnPacing } from '../../composables/use-turn-pacing'
 import { llmInferenceEndToken } from '../../constants'
-import { EMOTION_EmotionMotionName_value, EmotionThinkMotionName } from '../../constants/emotions'
+import { EmotionThinkMotionName } from '../../constants/emotions'
 import { readCardBinding } from '../../libs/model-drivers/binding'
 import { useModelDriverHost } from '../../libs/model-drivers/host'
 import { getSpeechBusContext, speechSegmentPlaybackEvent } from '../../services/speech/bus'
 import { useAudioContext, useSpeakingStore } from '../../stores/audio'
 import { useChatOrchestratorStore } from '../../stores/chat'
 import { useChatSessionStore } from '../../stores/chat/session-store'
-import { DisplayModelFormat, useDisplayModelsStore } from '../../stores/display-models'
+import { useDisplayModelsStore } from '../../stores/display-models'
 import { useModsServerChannelStore } from '../../stores/mods/api/channel-server'
 import { useAiriCardStore } from '../../stores/modules'
 import { useAutonomousArtistryStore } from '../../stores/modules/artistry-autonomous'
@@ -50,7 +46,6 @@ import { useSpeechStore } from '../../stores/modules/speech'
 import { useProvidersStore } from '../../stores/providers'
 import { getProviderDefinition } from '../../stores/providers/catalog'
 import { providerDeclaring, providerDefaultModel, providerProvides } from '../../stores/providers/derived'
-import { useSettings } from '../../stores/settings'
 import { useSettingsControlStrip } from '../../stores/settings/control-strip'
 import { useSettingsUserProfile } from '../../stores/settings/user-profile'
 import { useSpeechRuntimeStore } from '../../stores/speech-runtime'
@@ -76,12 +71,7 @@ const state = defineModel<'pending' | 'loading' | 'mounted'>('state', { default:
 
 // const transformersProvider = createTransformers({ embedWorkerURL })
 
-const settingsStore = useSettings()
 const vhackStore = useVHackStore()
-const {
-  stageModelRenderer,
-  stageModelSelected,
-} = storeToRefs(settingsStore)
 const { mouthOpenSize } = storeToRefs(useSpeakingStore())
 const { audioContext } = useAudioContext()
 const currentAudioSource = ref<AudioBufferSourceNode>()
@@ -105,10 +95,6 @@ const chatHookCleanups: Array<() => void> = []
 
 const providersStore = useProvidersStore()
 const consciousnessStore = useConsciousnessStore()
-const live2dStore = useLive2d()
-const vrmStore = useModelStore()
-const customVrmAnimationsStore = useCustomVrmAnimationsStore()
-const viewUpdateCleanups: Array<() => void> = []
 
 // Caption + Presentation broadcast channels
 interface CaptionSegment { text: string, color: string, actorId: string, isActive?: boolean }
@@ -166,17 +152,8 @@ type PresentEvent
     | { type: 'assistant-append', text: string }
 const { post: postPresent } = useBroadcastChannel<PresentEvent, PresentEvent>({ name: 'airi-chat-present' })
 
-viewUpdateCleanups.push(live2dStore.onShouldUpdateView((reason) => {
-  // Live2D models already handle their own reload path inside the scene package.
-  // We just sync the reason to the stage-model store for UI observability.
-  if (reason)
-    settingsStore.lastReloadReason = reason
-}))
-
-viewUpdateCleanups.push(vrmStore.onShouldUpdateView((reason) => {
-  // VRM reloads are driven by modelSrc changes after updateStageModel().
-  void settingsStore.updateStageModel(reason || 'vrm store update')
-}))
+// NOTICE (redesign v24): the `onShouldUpdateView` subscriptions on the legacy Live2D/VRM stores are gone —
+// reload signalling belongs to the driver mounts now (RendererStage's readiness state surfaces it).
 
 const audioAnalyser = ref<AnalyserNode>()
 const nowSpeaking = ref(false)
@@ -236,43 +213,9 @@ useEventListener(typeof window !== 'undefined' ? window : null, 'vrm-node-visibi
   vhackStore.toggleNodeVisibility(customEvent.detail.uuid, customEvent.detail.node)
 })
 
-const { currentMotion } = storeToRefs(live2dStore)
-
-// NOTICE: In Electron this host draws no stage — the Actor Stage window renders the character, and `RendererStage`
-// below is the web-only path. The mappings synced here are consumed by the renderer stores of the window that draws
-// the model, which are empty here, so the sync is skipped in Electron: it was the only reason this window
-// instantiated the display-model catalog at setup. The driver owns expression/motion projection for the actor window.
-if (!isElectron.value) {
-  const displayModelsStore = useDisplayModelsStore()
-  const activeModelMetadata = computed(() => {
-    return displayModelsStore.displayModels.find(m => m.id === stageModelSelected.value)
-  })
-
-  watch(activeModelMetadata, (model) => {
-    if (model) {
-      const motionMap: Record<string, string> = {}
-      if (model.motionCapabilities) {
-        for (const m of model.motionCapabilities) {
-          if (m.label)
-            motionMap[m.rawKey] = m.label
-        }
-      }
-      const emotionMap: Record<string, string> = {}
-      if (model.expressionCapabilities) {
-        for (const e of model.expressionCapabilities) {
-          if (e.label && e.label !== e.rawKey)
-            emotionMap[e.rawKey] = e.label
-        }
-      }
-      live2dStore.motionMap = motionMap
-      live2dStore.emotionMappings = emotionMap
-      debug('[Stage Host] Synced active model mappings to live2dStore:', {
-        emotions: Object.keys(emotionMap).length,
-        motions: Object.keys(motionMap).length,
-      })
-    }
-  }, { deep: true, immediate: true })
-}
+// NOTICE (redesign v24): the web-only mapping sync into the legacy `live2dStore` (motionMap/emotionMappings
+// from display-model capabilities) is gone; the driver panels own projection now. The Electron note below
+// the old block explained the same — this host window never drew the model.
 
 // Animation scheduling has been decoupled
 
@@ -328,169 +271,10 @@ const emotionsQueue = createQueue<EmotionPayload>({
         return
       }
 
-      // A window that can host a driver is driver-only (P3-D26): a card with no binding resolves to the unavailable
-      // state on the stage, so there is nothing here to drive and the legacy stores must not be written. The dispatch
-      // below is the no-host window's renderer, and only that. `driverHost`, not the adapter, because the adapter
-      // resolves after first paint and the window is a driver window from the moment the host is provided.
-      if (driverHost)
-        return
-
-      if (stageModelRenderer.value === 'vrm') {
-        debug('[Stage] VRM emotion/motion processing (standalone window active):', { name: emotionName, intensity: ctx.data.intensity, duration })
-        if (emotionName === 'fire' || emotionName === 'electric' || emotionName === 'magic' || emotionName === 'verdant') {
-          vrmStore.triggerVfx(emotionName, duration ?? 4.0)
-        }
-
-        const matchedOption = customVrmAnimationsStore.animationOptions.find(opt =>
-          opt.value === emotionName
-          || opt.label === emotionName
-          || opt.value === `custom-vrma:${emotionName}`,
-        )
-
-        if (matchedOption) {
-          vrmStore.triggerMotion(matchedOption.value)
-        }
-        else if (ctx.data.kind === 'motion' || (ctx.data.kind !== 'emotion' && (emotionName.includes(' ') || (emotionName.length > 15 && !['star_eyes', 'cat_mouth', 'small_x_eyes', 'arrow_eyes', 'shocked_eyes'].includes(emotionName))))) {
-          // NOTICE: Unmatched kinetic/motion cues (e.g. LLM-hallucinated motions like "wiggle ears", "presses paw to glass", "tilt head thoughtfully")
-          // must NEVER fall through to vrmStore.triggerEmotion — treating them as facial morphs causes ThreeScene warnings
-          // and prematurely clears active expression reset timeouts.
-          // FUTURE / ROADMAP: Candidate for deterministic dynamic motion generation via FlowMDM (plugins/inference-onnxruntime/src/flowmdm)
-          // and our Text-to-Motion pipeline (useTextToMotionStore / airi-generative-motion-vrma). When the LLM emits dynamic action
-          // cues ahead of our pre-baked library, FlowMDM diffusion or procedural keyframing could synthesize and inject the VRMA on the fly.
-          debug('[Stage] Unmatched VRM motion cue skipped (not an expression):', emotionName)
-        }
-        else {
-          vrmStore.triggerEmotion(emotionName, ctx.data.intensity)
-        }
-      }
-      else if (stageModelRenderer.value === 'live2d') {
-        const emotionName = ctx.data.name
-        const intensity = ctx.data.intensity
-        debug('[Stage] Live2D emotion processing:', { name: emotionName, intensity, duration })
-
-        // Delegate to store (handles mappings, name-matched fallbacks, and robust resets)
-        const triggered = live2dStore.triggerEmotion(emotionName, intensity, duration)
-        if (!triggered) {
-          // Final fallback: try motion mapping
-          const motionGroup = (EMOTION_EmotionMotionName_value as any)[emotionName]
-          if (motionGroup) {
-            live2dStore.triggerMotion(motionGroup)
-            currentMotion.value = { group: motionGroup }
-          }
-          else {
-            // New fallback: try to find motion by name in availableMotions (Ground Truth)
-            const displayModelId = (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId
-            const activeModel = displayModelId ? useDisplayModelsStore().displayModels.find(m => m.id === displayModelId) : null
-            const motionCapabilities = activeModel?.motionCapabilities || []
-
-            // Normalize helper for robust key matching across dynamic suffixes/directories
-            const normalize = (s: string) =>
-              s.split(/[\\/]/).pop()?.replace(/_File_\d+/gi, '').replace(/\.(motion3\.)?json$/i, '').replace(/^(motions?|expressions?)[_-]/i, '').toLowerCase() || s.toLowerCase()
-
-            const normEmotion = normalize(emotionName)
-            debug('[Stage Debug] looking up motion mapping:', {
-              emotionName,
-              normEmotion,
-              activeCardName: activeCard.value?.name,
-              motionCapabilitiesCount: motionCapabilities.length,
-              availableMotions: live2dStore.availableMotions.map((m: any) => ({
-                motionName: m.motionName,
-                fileName: m.fileName,
-                name: m.fileName.split('/').pop(),
-              })),
-            })
-            const matchedMotion = live2dStore.availableMotions.find((m: any) => {
-              const name = m.fileName.split('/').pop() || m.fileName
-              const cleanName = name.replace('.motion3.json', '').replace('.json', '')
-
-              const mNorm = normalize(m.fileName)
-              let mappedName: string | undefined
-              for (const cap of motionCapabilities) {
-                if (normalize(cap.rawKey) === mNorm) {
-                  mappedName = cap.label
-                  break
-                }
-              }
-
-              const normName = normalize(name)
-              const normClean = normalize(cleanName)
-              const normMapped = mappedName ? normalize(mappedName) : undefined
-
-              return normName === normEmotion
-                || normalize(m.fileName) === normEmotion
-                || normClean === normEmotion
-                || normMapped === normEmotion
-            })
-            if (matchedMotion) {
-              live2dStore.triggerMotion(matchedMotion.motionName, matchedMotion.motionIndex)
-              currentMotion.value = { group: matchedMotion.motionName, index: matchedMotion.motionIndex }
-              debug('[Stage] Triggered Live2D motion from dropdown name:', emotionName)
-            }
-            else {
-              debug('[Stage] No Live2D explicit mapping, name match, or motion found for:', emotionName, {
-                availableExpressions: live2dStore.availableExpressions.map(e => ({ name: e.name, fileName: e.fileName })),
-                emotionMappings: live2dStore.emotionMappings,
-                availableMotions: live2dStore.availableMotions.map(m => m.fileName),
-                motionCapabilitiesCount: motionCapabilities.length,
-              })
-            }
-          }
-        }
-      }
-      else if (stageModelRenderer.value === 'spine') {
-        const emotionName = ctx.data.name
-        const intensity = ctx.data.intensity
-        debug('[Stage] Spine emotion/motion processing:', { name: emotionName, intensity })
-        const spineStore = useSpine()
-
-        const match = emotionName.match(/^(.+?)\s*\[(.+?)\]$/)
-        if (match) {
-          const variant = match[1].trim()
-          const skin = match[2].trim()
-          spineStore.selectVariantAndSkin(variant, skin)
-        }
-        else if (spineStore.availableVariants.some(v => v.name === emotionName)) {
-          spineStore.selectVariantAndSkin(emotionName, 'default')
-        }
-        else {
-          spineStore.playOneShotAnimation(emotionName, false)
-        }
-      }
-      else if (stageModelRenderer.value === 'mmd') {
-        const emotionName = ctx.data.name
-        const intensity = ctx.data.intensity
-        debug('[Stage] MMD emotion/motion processing:', { name: emotionName, intensity })
-
-        const mmdStore = useMmd()
-
-        // 1. Check if it's a motion (fuzzy match without .vmd)
-        const matchedMotion = mmdStore.availableMotions.find((m) => {
-          const cleanName = m.replace('.vmd', '')
-          return m === emotionName || cleanName === emotionName
-        })
-
-        if (matchedMotion) {
-          mmdStore.currentMotion = matchedMotion
-          debug('[Stage] Triggered MMD motion:', matchedMotion)
-        }
-        else {
-          // 2. It's an expression (morph)
-          // The LLM might emit the MAPPED name. We need to find the RAW name!
-          const mappings = mmdStore.morphMappings || {}
-          let rawMorphName = emotionName
-
-          // Reverse lookup in mappings (raw -> mapped)
-          for (const [raw, mapped] of Object.entries(mappings)) {
-            if (mapped === emotionName) {
-              rawMorphName = raw
-              break
-            }
-          }
-
-          mmdStore.previewExpression = rawMorphName
-          debug('[Stage] Triggered MMD expression:', rawMorphName)
-        }
-      }
+      // NOTICE (redesign v24): everything below this point used to dispatch into the legacy renderer stores
+      // (VRM/Live2D/Spine/MMD) for no-binding cards on non-driver windows. Those renderers are detached and
+      // nothing consumes the writes any more, so an unbound cue simply has no performer: the driver branch
+      // above is the only route. (The `if (driverHost) return` gate this block sat behind is gone with it.)
     },
   ],
 })
@@ -671,6 +455,13 @@ if (typeof window !== 'undefined') {
   (window as any).testEmotion = (emotion: string) => {
     debug('[DEBUG] Manually triggering emotion:', emotion)
     processMarkers(`<|ACT:{"emotion":"${emotion}"}|>`)
+  }
+
+  // Rewired (redesign v24): the strip's MOTIONS popover plays motions through the official short ACT token
+  // form, exactly like a streamed reply would — queue → ACT cue → the card's bound driver.
+  (window as any).testMotion = (motion: string) => {
+    debug('[DEBUG] Manually triggering motion:', motion)
+    processMarkers(`<|ACT:motion="${motion}"|>`)
   }
 
   (window as any).listExpressions = () => {
@@ -1185,19 +976,10 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
   if (request.special) {
     const actorId = parseActor(request.special)
     if (actorId) {
-      debug('[Stage:TTS] Actor swap detected — prefetching model/voice in background', actorId)
-      const resolved = artistryAutonomousStore.resolveSpeechConfigForActor(actorId)
-      // NOTICE: In Electron the actor's model lives in the Actor Stage window; warming the catalog here would only
-      // pull a model binary this window cannot draw with. The web build renders the stage in this host, so it warms.
-      if (!isElectron.value && resolved && resolved.modelId) {
-        debug('[Stage:TTS] Warming model cache for displayModelId:', resolved.modelId)
-        const displayModelsStore = useDisplayModelsStore()
-        void displayModelsStore.getDisplayModel(resolved.modelId).then(async (model) => {
-          if (model && (model.format === DisplayModelFormat.PMXZip || model.format === DisplayModelFormat.PMD)) {
-            void displayModelsStore.getDisplayModelTextures(model.id).catch(() => {})
-          }
-        }).catch(() => {})
-      }
+      debug('[Stage:TTS] Actor swap detected — prefetching voice in background', actorId)
+      // NOTICE (redesign v24): this also warmed the legacy display-model binary + MMD textures for the web
+      // stage renderer; with the renderer detached there is nothing left to pre-warm here.
+      artistryAutonomousStore.resolveSpeechConfigForActor(actorId)
       return null
     }
   }
@@ -1854,8 +1636,9 @@ chatHookCleanups.push(onBeforeMessageComposed(async (_message, context) => {
 chatHookCleanups.push(onBeforeSend(async (message, context) => {
   autonomousCues.reset()
   resetHeldAutonomousCues()
-  live2dStore.triggerMotion(EmotionThinkMotionName)
-  currentMotion.value = { group: EmotionThinkMotionName }
+  // The "thinking" motion now travels the same queue as every other cue, so a bound driver performs it
+  // (ACT motion token) and an unbound card simply has no performer — matching the dispatch cut above.
+  emotionsQueue.enqueue({ name: EmotionThinkMotionName, kind: 'motion', intensity: 1, duration: 4 })
   turnPacing.startTurn(context?.assistantMessageId || `turn-${Date.now()}`, context, message)
 }))
 
@@ -2025,8 +1808,6 @@ onMounted(() => {
   // The Electron control strip renders its model in a separate actor window.
   if (isElectron.value)
     state.value = 'mounted'
-
-  void customVrmAnimationsStore.loadCustomAnimations()
 })
 
 function canvasElement() {
@@ -2048,7 +1829,6 @@ onUnmounted(() => {
   }
 
   chatHookCleanups.forEach(dispose => dispose?.())
-  viewUpdateCleanups.forEach(dispose => dispose?.())
   modsServerCleanups.forEach(dispose => dispose?.())
   void speechRuntimeStore.unregisterHost(speechPipeline)
   if (typeof window !== 'undefined') {

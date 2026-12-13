@@ -127,25 +127,9 @@ vi.mock('./salience', () => ({
   }),
 }))
 
-const mockLive2dStore = {
-  activeExpressions: null as Record<string, number> | null,
-}
-
-const mockVrmStore = {
-  activeExpressions: null as Record<string, number> | null,
-}
-
 const mockStickersStore = {
   currentLibrary: [] as Array<{ label: string }>,
 }
-
-vi.mock('@proj-airi/stage-ui-live2d', () => ({
-  useLive2d: () => mockLive2dStore,
-}))
-
-vi.mock('@proj-airi/stage-ui-three', () => ({
-  useModelStore: () => mockVrmStore,
-}))
 
 vi.mock('../stickers', () => ({
   useStickersStore: () => mockStickersStore,
@@ -169,8 +153,6 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
     setActivePinia(pinia)
     resetIntrusionStaging()
 
-    mockLive2dStore.activeExpressions = null
-    mockVrmStore.activeExpressions = null
     mockStickersStore.currentLibrary = []
     mockBackgroundStore.entries.clear()
 
@@ -410,8 +392,11 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
         { topic: 'Quantum Neural Interfaces', weight: 0.98 },
       ]
 
-      // 2. Expressions
-      mockLive2dStore.activeExpressions = { blush: 0.9 }
+      // 2. Expressions — the provider reads the host-written card record (redesign v24): the card's
+      // `active_state.active_expressions` is the durable visual state AIRI knows about (see the provider).
+      activeCardRef.value.extensions.airi.active_state = {
+        active_expressions: { blush: 1, 'outfit-glasses': 0.8 },
+      }
 
       // 3. Scene background
       activeCardRef.value.extensions.airi.modules.activeBackgroundId = 'bg-cafe'
@@ -481,12 +466,13 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
       expect(capturedMessages[0].role).toBe('system')
       expect(capturedMessages[0].content).toBe('You are Airi, a cheerful companion with strict persona rules.')
 
-      // Invariant 2: messages[1] is the Module Context block containing datetime, expressions, scene, and stickers
+      // Invariant 2: messages[1] is the Module Context block containing expressions, datetime, scene, and stickers.
+      // (redesign v24) the expressions entry rides the card record seeded in step 2.
       expect(capturedMessages[1].role).toBe('system')
       expect(capturedMessages[1].content).toContain('These are the contextual information retrieved or on-demand updated from other modules:')
       expect(capturedMessages[1].content).toContain('Module datetime:')
       expect(capturedMessages[1].content).toContain('Module expressions:')
-      expect(capturedMessages[1].content).toContain('blush')
+      expect(capturedMessages[1].content).toContain('Active Visual Expressions/Props: [blush, outfit-glasses]')
       expect(capturedMessages[1].content).toContain('Module scenes:')
       expect(capturedMessages[1].content).toContain('Cyber Cafe')
       expect(capturedMessages[1].content).toContain('Module stickers:')

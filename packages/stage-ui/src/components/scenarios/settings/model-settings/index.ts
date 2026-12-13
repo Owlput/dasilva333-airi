@@ -1,5 +1,4 @@
 export { default as ModelPromptGeneratorModal } from './components/ModelPromptGeneratorModal.vue'
 export { default as ModelSettings } from './index.vue'
-export { default as LHackerPanel } from './live2d-lhack/LHackerPanel.vue'
-export { default as ModelCustomizer } from './ModelCustomizer.vue'
-export { default as HackerPanel } from './vrm-vhack/HackerPanel.vue'
+// LHackerPanel / ModelCustomizer / HackerPanel are frozen legacy-surface exports (redesign v24): reachable only
+// inside the detached legacy cluster, so the live barrel no longer re-exports them.
