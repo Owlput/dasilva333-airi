@@ -105,11 +105,11 @@ export function createPluginsApiSource({ id = 'plugins-api', listUrl, artifactUr
   const base = createServedSource({
     id,
     category: 'user',
-    async list(): Promise<DiscoveredRaw[]> {
+    async list(): Promise<Array<{ path: string, manifest: unknown }>> {
       try {
         const response = await fetchList(listUrl)
         if (response.ok) {
-          const listing = await response.json()
+          const listing = await response.json() as PluginsApiListing
           if (Array.isArray(listing?.plugins)) {
             latest = listing.plugins.map(({ slug, manifest }) => {
               const entry = resolveEntrypointPath(manifest, runtime)

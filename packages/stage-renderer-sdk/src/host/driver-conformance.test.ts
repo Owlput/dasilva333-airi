@@ -36,7 +36,9 @@ function realLane() {
 
   const harness: DriverContributionHarness = {
     install: (address, namespace, id) => handle.hook.onHandoffInProcess(namespace, { address, id }),
-    withdraw: address => handle.hook.onDisable({ address }),
+    // The record pair the platform hands the hook; disable keys on the address alone
+    // (drivers-sdk-hook onDisable never reads `id`), so the harness carries null.
+    withdraw: address => handle.hook.onDisable({ address, id: null }),
     // Production order, mirrored: the platform hands off BEFORE the host service
     // exists, and the registry is bound when its one-shot `load` fixes the table.
     load: async () => {

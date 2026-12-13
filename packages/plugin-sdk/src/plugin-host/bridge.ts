@@ -1,7 +1,7 @@
 import type { AnnounceV1 } from '@proj-airi/plugin-protocol/types'
 
 import type { GrammarValidation } from './core'
-import type { Logger, RegistryRecord, RegistryStateType, SdkStatusType } from './registry'
+import type { FaultKindType, Logger, RegistryRecord, RegistryStateType, SdkStatusType } from './registry'
 
 import { announceV1Schema, PLUGIN_API_VERSION } from '@proj-airi/plugin-protocol/types'
 import { safeParse } from 'valibot'
@@ -72,7 +72,7 @@ export interface CreateBridgeHubOptions {
     add: (record: RegistryRecord) => RegistryRecord
     remove: (recordKey: string) => void
     recordsAtAddress: (address: string) => RegistryRecord[]
-    setState: (recordKey: string, state: RegistryStateType, reason?: string | { faultKind?: unknown, detail?: string }) => RegistryRecord | undefined
+    setState: (recordKey: string, state: RegistryStateType, reason?: string | { faultKind?: FaultKindType, detail?: string }) => RegistryRecord | undefined
     setSdkStatus: (recordKey: string, sdkKey: string, status: SdkStatusType, detail?: unknown) => void
   }
   policy: {

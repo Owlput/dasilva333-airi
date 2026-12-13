@@ -138,7 +138,10 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
   function add(record: RegistryRecord): RegistryRecord {
     // §4.2: every discovered record is LISTED, never silently dropped —
     // including invalid manifests and colliding addresses.
-    byRecordKey.set(record.recordKey, { transitions: 0, sdkStatuses: {}, faultKind: null, ...record } as RegistryRecord)
+    // Defaults trail the spread: as written before, the record's own (possibly
+    // absent-at-runtime, required-on-paper) fields silently clobbered them, so a
+    // caller omitting `sdkStatuses`/`faultKind` stored undefined, not the default.
+    byRecordKey.set(record.recordKey, { ...record, transitions: 0, sdkStatuses: record.sdkStatuses ?? {}, faultKind: record.faultKind ?? null } as RegistryRecord)
     return byRecordKey.get(record.recordKey)!
   }
 
