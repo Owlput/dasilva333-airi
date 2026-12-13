@@ -9,7 +9,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "types": [
-      "vite/client"
+      "vite/client",
+      "node"
     ],
     "strict": true,
     "strictNullChecks": true,

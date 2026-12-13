@@ -48,8 +48,8 @@ function fakeStorage() {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)

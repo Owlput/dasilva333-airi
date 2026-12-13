@@ -1,0 +1,55 @@
+{
+  "name": "@proj-airi/model-driver-spine",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spine (spine-webgl runtimes) stage driver for Project AIRI (RFC 0002)",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru.ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/model-driver-spine"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "default": "./dist/manifest.js"
+    },
+    "./manager": {
+      "types": "./dist/manager.d.ts",
+      "default": "./dist/manager.js"
+    },
+    "./airi_plugin_manifest.json": "./airi_plugin_manifest.json",
+    "./provider": "./src/provider.ts",
+    "./mount": "./src/mount/index.ts",
+    "./panels": "./src/panels/index.ts",
+    "./picker": "./src/picker/index.ts",
+    "./import": "./src/import.ts",
+    "./locales": "./src/locales/index.ts"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@esotericsoftware/spine-webgl": "^4.2.0",
+    "@esotericsoftware/spine-webgl-4-0": "npm:@esotericsoftware/spine-webgl@~4.0.31",
+    "@esotericsoftware/spine-webgl-4-1": "npm:@esotericsoftware/spine-webgl@~4.1.56",
+    "@proj-airi/stage-renderer-sdk": "workspace:^",
+    "@proj-airi/ui": "workspace:^",
+    "jszip": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:"
+  },
+  "devDependencies": {
+    "vitest": "catalog:vitest",
+    "vue-tsc": "^3.1.8"
+  }
+}

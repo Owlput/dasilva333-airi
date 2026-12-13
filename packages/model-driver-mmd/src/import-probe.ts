@@ -1,3 +1,7 @@
+import type { ContractResult, HostStorageInterface, ModelConfirmOptions, ModelDriverId, ModelId, ModelImportCommit, ModelImportCommitEntry, ModelImportSelection, ModelProbeInput, ModelProbeResult } from '@proj-airi/stage-renderer-sdk'
+
+import type { MMDStoredFormat, StoredMMD } from './storage'
+
 /**
  * Reading an MMD package without rendering it.
  *
@@ -15,18 +19,14 @@
  */
 import JSZip from 'jszip'
 
-import type { ContractResult, HostStorageInterface, ModelConfirmOptions, ModelDriverId, ModelId, ModelImportCommit, ModelImportCommitEntry, ModelImportSelection, ModelProbeInput, ModelProbeResult } from '@proj-airi/stage-renderer-sdk'
-
-import type { MMDStoredFormat, StoredMMD } from './storage'
-
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
-import { basenameOf, extensionOf, isZipBytes, modelFormatOf, pickModelPath, MMD_TEXTURE_EXTENSIONS } from './mmd/paths'
+import { basenameOf, extensionOf, isZipBytes, MMD_TEXTURE_EXTENSIONS, modelFormatOf, pickModelPath } from './mmd/paths'
 import { writeModelBytes, writeModelRecord, writeProfile } from './storage'
 
 // The format rules live in mmd/paths (shared with the view); re-exported so probe consumers — and its test
 // suite — keep one entry point.
-export { isZipBytes, modelFormatOf, pickModelPath, MMD_TEXTURE_EXTENSIONS }
+export { isZipBytes, MMD_TEXTURE_EXTENSIONS, modelFormatOf, pickModelPath }
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
 const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
@@ -109,7 +109,12 @@ export async function inspectMMDFile(file: File): Promise<ContractResult<MMDArch
       return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Failed to read ZIP: ${error instanceof Error ? error.message : String(error)}`)
     }
     const paths = Object.keys(zip.files).filter(path => !zip.files[path].dir)
-    const sizes = new Map(paths.map(path => [path, zip.files[path]._data?.uncompressedSize ?? zip.files[path]._data?.compressedSize ?? 0]))
+    // NOTICE: `_data` is jszip's undocumented per-entry record; its public type omits the sizes entirely,
+    // so this reads the private shape through a local cast (same trick as the spine probe).
+    const sizes = new Map(paths.map((path) => {
+      const raw = zip.files[path] as { _data?: { uncompressedSize?: number, compressedSize?: number } }
+      return [path, raw._data?.uncompressedSize ?? raw._data?.compressedSize ?? 0]
+    }))
     return inspectArchiveEntries(paths, sizes, file.name)
   }
 

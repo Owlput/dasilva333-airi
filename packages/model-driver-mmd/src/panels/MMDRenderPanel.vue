@@ -163,7 +163,7 @@ onMounted(() => {
           <FieldCheckbox v-model="ikEnabled" :label="t('model-drivers.mmd.render.ik')" :description="t('model-drivers.mmd.render.ik-hint')" :disabled="!canEdit" />
           <FieldCheckbox v-model="grantEnabled" :label="t('model-drivers.mmd.render.grant')" :description="t('model-drivers.mmd.render.grant-hint')" :disabled="!canEdit" />
           <FieldRange
-            :model-value="gravity.get"
+            :model-value="gravity.get()"
             :min="0"
             :max="980"
             :step="10"
@@ -177,7 +177,7 @@ onMounted(() => {
         <div class="flex flex-col gap-1">
           <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.render.look-group') }}</span>
           <FieldRange
-            :model-value="glow.get"
+            :model-value="glow.get()"
             :min="0"
             :max="1"
             :step="0.05"
@@ -188,7 +188,7 @@ onMounted(() => {
             @change="glow.commit"
           />
           <FieldRange
-            :model-value="renderScale.get"
+            :model-value="renderScale.get()"
             :min="0.25"
             :max="2"
             :step="0.05"
@@ -199,7 +199,7 @@ onMounted(() => {
             @change="renderScale.commit"
           />
           <FieldRange
-            :model-value="cameraFov.get"
+            :model-value="cameraFov.get()"
             :min="10"
             :max="120"
             :step="1"

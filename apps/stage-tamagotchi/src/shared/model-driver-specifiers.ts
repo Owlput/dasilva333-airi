@@ -72,3 +72,18 @@ export const MMD_MOUNT_SPECIFIER = '@proj-airi/model-driver-mmd/mount'
 export const MMD_PANELS_SPECIFIER = '@proj-airi/model-driver-mmd/panels'
 export const MMD_PICKER_SPECIFIER = '@proj-airi/model-driver-mmd/picker'
 export const MMD_IMPORT_SPECIFIER = '@proj-airi/model-driver-mmd/import'
+
+/**
+ * The Spine driver (Phase 3, after MMD).
+ *
+ * Same rule as above: these are the package's `exports` subpaths, and `resolveEntrypoint` in
+ * `@proj-airi/model-driver-spine/manager` answers exactly these strings.
+ */
+export const SPINE_DRIVER_ID = 'ai.moeru.airi.spine'
+export const SPINE_MANIFEST_SPECIFIER = '@proj-airi/model-driver-spine/manifest'
+export const SPINE_MANAGER_SPECIFIER = '@proj-airi/model-driver-spine/manager'
+export const SPINE_PROVIDER_SPECIFIER = '@proj-airi/model-driver-spine/provider'
+export const SPINE_MOUNT_SPECIFIER = '@proj-airi/model-driver-spine/mount'
+export const SPINE_PANELS_SPECIFIER = '@proj-airi/model-driver-spine/panels'
+export const SPINE_PICKER_SPECIFIER = '@proj-airi/model-driver-spine/picker'
+export const SPINE_IMPORT_SPECIFIER = '@proj-airi/model-driver-spine/import'

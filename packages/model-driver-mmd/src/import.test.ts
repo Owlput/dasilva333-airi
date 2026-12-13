@@ -1,3 +1,5 @@
+import type { ModelDriverId, ModelProbeInput } from '@proj-airi/stage-renderer-sdk'
+
 /**
  * The import path, end to end, with the real JSZip and Node's `File`.
  *
@@ -9,13 +11,9 @@
  */
 import JSZip from 'jszip'
 
-import type { ModelDriverId, ModelProbeInput } from '@proj-airi/stage-renderer-sdk'
-
+import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
-import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
-
-import { MMD_DRIVER_ID } from './manifest'
 import {
   importMMDFile,
   inspectArchiveEntries,
@@ -23,6 +21,7 @@ import {
   normalizeMMDImportFiles,
   probeMMDFile,
 } from './import-probe'
+import { MMD_DRIVER_ID } from './manifest'
 import {
   modelBytesKey,
   modelProfileKey,
@@ -51,8 +50,8 @@ function fakeStorage() {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)
@@ -182,7 +181,7 @@ describe('probeMMDFile', () => {
       throw new Error('probe failed')
     expect(probe.value.confidence).toBe(0)
     expect(probe.value.parts).toEqual([])
-    expect(probe.value.blockingFindings.length).toBe(1)
+    expect((probe.value.blockingFindings ?? []).length).toBe(1)
     const commit = await probe.value.confirmImport({ selections: [] })
     expect(!commit.ok && commit.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
     expect(notified).toBe(0)

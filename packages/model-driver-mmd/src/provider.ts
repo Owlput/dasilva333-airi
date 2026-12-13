@@ -46,7 +46,7 @@ import {
 
 import { importMMDFile, probeMMDFile } from './import-probe'
 import { migrateMMDEntry, removeRetainedLegacyEntry, restoreMMDLegacyPayload } from './legacy'
-import { MMD_DRIVER_ID, MMD_MANIFEST } from './manifest'
+import { MMD_CAPABILITIES, MMD_DRIVER_ID, MMD_MANIFEST } from './manifest'
 import {
   publishAllMMDPrompts,
   publishMMDPrompt,
@@ -125,9 +125,9 @@ function capabilitiesFor(record: StoredMMD): ModelCapabilityDescriptor[] {
       ...(morph.slot ? { group: ['slot'] } : { group: ['raw'] }),
     })),
     ...record.motions.map(motion => ({
-      key: motion.name,
+      key: motion.key,
       kind: ModelCapabilityKind.MOTION,
-      label: motion.name,
+      label: motion.label,
       group: ['custom'],
     })),
   ]
@@ -200,12 +200,13 @@ const provider: ModelProvider = {
     if (!record)
       return ok([])
     const custom = await listMotionRecords(store, modelId)
-    const known = new Set(record.motions.map(motion => motion.motionId))
+    // Stored motions are namespaced rows (`motion.{motionId}`); a custom record dedupes against them by that key.
+    const known = new Set(record.motions.map(motion => motion.key))
     return ok([
       ...capabilitiesFor(record),
       // A motion imported after the last mount's catalogue write is still a capability; the record catches up on
       // the next mount. Listing from storage keeps the vocabulary honest in between.
-      ...custom.filter(motion => !known.has(motion.motionId)).map(motion => ({
+      ...custom.filter(motion => !known.has(`motion.${motion.motionId}`)).map(motion => ({
         key: motion.name,
         kind: ModelCapabilityKind.MOTION,
         label: `${motion.name} (custom)`,
@@ -490,7 +491,7 @@ function createRuntime(): ModelDriverRuntime {
       // dropped, so record the winner in our own history rather than keep publishing a version the host has
       // already discarded (D26).
       detachPromptResolution?.()
-      detachPromptResolution = services.prompt.onResolution(publication => void recordPromptResolution(services.storage, publication))
+      detachPromptResolution = services.prompt.onResolution(publication => recordPromptResolution(services.storage, publication).then(() => ok(undefined)))
 
       // D-10: a prompt-capable driver must have published for every model and profile this window can mount.
       // Activation is exactly that moment, and it republishes the stored pair rather than re-authoring it.
@@ -504,8 +505,11 @@ function createRuntime(): ModelDriverRuntime {
       detachPromptResolution?.()
       detachPromptResolution = undefined
       mmdSession.detach()
-      return { ok: true, value: undefined }
     },
+
+    // The static record is the honest runtime answer here: every MMD capability this driver declares works
+    // with the resources the window already holds (no GPU-tier gating like main's WebGL probe).
+    rendererCapabilities: () => ok(MMD_CAPABILITIES),
 
     async purge() {
       // `purgeAll` wipes the namespace the host gave this driver and nothing else, so the legacy data the

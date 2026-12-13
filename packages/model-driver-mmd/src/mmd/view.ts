@@ -1,3 +1,16 @@
+import type {
+  AnimationAction,
+  AnimationClip,
+  AnimationMixer,
+  Color,
+  Object3D,
+  SkinnedMesh,
+  Texture,
+  Mesh as ThreeMesh,
+} from 'three'
+
+import type { MMDProfileBody } from '../profile'
+import type { MMDViewSettings } from '../settings'
 /**
  * The MMD view: one Three.js scene, one PMX/PMD mesh, per instance (D-1).
  *
@@ -14,20 +27,9 @@
  * morphs and must not get the last word (MMD.vue:427-456).
  */
 import type { MorphSlot } from './slots'
-import type {
-  AnimationAction,
-  AnimationClip,
-  AnimationMixer,
-  Color,
-  Mesh as ThreeMesh,
-  Object3D,
-  SkinnedMesh,
-  Texture,
-} from 'three'
-import type { MMDProfileBody } from '../profile'
-import type { MMDViewSettings } from '../settings'
 
 import JSZip from 'jszip'
+
 import {
   AmbientLight,
   AnimationClip as AnimationClipCtor,
@@ -52,12 +54,12 @@ import { MMDAnimationHelper, MMDLoader } from 'three-stdlib'
 
 import { computeTransform, normalizeProfileBody } from '../profile'
 import { DEFAULT_VIEW_SETTINGS } from '../settings'
-import { computeCameraFit, ndcHitsBounds, projectBoundsToNdc } from './camera-fit'
 import { ensureAmmo } from './ammo'
 import { advanceBlink, initialBlinkState } from './blink'
+import { computeCameraFit, ndcHitsBounds, projectBoundsToNdc } from './camera-fit'
 import { blendInfluence, expressionTargets, restTargets } from './expressions'
-import { advanceSaccade, dampGaze, desiredGaze, gazeEuler, EYE_LIMITS, HEAD_LIMITS, resolveGazeBones } from './gaze'
-import { CROSSFADE_SECONDS, clipDurationMs, clipPlayability, motionPlayDecision, PLACEHOLDER_CLIP_DURATION, PLACEHOLDER_CLIP_NAME } from './motion'
+import { advanceSaccade, dampGaze, desiredGaze, EYE_LIMITS, gazeEuler, HEAD_LIMITS, resolveGazeBones } from './gaze'
+import { clipDurationMs, clipPlayability, CROSSFADE_SECONDS, motionPlayDecision, PLACEHOLDER_CLIP_DURATION, PLACEHOLDER_CLIP_NAME } from './motion'
 import { buildArchiveUrlMap, isZipBytes, pickModelPath, resolveArchiveUrl, withModelExtension } from './paths'
 import { resolveSlots } from './slots'
 
@@ -83,7 +85,7 @@ function applyBoneRotation(target: BoneDriver, yaw: number, pitch: number): void
   target.bone.quaternion.copy(target.rest).multiply(scratchQuat)
 }
 
-type MMDColorMaterial = {
+interface MMDColorMaterial {
   map?: Texture | null
   emissive?: Color
   emissiveMap?: Texture | null
@@ -134,6 +136,7 @@ export class MMDView {
     saccade: { x: 0, y: 0 },
     nextSaccadeInMs: 0,
   }
+
   private eyeBones: BoneDriver[] = []
   private headBone: BoneDriver | undefined
 
@@ -553,8 +556,11 @@ export class MMDView {
       if (event.action !== action)
         return
       mixer.removeEventListener('finished', handler)
+      // The promise's resolver lives in `pendingSettle` for the whole flight (a replacement settles it false),
+      // so the completion path settles through the map rather than a captured `resolve`.
+      const settle = this.pendingSettle.get(action)
       this.pendingSettle.delete(action)
-      resolve(true)
+      settle?.(true)
       // One-shots revert to idle on completion (animation-manager.ts:62-73).
       this.playIdleInternal()
     }

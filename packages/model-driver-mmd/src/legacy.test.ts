@@ -1,3 +1,5 @@
+import type { HostStorageInterface, ModelDriverLegacyHandoverEntry } from '@proj-airi/stage-renderer-sdk'
+
 /**
  * The retained legacy entry and the revert payload (D-16, D-9).
  *
@@ -8,11 +10,8 @@
  */
 import JSZip from 'jszip'
 
-import type { HostStorageInterface, ModelDriverLegacyHandoverEntry } from '@proj-airi/stage-renderer-sdk'
-
-import { describe, expect, it } from 'vitest'
-
 import { ContractFailureCode, LEGACY_HANDOVER_SCHEMA_VERSION } from '@proj-airi/stage-renderer-sdk'
+import { describe, expect, it } from 'vitest'
 
 import {
   listRetainedLegacyEntries,
@@ -45,8 +44,8 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)
@@ -62,18 +61,20 @@ function entryWith(overrides: Partial<ModelDriverLegacyHandoverEntry> = {}): Mod
     legacyModelId: 'legacy-miku',
     createdAt: 1000,
     meta: { name: 'Miku' },
+    settings: { values: {} },
     files: [
       { name: 'miku.pmx', bytes: new TextEncoder().encode('PMX 2.1 header') },
       { name: 'body.png', bytes: new Uint8Array([1, 2, 3]) },
     ],
+    // The spread of a Partial never re-proves the required members; the literal above always supplies them.
     ...overrides,
-  }
+  } as ModelDriverLegacyHandoverEntry
 }
 
 describe('migrateMMDEntry guards', () => {
   it('refuses a foreign schema version and a foreign driver id', async () => {
     const storage = fakeStorage()
-    const wrongSchema = await migrateMMDEntry(storage, entryWith({ schemaVersion: LEGACY_HANDOVER_SCHEMA_VERSION + 1 }))
+    const wrongSchema = await migrateMMDEntry(storage, entryWith({ schemaVersion: (LEGACY_HANDOVER_SCHEMA_VERSION + 1) as typeof LEGACY_HANDOVER_SCHEMA_VERSION }))
     expect(!wrongSchema.ok && wrongSchema.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
     const wrongDriver = await migrateMMDEntry(storage, entryWith({ driverId: 'ai.moeru.airi.vrm' }))
     expect(!wrongDriver.ok && wrongDriver.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
@@ -104,10 +105,10 @@ describe('migrateMMDEntry guards', () => {
       'settings.values.settings/mmd/cameraFov',
       'settings.values.settings/mmd/scale',
     ])
-    expect(report.ok && report.value.warnings.length).toBe(3)
+    expect(report.ok ? (report.value.warnings ?? []).length : -1).toBe(3)
     // A `url` only warns when there are no bytes behind it — that is the case with nothing to import.
     const preset = await migrateMMDEntry(fakeStorage(), entryWith({ url: 'https://example.test/miku.json', files: undefined }))
-    expect(preset.ok && preset.value.warnings.some(warning => /URL or preset/.test(warning))).toBe(true)
+    expect(preset.ok ? (preset.value.warnings ?? []).some(warning => /URL or preset/.test(warning)) : false).toBe(true)
     const retained = await readRetainedLegacyEntry(storage, 'model_1')
     expect(retained?.url).toBe('https://example.test/miku.json')
     expect(retained?.files?.[0]?.base64).toBeTruthy()

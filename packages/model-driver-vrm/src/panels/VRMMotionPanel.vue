@@ -19,7 +19,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, GhostButton, Section } from '@proj-airi/ui'
+import { Button, Callout, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -235,9 +235,9 @@ watch(() => [props.modelId, props.profileId], () => void load())
                 <Button size="sm" variant="ghost" @click="play(vrma.name)">
                   {{ t('model-drivers.vrm.motion.play') }}
                 </Button>
-                <GhostButton size="sm" :disabled="busy" @click="remove(vrma)">
+                <Button size="sm" variant="ghost" :disabled="busy" @click="remove(vrma)">
                   {{ t('model-drivers.vrm.motion.remove') }}
-                </GhostButton>
+                </Button>
               </div>
             </div>
           </div>

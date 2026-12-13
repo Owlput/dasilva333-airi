@@ -19,7 +19,7 @@ const CHUNK_JSON = 0x4E4F534A
 const CHUNK_BIN = 0x004E4942
 
 /** Assemble a GLB from JSON, optionally with a BIN chunk first (chunk order is legal and the scanner must cope). */
-function glb(gltf: Record<string, unknown>, binFirst = false): Uint8Array {
+function glb(gltf: Record<string, unknown>, binFirst = false): Uint8Array<ArrayBuffer> {
   const encoded = new TextEncoder().encode(JSON.stringify(gltf))
   const json = new Uint8Array(encoded.byteLength + ((4 - encoded.byteLength % 4) % 4)).fill(0x20)
   json.set(encoded)
@@ -63,8 +63,8 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)

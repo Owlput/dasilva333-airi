@@ -177,4 +177,112 @@ this file is the live checklist + shape memory.
 - [x] guards: 8/8 + `assert-main-dom-free` OK (the MMD manager joins the followed graph; two trips were fixed by
       rewording doc comments away from `settings/mmd/` and `display-model-`, never by widening an allowlist)
 - [ ] install-gated: typecheck + vitest for `@proj-airi/model-driver-mmd` and the app
-- [ ] Spine batch after (same pattern; pixi 6 runtime, ~15 keys)
+- [x] Spine batch after (source map below)
+
+## Spine driver decisions (this batch) — source map of `packages/stage-ui-spine/src` (2026-12-14)
+
+**Format facts (empirical, from the legacy source):**
+- Model = **ZIP only** in the legacy path (`Model.vue:262-267`: a `blob:` src or `.zip` url; a plain url is
+  treated as a loose skeleton with a sibling `.atlas` — no such source exists in AIRI's display-models, so the
+  driver ships ZIP import; the loose-file half is *dropped*, not deferred). Inside the ZIP: a `.skel`
+  (binary) **or** `.json` skeleton paired with a same-basename `.atlas`/`.atlas.txt`
+  (`spine-zip-loader.ts:133-192`), texture pages (`png webp jpg jpeg`) **read from the atlas body** (page
+  lines start at column 0; fallback = every PNG sibling — `resolveAtlasTextures:222-266`), optional audio
+  (`wav mp3 ogg`), optional `model0.json`.
+- **One ZIP can carry N variants** (outfits): every atlas+pair in a subfolder becomes a named variant
+  (`detectAllSpineLayouts`), the folder name is the variant display name, the first is primary. This is the
+  axis MMD lacks and VRM solves with wardrobe files. Decided: **variants live on the model record**
+  (`SpineModelRecord.variants[]`), the **profile picks `variant` + `skin`** — switching is a view reload, not
+  an import, mirroring `currentVariant`/`currentSkin` in the legacy store (`Model.vue:1002-1005`).
+- **Skeleton version decides the runtime**: three packages — `@esotericsoftware/spine-webgl` (4.2, default),
+  `…-4-0`/`…-4-1` alias-installed (`stage-ui-spine/package.json:37-39`). Detection ports verbatim
+  (`spine-version.ts`): 4.0+ binary header (8-byte hash then varint-length-prefixed `x.y.z`), ≤3.8 fallback
+  (varint hash string first), and a regex over the first 200 bytes; JSON reads `skeleton.spine`. Unknown →
+  legacy defaulted `'4.2'` (`Model.vue:304-310`) — the driver keeps that fallback and **records the detected
+  version on the model row** so the loader never re-sniffs. `loadSpineRuntime` also sets
+  `GLTexture.DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL = true` on every runtime (`spine-runtime.ts:32-34`).
+- **The Downloader bug is the central port** (NOTICE-cited `Model.vue:648-662` +
+  `spine-preview.ts:394-463`): Spine's `Downloader.rawDataUris` treats any value without a `.` as a base64
+  data URI (`atob`), but Electron blob URLs are `blob:null/<uuid>` — no dot → 400; and the atob round-trip
+  corrupts binary. The port keeps both halves: monkey-patch `downloadText`/`downloadBinary` to serve an
+  in-memory map keyed by **full path ∪ bare filename**, and register texture blob URLs in `rawDataUris` by
+  both keys. Second NOTICE: patch **before** `loadBinary/loadJson/loadTextureAtlas` is called — `SpineCanvas`
+  dispatches its XHRs synchronously inside its constructor. Third: JSZip may hand back a `Uint8Array` that is
+  a view into a larger buffer and `SkeletonBinary` does `new DataView(data.buffer)` ignoring `byteOffset` —
+  copy with `.slice(0)` (`spine-zip-loader.ts:363-366`).
+- **Atlas is rewritten twice**: page references collapse to bare filenames (`rewriteAtlasPageReferences:407`),
+  and when a texture page was resized after export, `size:`/`bounds:`/`offsets:` are rescaled by the measured
+  ratio (`patchAtlasText:1042-1118` — pure, port verbatim; page detection = non-indented, no `:`/`,` line).
+- **PMA is auto-detected** from the atlas header block only (`detectAtlasPma:205-220`, stops at the first
+  region name); `premultipliedAlpha` is **derived state, never a user setting** (the legacy store removed it as
+  configurable — `stores/spine.ts:126-130`). WebGL context: `{ alpha: true, premultipliedAlpha, preserveDrawingBuffer: true }`
+  (`Model.vue:630-634`).
+- Animations are the *whole* vocabulary (no morphs/slots): emotions map to animation names
+  (`constants/emotions.ts`: happy→`celebrate`, sad/angry/think/awkward/question/curious same, surprise→`surprise`,
+  neutral→`idle`) then resolve against the loaded skeleton with the legacy 4-stage fuzzy chain
+  (`animation-manager.ts:43-69`: exact → case-insensitive → name-contains-request → request-contains-name).
+  Idle pick: requested ∪ `*idle*` ∪ `*stand*` ∪ first (`animation-manager.ts:71-95`). Track layout: 0 idle
+  loop, 1 emotion one-shot (auto `setEmptyAnimation` on complete, `animation-manager.ts:104-120`), 5 gesture
+  (tactile — deferred), 4 talk (mouth open — needs the speech-frame bus, deferred). Idle **cycle**: list of
+  `spine:`-prefixed names, random-next excluding current, single entry loops (`Model.vue:811-843`).
+- Skins: `applySkin` fallback `Normal → default → skins[0]`, then `setSlotsToSetupPose` (`Model.vue:890-921`);
+  the fallback is **visual-only, never written back to the store** (NOTICE at :898) — the driver keeps the
+  same rule: `profile.skin` is authoritative, the view resolves.
+- Positioning (`Model.vue:727-802`): scene-type models carry `model0.json options.scale_factor` (>0) which
+  multiplies the user scale and switches to **bbox-centred layout** (`skeleton.x = -bbCenterX·s + offX`,
+  `skeleton.y = -h/2 + 0.05h - data.y·s + offY`, camera centred at 0,0); character models (factor 1) stay
+  root-relative (x/y offsets are raw skeleton units… actually canvas px). Offsets accept `"%"` strings of
+  canvas w/h. `model0.json` also carries `motions` (tap→file/sound) and `hit_areas` (spring/limits/follower/
+  audio) — the tactile engine (`gesture-interaction.ts`, 800 lines: pull spring-damper 1680/20, tap/pat/
+  tickle/smash state machine, smash audio sequences). **Decided: tactile/hit areas deferred with the whole
+  `interactionMode` vocabulary** (manifest `hitAreas: false`, no `VIEW`/`POINTER` cues), same ruling as VRM/
+  MMD; `model0.json` is still parsed (scale_factor is a *layout* fact the view honours; its motions/hit_areas
+  are retained for the record but not acted on).
+- Preview (`spine-preview.ts`, offscreen 512×768, **15 settle frames**, skin `Normal`→first, bounds priority
+  attachment-`getBounds` → skeletonData → bone-scan, fit padding 0.86, then `cropEmptyPixels` + repage to
+  portrait padding 0.88, webP 0.85, 30 s hard timeout). Port the framing maths as the pure module
+  `spine/pose-fit.ts` + the settle rule; reuse the live-canvas capture path MMD established.
+- Legacy settings keys (~15, `settings/spine/*`): `current-animation`, `active-animations`,
+  `available-animations`, `available-skins`, `current-skin`, `available-variants`, `current-variant`,
+  `animation-speed`, `hit-detection-mode`, `radial-hit-radius`, `position`, `scale` (+ view-control), the
+  BroadcastChannel `airi-stores-stage-ui-spine`, and the localforage `display-model-*` rows whose bytes are
+  the ZIP. Migrate: `position`/`scale`→profile offsets/scale, `current-variant`/`current-skin`→profile,
+  `current-animation.name`→profile idle, `animation-speed`→profile; everything else →
+  `unusedLegacyMembers` retained.
+- **Driver shape** (mirrors MMD exactly): `spine/{layout,version,atlas-patch,animations,model0,pose-fit}.ts`
+  pure (all six Node-tested, layout/version/atlas-patch are near-verbatim ports — they are the proven bytes);
+  `spine/view.ts` the only runtime-facing file (loads the per-version module lazily via `await import()` of
+  the three aliases; catalogues animations/skins/variants into the record on load). Contract layer:
+  storage/record caches `variants[] animations[] skins[] spineVersion`; settings global
+  `{maxFps, renderScale, idleEnabled, autoVariant? no}`; profile `{variant, skin, offsetX, offsetY, scale,
+  animationSpeed, idleAnimations[], expression}`; cues ACT/EXPRESSION/MOTION/PROFILE/RESET/CAPTURE (no GAZE,
+  no CAPTION); prompt: expressions = the 9 emotions *that resolve on this skeleton*, motions = animations
+  (idle-track names excluded? no — all), wardrobe = skins (real, unlike MMD materials); panels appearance
+  (placement+variant+skin+speed) / motion (animations: play one-shot = MOTION cue; no file import — Spine
+  embeds its animations, the panel sets the idle cycle) / render / prompt / capabilities; picker lists one
+  row per model with variant count; import = zip-only probe (pure listing + skeleton version read).
+- Ammo/pixi: **none** — `@esotericsoftware/spine-webgl` is its own renderer (no pixi despite the plan's
+  one-line "pixi 6" note — source-verified: `Model.vue` uses `spine.SpineCanvas` + `SceneRenderer`, zero pixi
+  imports in the package). Plan §6.1 corrected in the status paragraph.
+
+## Spine status
+- [x] legacy source mapped (this section)
+- [x] package config + manifest/protocol/session/manager
+- [x] storage/settings/profile
+- [x] spine/ pure modules (layout, version, atlas-patch→`spine/atlas.ts`, animations, model0, pose-fit) + tests
+- [x] import-probe, prompt, act, legacy, renderer/ (interface+create-renderer+cues), view glue
+      (`spine/runtime.ts` + `spine/view.ts` — the only files that touch spine-webgl; all three version aliases
+      imported statically so Vite can split them into chunks and the loader picks one at load time)
+- [x] mount/panels/picker/locales/index
+- [x] tests (fallback runner: 16 spine suites, 178 assertions; 47 suites / 512 across all three drivers),
+      app wiring (specifiers, loaders, locales, bundled record, vite exclude, dev route), guards (8 green,
+      three trips fixed by rewording comments — never allowlist additions), `assert-main-dom-free` green with
+      the Spine manager in the followed graph
+- [ ] install-gated: typecheck + vitest for `@proj-airi/model-driver-spine` and the app
+
+**Preview decision (this batch):** like MMD, the thumbnail renders from the **live** canvas on its first
+frame (512×768 fit, webP 0.8, once-per-model rule) instead of the legacy `spine-preview.ts` offscreen rig —
+the offscreen path needed its own Downloader patch, atlas rewrite and settle loop, and the live canvas
+already has all three once the model loaded. The legacy framing maths (`cropEmptyPixels` bounds priority,
+padding 0.86/0.88) is ported as the pure `spine/pose-fit.ts` and used by the live path; the 15-frame settle
+becomes "first drawn frame" because the driver captures after the same `AnimationState` warm-up tick.

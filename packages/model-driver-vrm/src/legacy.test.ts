@@ -106,7 +106,7 @@ describe('retaining a legacy VRM entry', () => {
 
   it('rejects a foreign schema version and a foreign driver id', async () => {
     const storage = memoryStorage()
-    const wrongSchema = await migrateVRMEntry(storage, handover({ schemaVersion: LEGACY_HANDOVER_SCHEMA_VERSION + 1 }))
+    const wrongSchema = await migrateVRMEntry(storage, handover({ schemaVersion: (LEGACY_HANDOVER_SCHEMA_VERSION + 1) as typeof LEGACY_HANDOVER_SCHEMA_VERSION }))
     expect(!wrongSchema.ok && wrongSchema.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
     const wrongDriver = await migrateVRMEntry(storage, handover({ driverId: 'ai.moeru.airi.live2d' }))
     expect(!wrongDriver.ok && wrongDriver.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
@@ -148,7 +148,7 @@ describe('the VRM driver\'s unused-member honesty', () => {
     const result = await migrateVRMEntry(storage, handover({ url: 'https://example.test/remote.vrm', files: [] }))
     expect(result.ok).toBe(true)
     if (result.ok)
-      expect(result.value.warnings.join(' ')).toContain('no bytes to import')
+      expect((result.value.warnings ?? []).join(' ')).toContain('no bytes to import')
   })
 })
 

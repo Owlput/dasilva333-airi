@@ -8,6 +8,7 @@
  * routes on nothing else.
  */
 import type { CueEnvelope, CueResult } from '@proj-airi/stage-renderer-sdk'
+
 import type { MMDRenderer } from './interface'
 
 import {
@@ -15,8 +16,9 @@ import {
   CueKind,
   CueRejection,
   CueSource,
-  ResetScope,
+  GazeMode,
   RendererMountReadinessState as Readiness,
+  ResetScope,
 } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
@@ -100,7 +102,7 @@ const statusOf = (results: Array<{ status: string }>) => results.map(result => r
 
 describe('readiness gating', () => {
   it('refuses every non-LOAD slot before a model exists and reports each to the observer', async () => {
-    const f = fixture({ state: () => ({ readiness: Readiness.NO_MODEL }) } as Partial<MMDRenderer> as MMDRenderer)
+    const f = fixture({ state: () => ({ readiness: Readiness.READY_FOR_MODEL }) } as Partial<MMDRenderer> as MMDRenderer)
     const answer = await send(f, [
       { kind: CueKind.EXPRESSION, key: 'smile' },
       { kind: CueKind.MOTION, key: 'wave' },
@@ -114,7 +116,7 @@ describe('readiness gating', () => {
   it('a LOAD in the same envelope unlocks the slots after it', async () => {
     let ready = false
     const f = fixture({
-      state: () => ({ readiness: ready ? Readiness.MODEL_LOADED : Readiness.NO_MODEL, modelId: 'model_1', profileId: 'profile_1' }),
+      state: () => ({ readiness: ready ? Readiness.MODEL_LOADED : Readiness.READY_FOR_MODEL, modelId: 'model_1', profileId: 'profile_1' }),
       async load() {
         ready = true
         return { ok: true, value: undefined }
@@ -145,7 +147,7 @@ describe('readiness gating', () => {
   })
 })
 
-describe('EXPRESSION', () => {
+describe('eXPRESSION', () => {
   it('applies with intensity and a default hold when the cue states none', async () => {
     const f = fixture()
     const answer = await send(f, [{ kind: CueKind.EXPRESSION, key: 'smile' }])
@@ -168,7 +170,7 @@ describe('EXPRESSION', () => {
   })
 })
 
-describe('MOTION', () => {
+describe('mOTION', () => {
   it('echoes the transaction nonce when a one-shot finished', async () => {
     const f = fixture()
     const answer = await send(f, [{ kind: CueKind.MOTION, key: 'wave' }])
@@ -191,7 +193,7 @@ describe('MOTION', () => {
   })
 })
 
-describe('ACT', () => {
+describe('aCT', () => {
   it('applies a combined face+motion token and echoes when the motion finished', async () => {
     const f = fixture()
     const answer = await send(f, [{ kind: CueKind.ACT, actToken: '<|ACT:emotion="happy" motion="wave" intensity=0.8 duration=3|>' }])
@@ -219,7 +221,7 @@ describe('ACT', () => {
   })
 })
 
-describe('PROFILE', () => {
+describe('pROFILE', () => {
   it('adopts for persistent envelopes and try-ons for transient ones', async () => {
     const f = fixture()
     await send(f, [{ kind: CueKind.PROFILE, profileId: 'profile_2' }], { persistent: true })
@@ -240,12 +242,12 @@ describe('PROFILE', () => {
   })
 })
 
-describe('GAZE and RESET', () => {
+describe('gAZE and RESET', () => {
   it('a mode the renderer declines is unsupported-cue', async () => {
     const f = fixture()
     const answer = await send(f, [{ kind: CueKind.GAZE, mode: 'poi' as never, point: { x: 0, y: 0 } }])
     expect(answer.ok && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNSUPPORTED_CUE)
-    const supported = await send(f, [{ kind: CueKind.GAZE, mode: 'target', point: { x: 0.2, y: 0.1 } }])
+    const supported = await send(f, [{ kind: CueKind.GAZE, mode: GazeMode.TARGET, point: { x: 0.2, y: 0.1 } }])
     expect(supported.ok && supported.value.results[0]?.status).toBe('resolved')
     expect(f.calls.gaze[1]?.point).toEqual({ x: 0.2, y: 0.1 })
   })
@@ -264,7 +266,7 @@ describe('GAZE and RESET', () => {
   })
 })
 
-describe('CAPTURE', () => {
+describe('cAPTURE', () => {
   it('returns the frame in the slot value', async () => {
     const f = fixture()
     const answer = await send(f, [{ kind: CueKind.CAPTURE }])

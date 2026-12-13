@@ -27,8 +27,8 @@ import type {
   Unsubscribe,
 } from '@proj-airi/stage-renderer-sdk'
 
-import type { MMDCatalogue, MMDLoadOutcome, MMDProfileOutcome, MMDRenderer, MMDRendererState } from './interface'
 import type { MMDProfileBody } from '../profile'
+import type { MMDCatalogue, MMDLoadOutcome, MMDProfileOutcome, MMDRenderer, MMDRendererState } from './interface'
 
 import {
   GazeMode as Gaze,
@@ -39,6 +39,7 @@ import {
   ResetScope as Scope,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { MMDView } from '../mmd/view'
 import { normalizeProfileBody } from '../profile'
 import { readViewSettings, watchViewSettings } from '../settings'
 import {
@@ -53,7 +54,6 @@ import {
   writeModelCatalogue,
   writeModelPreview,
 } from '../storage'
-import { MMDView } from '../mmd/view'
 
 export interface MMDRendererOptions {
   /** The window's container for this driver. A direct caller has the same one a mount does. */
@@ -414,7 +414,16 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
     setPointerAt,
     addMotion: (name, bytes) => view.addMotion(name, bytes),
     removeMotion: name => view.removeMotion(name),
-    catalogue: () => ({ ...describeCatalogue(), motions: view.motionNames().map(name => ({ name, ...(view.motionDurationMs(name) !== undefined ? { durationMs: view.motionDurationMs(name) } : {})) }) }),
+    catalogue: () => ({
+      ...describeCatalogue(),
+      // NOTICE: the duration read is hoisted, not repeated inside a conditional spread — the second
+      // `motionDurationMs()` call re-parses nothing but defeated the bracket balance when this line was one
+      // expression, and the union it returns types cleanly as `durationMs?: number` absent-vs-present.
+      motions: view.motionNames().map((name) => {
+        const durationMs = view.motionDurationMs(name)
+        return durationMs === undefined ? { name } : { name, durationMs }
+      }),
+    }),
     materials: () => view.listMaterials(),
     dispose,
     onChange: (handler) => {

@@ -46,11 +46,11 @@ import {
 
 import { importVRMFile, probeVRMFile } from './import-probe'
 import { migrateVRMEntry, removeRetainedLegacyEntry, restoreVRMLegacyPayload } from './legacy'
-import { VRM_DRIVER_ID, VRM_MANIFEST } from './manifest'
+import { VRM_CAPABILITIES, VRM_DRIVER_ID, VRM_MANIFEST } from './manifest'
 import {
   publishAllVRMPrompts,
-  publishVRMPrompt,
   publishPromptsForCommittedModels,
+  publishVRMPrompt,
   recordPromptResolution,
   removeStoredPrompt,
 } from './prompt'
@@ -493,7 +493,7 @@ function createRuntime(): ModelDriverRuntime {
       // dropped, so record the winner in our own history rather than keep publishing a version the host has
       // already discarded (D26).
       detachPromptResolution?.()
-      detachPromptResolution = services.prompt.onResolution(publication => void recordPromptResolution(services.storage, publication))
+      detachPromptResolution = services.prompt.onResolution(publication => recordPromptResolution(services.storage, publication).then(() => ok(undefined)))
 
       // D-10: a prompt-capable driver must have published for every model and profile this window can mount.
       // Activation is exactly that moment, and it republishes the stored pair rather than re-authoring it.
@@ -507,8 +507,11 @@ function createRuntime(): ModelDriverRuntime {
       detachPromptResolution?.()
       detachPromptResolution = undefined
       vrmSession.detach()
-      return { ok: true, value: undefined }
     },
+
+    // The static record is the honest runtime answer here: every VRM capability this driver declares works
+    // with the resources the window already holds (no GPU-tier gating like main's WebGL probe).
+    rendererCapabilities: () => ok(VRM_CAPABILITIES),
 
     async purge() {
       // `purgeAll` wipes the namespace the host gave this driver and nothing else, so the legacy data the

@@ -1,0 +1,48 @@
+import * as spine42 from '@esotericsoftware/spine-webgl'
+/**
+ * The three spine-webgl runtimes, selected per skeleton.
+ *
+ * Same static-import map the legacy loader used (`utils/spine-runtime.ts`): the three alias packages
+ * (`@esotericsoftware/spine-webgl`, `-4-0`, `-4-1`) are all bundled — a Spine 4.0 skeleton CANNOT be parsed
+ * by a 4.2 runtime, so there is no lazy-loading the right one after the fact; the version is only known once
+ * the bytes are in hand. Types are taken from the 4.2 namespace and the older two are cast to it: their
+ * public shapes differ in members that arrived later (`Physics`), and every such member is presence-checked
+ * at the call site, never assumed.
+ *
+ * **Browser-only module** — it opens WebGL the moment the runtime initializes textures. Nothing DOM-free
+ * may import it; only `spine/view.ts` does.
+ */
+import * as spine40 from '@esotericsoftware/spine-webgl-4-0'
+import * as spine41 from '@esotericsoftware/spine-webgl-4-1'
+
+import { SUPPORTED_SPINE_VERSIONS } from './version'
+
+/** The 4.2 namespace is the declared shape; the older runtimes are cast to it (see header). */
+export type SpineRuntime = typeof spine42
+
+const RUNTIMES: Record<string, SpineRuntime> = {
+  '4.0': spine40 as unknown as SpineRuntime,
+  '4.1': spine41 as unknown as SpineRuntime,
+  '4.2': spine42,
+}
+
+export const SPINE_RUNTIME_VERSIONS = SUPPORTED_SPINE_VERSIONS
+
+/** A detected `major.minor` this driver can render at all. */
+export function isRenderableSpineVersion(version: string): boolean {
+  return Object.prototype.hasOwnProperty.call(RUNTIMES, version)
+}
+
+/**
+ * Pick the runtime for a version, defaulting the way the legacy mount did (undetectable → 4.2).
+ *
+ * NOTICE: the flag set here is the legacy rule verbatim (`spine-runtime.ts:32-34`): Spine's GLTexture
+ * pre-multiplies on unpack unless told not to; the atlas was packed straight-alpha whenever `pma:false`, and
+ * double-premultiplication visibly darkens every edge. Removal condition: the runtime stops guessing.
+ */
+export function loadSpineRuntime(version: string): SpineRuntime {
+  const runtime = RUNTIMES[version] ?? spine42
+  const glTexture = runtime.GLTexture as unknown as { DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL?: boolean }
+  glTexture.DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL = true
+  return runtime
+}

@@ -58,8 +58,8 @@ function fakeStorage(): FakeStorage {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)
@@ -109,7 +109,7 @@ describe('vrm storage', () => {
     const fallback = await readModelBytes(storage, 'model_1')
     expect([...(fallback ?? [])]).toEqual([0, 127, 255])
 
-    expect([...base64ToBytes(bytesToBase64(new Uint8Array([9, 8, 7])))]) .toEqual([9, 8, 7])
+    expect([...base64ToBytes(bytesToBase64(new Uint8Array([9, 8, 7])))]).toEqual([9, 8, 7])
   })
 
   it('attaches a preview to an existing record and answers false for a missing one (D-8)', async () => {

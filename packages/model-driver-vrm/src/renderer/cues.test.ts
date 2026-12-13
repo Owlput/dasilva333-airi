@@ -130,7 +130,7 @@ describe('applyCueEnvelope: readiness gate', () => {
     const rejections: Array<{ reason: CueRejection }> = []
     const answer = await applyCueEnvelope(renderer, envelope([
       { kind: CueKind.EXPRESSION, key: 'happy' },
-      { kind: CueKind.CAPTION, text: 'hi' },
+      { kind: CueKind.CAPTION, text: 'hi', utteranceId: 'utterance_1' },
       { kind: CueKind.GAZE, mode: GazeMode.POINTER },
     ]), { mountId: 'm1', onCueRejected: payload => rejections.push(payload) })
 
@@ -152,7 +152,7 @@ describe('applyCueEnvelope: readiness gate', () => {
     const renderer = fakeRenderer({ readiness: RendererMountReadinessState.MOUNTING })
     const answer = await applyCueEnvelope(renderer, envelope([
       { kind: CueKind.LOAD, modelId: 'model_1', profileId: 'p1' },
-      { kind: CueKind.CAPTION, text: 'now I can speak' },
+      { kind: CueKind.CAPTION, text: 'now I can speak', utteranceId: 'utterance_1' },
     ]), { mountId: 'm1' })
 
     expect(answer.ok).toBe(true)
@@ -174,7 +174,7 @@ describe('applyCueEnvelope: load failures', () => {
       const renderer = fakeRenderer({ loadOutcome: { ok: false, refusal: { code, message: 'because' } } })
       const answer = await applyCueEnvelope(renderer, envelope([
         { kind: CueKind.LOAD, modelId: 'model_x' },
-        { kind: CueKind.CAPTION, text: 'never runs' },
+        { kind: CueKind.CAPTION, text: 'never runs', utteranceId: 'utterance_1' },
       ]), { mountId: 'm1' })
       expect(!answer.ok && answer.error.code).toBe(expected)
       expect(renderer.calls.caption).toHaveLength(0)
@@ -375,7 +375,7 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
 
   it('names the mount and the nonce in the ack', async () => {
     const renderer = fakeRenderer()
-    const cue = envelope([{ kind: CueKind.CAPTION, text: 'hi' }])
+    const cue = envelope([{ kind: CueKind.CAPTION, text: 'hi', utteranceId: 'utterance_1' }])
     const answer = await applyCueEnvelope(renderer, cue, { mountId: 'mount-77' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)

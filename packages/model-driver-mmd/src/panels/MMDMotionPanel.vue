@@ -21,7 +21,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, GhostButton, Section } from '@proj-airi/ui'
+import { Button, Callout, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -217,9 +217,9 @@ watch(() => [props.modelId, props.profileId], () => void load())
                 <Button size="sm" variant="ghost" @click="play(motion.name)">
                   {{ t('model-drivers.mmd.motion.play') }}
                 </Button>
-                <GhostButton size="sm" :disabled="busy" @click="remove(motion)">
+                <Button size="sm" variant="ghost" :disabled="busy" @click="remove(motion)">
                   {{ t('model-drivers.mmd.motion.remove') }}
-                </GhostButton>
+                </Button>
               </div>
             </div>
           </div>

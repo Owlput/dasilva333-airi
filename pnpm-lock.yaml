@@ -1104,6 +1104,15 @@ importers:
       '@proj-airi/model-driver-magic-live2d':
         specifier: workspace:^
         version: link:../../packages/model-driver-magic-live2d
+      '@proj-airi/model-driver-mmd':
+        specifier: workspace:^
+        version: link:../../packages/model-driver-mmd
+      '@proj-airi/model-driver-spine':
+        specifier: workspace:^
+        version: link:../../packages/model-driver-spine
+      '@proj-airi/model-driver-vrm':
+        specifier: workspace:^
+        version: link:../../packages/model-driver-vrm
       '@proj-airi/motion-driver-magic':
         specifier: workspace:^
         version: link:../../packages/motion-driver-magic
@@ -2450,6 +2459,114 @@ importers:
         specifier: 'catalog:'
         version: 4.21.0
 
+  packages/model-driver-mmd:
+    dependencies:
+      '@proj-airi/stage-renderer-sdk':
+        specifier: workspace:^
+        version: link:../stage-renderer-sdk
+      '@proj-airi/ui':
+        specifier: workspace:^
+        version: link:../ui
+      ammojs-typed:
+        specifier: 'catalog:'
+        version: 1.0.6
+      jszip:
+        specifier: 'catalog:'
+        version: 3.10.1
+      three:
+        specifier: 'catalog:'
+        version: 0.183.1
+      three-stdlib:
+        specifier: 'catalog:'
+        version: 2.36.1(three@0.183.1)
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.29(typescript@5.9.3)
+      vue-i18n:
+        specifier: 'catalog:'
+        version: 11.2.8(vue@3.5.29(typescript@5.9.3))
+    devDependencies:
+      '@types/three':
+        specifier: 'catalog:'
+        version: 0.183.1
+      vitest:
+        specifier: catalog:vitest
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@24.10.14)(@vitest/browser-playwright@4.0.18)(jiti@2.6.1)(jsdom@30.0.1(@noble/hashes@2.0.1)(canvas@3.2.1))(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+      vue-tsc:
+        specifier: ^3.1.8
+        version: 3.2.8(typescript@5.9.3)
+
+  packages/model-driver-spine:
+    dependencies:
+      '@esotericsoftware/spine-webgl':
+        specifier: ^4.2.0
+        version: 4.2.114
+      '@esotericsoftware/spine-webgl-4-0':
+        specifier: npm:@esotericsoftware/spine-webgl@~4.0.31
+        version: '@esotericsoftware/spine-webgl@4.0.31'
+      '@esotericsoftware/spine-webgl-4-1':
+        specifier: npm:@esotericsoftware/spine-webgl@~4.1.56
+        version: '@esotericsoftware/spine-webgl@4.1.56'
+      '@proj-airi/stage-renderer-sdk':
+        specifier: workspace:^
+        version: link:../stage-renderer-sdk
+      '@proj-airi/ui':
+        specifier: workspace:^
+        version: link:../ui
+      jszip:
+        specifier: 'catalog:'
+        version: 3.10.1
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.29(typescript@5.9.3)
+      vue-i18n:
+        specifier: 'catalog:'
+        version: 11.2.8(vue@3.5.29(typescript@5.9.3))
+    devDependencies:
+      vitest:
+        specifier: catalog:vitest
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@24.10.14)(@vitest/browser-playwright@4.0.18)(jiti@2.6.1)(jsdom@30.0.1(@noble/hashes@2.0.1)(canvas@3.2.1))(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+      vue-tsc:
+        specifier: ^3.1.8
+        version: 3.2.8(typescript@5.9.3)
+
+  packages/model-driver-vrm:
+    dependencies:
+      '@pixiv/three-vrm':
+        specifier: ^3.5.1
+        version: 3.5.1(three@0.183.1)
+      '@pixiv/three-vrm-animation':
+        specifier: ^3.5.1
+        version: 3.5.1(three@0.183.1)
+      '@pixiv/three-vrm-core':
+        specifier: ^3.5.1
+        version: 3.5.1(three@0.183.1)
+      '@proj-airi/stage-renderer-sdk':
+        specifier: workspace:^
+        version: link:../stage-renderer-sdk
+      '@proj-airi/ui':
+        specifier: workspace:^
+        version: link:../ui
+      three:
+        specifier: 'catalog:'
+        version: 0.183.1
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.29(typescript@5.9.3)
+      vue-i18n:
+        specifier: 'catalog:'
+        version: 11.2.8(vue@3.5.29(typescript@5.9.3))
+    devDependencies:
+      '@types/three':
+        specifier: 'catalog:'
+        version: 0.183.1
+      vitest:
+        specifier: catalog:vitest
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@24.10.14)(@vitest/browser-playwright@4.0.18)(jiti@2.6.1)(jsdom@30.0.1(@noble/hashes@2.0.1)(canvas@3.2.1))(less@4.5.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
+      vue-tsc:
+        specifier: ^3.1.8
+        version: 3.2.8(typescript@5.9.3)
+
   packages/motion-driver-magic:
     dependencies:
       es-toolkit:
@@ -3104,8 +3221,8 @@ importers:
         specifier: ^3.23.0
         version: 3.23.0
       three:
-        specifier: ^0.174.0
-        version: 0.174.0
+        specifier: 'catalog:'
+        version: 0.183.1
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -15170,9 +15287,6 @@ packages:
     resolution: {integrity: sha512-XyGQrFmNQ5O/IoKm556ftwKsBg11TIb301MB5dWNicziQBEs2g3gtOYIf7pFiLa0zI2gUwhtCjv9fmjnxKZ1Cg==}
     peerDependencies:
       three: '>=0.128.0'
-
-  three@0.174.0:
-    resolution: {integrity: sha512-p+WG3W6Ov74alh3geCMkGK9NWuT62ee21cV3jEnun201zodVF4tCE5aZa2U122/mkLRmhJJUQmLLW1BH00uQJQ==}
 
   three@0.183.1:
     resolution: {integrity: sha512-Psv6bbd3d/M/01MT2zZ+VmD0Vj2dbWTNhfe4CuSg7w5TuW96M3NOyCVuh9SZQ05CpGmD7NEcJhZw4GVjhCYxfQ==}
@@ -28807,8 +28921,6 @@ snapshots:
       fflate: 0.6.10
       potpack: 1.0.2
       three: 0.184.0
-
-  three@0.174.0: {}
 
   three@0.183.1: {}
 

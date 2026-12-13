@@ -48,8 +48,9 @@ function fakeStore(): FakeStore {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      // Live edits ride `sharedValue` in these suites; the storage-event channel is never what they assert.
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)
@@ -75,10 +76,11 @@ function fakeStore(): FakeStore {
         for (const handler of [...watched])
           handler(undefined)
       },
-      watch(_key: string, handler: (value: unknown) => void) {
-        watched.push(handler)
+      watch<T>(_key: string, handler: (value: T | undefined) => void) {
+        const wrapped = (value: unknown) => handler(value as T | undefined)
+        watched.push(wrapped)
         return () => {
-          const index = watched.indexOf(handler)
+          const index = watched.indexOf(wrapped)
           if (index >= 0)
             watched.splice(index, 1)
         }

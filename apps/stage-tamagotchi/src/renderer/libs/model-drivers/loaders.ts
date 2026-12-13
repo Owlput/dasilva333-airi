@@ -37,6 +37,11 @@ import {
   MMD_PANELS_SPECIFIER,
   MMD_PICKER_SPECIFIER,
   MMD_PROVIDER_SPECIFIER,
+  SPINE_IMPORT_SPECIFIER,
+  SPINE_MOUNT_SPECIFIER,
+  SPINE_PANELS_SPECIFIER,
+  SPINE_PICKER_SPECIFIER,
+  SPINE_PROVIDER_SPECIFIER,
   STUB_MOUNT_SPECIFIER,
   STUB_PANEL_SPECIFIER,
   STUB_PICKER_SPECIFIER,
@@ -92,6 +97,14 @@ export function firstPartyDriverLoaders(options: { includeStub: boolean }): Driv
   register(EntryKind.PANELS, MMD_PANELS_SPECIFIER, () => import('@proj-airi/model-driver-mmd/panels'))
   register(EntryKind.PICKER, MMD_PICKER_SPECIFIER, () => import('@proj-airi/model-driver-mmd/picker'))
   register(EntryKind.IMPORT, MMD_IMPORT_SPECIFIER, () => import('@proj-airi/model-driver-mmd/import'))
+
+  // The Spine driver, same shape (all three spine-webgl runtimes ride the lazy mount chunk — an archive's
+  // version is only known once its bytes are in hand, so no earlier load could pick the right one anyway).
+  register(EntryKind.PROVIDER, SPINE_PROVIDER_SPECIFIER, () => import('@proj-airi/model-driver-spine/provider'))
+  register(EntryKind.MOUNT, SPINE_MOUNT_SPECIFIER, () => import('@proj-airi/model-driver-spine/mount'))
+  register(EntryKind.PANELS, SPINE_PANELS_SPECIFIER, () => import('@proj-airi/model-driver-spine/panels'))
+  register(EntryKind.PICKER, SPINE_PICKER_SPECIFIER, () => import('@proj-airi/model-driver-spine/picker'))
+  register(EntryKind.IMPORT, SPINE_IMPORT_SPECIFIER, () => import('@proj-airi/model-driver-spine/import'))
 
   if (options.includeStub) {
     register(EntryKind.PROVIDER, STUB_PROVIDER_SPECIFIER, () => import('./stub-entry'))

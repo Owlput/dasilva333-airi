@@ -97,7 +97,7 @@ function materialOpacity(name: string): number {
 }
 
 function setMaterialOpacity(name: string, percentValue: number): void {
-  const next = { ...(body.value.materialOpacity ?? {}) }
+  const next = { ...body.value.materialOpacity }
   const opacity = Math.min(1, Math.max(0, percentValue / 100))
   if (opacity >= 1)
     delete next[name]
@@ -113,7 +113,7 @@ function slotOverride(slot: string): string | number {
 
 function setSlotOverride(slot: string, value: string | number): void {
   const name = String(value)
-  const next = { ...(body.value.morphOverrides ?? {}) }
+  const next = { ...body.value.morphOverrides }
   if (name === '')
     delete next[slot]
   else
@@ -124,7 +124,7 @@ function setSlotOverride(slot: string, value: string | number): void {
 const slotOverrideOptions = computed(() => [
   { label: t('model-drivers.mmd.appearance.override-auto'), value: '' },
   ...rawMorphs.value.map(name => ({ label: name, value: name })),
-]))
+])
 
 let unwatchLive: Unsubscribe | undefined
 
@@ -352,7 +352,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
               :model-value="slotOverride(slot)"
               :options="slotOverrideOptions"
               :disabled="!canEdit"
-              @update:model-value="(value: string | number) => setSlotOverride(slot, value)"
+              @update:model-value="(value: string | number | undefined) => setSlotOverride(slot, value ?? '')"
             />
           </div>
         </template>

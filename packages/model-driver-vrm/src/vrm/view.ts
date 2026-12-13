@@ -19,7 +19,9 @@
  */
 import type { VRM, VRMExpressionManager } from '@pixiv/three-vrm'
 import type { VRMAnimation } from '@pixiv/three-vrm-animation'
-import type { AnimationAction, AnimationClip, GLTF, Mesh, Object3D } from 'three'
+import type { AnimationAction, AnimationClip, Mesh, Object3D } from 'three'
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+
 import type { VRMProfileBody } from '../profile'
 import type { VRMViewSettings } from '../settings'
 
@@ -32,6 +34,8 @@ import {
   Clock,
   DirectionalLight,
   Group,
+  LoopOnce,
+  LoopRepeat,
   Object3D as Object3DCls,
   PerspectiveCamera,
   Quaternion,
@@ -110,7 +114,6 @@ export class VRMView {
   private pointerObject: Object3D | undefined
   private cameraObject: Object3D | undefined
   private forwardObject: Object3D | undefined
-  private lookAtProxy: Object3D | undefined
 
   settings: VRMViewSettings = { maxFps: 0, autoBlink: true, mouseTracking: true }
 
@@ -134,10 +137,10 @@ export class VRMView {
 
     this.camera = new PerspectiveCamera(CAMERA_FOV, 1, CAMERA_NEAR, CAMERA_FAR)
     this.sceneLights = new Group()
-    this.sceneLights.add(new AmbientLight(0xffffff, 1.4))
-    const key = new DirectionalLight(0xffffff, 1.8)
+    this.sceneLights.add(new AmbientLight(0xFFFFFF, 1.4))
+    const key = new DirectionalLight(0xFFFFFF, 1.8)
     key.position.set(0.6, 1.4, 0.9)
-    const fill = new DirectionalLight(0xffffff, 0.7)
+    const fill = new DirectionalLight(0xFFFFFF, 0.7)
     fill.position.set(-0.9, 0.6, -0.5)
     this.sceneLights.add(key, fill)
 
@@ -184,8 +187,9 @@ export class VRMView {
       if (vrm.lookAt) {
         const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt)
         proxy.name = 'lookAtQuaternionProxy'
+        // The proxy lives in the scene graph alone: `vrm.update` reaches it through `lookAt`'s own reference,
+        // so no field on the view needs to retain it (and retaining it would just shadow dispose's clear).
         vrm.scene.add(proxy)
-        this.lookAtProxy = proxy
       }
 
       const group = new Group()
@@ -250,7 +254,6 @@ export class VRMView {
       this.modelGroup = undefined
     }
     this.vrm = undefined
-    this.lookAtProxy = undefined
     this.metrics = undefined
     this.clips = new Map()
     this.activeAction = undefined
@@ -278,7 +281,7 @@ export class VRMView {
 
     // Replacing the face: any other held expression is zeroed now rather than faded, because two held
     // emotions layered on one face is not a transition, it is a bug.
-    for (const [held, emote] of [...this.emotes]) {
+    for (const held of [...this.emotes.keys()]) {
       if (held === name)
         continue
       const resolved = resolveExpressionName(manager, held)
@@ -346,9 +349,9 @@ export class VRMView {
 
     const action = this.mixer.clipAction(clip)
     action.reset()
-    // THREE.LoopRepeat === 2, THREE.LoopOnce === 2131; referenced numerically to avoid importing constants
-    // that @types/three declares as values from a deeper module path than this package's resolution allows.
-    action.setLoop(repeat ? 2 : 2131, 1)
+    // The loop modes are three's exported constants, not the legacy numeric guesses: `2` collides with
+    // nothing in `AnimationActionLoopStyles`, and `2131` predates the r140 renumbering.
+    action.setLoop(repeat ? LoopRepeat : LoopOnce, 1)
     action.clampWhenFinished = !repeat
     if (this.activeAction && this.activeAction !== action)
       action.crossFadeFrom(this.activeAction, 0.25, false)
@@ -398,12 +401,12 @@ export class VRMView {
             node.visible = true
         }
       }
-      for (const [name, visible] of Object.entries(body.meshVisibility)) {
+      for (const [name, visible] of Object.entries(next)) {
         const node = findNamedNode(this.vrm.scene, name)
         if (node)
           node.visible = visible
       }
-      this.appliedMeshes = new Set(Object.keys(body.meshVisibility))
+      this.appliedMeshes = new Set(Object.keys(next))
     }
     if (this.vrm && this.metrics)
       this.frameCamera()
@@ -700,7 +703,7 @@ export class VRMView {
       this.blinkPhase = 0.0001
   }
 
-  private updateGaze(vrm: VRM, delta: number): void {
+  private updateGaze(vrm: VRM, _delta: number): void {
     if (!vrm.lookAt || !this.metrics)
       return
     const mode = this.effectiveGaze()

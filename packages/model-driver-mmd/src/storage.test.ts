@@ -60,8 +60,8 @@ function fakeStorage(): FakeStorage {
     async keys() {
       return [...rows.keys()]
     },
-    async has(key: string) {
-      return rows.has(key)
+    watch<T>(_key: string, _handler: (value: T | undefined) => void) {
+      return () => {}
     },
     async remove(key: string) {
       rows.delete(key)
@@ -113,8 +113,8 @@ describe('mmd storage', () => {
 
   it('round-trips bytes and falls back to a base64 string row (P3-D32)', async () => {
     const storage = fakeStorage()
-    await writeModelBytes(storage, 'model_1', new Uint8Array([0x50, 0x4b, 0x03, 0x04]))
-    expect([...(await readModelBytes(storage, 'model_1')) ?? []]).toEqual([0x50, 0x4b, 0x03, 0x04])
+    await writeModelBytes(storage, 'model_1', new Uint8Array([0x50, 0x4B, 0x03, 0x04]))
+    expect([...(await readModelBytes(storage, 'model_1')) ?? []]).toEqual([0x50, 0x4B, 0x03, 0x04])
     // A backup restored `model.{id}.bytes` as text; the read must still answer bytes.
     const restored = fakeStorage()
     await restored.set(modelBytesKey('model_1'), bytesToBase64(new Uint8Array([4, 5, 6])))

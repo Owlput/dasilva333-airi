@@ -15,7 +15,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 import type { VRMProfileBody } from '../profile'
 import type { StoredVRM } from '../storage'
 
-import { Button, Callout, FieldCheckbox, FieldInput, FieldRange, Section, Select } from '@proj-airi/ui'
+import { Button, Callout, FieldCheckbox, FieldRange, Section, Select } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -85,7 +85,7 @@ function meshVisible(name: string): boolean {
 }
 
 function setMeshVisible(name: string, visible: boolean): void {
-  const next = { ...(body.value.meshVisibility ?? {}) }
+  const next = { ...body.value.meshVisibility }
   // Storing the default (visible) as an explicit `true` would grow the record for no information; the view
   // restores any name the body drops, so deleting the key is the honest "default" write.
   if (visible)

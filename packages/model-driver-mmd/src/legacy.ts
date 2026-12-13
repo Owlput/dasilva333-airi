@@ -1,3 +1,19 @@
+import type {
+  ContractResult,
+  HostStorageInterface,
+  LegacyHandoverAsset,
+  LegacyHandoverFile,
+  LegacyHandoverMeta,
+  LegacyHandoverPlacement,
+  LegacyHandoverSettings,
+  LegacyRestorePayload,
+  ModelDriverLegacyHandoverEntry,
+  ModelDriverLegacyHandoverReport,
+  ModelId,
+} from '@proj-airi/stage-renderer-sdk'
+
+import type { MMDArchiveInspection } from './import-probe'
+
 /**
  * The legacy entry the MMD driver retains for one migrated model, and the payload a revert reads back
  * (§6.5 step 3, D-16, D-9).
@@ -20,22 +36,6 @@
  * legacy appearance this driver retains but does not convert.
  */
 import JSZip from 'jszip'
-
-import type {
-  ContractResult,
-  HostStorageInterface,
-  LegacyHandoverAsset,
-  LegacyHandoverFile,
-  LegacyHandoverMeta,
-  LegacyHandoverPlacement,
-  LegacyHandoverSettings,
-  LegacyRestorePayload,
-  ModelDriverLegacyHandoverEntry,
-  ModelDriverLegacyHandoverReport,
-  ModelId,
-} from '@proj-airi/stage-renderer-sdk'
-
-import type { MMDArchiveInspection } from './import-probe'
 
 import { ContractFailureCode, LEGACY_HANDOVER_SCHEMA_VERSION } from '@proj-airi/stage-renderer-sdk'
 
@@ -335,7 +335,11 @@ export async function inspectArchiveBytes(bytes: Uint8Array, archiveName: string
   try {
     const zip = await JSZip.loadAsync(bytes)
     const paths = Object.keys(zip.files).filter(path => !zip.files[path].dir)
-    const sizes = new Map(paths.map(path => [path, zip.files[path]._data?.uncompressedSize ?? 0]))
+    // `_data` is jszip's undocumented record; the public type omits sizes (see the probe's same NOTICE).
+    const sizes = new Map(paths.map((path) => {
+      const raw = zip.files[path] as { _data?: { uncompressedSize?: number } }
+      return [path, raw._data?.uncompressedSize ?? 0]
+    }))
     return inspectArchiveEntries(paths, sizes, archiveName)
   }
   catch (error) {
