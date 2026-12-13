@@ -13,7 +13,7 @@ import type { PluginRelayEntry } from '../../../../shared/eventa'
 import { Buffer } from 'node:buffer'
 import { dirname, isAbsolute } from 'node:path'
 
-import { resolveEntrypointPath } from '@proj-airi/plugin-sdk/plugin-host/node'
+import { resolveEntrypointPath } from '@proj-airi/plugin-sdk/plugin-host'
 
 /**
  * §5.5: the constant host keeps the record token in the PATH, where case and

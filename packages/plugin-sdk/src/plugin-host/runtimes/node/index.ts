@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url'
 
 import { PLUGIN_MANIFEST_FILENAME } from '@proj-airi/plugin-protocol/types'
 
+import { resolveEntrypointPath } from '../../core'
+
 /**
  * §5.3 / §8.1 — native-side sources and stores. This is the RUNTIME layer
  * (§5.5): the only files allowed to touch `node:` APIs. A source discovers
@@ -131,20 +133,7 @@ export function createByteHandle(manifestPath: string, manifest: unknown, runtim
   }
 }
 
-/** §4.1 entrypoint selection: per-runtime map, `default` fallback. */
-export function resolveEntrypointPath(manifest: unknown, runtime: PluginRuntime): string | null {
-  const entrypoints = (manifest as { entrypoints?: Record<string, unknown> } | null)?.entrypoints
-  if (typeof entrypoints !== 'object' || entrypoints === null) {
-    return null
-  }
-  for (const key of [runtime, 'default'] as const) {
-    const candidate = entrypoints[key]
-    if (typeof candidate === 'string' && candidate.length > 0) {
-      return candidate
-    }
-  }
-  return null
-}
+/** §4.1 entrypoint selection lives with the grammar (`../../core`), not with byte mechanics. */
 
 /** §7.1 — persisted-enablement store (alongside application configs). */
 export function createFilePolicyStore(path: string): PolicyStore {

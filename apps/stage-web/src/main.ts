@@ -25,6 +25,7 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
+import { startServedPluginHost } from './libs/plugin-host'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
@@ -50,6 +51,12 @@ registerProviderCatalogueLoaders(
   import.meta.glob('../../../plugins/provider-*/src/plugin.ts'),
   inferenceHost,
 )
+
+// Served disk plugins (handover plan §9 P5): apps/server's `/api/plugins` tree,
+// hosted through the same providers hook as the bundled packages above. Never
+// blocks boot — an absent server is an empty tree (§7.2), not an error.
+void startServedPluginHost(inferenceHost)
+  .catch((error: unknown) => console.warn('[plugins] served lane unavailable', { error: String(error) }))
 
 // Install transparent Web CORS reverse-proxy interceptor for web clients
 setupWebCorsProxy()

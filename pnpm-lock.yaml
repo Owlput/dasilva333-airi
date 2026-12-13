@@ -1594,6 +1594,9 @@ importers:
       '@proj-airi/pipelines-audio':
         specifier: workspace:^
         version: link:../../packages/pipelines-audio
+      '@proj-airi/plugin-sdk':
+        specifier: workspace:^
+        version: link:../../packages/plugin-sdk
       '@proj-airi/provider-local':
         specifier: workspace:^
         version: link:../../plugins/provider-local

@@ -18,12 +18,12 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { createProviderPluginRegistry, resetProviderPluginServices } from '@proj-airi/inference-sdk/provider-plugin'
+import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 import { createDirectorySource } from '@proj-airi/plugin-sdk/plugin-host/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { decodeServeToken, serveTokenFor, toRelayEntries } from '../../../main/services/airi/plugins/relay'
-import { createProvidersSdkHook } from './providers'
 import { createRelaySource, refreshRelay } from './relay'
 
 const FILENAME = 'airi_plugin_manifest.json'

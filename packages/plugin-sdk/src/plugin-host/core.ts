@@ -1,4 +1,4 @@
-import type { ManifestV1 } from '@proj-airi/plugin-protocol/types'
+import type { ManifestV1, PluginRuntime } from '@proj-airi/plugin-protocol/types'
 
 import type { Logger, PluginCategory, RegistryRecord, RegistryStateType } from './registry'
 
@@ -561,6 +561,25 @@ export function validateManifestGrammar(data: unknown): GrammarValidation {
     reasons.unshift(`apiVersion must be "${PLUGIN_API_VERSION}"`)
   }
   return { status: 'invalid', reasons }
+}
+
+/**
+ * §4.1 entrypoint selection: per-runtime map, `default` fallback. Pure manifest
+ * arithmetic — it lives with the grammar, not with any runtime's byte mechanics
+ * (the served web lane resolves the same field, §5.3/§5.5 rule 5).
+ */
+export function resolveEntrypointPath(manifest: unknown, runtime: PluginRuntime): string | null {
+  const entrypoints = (manifest as { entrypoints?: Record<string, unknown> } | null)?.entrypoints
+  if (typeof entrypoints !== 'object' || entrypoints === null) {
+    return null
+  }
+  for (const key of [runtime, 'default'] as const) {
+    const candidate = entrypoints[key]
+    if (typeof candidate === 'string' && candidate.length > 0) {
+      return candidate
+    }
+  }
+  return null
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

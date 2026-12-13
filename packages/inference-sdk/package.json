@@ -38,6 +38,7 @@
     "./provider-host": "./src/provider-host.ts",
     "./provider-plugin": "./src/provider-plugin.ts",
     "./provider-plugin-bridge": "./src/provider-plugin-bridge.ts",
+    "./provider-sdk-hook": "./src/provider-sdk-hook.ts",
     "./provider-services": "./src/provider-services.ts",
     "./providers/vad": "./src/providers/vad.ts",
     "./providers/web-llm": "./src/providers/web-llm.ts",

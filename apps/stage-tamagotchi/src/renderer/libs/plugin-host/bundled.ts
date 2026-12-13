@@ -32,3 +32,14 @@ export function createBundledSource(id: string, entries: BundledPluginEntry[]): 
     // Bundled plugins ship with the app and cannot disappear: no probe (§7.2).
   }
 }
+
+/** The manifest every bundled record carries: grammar-valid (§4.1), addressed by id (§4.5). */
+export function bundledManifest(over: Pick<ManifestV1, 'id' | 'name'> & Partial<Pick<ManifestV1, 'description'>>): ManifestV1 {
+  return {
+    apiVersion: 'v1',
+    kind: 'manifest.plugin.airi.moeru.ai',
+    version: '1.0.0',
+    sdkKeys: ['providers'],
+    ...over,
+  }
+}

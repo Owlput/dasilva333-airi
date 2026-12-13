@@ -16,11 +16,11 @@ import {
   getProviderPluginService,
   resetProviderPluginServices,
 } from '@proj-airi/inference-sdk/provider-plugin'
+import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { createBundledSource } from './bundled'
-import { bundledManifest, createProvidersSdkHook } from './providers'
+import { bundledManifest, createBundledSource } from './bundled'
 
 interface HookEvent {
   kind: 'handoff' | 'disable'

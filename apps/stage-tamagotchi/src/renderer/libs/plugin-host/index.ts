@@ -18,14 +18,17 @@ import type { RelaySource } from './relay'
 
 import { defineInvoke } from '@moeru/eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
+import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 
 import { electronPluginRelayChangedEvent, electronPluginRelayList } from '../../../shared/eventa'
-import { createBundledSource } from './bundled'
-import { bundledManifest, createProvidersSdkHook } from './providers'
+import { bundledManifest, createBundledSource } from './bundled'
 import { createRelaySource, refreshRelay } from './relay'
+
+// The providers hook itself lives at the destination: `@proj-airi/inference-sdk/provider-sdk-hook`
+// (§11 — hosts are transport, not policy), shared with stage-web's served lane (P5).
 
 const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
   // Order is precedence: both provider packages read one shared definition registry, so

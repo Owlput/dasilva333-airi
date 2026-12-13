@@ -9,8 +9,7 @@ import { safeParse } from 'valibot'
 // §4.1 / §10.1 (grammar units): the canonical manifest and announce shapes.
 import { describe, expect, it } from 'vitest'
 
-import { validateManifestGrammar } from './core'
-import { resolveEntrypointPath } from './runtimes/node'
+import { resolveEntrypointPath, validateManifestGrammar } from './core'
 
 function base(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {

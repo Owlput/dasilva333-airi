@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createPlatform } from '../../platform'
 import { RegistryState } from '../../registry'
-import { createServedSource, createStoragePolicyStore } from './index'
+import { createPluginsApiSource, createServedSource, createStoragePolicyStore } from './index'
 
 const KIND = 'manifest.plugin.airi.moeru.ai'
 
@@ -116,5 +116,129 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
     }))
     await second.start()
     expect(second.view().find(entry => entry.address === 'g')?.state).toBe(RegistryState.Enabled)
+  })
+})
+
+// §9 P5 served-lane groundwork — the source speaking apps/server's /api/plugins shape.
+describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
+  function apiSource(plugins: Array<{ slug: string, manifest: unknown }>, opts: { failFetch?: boolean, notOk?: boolean } = {}) {
+    const imports: string[] = []
+    const source = createPluginsApiSource({
+      listUrl: 'https://host.test/api/plugins',
+      fetchImpl: async () => {
+        if (opts.failFetch) {
+          throw new TypeError('offline')
+        }
+        return { ok: !opts.notOk, json: async () => ({ plugins }) }
+      },
+      importImpl: async (url) => {
+        imports.push(url)
+        return { servedFrom: url }
+      },
+    })
+    return { source, imports }
+  }
+
+  const manifest = (over: Record<string, unknown> = {}) => ({
+    apiVersion: 'v1',
+    kind: KIND,
+    version: '1.0.0',
+    sdkKeys: ['providers'],
+    ...over,
+  })
+
+  it('maps the listing to artifact URLs and loads through them', async () => {
+    const { source, imports } = apiSource([
+      { slug: 'good', manifest: manifest({ id: 'ai.moeru.good', name: 'good', entrypoints: { web: 'entry.mjs' } }) },
+    ])
+    const platform = createPlatform({ store: null })
+    platform.addSource(source)
+    const handoffs: Array<Record<string, unknown>> = []
+    await platform.registerSdkHook('providers', { onHandoffInProcess: ns => handoffs.push(ns as Record<string, unknown>) })
+    await platform.start()
+    await platform.enable('ai.moeru.good')
+    await platform.ensureLoaded('ai.moeru.good')
+
+    expect(imports).toEqual(['https://host.test/api/plugins/good/entry.mjs'])
+    expect(handoffs[0]).toEqual({ servedFrom: 'https://host.test/api/plugins/good/entry.mjs' })
+  })
+
+  it('runtime keys resolve web-first with the default fallback, and a missing entry lists then faults (§4.1, §5.1)', async () => {
+    const { source, imports } = apiSource([
+      { slug: 'both', manifest: manifest({ id: 'a.both', name: 'both', entrypoints: { node: 'n.mjs', default: 'd.mjs' } }) },
+      { slug: 'orphan', manifest: manifest({ id: 'a.orphan', name: 'orphan', entrypoints: { node: 'n.mjs' } }) },
+    ])
+    const platform = createPlatform({ store: null })
+    platform.addSource(source)
+    await platform.registerSdkHook('providers', { onHandoffInProcess: () => {} })
+    await platform.start()
+
+    // web key absent → default wins; node-only → NOT picked.
+    await platform.enable('a.both')
+    await platform.ensureLoaded('a.both')
+    expect(imports).toEqual(['https://host.test/api/plugins/both/d.mjs'])
+
+    const orphan = platform.view().find(record => record.address === 'a.orphan')
+    expect(orphan).toBeDefined() // it lists — discovery is manifests-only
+    await platform.enable('a.orphan')
+    await expect(platform.ensureLoaded('a.orphan')).rejects.toThrow(/no web entrypoint/)
+  })
+
+  it('a failed or non-OK refetch keeps the last snapshot; disappearance sweeps via probe (§7.2)', async () => {
+    let plugins: Array<{ slug: string, manifest: unknown }> = [
+      { slug: 'steady', manifest: manifest({ id: 'a.steady', name: 'steady', entrypoints: { web: 'e.mjs' } }) },
+    ]
+    let mode: Record<string, boolean> = {}
+    const source = createPluginsApiSource({
+      listUrl: 'https://host.test/api/plugins',
+      fetchImpl: async () => {
+        if (mode.fail) {
+          throw new TypeError('offline')
+        }
+        if (mode.notOk) {
+          return { ok: false, json: async () => ({ plugins: [] }) }
+        }
+        return { ok: true, json: async () => ({ plugins }) }
+      },
+      importImpl: async () => ({}),
+    })
+    const platform = createPlatform({ store: null })
+    platform.addSource(source)
+    await platform.registerSdkHook('providers', { onHandoffInProcess: () => {} })
+    await platform.start()
+    await platform.enable('a.steady')
+
+    mode = { fail: true }
+    await platform.discover()
+    await platform.checkSources()
+    expect(platform.view().find(r => r.address === 'a.steady')?.state).toBe(RegistryState.Enabled)
+
+    mode = { notOk: true }
+    await platform.discover()
+    await platform.checkSources()
+    expect(platform.view().find(r => r.address === 'a.steady')?.state).toBe(RegistryState.Enabled)
+
+    // The folder really went away: the next good listing sweeps it.
+    mode = {}
+    plugins = []
+    await platform.discover()
+    const gone = await platform.checkSources()
+    expect(gone).toContain('a.steady')
+  })
+
+  it('reimport busts the module cache with a fresh fragment (§8.3)', async () => {
+    const { source, imports } = apiSource([
+      { slug: 'good', manifest: manifest({ id: 'ai.moeru.good', name: 'good', entrypoints: { web: 'entry.mjs' } }) },
+    ])
+    const platform = createPlatform({ store: null })
+    platform.addSource(source)
+    await platform.registerSdkHook('providers', { onHandoffInProcess: () => {} })
+    await platform.start()
+    await platform.enable('ai.moeru.good')
+    await platform.ensureLoaded('ai.moeru.good')
+
+    await platform.reload('ai.moeru.good', { reimport: true })
+    expect(imports).toHaveLength(2)
+    expect(imports[1]).toBe('https://host.test/api/plugins/good/entry.mjs#api-reload-1')
   })
 })
