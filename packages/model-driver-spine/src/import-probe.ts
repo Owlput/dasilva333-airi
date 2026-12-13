@@ -164,8 +164,8 @@ export function isZipBytes(bytes: Uint8Array): boolean {
 }
 
 /**
- * Inspect raw archive bytes — the twin the legacy restore path and the migration import both reuse, so a
- * handover file and a dropped file are described by one function.
+ * Inspect raw archive bytes — the same function describes a dropped file and the bytes of a stored archive,
+ * so both answers come from one code path.
  */
 export async function inspectSpineArchiveBytes(bytes: Uint8Array, archiveName: string): Promise<ContractResult<SpineArchiveInspection>> {
   const loaded = await loadSpineArchive(bytes)

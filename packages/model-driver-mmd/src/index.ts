@@ -1,4 +1,3 @@
-export type { StoredMMDLegacyEntry } from './legacy'
 export {
   MMD_CAPABILITIES,
   MMD_DRIVER_ID,
@@ -35,4 +34,4 @@ export type { MMDCatalogue, MMDRenderer } from './renderer/interface'
 export type { MMMountBinding } from './session'
 export type { MMDViewSettings } from './settings'
 
-export type { StoredMMD, StoredMMDMotionRecord, StoredMMDMorph, StoredMMDProfile } from './storage'
+export type { StoredMMD, StoredMMDMorph, StoredMMDMotionRecord, StoredMMDProfile } from './storage'

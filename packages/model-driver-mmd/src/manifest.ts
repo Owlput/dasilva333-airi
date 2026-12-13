@@ -56,7 +56,7 @@ export const MMD_CAPABILITIES: ModelDriverCapabilities = {
   panels: true,
   deactivate: true,
   purge: true,
-  migration: true,
+  migration: false,
   // `act` is declared because the driver projects the tokens it publishes: an emotion token becomes a
   // cross-faded morph state (EMOTION_MORPHS, the same table the panel previews drive), a motion token a
   // registered VMD clip, anything else is refused with `unknown-key`.
@@ -88,7 +88,7 @@ export const MMD_MANIFEST: ModelDriverManifest = {
     // on the page first (unlike the Cubism core, which the live2d driver must declare).
     dom: ModelDriverDomRequirement.CANVAS,
     // Textured PMX archives run larger still than VRM GLBs — 100 MB+ ZIPs are common in the MMD ecosystem.
-    // This is the advisory figure the migration gate compares the legacy library against, not a quota.
+    // This is the advisory figure a host budgets against, not a quota.
     storageHintBytes: 256 * 1024 * 1024,
   },
   entry: { manager: MMD_MANAGER_SPECIFIER },

@@ -18,7 +18,6 @@
  * This root entry is for code that wants the declaration and the model-row/storage types without pulling in
  * either half's implementation: a panel, a test, or the app's static tables.
  */
-export type { StoredSpineLegacyEntry } from './legacy'
 export {
   SPINE_CAPABILITIES,
   SPINE_DRIVER_ID,

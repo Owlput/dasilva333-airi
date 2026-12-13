@@ -3,9 +3,9 @@
  *
  * Two encodings are covered on purpose. The **byte pair** (`getBytes`/`setBytes`, P3-D32) is how an archive is
  * stored now and how a load reads it: the test proves the bytes survive the port untouched, and that the key holds an
- * array rather than a string. The **base64 pair** is still exercised because it is what the legacy retention entry
- * carries (`legacy.ts`) — an opaque handover payload, where a JSON-safe string is the point — and because it is the
- * format a model imported before the change is still stored in.
+ * array rather than a string. The **base64 pair** is still exercised because it is the
+ * format a model imported before the byte pair landed is still stored in, and because a JSON-safe string is what an
+ * opaque handover payload would use.
  *
  * These use a memory implementation of the port, so they run in Node.
  *

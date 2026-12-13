@@ -45,7 +45,6 @@ import {
 } from '@proj-airi/stage-renderer-sdk'
 
 import { importSpineFile, probeSpineFile } from './import-probe'
-import { migrateSpineEntry, removeRetainedLegacyEntry, restoreSpineLegacyPayload } from './legacy'
 import { SPINE_CAPABILITIES, SPINE_DRIVER_ID, SPINE_MANIFEST } from './manifest'
 import {
   emotionLabel,
@@ -163,11 +162,8 @@ const provider: ModelProvider = {
     const store = storage()
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
-    // Idempotent success: removing what is already gone is the outcome the caller asked for. The retained
-    // legacy entry goes with the model — an explicit deletion leaves nothing to revert to, and keeping hidden
-    // bytes would make the deletion a lie.
+    // Idempotent success: removing what is already gone is the outcome the caller asked for.
     await removeModelRecord(store, modelId)
-    await removeRetainedLegacyEntry(store, modelId)
     spineSession.notifyModelsChanged()
     return ok(undefined)
   },
@@ -508,15 +504,12 @@ function createRuntime(): ModelDriverRuntime {
     rendererCapabilities: () => ok(SPINE_CAPABILITIES),
 
     async purge() {
-      // `purgeAll` wipes the namespace the host gave this driver and nothing else, so the legacy data the
-      // migration retained survives, and every other driver's rows are untouched (RFC §5.10).
+      // `purgeAll` wipes the namespace the host gave this driver and nothing else: every other driver's rows
+      // stay untouched (RFC §5.10).
       await purgeAll(requireStorage())
       spineSession.notifyModelsChanged()
       return { ok: true, value: undefined }
     },
-
-    migrate: entry => migrateSpineEntry(requireStorage(), entry),
-    restoreLegacy: modelId => restoreSpineLegacyPayload(requireStorage(), modelId),
   }
 }
 

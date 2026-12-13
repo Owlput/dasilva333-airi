@@ -14,7 +14,8 @@ this file is the live checklist + shape memory.
   keep channel on timeout, `window-gone` on channel-closed. (live2d/manager.ts:57-221)
 - Provider: session attach → runtime.activate; handleCall switch list-models/deliver/withdraw/query-mount/
   command-mount; deliver = per-slot merge across mounts (`provider.ts:286-332`); activate publishes all prompts
-  + records `prompt.onResolution`; `migrate` retains, NEVER imports (P3-D20).
+  + records `prompt.onResolution`; the handover members `migrate`/`restoreLegacy` were dropped from every driver in
+  redesign v23 — when a driver implements them again, `migrate` retains and NEVER imports (P3-D20).
 - Mount frame: props (mountId/surface/purpose/paused/visible…), sink → `applyCueEnvelope(renderer, envelope, hooks)`,
   session.registerMount, pointer subscribe, `state-change`/`first-frame`/`hit-area-change`/`animation-finished`/
   `cue-rejected` emits, dispose withdraws. (Live2DMount.vue)
@@ -23,18 +24,20 @@ this file is the live checklist + shape memory.
 - Settings: `Live2DStore = Pick<HostServices,'storage'|'sharedValue'>`; preview/commit/write pair per knob
   (P3-D28), trailing-dot prefixes (P3-D24).
 - Storage layout (dotted!): `model.{id}`, `model.{id}.bytes` (setBytes P3-D32), `model.{id}.profile.{pid}`(+`.prompt`),
-  `settings.view`, `settings.model.{id}.{field}`, `legacy.{id}`.
+  `settings.view`, `settings.model.{id}.{field}`. (A `legacy.{id}` row was in this list until redesign v23 dropped the
+  driver-side retention; nothing writes it now.)
 - Guards: `assert-main-dom-free.mjs` scans manifest/manager modules; keep them contract-imports-only. New packages
   fall inside guard scan roots → must avoid `renderer-import` / settings-key patterns (no literal
-  `settings/stage-ui-three/`, `settings/mmd/`, `settings/spine/`, `settings/live2d/` strings; legacy keys arrive only
-  via the migration handover values).
+  `settings/stage-ui-three/`, `settings/mmd/`, `settings/spine/`, `settings/live2d/` strings; since redesign v23 no
+  driver reads legacy keys at all — the handover that used to carry their values is unimplemented).
 
 ## VRM driver decisions (this batch)
 - id `ai.moeru.airi.vrm`; package `@proj-airi/model-driver-vrm`; deps three(catalog ^0.183.1), @pixiv/three-vrm
   {,core,-animation} ^3.5.1, sdk, ui, vue, vue-i18n. NO jszip (GLB is one file).
 - Capabilities: runtime discovery; cues ACT/EXPRESSION/MOTION/PROFILE/GAZE/CAPTION/RESET/CAPTURE; occupiesPoint true
-  (bbox+ray later), hitTest false; previewModel true; prompt/profiles/panels/migration/purge/deactivate/stopAll/
-  dispose true; no transfer, no interaction mode, no VIEW cue (no POI set yet — plan §6.4).
+  (bbox+ray later), hitTest false; previewModel true; prompt/profiles/panels/purge/deactivate/stopAll/
+  dispose true; migration false (v23 — the handover members are unimplemented); no transfer, no interaction
+  mode, no VIEW cue (no POI set yet — plan §6.4).
 - Load per instance (legacy core.ts pattern): GLTFLoader + VRMLoaderPlugin + VRMAnimationLoaderPlugin
   (`three/examples/jsm/loaders/GLTFLoader.js`), zero expression weights at load, register unmapped morph targets as
   expressions (UNLOCK pattern), frustumCulled=false, VRMLookAtQuaternionProxy, orient via lookAt.faceFront,
@@ -63,9 +66,11 @@ this file is the live checklist + shape memory.
 ## Status
 - [x] package config + manifest/protocol/session/manager
 - [x] storage/settings/profile
-- [x] probe/import, prompt, act, legacy, renderer/ (interface+cues+create-renderer), mount/
+- [x] probe/import, prompt, act, renderer/ (interface+cues+create-renderer), mount/ (the `legacy` module in this
+      line was dropped in redesign v23)
 - [x] panels (appearance/motion/render/prompt/capabilities)/picker/locales, index.ts
-- [x] tests: 12 suites, 112 assertions green via the Node fallback runner (no vitest needed, no mocks)
+- [x] tests: 11 suites, 102 assertions green via the Node fallback runner (no vitest needed, no mocks; was
+      12/112 before v23 removed the legacy suite)
 - [x] app wiring (specifiers, loaders 5 rows, locales merge, bundled record, dep, vite exclude, dev route
       `pages/devtools/model-driver-vrm.vue`)
 - [x] guards: `assert-model-driver-guards.mjs` 8/8, `assert-main-dom-free.mjs` OK (VRM manager import resolves
@@ -116,7 +121,8 @@ this file is the live checklist + shape memory.
   content, not format runtime. VMD bind = `loadMMDAnimationClip` (camera-only VMDs rejected: result must have
   `.tracks`); 0-track clip ⇒ rig-name mismatch warning; per-load fresh `MMDLoader` context so a stale manager
   cannot poison later loads.
-- Legacy stores (retention sources, NEVER read by the driver): pinia `mmd` + channel `airi-stores-stage-ui-mmd`
+- Legacy stores (what the pre-v23 handover would have retained; still **never read** by the driver): pinia `mmd`
+  + channel `airi-stores-stage-ui-mmd`
   (guard-named); ~42 `settings/mmd/*` localStorage keys — physics/ik/grant/gravity, gazeMode+trackingMode (dup),
   scale/**collides**: `settings/mmd/scale` is read by BOTH `stores/mmd.ts` (default 1) and `stores/view-control.ts`
   (default 0.1) — two placement systems over one key, recorded so the handover prefers view-control's value;
@@ -155,9 +161,11 @@ this file is the live checklist + shape memory.
   via playAction/playCycle semantics + `animation-finished` on the non-loop path; ACT full token parsing;
   PROFILE adopt; GAZE mode map (POINTER/CAMERA/NONE/TARGET-point; POI unsupported); RESET view|transform|
   expression|motion; CAPTURE webP off preserved buffer; stopAll = stopAllAction + idle; occupiesPoint bbox.
-- Migration: retain zip-or-loose bytes + textures + placement + material opacity + morph overrides + custom VMD
-  rows into `legacy.{modelId}` (one row, offer-once, `restoreLegacy` prefers retained bytes; url/deleted-motions/
-  emotion-action-map → `unusedLegacyMembers`); import-by-reference; `MODEL_ID_CONFLICT` guards.
+- Migration (unimplemented after redesign v23): the designed retention wrote zip-or-loose bytes + textures +
+  placement + material opacity + morph overrides + custom VMD rows into one `legacy.{modelId}` row (offer-once,
+  `restoreLegacy` prefers retained bytes; url/deleted-motions/emotion-action-map → `unusedLegacyMembers`);
+  import-by-reference; `MODEL_ID_CONFLICT` guards. This stays the shape a future MMD opt-in must implement
+  (P3-D20); today the manifest declares `migration: false`.
 
 ## MMD status
 - [x] legacy source mapped (this section) — every load/render/cue/storage semantic above is cited from
@@ -166,10 +174,12 @@ this file is the live checklist + shape memory.
 - [x] manifest/protocol/session/manager
 - [x] storage/settings/profile — record additionally caches `materials[]` (added when `describeCatalogue` needed
       a material list for the capabilities panel and per-material opacity for the appearance panel)
-- [x] import-probe (pure zip), prompt, act, legacy, renderer/ (interface+create-renderer+cues), vmd loader glue
+- [x] import-probe (pure zip), prompt, act, renderer/ (interface+create-renderer+cues), vmd loader glue (the
+      `legacy` module in this line was dropped in redesign v23)
 - [x] mount/panels/picker/locales/index (five panels, 119 locale keys)
-- [x] tests: 19 suites, 222 assertions green via the Node fallback runner (paths/slots/expressions/camera-fit/
-      gaze/blink/motion, manifest, panels, settings, profile, act, storage, prompt, legacy, import, manager,
+- [x] tests: 18 suites, 210 assertions green via the Node fallback runner (was 19/222 before v23 removed the
+      legacy suite; paths/slots/expressions/camera-fit/
+      gaze/blink/motion, manifest, panels, settings, profile, act, storage, prompt, import, manager,
       renderer cues, locales, and the existing pure-module set); two loader-path bugs found and fixed by tests
       (`extensionOf` must read the basename; `pickModelPath` ties break on path, not map order)
 - [x] app wiring (specifiers, loaders 5 rows, locales merge, bundled record, dep, vite exclude, dev route
@@ -246,9 +256,11 @@ this file is the live checklist + shape memory.
   `available-animations`, `available-skins`, `current-skin`, `available-variants`, `current-variant`,
   `animation-speed`, `hit-detection-mode`, `radial-hit-radius`, `position`, `scale` (+ view-control), the
   BroadcastChannel `airi-stores-stage-ui-spine`, and the localforage `display-model-*` rows whose bytes are
-  the ZIP. Migrate: `position`/`scale`→profile offsets/scale, `current-variant`/`current-skin`→profile,
-  `current-animation.name`→profile idle, `animation-speed`→profile; everything else →
-  `unusedLegacyMembers` retained.
+  the ZIP. The pre-v23 migration mapping — `position`/`scale`→profile offsets/scale,
+  `current-variant`/`current-skin`→profile, `current-animation.name`→profile idle, `animation-speed`→profile,
+  everything else → `unusedLegacyMembers` retained — is **unimplemented after redesign v23**; it stays as what a
+  future Spine opt-in must honour (a Spine archive *is* the legacy asset, so its revert would re-emit the live
+  row's ZIP).
 - **Driver shape** (mirrors MMD exactly): `spine/{layout,version,atlas-patch,animations,model0,pose-fit}.ts`
   pure (all six Node-tested, layout/version/atlas-patch are near-verbatim ports — they are the proven bytes);
   `spine/view.ts` the only runtime-facing file (loads the per-version module lazily via `await import()` of
@@ -270,11 +282,14 @@ this file is the live checklist + shape memory.
 - [x] package config + manifest/protocol/session/manager
 - [x] storage/settings/profile
 - [x] spine/ pure modules (layout, version, atlas-patch→`spine/atlas.ts`, animations, model0, pose-fit) + tests
-- [x] import-probe, prompt, act, legacy, renderer/ (interface+create-renderer+cues), view glue
+- [x] import-probe, prompt, act, renderer/ (interface+create-renderer+cues), view glue
       (`spine/runtime.ts` + `spine/view.ts` — the only files that touch spine-webgl; all three version aliases
-      imported statically so Vite can split them into chunks and the loader picks one at load time)
+      imported statically so Vite can split them into chunks and the loader picks one at load time; the
+      `legacy` module in this line was dropped in redesign v23 — its `inspectLegacyHandover*` had no production
+      caller, since the ZIP inspection the import path uses lives in `import-probe.ts` untouched)
 - [x] mount/panels/picker/locales/index
-- [x] tests (fallback runner: 16 spine suites, 178 assertions; 47 suites / 512 across all three drivers),
+- [x] tests (fallback runner: 15 spine suites, 160 assertions; 44 suites / 472 across all three drivers — was
+      16/178 and 47/512 before v23 removed the three legacy suites),
       app wiring (specifiers, loaders, locales, bundled record, vite exclude, dev route), guards (8 green,
       three trips fixed by rewording comments — never allowlist additions), `assert-main-dom-free` green with
       the Spine manager in the followed graph
@@ -286,3 +301,25 @@ the offscreen path needed its own Downloader patch, atlas rewrite and settle loo
 already has all three once the model loaded. The legacy framing maths (`cropEmptyPixels` bounds priority,
 padding 0.86/0.88) is ported as the pure `spine/pose-fit.ts` and used by the live path; the 15-frame settle
 becomes "first drawn frame" because the driver captures after the same `AnimationState` warm-up tick.
+
+## Redesign v23 (2026-12-13) — driver-side migration implementations dropped
+
+The ruling: the **contract keeps the lane, the drivers opt out**. Untouched by this change:
+`contract/migration.ts` (types), the lifecycle `migrate?`/`restoreLegacy?` members, the manifest `migration`
+flag, the host-side `legacy-retention` state and the `markers.*` keys, and the stage-ui infrastructure
+(`libs/model-drivers/migration.ts` runner + `MigrationScreen.vue`). Cut from all four driver packages
+(live2d, vrm, mmd, spine — the original pattern and the three above):
+
+- `src/legacy.ts` + `src/legacy.test.ts` deleted;
+- provider `migrate`/`restoreLegacy` members, their `./legacy` import, and the `removeRetainedLegacyEntry`
+  call inside `remove()`;
+- the `Stored*LegacyEntry` exports from each `index.ts`;
+- manifest `migration: true` → `false`.
+
+Consequences: no driver ever writes `legacy.{id}`; a migration run answers `unsupported` for every model; the
+host marker keys stay defined but untriggered. The P3-D20 semantics recorded throughout this file (retains,
+never imports; offer-once replay keeps the first `retainedAt`; `model-id-conflict`; `unusedLegacyMembers`)
+are now **requirements on a future driver that opts back in**, restated in
+`.agents/skills/airi-model-driver-host/SKILL.md`. Post-cut verification (Node fallback runner): vrm 11/102,
+mmd 18/210, spine 15/160, live2d 22/204 — all green; four package typechecks clean; guards 8/8 with the
+allowlists unchanged.

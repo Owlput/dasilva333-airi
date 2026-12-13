@@ -53,7 +53,7 @@ export const SPINE_CAPABILITIES: ModelDriverCapabilities = {
   panels: true,
   deactivate: true,
   purge: true,
-  migration: true,
+  migration: false,
   // `act` is declared because the driver projects the tokens it publishes: an emotion token becomes its
   // mapped animation (EMOTION_ANIMATIONS, fuzzy-resolved against the skeleton), a motion token any animation
   // name, anything unresolvable is refused with `unknown-key`.

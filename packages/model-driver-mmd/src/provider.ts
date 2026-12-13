@@ -45,7 +45,6 @@ import {
 } from '@proj-airi/stage-renderer-sdk'
 
 import { importMMDFile, probeMMDFile } from './import-probe'
-import { migrateMMDEntry, removeRetainedLegacyEntry, restoreMMDLegacyPayload } from './legacy'
 import { MMD_CAPABILITIES, MMD_DRIVER_ID, MMD_MANIFEST } from './manifest'
 import {
   publishAllMMDPrompts,
@@ -148,11 +147,9 @@ const provider: ModelProvider = {
     const store = storage()
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
-    // Idempotent success: removing what is already gone is the outcome the caller asked for. The retained legacy
-    // entry and every stored VMD go with the model — an explicit deletion leaves nothing to revert to, and
-    // keeping hidden bytes would make the deletion a lie.
+    // Idempotent success: removing what is already gone is the outcome the caller asked for. Every stored VMD
+    // goes with the model — an explicit deletion leaves nothing half-present behind.
     await removeModelRecord(store, modelId)
-    await removeRetainedLegacyEntry(store, modelId)
     mmdSession.notifyModelsChanged()
     return ok(undefined)
   },
@@ -512,15 +509,12 @@ function createRuntime(): ModelDriverRuntime {
     rendererCapabilities: () => ok(MMD_CAPABILITIES),
 
     async purge() {
-      // `purgeAll` wipes the namespace the host gave this driver and nothing else, so the legacy data the
-      // migration retained survives, and every other driver's rows are untouched (RFC §5.10).
+      // `purgeAll` wipes the namespace the host gave this driver and nothing else: every other driver's rows
+      // stay untouched (RFC §5.10).
       await purgeAll(requireStorage())
       mmdSession.notifyModelsChanged()
       return { ok: true, value: undefined }
     },
-
-    migrate: entry => migrateMMDEntry(requireStorage(), entry),
-    restoreLegacy: modelId => restoreMMDLegacyPayload(requireStorage(), modelId),
   }
 }
 

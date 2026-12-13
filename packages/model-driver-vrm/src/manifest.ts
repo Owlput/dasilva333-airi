@@ -54,7 +54,7 @@ export const VRM_CAPABILITIES: ModelDriverCapabilities = {
   panels: true,
   deactivate: true,
   purge: true,
-  migration: true,
+  migration: false,
   // `act` is declared because the driver projects the tokens it publishes: an emotion token becomes an
   // expression (blendshape preset), a motion token an animation (clip `#index` or custom VRMA), anything else
   // is refused with `unknown-key`.
@@ -86,8 +86,7 @@ export const VRM_MANIFEST: ModelDriverManifest = {
     // Three.js and @pixiv/three-vrm are modules, not globals: the mount imports them, nothing has to be
     // installed on the page first (unlike the Cubism core, which the live2d driver must declare).
     dom: ModelDriverDomRequirement.CANVAS,
-    // VRM binaries run larger than live2d archives; this is the advisory figure the migration gate compares
-    // the legacy library against, not a quota.
+    // VRM binaries run larger than live2d archives; this is the advisory figure a host budgets against, not a quota.
     storageHintBytes: 256 * 1024 * 1024,
   },
   entry: { manager: VRM_MANAGER_SPECIFIER },

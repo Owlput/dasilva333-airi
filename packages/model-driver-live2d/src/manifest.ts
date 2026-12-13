@@ -38,8 +38,8 @@ export const LIVE2D_IMPORT_SPECIFIER = '@proj-airi/model-driver-live2d/import'
  * Still narrower than the format can eventually support — no transfer, no capability discovery beyond its stored
  * catalogue, no interaction mode — and every claim here has an implementation behind it: `previewModel` because a
  * mount writes a thumbnail once it rendered the model, `prompt` because `./prompt` publishes per model and profile,
- * `panels` because `./panels` declares seven, profiles because `./profile` applies a body to the live view, and
- * `migration` because `./legacy` retains a legacy entry and hands it back for a revert (`restoreLegacy`).
+ * `panels` because `./panels` declares seven, profiles because `./profile` applies a body to the live view.
+ * `migration` is false: the contract's handover surface exists, but this driver retains no legacy copies.
  * `rendererCapabilities()` repeats this record under the resources actually available in the window.
  */
 export const LIVE2D_CAPABILITIES: ModelDriverCapabilities = {
@@ -55,7 +55,7 @@ export const LIVE2D_CAPABILITIES: ModelDriverCapabilities = {
   panels: true,
   deactivate: true,
   purge: true,
-  migration: true,
+  migration: false,
   // `act` is declared because the driver projects the tokens it publishes (P3-D13, `./act`): an emotion token becomes
   // an expression, a motion token a motion, and anything else is refused with `unknown-key`.
   cues: [

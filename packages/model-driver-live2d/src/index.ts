@@ -1,4 +1,3 @@
-export type { StoredLive2DLegacyEntry } from './legacy'
 export {
   LIVE2D_CAPABILITIES,
   LIVE2D_DRIVER_ID,

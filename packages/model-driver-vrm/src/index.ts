@@ -1,4 +1,3 @@
-export type { StoredVRMLegacyEntry } from './legacy'
 export {
   VRM_CAPABILITIES,
   VRM_DRIVER_ID,

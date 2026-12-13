@@ -34,7 +34,7 @@
  * table answers with `driverStoragePrefix` and a trailing `.` (P3-D24). `modelSettingsPrefix` is that trailing-dot
  * prefix, exported so a caller never builds it by hand.
  *
- * `settings.` is its own root, beside `model.` and `legacy.`, so a prefix scan for model records (`storage.ts`)
+ * `settings.` is its own root, beside `model.`, so a prefix scan for model records (`storage.ts`)
  * cannot see these and a scan for settings cannot see a model. Every member is optional on the way in and filled by
  * `normalize*` on the way out: a record written by an older build (or by hand) becomes defaults rather than a crash,
  * and a knob the UI sets does not have to restate the other five.

@@ -5,8 +5,7 @@
  * means. For MMD the body is **placement + wardrobe**: the legacy half lived in two colliding window-global
  * stores — `stores/mmd.ts` (`modelOffset`/`modelRotationY`/`scale` default 1) and `stores/view-control.ts`
  * (`position`/`rotationY`/`scale` default 0.1) — over the *same* persisted scale key of AIRI's MMD settings
- * group, and the migration
- * handover prefers the view-control pair because that is the one the drag UI wrote (see `legacy.ts`). On the
+ * group; the legacy load path preferred the view-control pair because that is the one the drag UI wrote. On the
  * new path this is per `(model, profile)`, which is what it always should have been.
  *
  * Placement units are **scene units of the mount's own camera**, not stage pixels: an MMD model group is scaled
@@ -128,8 +127,9 @@ export function isProfileBodyEqual(left: MMDProfileBody, right: MMDProfileBody):
   const a = normalizeProfileBody(left)
   const b = normalizeProfileBody(right)
   if (a.scale !== b.scale || a.offsetX !== b.offsetX || a.offsetY !== b.offsetY
-    || a.rotationY !== b.rotationY || a.expression !== b.expression || a.idleMotion !== b.idleMotion)
+    || a.rotationY !== b.rotationY || a.expression !== b.expression || a.idleMotion !== b.idleMotion) {
     return false
+  }
   for (const member of ['materialOpacity', 'morphOverrides'] as const) {
     const x = a[member] ?? {}
     const y = b[member] ?? {}

@@ -728,6 +728,11 @@ above keep working beside them until Phase 8.
 because resume reads the *driver's* provenance through `findImportedModel`, and a prompt conflict is re-derived
 from the two copies AIRI already holds rather than stored as a flag (P2-D10, P2-D1).
 
+**As of redesign v23 no driver implements the handover**: each manifest declares `migration: false` and ships neither
+`migrate` nor `restoreLegacy`, so nothing is ever written to a driver-side `legacy.{modelId}` key and the marker rows
+above, while still defined by the contract, stay untriggered. The runner and the host-side state (`legacy-retention`)
+remain as the lane a future driver opts back into.
+
 **Every key in this section follows one naming rule (P3-D24): `.` separates namespaces, and each namespace is
 letters, digits, `_` and `-` — never `/`, never an empty namespace.** `unstorage` rewrites `/` in a key to `:`, so a
 slash-separated key comes back as a different string than the one written; a dotted key round-trips verbatim. A scan
@@ -776,13 +781,11 @@ Two more pieces live outside web storage:
   | `model.{modelId}.bytes` | `Uint8Array` (raw bytes) | The imported `.zip`, written through the storage port's byte pair (`setBytes`/`getBytes`, Amendment 4, P3-D32). IndexedDB stores the array natively, so a load is one read and no decode. A model imported before that change holds a base64 string under the same key: `readModelBytes` falls back to it and decodes, and the next import writes bytes. |
   | `model.{modelId}.profile.{profileId}` | `StoredLive2DProfile` | `{ profileId, name, body }`; the body is driver-defined and opaque to AIRI (D-9). Live2D's body is `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }`, applied by the driver's view and clamped on read. Written only when the appearance panel's **Save** is pressed (P3-D29): a drag is a live value (`sharedValue`, not persisted), so this record is the look the user kept, not a transcript of the tuning. |
   | `model.{modelId}.profile.{profileId}.prompt` | `StoredLive2DPrompt` | `{ text, tokens, version, publishedAt }` — the driver's **own** copy of the prompt it published, and its version history pointer. AIRI's copy lives at `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` (above); the two are compared, never merged, and an arbitrated pair is written back here through `prompt.onResolution` so the driver's next publication is strictly newer. |
-  | `legacy.{modelId}` | `StoredLive2DLegacyEntry` | The retained pre-contract entry for a migrated model (P3-D20): `legacyModelId`, `meta`, `settings`, `values`, `placement`, `outfits`, `prompt`, `url`, and the files/assets as base64. Written by the driver's `migrate`, read back by `restoreLegacy`. **Only the byte payload** moves into `model.{modelId}.bytes` at import; the metadata stays so a revert can name the legacy identity again. |
   | `settings.view` | `Live2DViewSettings` | The renderer's own knobs, one record per driver: `{ maxFps, shadow, autoBlink, mouseTracking, followSpeed, eyeOffset }` (`eyeOffset` is `{ x, y }`, percent of the model's drawn size from the fit centre, P3-D31). These were AIRI settings (`live2d/max-fps`, `live2d/shadow-enabled`, …) until the model-settings panel moved into the driver (P3-D25); the contract already said they belong to the renderer. Published live while a control moves and written here when it is released (P3-D28), read and followed by every mount. |
   | `settings.model.{modelId}.parameters` | `Record<string, number>` | Cubism parameter ids to values, applied after the motion update on every frame, so a pinned value wins over a motion curve. Per model because parameter vocabularies differ; the trailing `.parameters` segment is what keeps `model_1` from prefixing `model_10` in a scan. |
 
-  Removing a model removes its bytes, every profile body and every stored prompt under it, **and its retained
-  `legacy.{modelId}` entry** (an explicit delete leaves nothing to revert to); removing a profile removes that
-  profile's body and prompt. `purge` removes every key in the namespace. These keys are
+  Removing a model removes its bytes, every profile body and every stored prompt under it; removing a profile
+  removes that profile's body and prompt. `purge` removes every key in the namespace. These keys are
   **not** part of AIRI's backup until the driver's `driverTransfer` bundle lands.
 
 ### 3.3 Stickers

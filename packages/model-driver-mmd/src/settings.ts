@@ -5,8 +5,8 @@
  * that shape it (P3-D25). The legacy renderer kept ~42 window-global keys in a host Pinia store (the
  * `stage-ui-mmd` settings namespace, which this package must never read); this driver ships exactly the knobs
  * **its own per-instance view honours** — and MMD.vue honours all of these, so none are dropped for honouring.
- * What is dropped for other reasons is recorded in `legacy.ts`: the duplicate tracking/camera-rig keys, the
- * per-window placement pair that collided on one key, and the built-in-motion tombstone list.
+ * What is dropped for other reasons: the duplicate tracking/camera-rig keys, the per-window placement pair that
+ * collided on one key, and the built-in-motion tombstone list.
  *
  * **Two ports, one edit (P3-D28).** A knob has a live value (`sharedValue`, published on `input`) and a stored
  * record (`storage`, written on `change`). Same discipline as the live2d and VRM drivers.

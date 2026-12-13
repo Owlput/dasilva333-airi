@@ -151,14 +151,17 @@ rows.
 `importModel` without `overwrite`, and `commit` as one transaction (records + profile + card bindings + marker).
 Resume relies on the driver's provenance (`findImportedModel`), not on a host-side attempt key.
 
-The driver half is retention and restore (`packages/model-driver-live2d/src/legacy.ts`, P3-D20): `migrate` writes the
-entry once under `legacy.{modelId}` (files base64), answers `retained: true`, names in `unused` every member it will
-never interpret, and is a no-op on replay — a repeat must keep the first `retainedAt`, and a *different* legacy id
-under the same minted `modelId` is `model-id-conflict`. `restoreLegacy` answers the legacy id plus the same opaque
-members, preferring the imported row's bytes over the retained copy, and refuses `asset-missing` when no origin was
-retained. `remove` deletes the retained entry with the model; `purge` takes everything. The import that consumes a
-retained entry by reference is **not built yet**: the contract's `confirmImport` note allows a commit with no `input`,
-but nothing can obtain `confirmImport` without a probe over files, so `migrate` must not import on its own.
+**The driver half is unimplemented today (redesign v23).** All four drivers declare `migration: false` and ship neither
+`migrate` nor `restoreLegacy`; the contract (`contract/migration.ts`, the lifecycle members, the marker keys), the runner
+and `MigrationScreen` stay as the designed lane, and a run reports every model `unsupported` until a driver opts back in.
+The rules for a future driver implementation (P3-D20): `migrate` writes the entry once under `legacy.{modelId}` (files
+base64), answers `retained: true`, names in `unused` every member it will never interpret, and is a no-op on replay — a
+repeat must keep the first `retainedAt`, and a *different* legacy id under the same minted `modelId` is
+`model-id-conflict`. `restoreLegacy` answers the legacy id plus the same opaque members, preferring the imported row's
+bytes over the retained copy, and refuses `asset-missing` when no origin was retained. `remove` then deletes the retained
+entry with the model; `purge` takes everything. The import that consumes a retained entry by reference is **not built
+yet**: the contract's `confirmImport` note allows a commit with no `input`, but nothing can obtain `confirmImport`
+without a probe over files, so a future `migrate` must not import on its own.
 
 **Drive a bound character with ACT.** `ActCue` carries the token verbatim; the driver owns the meaning. The Live2D
 manifest declares `CueKind.ACT`, `./act` projects the published forms (`<|ACT:emotion="…"|>`, `<|ACT:motion="…"|>`) and
@@ -208,14 +211,14 @@ node scripts/assert-model-driver-guards.mjs
 node scripts/assert-main-dom-free.mjs
 ```
 
-The Live2D driver's twenty-three suites (214 assertions) run without `vitest` through the fallback runner, because they are
+The Live2D driver's twenty-two suites (204 assertions) run without `vitest` through the fallback runner, because they are
 pure TS and node ports (`src/locales/locales.test.ts` reads its own `.vue` sources as text — no Vue, no DOM;
 `src/authoring/export.test.ts` patches a real zip in memory — no PIXI; `src/live2d/geometry.test.ts` is arithmetic over
 the core's arrays; `src/live2d/expression.test.ts` is a fake expression manager and a fake core model):
 
 ```bash
 pnpm -F @proj-airi/stage-renderer-sdk exec node --experimental-transform-types --no-warnings \
-  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,legacy,act,settings,motion}.test.ts \
+  scripts/run-suites.mjs ../../packages/model-driver-live2d/src/{manifest,storage,manager,prompt,profile,panels,import,act,settings,motion}.test.ts \
   ../../packages/model-driver-live2d/src/live2d/{blink,expression,focus,geometry,pipeline,theme-shadow}.test.ts \
   ../../packages/model-driver-live2d/src/renderer/cues.test.ts \
   ../../packages/model-driver-live2d/src/authoring/{blueprint,edits,live,export}.test.ts \
@@ -310,7 +313,8 @@ One bullet per rule; the incident and the reasoning behind it are in `DECISIONS-
 - `baseAngleX + current` is a double count: set the focus controller and let `updateFocus()` apply the gain once.
 - A driver setting's dependency is still the driver's: `package.json` and the lockfile importer both need the
   entry (`shamefully-hoist` only hides the gap), and guard 4 matches the text `settings/live2d/` even in a comment.
-- `migrate` retains, never imports: an import there leaves a row behind a host that recorded a refusal and
+- The driver migration half is currently unimplemented (`migration: false`, no members). When a driver implements it,
+  `migrate` retains and never imports: an import there leaves a row behind a host that recorded a refusal and
   corrupts check-then-skip (P3-D20).
 - A preview is written once, by the mount that rendered the model: `writeModelPreview` is a one-field
   read-modify-write that never creates a record (P3-D21).

@@ -45,7 +45,6 @@ import {
 } from '@proj-airi/stage-renderer-sdk'
 
 import { importLive2DArchive, probeLive2DArchive } from './import-probe'
-import { migrateLive2DEntry, removeRetainedLegacyEntry, restoreLive2DLegacyPayload } from './legacy'
 import { LIVE2D_CAPABILITIES, LIVE2D_DRIVER_ID, LIVE2D_MANIFEST } from './manifest'
 import {
   publishAllLive2DPrompts,
@@ -146,11 +145,8 @@ const provider: ModelProvider = {
     const store = storage()
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
-    // Idempotent success: removing what is already gone is the outcome the caller asked for. The retained legacy entry
-    // goes with the model — an explicit deletion leaves nothing to revert to, and keeping hidden bytes would make the
-    // deletion a lie.
+    // Idempotent success: removing what is already gone is the outcome the caller asked for.
     await removeModelRecord(store, modelId)
-    await removeRetainedLegacyEntry(store, modelId)
     live2dSession.notifyModelsChanged()
     return ok(undefined)
   },
@@ -501,32 +497,6 @@ function createRuntime(): ModelDriverRuntime {
     },
 
     rendererCapabilities: () => ok(LIVE2D_CAPABILITIES),
-
-    /**
-     * Retain one model's pre-contract entry (§6.5 step 3, D-16).
-     *
-     * Everything the driver can do with it later is in `./legacy`: the entry lands once under `legacy.{modelId}`, and
-     * a repeat offer is answered without a second write. Nothing is imported here — the host's import round trip is
-     * what creates the row, and a `migrate` that also imported would leave the model present when the host recorded a
-     * refusal.
-     */
-    async migrate(entry) {
-      const store = storage()
-      if (!store)
-        return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
-      const result = await migrateLive2DEntry(store, entry)
-      if (result.ok)
-        live2dSession.notifyModelsChanged()
-      return result
-    },
-
-    /** The data path of a revert: the retained legacy identity and the bytes, or a refusal that says why not. */
-    async restoreLegacy(modelId) {
-      const store = storage()
-      if (!store)
-        return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
-      return restoreLive2DLegacyPayload(store, modelId)
-    },
 
     async purge() {
       await purgeAll(requireStorage())
