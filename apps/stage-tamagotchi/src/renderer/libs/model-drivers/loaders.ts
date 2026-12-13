@@ -36,6 +36,11 @@ import {
   STUB_PANEL_SPECIFIER,
   STUB_PICKER_SPECIFIER,
   STUB_PROVIDER_SPECIFIER,
+  VRM_IMPORT_SPECIFIER,
+  VRM_MOUNT_SPECIFIER,
+  VRM_PANELS_SPECIFIER,
+  VRM_PICKER_SPECIFIER,
+  VRM_PROVIDER_SPECIFIER,
 } from '../../../shared/model-driver-specifiers'
 
 /** The fixture's renderer components, loaded lazily so a production build never fetches them. */
@@ -67,6 +72,13 @@ export function firstPartyDriverLoaders(options: { includeStub: boolean }): Driv
   register(EntryKind.PANELS, LIVE2D_PANELS_SPECIFIER, () => import('@proj-airi/model-driver-live2d/panels'))
   register(EntryKind.PICKER, LIVE2D_PICKER_SPECIFIER, () => import('@proj-airi/model-driver-live2d/picker'))
   register(EntryKind.IMPORT, LIVE2D_IMPORT_SPECIFIER, () => import('@proj-airi/model-driver-live2d/import'))
+
+  // The VRM driver, same shape (Three and @pixiv/three-vrm ride the lazy mount/provider chunks, never the shell).
+  register(EntryKind.PROVIDER, VRM_PROVIDER_SPECIFIER, () => import('@proj-airi/model-driver-vrm/provider'))
+  register(EntryKind.MOUNT, VRM_MOUNT_SPECIFIER, () => import('@proj-airi/model-driver-vrm/mount'))
+  register(EntryKind.PANELS, VRM_PANELS_SPECIFIER, () => import('@proj-airi/model-driver-vrm/panels'))
+  register(EntryKind.PICKER, VRM_PICKER_SPECIFIER, () => import('@proj-airi/model-driver-vrm/picker'))
+  register(EntryKind.IMPORT, VRM_IMPORT_SPECIFIER, () => import('@proj-airi/model-driver-vrm/import'))
 
   if (options.includeStub) {
     register(EntryKind.PROVIDER, STUB_PROVIDER_SPECIFIER, () => import('./stub-entry'))

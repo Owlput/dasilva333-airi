@@ -9,6 +9,7 @@
 import type { BundledPluginEntry } from '@proj-airi/plugin-sdk/plugin-host'
 
 import live2dManifest from '@proj-airi/model-driver-live2d/airi_plugin_manifest.json'
+import vrmManifest from '@proj-airi/model-driver-vrm/airi_plugin_manifest.json'
 
 import { createBundledSource } from '@proj-airi/plugin-sdk/plugin-host'
 
@@ -21,6 +22,10 @@ export function mainBundledPluginSources() {
       // RFC 0002 keeps its manager module DOM-free (`assert-main-dom-free`), so importing it
       // here executes nothing that reaches for a window.
       load: async () => await import('@proj-airi/model-driver-live2d/manager'),
+    },
+    {
+      manifest: vrmManifest as BundledPluginEntry['manifest'],
+      load: async () => await import('@proj-airi/model-driver-vrm/manager'),
     },
   ]
   return [createBundledSource('bundled', entries)]

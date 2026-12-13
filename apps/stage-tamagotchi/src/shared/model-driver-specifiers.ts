@@ -42,3 +42,18 @@ export const LIVE2D_MOUNT_SPECIFIER = '@proj-airi/model-driver-live2d/mount'
 export const LIVE2D_PANELS_SPECIFIER = '@proj-airi/model-driver-live2d/panels'
 export const LIVE2D_PICKER_SPECIFIER = '@proj-airi/model-driver-live2d/picker'
 export const LIVE2D_IMPORT_SPECIFIER = '@proj-airi/model-driver-live2d/import'
+
+/**
+ * The VRM driver (Phase 3, after Live2D).
+ *
+ * Same rule as above: these are the package's `exports` subpaths, and `resolveEntrypoint` in
+ * `@proj-airi/model-driver-vrm/manager` answers exactly these strings.
+ */
+export const VRM_DRIVER_ID = 'ai.moeru.airi.vrm'
+export const VRM_MANIFEST_SPECIFIER = '@proj-airi/model-driver-vrm/manifest'
+export const VRM_MANAGER_SPECIFIER = '@proj-airi/model-driver-vrm/manager'
+export const VRM_PROVIDER_SPECIFIER = '@proj-airi/model-driver-vrm/provider'
+export const VRM_MOUNT_SPECIFIER = '@proj-airi/model-driver-vrm/mount'
+export const VRM_PANELS_SPECIFIER = '@proj-airi/model-driver-vrm/panels'
+export const VRM_PICKER_SPECIFIER = '@proj-airi/model-driver-vrm/picker'
+export const VRM_IMPORT_SPECIFIER = '@proj-airi/model-driver-vrm/import'
