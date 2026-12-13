@@ -599,6 +599,9 @@ pages:
     text-to-motion:
       title: テキスト・トゥ・モーション
       description: プロシージャル LLM キーフレーム、FlowMDM 3D 拡散生成、VRMA コンパイル
+    plugins:
+      title: プラグインと拡張機能
+      description: サードパーティのプラグインをインストール・有効化して、プロバイダーやツール、ステージ機能を拡張します。
   providers:
     explained:
       chat: テキスト生成モデルプロバイダー。例： OpenRouter, OpenAI, Ollama。

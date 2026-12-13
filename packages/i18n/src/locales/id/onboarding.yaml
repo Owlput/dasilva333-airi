@@ -129,6 +129,22 @@ steps:
       tokenPlaceholder: Paste your Cloudflare API token...
       verifyToken: Connect Token
 
+  host:
+    label: Host Jarak Jauh
+    subtitle: Tautan Desktop
+    eyebrow: Penyiapan Presenter
+    title: Hubungkan host desktop
+    description: Browser ini dapat menjalankan AIRI sendiri, atau menjadi layar untuk desktop yang sudah menjalankannya.
+    callout:
+      title: Satu otak, banyak layar
+      description: Desktop Anda tetap menyimpan kognisi, penyedia, kartu, dan memori. Jendela ini merender companion dan meneruskan apa yang Anda ketik.
+    enabled:
+      label: Gunakan host desktop
+      description: Pengaturan yang dikelola host ditandai dikelola jarak jauh dan tidak dapat diubah di sini.
+    address:
+      label: Alamat host
+      description: Kosongkan untuk menggunakan alamat halaman ini, yang merupakan host saat halaman ini dilayaninya.
+
   appearance:
     label: Tampilan
     subtitle: Bahasa, Tema & Aksen

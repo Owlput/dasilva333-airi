@@ -617,6 +617,10 @@ pages:
       title: Текст в анимацию (Text to Motion)
       description: Процедурные ключевые кадры через LLM, 3D диффузия FlowMDM и
         компиляция VRMA
+    plugins:
+      title: Плагины и расширения
+      description: Установка, включение и управление сторонними плагинами, которые
+        расширяют поставщиков, инструменты и функции сцены.
   providers:
     explained:
       chat: Провайдеры текстогенерации, напр. OpenRouter, OpenAI, Ollama.

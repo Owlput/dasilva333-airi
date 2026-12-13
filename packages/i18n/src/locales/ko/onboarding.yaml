@@ -128,6 +128,22 @@ steps:
       tokenPlaceholder: Cloudflare API 토큰 붙여넣기...
       verifyToken: 토큰 연결
 
+  host:
+    label: 원격 호스트
+    subtitle: 데스크톱 연결
+    eyebrow: 프레젠터 설정
+    title: 데스크톱 호스트 연결
+    description: 이 브라우저는 AIRI를 직접 실행하거나, 이미 실행 중인 데스크톱의 화면이 될 수 있습니다.
+    callout:
+      title: 하나의 두뇌, 여러 화면
+      description: 데스크톱이 인지, 제공자, 카드, 메모리를 유지합니다. 이 창은 컴패니언을 렌더링하고 입력한 내용을 전달합니다.
+    enabled:
+      label: 데스크톱 호스트 사용
+      description: 호스트가 관리하는 설정은 원격 관리로 표시되며 여기서 변경할 수 없습니다.
+    address:
+      label: 호스트 주소
+      description: 비워 두면 이 페이지의 주소를 사용합니다. 이 페이지가 화면을 제공하는 호스트라면 그대로 두세요.
+
   appearance:
     label: 외관
     subtitle: 언어, 테마 및 강조 색상

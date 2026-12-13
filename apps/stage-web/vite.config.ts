@@ -438,6 +438,13 @@ export default defineConfig({
         target: 'https://airi-cors-proxy.r1ch4rd.workers.dev',
         changeOrigin: true,
       },
+      // Handover P5 served lane: apps/server's plugin tree, mounted at
+      // /api/plugins (default port 3000). Without the server running, the
+      // source keeps its empty tree — never a boot error (§7.2).
+      '/api/plugins': {
+        target: 'http://127.0.0.1:3000',
+        changeOrigin: true,
+      },
     },
     warmup: {
       clientFiles: [

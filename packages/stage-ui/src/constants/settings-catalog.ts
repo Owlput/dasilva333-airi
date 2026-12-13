@@ -510,6 +510,24 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     kind: 'page',
   },
 
+  // Cluster: EXTENSIONS 擴
+  {
+    id: 'mod-plugins',
+    label: 'Plugins & Extensions',
+    shortLabel: 'Plugins',
+    titleKey: 'settings.pages.modules.plugins.title',
+    descriptionKey: 'settings.pages.modules.plugins.description',
+    description: 'Install, enable, and manage third-party plugins that extend providers, tools, and stage features.',
+    glyph: '擴',
+    clusterGroup: 'EXTENSIONS 擴',
+    route: '/settings/modules/plugins',
+    icon: 'i-solar:plug-circle-bold-duotone',
+    order: 14,
+    parentId: 'area-modules',
+    kind: 'page',
+    keywords: ['plugin', 'plugins', 'extension', 'extensions', 'addon', 'mod'],
+  },
+
   // ── Level 2: Providers Categories (under area-providers) ──
   {
     id: 'prov-cat-chat',

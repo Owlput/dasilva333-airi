@@ -812,6 +812,10 @@ pages:
       title: System 1 Coprocessor
       description: High-speed cognitive coprocessor for zero-shot query triage,
         batched candidate reranking, and affective heuristics
+    plugins:
+      title: Plugins & Extensions
+      description: Install, enable, and manage third-party plugins that extend providers,
+        tools, and stage features.
   providers:
     explained:
       chat: Text generation model providers. e.g. OpenRouter, OpenAI, Ollama.

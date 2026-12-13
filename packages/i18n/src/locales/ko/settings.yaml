@@ -591,6 +591,9 @@ pages:
     text-to-motion:
       title: 텍스트 투 모션 (Text to Motion)
       description: 절차적 LLM 키프레임, FlowMDM 3D 확산 생성 및 VRMA 컴파일
+    plugins:
+      title: 플러그인 및 확장
+      description: 타사 플러그인을 설치하고 활성화하여 제공자, 도구, 무대 기능을 확장합니다.
   providers:
     explained:
       chat: '텍스트 생성 모델 제공자를 구성합니다. (예시: OpenRouter, OpenAI, Ollama)'

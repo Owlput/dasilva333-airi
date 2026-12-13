@@ -127,6 +127,22 @@ steps:
       tokenPlaceholder: Cloudflare API トークンを入力...
       verifyToken: トークンを接続
 
+  host:
+    label: リモートホスト
+    subtitle: デスクトップ連携
+    eyebrow: プレゼンター設定
+    title: デスクトップホストに接続
+    description: このブラウザーは AIRI をそのまま実行することも、すでに実行中のデスクトップの画面になることもできます。
+    callout:
+      title: 1つの頭脳、複数のスクリーン
+      description: デスクトップ側が認知、プロバイダー、カード、メモリを保持します。このウィンドウはコンパニョンを描画し、入力した内容を転送します。
+    enabled:
+      label: デスクトップホストを使用
+      description: ホストが管理する設定は「リモート管理」と表示され、ここでは変更できません。
+    address:
+      label: ホストアドレス
+      description: 空欄の場合はこのページのアドレスを使用します。このページ自体がホストの場合はそのままにしてください。
+
   appearance:
     label: 外観
     subtitle: 言語・テーマ・アクセント

@@ -6,7 +6,7 @@ import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
-import { createInferenceHost, registerEngineCatalogueLoaders, registerProviderCatalogueLoaders } from '@proj-airi/stage-ui/libs/inference'
+import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -26,6 +26,7 @@ import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 
 import { startServedPluginHost } from './libs/plugin-host'
+import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
@@ -37,31 +38,27 @@ import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
 
-// Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
-// new provider package needs no change here. Nothing is evaluated at boot: the engines
-// are pulled by the feature that needs one, the catalogue by the surface that lists it.
+// The provider packages arrive through the plugin platform, the same seam the desktop
+// renderer uses (handover §6.2.3, web mirror): `startServedPluginHost` registers the
+// bundled records plus the served `/api/plugins` tree and flips the stage-ui catalogue
+// seams to acquisition-backed. Nothing is evaluated at boot: the engines are pulled by
+// the feature that needs one, the catalogue by the surface that lists it.
 const inferenceHost = createInferenceHost()
-
-registerEngineCatalogueLoaders(
-  import.meta.glob('../../../plugins/provider-*/src/engines.ts'),
-  inferenceHost,
-)
-
-registerProviderCatalogueLoaders(
-  import.meta.glob('../../../plugins/provider-*/src/plugin.ts'),
-  inferenceHost,
-)
-
-// Served disk plugins (handover plan §9 P5): apps/server's `/api/plugins` tree,
-// hosted through the same providers hook as the bundled packages above. Never
-// blocks boot — an absent server is an empty tree (§7.2), not an error.
-void startServedPluginHost(inferenceHost)
-  .catch((error: unknown) => console.warn('[plugins] served lane unavailable', { error: String(error) }))
 
 // Install transparent Web CORS reverse-proxy interceptor for web clients
 setupWebCorsProxy()
 
 const pinia = createPinia()
+
+// Served disk plugins (handover plan §9 P5): apps/server's `/api/plugins` tree,
+// hosted through the same providers hook as the bundled packages above. Never
+// blocks boot — an absent server is an empty tree (§7.2), not an error.
+void startServedPluginHost(inferenceHost)
+  // The shared plugin surfaces (`/settings/modules/plugins`, `/devtools/plugin-host`)
+  // read one inspector store: desktop feeds it over IPC (renderer `App.vue`), web
+  // feeds it the served platform directly (rosetta §16).
+  .then(({ platform, inspector }) => attachPluginInspectorBridge(platform, inspector, pinia))
+  .catch((error: unknown) => console.warn('[plugins] served lane unavailable', { error: String(error) }))
 
 // TODO: vite-plugin-vue-layouts is long deprecated, replace with another layout solution
 const routeRecords = setupLayouts(routes as RouteRecordRaw[])

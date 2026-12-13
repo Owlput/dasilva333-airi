@@ -923,6 +923,10 @@ pages:
       title: Paket Flux
       buy: Isi Ulang
       description: Pilihan paket Flux yang tersedia.
+    plugins:
+      title: Plugin & Ekstensi
+      description: Pasang, aktifkan, dan kelola plugin pihak ketiga yang memperluas
+        penyedia, alat, dan fitur panggung.
   providers:
     catalog:
       edit:

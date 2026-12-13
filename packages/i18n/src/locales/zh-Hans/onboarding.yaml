@@ -125,6 +125,22 @@ steps:
       tokenPlaceholder: 粘贴您的 Cloudflare API 令牌...
       verifyToken: 连接令牌
 
+  host:
+    label: 远程主机
+    subtitle: 桌面连接
+    eyebrow: 主持人设置
+    title: 连接桌面主机
+    description: 这个浏览器可以自行运行 AIRI，也可以成为已运行 AIRI 的桌面的屏幕。
+    callout:
+      title: 一个大脑，多个屏幕
+      description: 桌面端保留认知、供应商、卡片与记忆。此窗口渲染伙伴并转发你输入的内容。
+    enabled:
+      label: 使用桌面主机
+      description: 由主机管理的设置会标记为远程托管，无法在此修改。
+    address:
+      label: 主机地址
+      description: 留空则使用本页地址——当本页由主机提供服务时即为正确值。
+
   appearance:
     label: 外观
     subtitle: 语言、主题与强调色

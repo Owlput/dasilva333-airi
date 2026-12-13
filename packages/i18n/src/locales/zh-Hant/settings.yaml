@@ -588,6 +588,9 @@ pages:
     text-to-motion:
       title: 文字轉動作 (Text to Motion)
       description: 程序化 LLM 關鍵影格、FlowMDM 3D 擴散生成與 VRMA 動作編譯
+    plugins:
+      title: 外掛與擴充功能
+      description: 安裝、啟用並管理第三方外掛，擴充模型服務、工具與舞台功能。
   providers:
     explained:
       chat: 文字生成模型服務來源，例如 OpenRouter、OpenAI、Ollama

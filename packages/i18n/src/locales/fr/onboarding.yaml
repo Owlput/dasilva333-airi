@@ -140,6 +140,22 @@ steps:
       tokenPlaceholder: Collez votre jeton API Cloudflare...
       verifyToken: Connecter le Jeton
 
+  host:
+    label: Hôte distant
+    subtitle: Liaison bureau
+    eyebrow: Configuration du présentateur
+    title: Connecter un hôte de bureau
+    description: Ce navigateur peut soit exécuter AIRI lui-même, soit devenir l'écran d'un bureau qui l'exécute déjà.
+    callout:
+      title: Un cerveau, plusieurs écrans
+      description: Votre bureau conserve la cognition, les fournisseurs, les cartes et la mémoire. Cette fenêtre incarne la compagne et transmet ce que vous tapez.
+    enabled:
+      label: Utiliser un hôte de bureau
+      description: Les paramètres gérés par l'hôte sont marqués « gérés à distance » et ne peuvent pas être modifiés ici.
+    address:
+      label: Adresse de l'hôte
+      description: Laissez vide pour utiliser l'adresse de cette page, qui est l'hôte lorsqu'elle sert cet écran.
+
   appearance:
     label: Apparence
     subtitle: Langue, thème et accent

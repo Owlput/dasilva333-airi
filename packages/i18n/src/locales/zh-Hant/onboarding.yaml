@@ -125,6 +125,22 @@ steps:
       tokenPlaceholder: 貼上您的 Cloudflare API 權杖...
       verifyToken: 連接權杖
 
+  host:
+    label: 遠端主機
+    subtitle: 桌面連線
+    eyebrow: 簡報者設定
+    title: 連線桌面主機
+    description: 這個瀏覽器可以自行執行 AIRI，或成為已執行 AIRI 之桌面的畫面。
+    callout:
+      title: 一顆大腦，多個畫面
+      description: 桌面端保留認知、供應商、卡片與記憶。此視窗渲染夥伴並轉發你輸入的內容。
+    enabled:
+      label: 使用桌面主機
+      description: 由主機管理的設定會標記為遠端託管，無法在此修改。
+    address:
+      label: 主機位址
+      description: 留空則使用本頁位址——當本頁由主機提供服務時即為正確值。
+
   appearance:
     label: 外觀
     subtitle: 語言、主題與強調色

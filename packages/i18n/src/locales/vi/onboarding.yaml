@@ -136,6 +136,22 @@ steps:
       tokenPlaceholder: Dán mã thông báo API Cloudflare...
       verifyToken: Kết nối mã
 
+  host:
+    label: Host từ xa
+    subtitle: Kết nối máy tính bàn
+    eyebrow: Thiết lập người trình bày
+    title: Kết nối host desktop
+    description: Trình duyệt này có thể tự chạy AIRI, hoặc trở thành màn hình cho một desktop đang chạy nó.
+    callout:
+      title: Một bộ não, nhiều màn hình
+      description: Máy desktop giữ nhận thức, nhà cung cấp, thẻ và bộ nhớ. Cửa sổ này hiển thị đồng hành và chuyển tiếp những gì bạn gõ.
+    enabled:
+      label: Dùng host desktop
+      description: Các thiết lập do host quản lý được đánh dấu là quản lý từ xa và không thể thay đổi ở đây.
+    address:
+      label: Địa chỉ host
+      description: Để trống để dùng địa chỉ của trang này, chính là host khi nó phục vụ màn hình này.
+
   appearance:
     label: Giao diện
     subtitle: Ngôn ngữ, chủ đề & màu sắc

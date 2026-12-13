@@ -3,7 +3,7 @@ import type { PluginRecordSummary } from '@proj-airi/stage-ui/stores/devtools/pl
 
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { Button, Callout, Input, Section } from '@proj-airi/ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 const store = usePluginHostInspectorStore()
@@ -135,7 +135,15 @@ async function reloadPlugin(plugin: PluginRecordSummary, reimport = false) {
 }
 
 onMounted(async () => {
-  await refresh()
+  if (store.isAvailable)
+    await refresh()
+})
+
+// The web inspector bridge attaches after the served-lane boot resolves (a
+// network round-trip), so guard the mount above and re-refresh on the flip.
+watch(() => store.isAvailable, (available) => {
+  if (available)
+    void refresh()
 })
 </script>
 

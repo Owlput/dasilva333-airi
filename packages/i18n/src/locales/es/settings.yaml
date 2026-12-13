@@ -631,6 +631,10 @@ pages:
       title: Texto a movimiento (Text to Motion)
       description: Fotogramas clave procedimentales con LLM, difusión 3D con FlowMDM y
         compilación VRMA
+    plugins:
+      title: Complementos y extensiones
+      description: Instala, activa y gestiona complementos de terceros que amplían
+        proveedores, herramientas y funciones del escenario.
   providers:
     explained:
       chat: Proveedores de modelos de generación de texto. ej. OpenRouter, OpenAI,

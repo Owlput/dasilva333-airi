@@ -615,6 +615,10 @@ pages:
       title: Văn bản thành chuyển động (Text to Motion)
       description: Khung hình chính LLM theo thủ tục, khuếch tán 3D FlowMDM và biên
         dịch VRMA
+    plugins:
+      title: Plugin & Tiện ích mở rộng
+      description: Cài đặt, bật và quản lý plugin bên thứ ba để mở rộng nhà cung cấp, công
+        cụ và tính năng sân khấu.
   providers:
     explained:
       chat: 'Nhà cung cấp mô hình tạo văn bản. Ví dụ: OpenRouter, OpenAI, Ollama.'

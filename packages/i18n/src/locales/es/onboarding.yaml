@@ -140,6 +140,27 @@ steps:
       tokenPlaceholder: Pega tu token de API de Cloudflare...
       verifyToken: Conectar Token
 
+  host:
+    label: Host remoto
+    subtitle: Enlace de escritorio
+    eyebrow: Configuración del presentador
+    title: Conecta un host de escritorio
+    description: Este navegador puede ejecutar AIRI por sí mismo o convertirse en
+      una pantalla de un escritorio que ya lo ejecuta.
+    callout:
+      title: Un cerebro, muchas pantallas
+      description: Tu escritorio mantiene la cognición, los proveedores, las tarjetas
+        y la memoria. Esta ventana representa a la companion y reenvía lo que
+        escribes.
+    enabled:
+      label: Usar un host de escritorio
+      description: La configuración que gestiona el host aparece marcada como
+        gestionada de forma remota y no se puede cambiar aquí.
+    address:
+      label: Dirección del host
+      description: Déjala vacía para usar la dirección de esta página, que es el host
+        cuando este sirve esta pantalla.
+
   appearance:
     label: Apariencia
     subtitle: Idioma, tema y acento

@@ -637,6 +637,10 @@ pages:
       title: Texte vers mouvement (Text to Motion)
       description: Images clés procédurales par LLM, diffusion 3D FlowMDM et
         compilation VRMA
+    plugins:
+      title: Plugins et extensions
+      description: Installez, activez et gérez des plugins tiers qui étendent fournisseurs,
+        outils et fonctionnalités de la scène.
   providers:
     explained:
       chat: Fournisseurs de modèles de génération de texte, par ex. OpenRouter,
