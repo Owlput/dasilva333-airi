@@ -38,7 +38,7 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..')
 const CONFIG = resolve(HERE, 'architecture-guards', 'legacy-patterns.json')
 const SCAN_EXTENSIONS = ['.ts', '.tsx', '.vue', '.js', '.mjs', '.cjs']
-const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-lite', '.git', 'coverage', '.turbo', 'mate-engine'])
+const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-lite', 'out', '.git', 'coverage', '.turbo', 'mate-engine'])
 /** Build outputs and generated catalogs are not source. */
 const SKIP_FILES = new Set(['legacy-patterns.json'])
 
@@ -117,7 +117,7 @@ if (update) {
   }
   config.generatedAt = new Date().toISOString().slice(0, 10)
   writeFileSync(CONFIG, `${JSON.stringify(config, null, 2)}\n`)
-  console.log(`Wrote the allowlist for ${guards.length} guard(s) to ${toRepoPath(CONFIG)}`)
+  console.info(`Wrote the allowlist for ${guards.length} guard(s) to ${toRepoPath(CONFIG)}`)
   process.exit(0)
 }
 
@@ -157,7 +157,7 @@ for (const guard of guards) {
     report.push({ guard, violations, stale })
   }
   else {
-    console.log(`ok   ${guard.id}: ${allowed.size} allowlisted, no new matches`)
+    console.info(`ok   ${guard.id}: ${allowed.size} allowlisted, no new matches`)
   }
 }
 
@@ -178,4 +178,4 @@ if (failures > 0) {
   process.exit(1)
 }
 
-console.log(`\n${guards.length} guard(s) passed; scanned ${files.length} source file(s).`)
+console.info(`\n${guards.length} guard(s) passed; scanned ${files.length} source file(s).`)

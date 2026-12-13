@@ -37,7 +37,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
       name: 'provider-local',
       description: 'Local provider definitions (bundled first-party)',
     }),
-    load: async () => await import('../../../../../../plugins/provider-local/src/plugin.ts'),
+    load: async () => await import('../../../../../../plugins/provider-local/src/plugin'),
   },
   {
     manifest: bundledManifest({
@@ -45,7 +45,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
       name: 'provider-online',
       description: 'Cloud provider definitions (bundled first-party)',
     }),
-    load: async () => await import('../../../../../../plugins/provider-online/src/plugin.ts'),
+    load: async () => await import('../../../../../../plugins/provider-online/src/plugin'),
   },
   {
     manifest: bundledManifest({
@@ -53,7 +53,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
       name: 'inference-engines',
       description: 'On-device engines and host capabilities (bundled first-party)',
     }),
-    load: async () => await import('../../../../../../plugins/provider-local/src/engines.ts'),
+    load: async () => await import('../../../../../../plugins/provider-local/src/engines'),
   },
 ]
 
@@ -140,8 +140,8 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
   const relay = attachRelayLane(platform, log)
 
   // The stage-ui seams keep their timing contract; the install route is the platform's.
-  registerProviderCatalogueAcquisition({ ensure: () => ensureRecords(platform, CATALOGUE_ADDRESSES) })
-  registerEngineCatalogueAcquisition({ ensure: () => ensureRecords(platform, [ENGINE_ADDRESS_ID]) })
+  registerProviderCatalogueAcquisition({ ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }) })
+  registerEngineCatalogueAcquisition({ ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }) })
 
   const { loadedAtBoot } = await platform.start()
   if (relay) {

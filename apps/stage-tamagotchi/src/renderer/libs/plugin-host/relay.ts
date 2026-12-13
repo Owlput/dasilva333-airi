@@ -13,7 +13,7 @@
 
 import type { Logger, PluginPlatform, PluginSource, RegistryRecord } from '@proj-airi/plugin-sdk/plugin-host'
 
-import type { PluginRelayEntry } from '../../../../shared/eventa'
+import type { PluginRelayEntry } from '../../../shared/eventa'
 
 import { createServedSource } from '@proj-airi/plugin-sdk/plugin-host/web'
 

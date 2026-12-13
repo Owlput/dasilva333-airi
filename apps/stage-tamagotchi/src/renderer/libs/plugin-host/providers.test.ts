@@ -201,6 +201,9 @@ describe('reload re-runs the platform half (plan E2E-5, §8.3)', () => {
 
     const result = await platform.reload('ai.moeru.alpha')
 
+    if (typeof result === 'boolean') {
+      throw new TypeError('reload of a loaded record must answer with a receipt')
+    }
     expect(result.mode).toBe('hot')
     expect(loads).toBe(1) // hot path never re-acquires bytes
     expect(events.map(event => [event.kind, event.reason])).toEqual([
@@ -228,6 +231,9 @@ describe('reload re-runs the platform half (plan E2E-5, §8.3)', () => {
 
     const result = await platform.reload('ai.moeru.alpha', { reimport: true })
 
+    if (typeof result === 'boolean') {
+      throw new TypeError('reimport reload of a loaded record must answer with a receipt')
+    }
     expect(result.mode).toBe('reimport')
     expect(loads).toBe(2) // the reimport ask reached the byte handle
     expect(events.map(event => [event.kind, event.reason])).toEqual([
@@ -274,11 +280,11 @@ describe('real first-party provider modules through the chain (plan E2E-1, §9)'
     const platform = await startTestPlatform([
       {
         manifest: bundledManifest({ id: 'ai.moeru.provider-local', name: 'provider-local' }),
-        load: async () => await import('../../../../../../plugins/provider-local/src/plugin.ts'),
+        load: async () => await import('../../../../../../plugins/provider-local/src/plugin'),
       },
       {
         manifest: bundledManifest({ id: 'ai.moeru.provider-online', name: 'provider-online' }),
-        load: async () => await import('../../../../../../plugins/provider-online/src/plugin.ts'),
+        load: async () => await import('../../../../../../plugins/provider-online/src/plugin'),
       },
     ], hook)
 

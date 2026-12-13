@@ -58,7 +58,7 @@ export function createProvidersSdkHook(host: InferenceHost, log: Logger): SdkHoo
     // `providers.v1.*` contribution and synthesize remote definitions over it;
     // an unanswered or malformed contribution throws and the record reads Failed
     // for this SDK alone (§5.2) — a bad bridge never touches other records.
-    onHandoffBridge: async (session: SessionView, info) => {
+    onHandoffBridge: async (session: unknown, info) => {
       // Re-hand-off (reload/re-enable, §8.3): the previous RPC dies first, so the
       // live session converges to exactly one catalogue contribution per address.
       bridgeRpcs.get(info.address)?.close()
@@ -69,7 +69,9 @@ export function createProvidersSdkHook(host: InferenceHost, log: Logger): SdkHoo
       bridgeRpcs.set(info.address, attempt)
       try {
         const installed = await installBridgeProviders({
-          session,
+          // The hook hands the destination an opaque session; this destination
+          // speaks the SessionView shape (§6.3) — the cast is the seam.
+          session: session as SessionView,
           address: info.address,
           host,
           rpcOptions: { requestTimeoutMs: BRIDGE_REQUEST_TIMEOUT_MS },
