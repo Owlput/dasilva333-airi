@@ -4,8 +4,10 @@
 > written; decisions D1–D4 (§13) land as recommended here. This document remains **subordinate to**
 > [`design-plugin-architecture.md`](./design-plugin-architecture.md) (Authoritative, cited as "the
 > contract") and, on the driver side, to [`rfcs/0002-model-driver-contract.md`](./rfcs/0002-model-driver-contract.md)
-> (cited as "RFC 0002"). Where this plan requires either to change, it says so and carries the
-> amendment draft (§7.5) as a **proposal** — A2 is not effective until accepted with P4.
+> (cited as "RFC 0002"). This plan does NOT amend RFC 0002 — owner directive, 2026-12-13: 0002 stays
+> focused on the driver contract, and the driver-side compatibility claim is stated in §7.5 as part of
+> this design. The one live amendment proposal is GA-1 (§5.4), against the plugin *contract* grammar —
+> text only, nothing waits on it.
 >
 > Vocabulary: **source** = a plugin (bundled, user-installed, or bridged — contract §2 categories);
 > **destination** = an SDK that registers an `SdkHook` and interprets hand-offs. Two destinations here:
@@ -162,8 +164,7 @@ Consequences that bind the phases:
 
 **GA-1 — grammar amendment (proposed text shape, to be written in an RFC PR).** Drafted in P5
 (upstreaming is the PR itself; the fork publishes nothing upstream without explicit authorization).
-Status mirrors A2 (§7.5): text only — nothing enforces it until accepted. Unlike A2, no phase
-depends on it: every destination already refuses non-JS entrypoints in its own vocabulary (rule 2
+Text only — nothing enforces it until accepted. No phase depends on it: every destination already refuses non-JS entrypoints in its own vocabulary (rule 2
 above; the P5 served route in §9 enforces it at the wire edge). Proposed amendment to contract §4.1:
 
 > **GA-1.1** Each path in `manifestV1Schema.entrypoints` gains a grammar check: the final segment
@@ -346,19 +347,35 @@ entries — the stub — keep owning their flags alone). Consequences: devtools 
 driver; Settings → Model reflects it; a driver disabled by the platform must never be re-enabled by
 `state.json` replay (hydration order: load state → reconcile against policy → derived wins).
 
-### 7.5 RFC 0002 amendment A2 (proposed text shape, to be written in an RFC PR)
+### 7.5 RFC 0002 compatibility (no amendment — owner directive 2026-12-13)
 
-RFC 0002 §2 forbids "discovery" and installation. The plan needs a narrower sentence, not a repeal:
+RFC 0002 stays **untouched**. An earlier shape of this section drafted an amendment called "A2"; two
+facts retire that route, and the owner's directive settles it — 0002 remains focused on the driver
+contract itself. First, 0002 already numbers its own **Amendment 2** (live values, contract 0.1,
+Phase 3): a second "A2" would collide with normative text. Second, nothing in this handover needs
+0002 to *change*: the plugin platform produces the exact shapes 0002 already governs. What the
+amendment text asserted stands as this design's compatibility claim, stated here and enforced by
+code (§10.1 kit, E2E-4) rather than by an RFC cycle:
 
-> **A2.1** A driver declaration may be produced by the plugin platform for a driver the app ships
-> as a bundled plugin; bundled remains the only install mode. The declaration rules of §6.1 and
-> the loading rules of §6.5 are unchanged: the manifest still names only the manager, and renderer
-> code still arrives only through the host's loader table. Discovery of *unbundled* drivers is
-> still forbidden.
-> **A2.2** Enablement for a platform-sourced driver follows the platform policy (§7.1 of the plugin
-> contract); the host's own flags are derived (§7.4 of this plan).
+> **Compat 1 (declaration).** A driver declaration may be produced by the plugin platform for a
+> driver the app ships as a bundled plugin; bundled remains the only install mode. The declaration
+> rules of 0002 §6.1 and the loading rules of §6.5 are unchanged and unbypassed: the contributed
+> manifest still names only the manager, renderer code still arrives only through the host's
+> loader table (the hook feeds `DriverTableEntry` rows into the same one-shot `registry.load`, and
+> its `managerSpecifier` passes the same validation as a literal row), and discovery of
+> *unbundled* drivers is still forbidden (§7.3: renderer loader rows are build-time; a late
+> hand-off is warned, never wired).
+> **Compat 2 (enablement).** Enablement for a platform-sourced driver follows the plugin
+> contract's platform policy (§7.1 of `design-plugin-architecture.md`); the host's driver flags are
+> DERIVED from it (§7.4 here), hydrated after `state.json` load and never the reverse — so a
+> platform-disabled driver can never be re-enabled by host-state replay. 0002's own flag semantics
+> for first-party drivers are untouched: the dev stub keeps owning its flag directly.
 
-Without A2 accepted, P4 does not start. Nothing earlier needs it.
+P4 shipped on this note, not on an accepted amendment: the owner's staging directive stands in for
+the RFC cycle, and the claim's durability is the test program's problem now, not 0002's. If upstream
+ever wants a cross-reference sentence in 0002, that is a separate, non-blocking conversation — the
+fork plans no PR that edits it. (GA-1 in §5.4 remains a real amendment proposal because it targets
+the plugin *contract* grammar, which this plan does own.)
 
 ## 8. Live2D pilot sequence
 
@@ -381,12 +398,12 @@ Without A2 accepted, P4 does not start. Nothing earlier needs it.
 
 | Phase | Delivers | Blocked by |
 | :--- | :--- | :--- |
-| **P0** | ✅ Done 2026-12-13: plan accepted, D1–D4 decided (§13), RFC 0002 A2 drafted as text-only proposal (§7.5) | — |
+| **P0** | ✅ Done 2026-12-13: plan accepted, D1–D4 decided (§13), driver-side compatibility claim drafted (§7.5) — the amendment route it once proposed was retired by owner directive; RFC 0002 is never edited | — |
 | **P1** | ✅ Done 2026-12-13: hook rewritten to `ProviderPlugin` install at the destination (`apps/stage-tamagotchi/src/renderer/libs/plugin-host/`); **renderer platform instance** (in-memory policy, D1) fed by a bundled source — `provider-online`/`provider-local`/`inference-engines` are real plugin records; per-record service + catalogue ownership with first-wins collisions recorded; the main-process diagnostic hook and its `pluginProtocolListProviders` seam are retired; sample plugin reshaped to the destination contract; E2E-1/E2E-5 run on the real platform, including the real provider modules. One refinement over the letter of §5.4: bundled records are demand-loaded through the stage-ui seams (now acquisition-backed), so boot bytes stay zero and the old lazy-glob timing is preserved exactly. | P0 |
 | **P2** | ✅ Done 2026-12-13 (Node-verifiable scope): relay proven web-first — the same `createServedSource`-based source (`apps/stage-tamagotchi/src/renderer/libs/plugin-host/relay.ts`) mirrors canonical disk records through the renderer platform with enablement copied from main (D2), and E2E-2 runs the full chain against **real temp folders and real `import(fileURL)`** including multi-chunk relative resolution, withdrawal on disable, and terminal fault on disappearance. The Electron transport is exactly that plus a scheme: `airi-plugin://local/<token>/<relpath>` registration pre-ready, and its allowlist resolver (`scheme-resolve.ts`) is unit-proven against encoded traversal, unknown tokens, non-module artifacts (the `.ts` contract case), and a real junction escape. What a sandbox cannot run — the live protocol round-trip inside Electron and the dev-server browser lane — is §10.7's manual matrix, recorded as such in the test catalog. | P1 |
 | **P3** | ✅ Done 2026-12-13: bridge providers. The `providers.v1.*` vocabulary lives at the destination — `packages/inference-sdk/src/provider-plugin-bridge.ts` (`createBridgeProviderRpc` with callId correlation, reserved `{v,callId,op}` envelope a payload cannot forge, per-call timeout that also fires `cancel`, `close()` drain; `installBridgeProviders` fetches the `list`, refuses non-serializable contributions — functions never cross — and installs owned entries through the P1 registry with D3 credentials travelling inside each call's envelope). `@proj-airi/server-sdk` gained `ClientOptions.manifest` (rides inside `module:announce`'s `data.manifest`); `@proj-airi/server-runtime`'s `Server` gained `getPort()` and a correct port-0 bind so suites can claim an ephemeral hub. The renderer hook's `onHandoffBridge` is the destination seam. All four `plugins/airi-plugin-*` companions now carry an `airi_plugin_manifest.json`; the two connectable ones (web-extension, claude-code) announce it with honest keys (`context`, `home-automation` — none serves RPC provider tasks yet, so none claims `providers`; they land as Unfulfilled listings, which is the contract working, not failing). E2E-3 runs the full chain on **real sockets against a real hub on `127.0.0.1:0`** — announce→record→enable→hand-off→RPC round-trips, disable-mid-stream delivery cut with the socket surviving and re-enable resuming on the same session, late-join squat refused, manifest-less legacy announce invisible — discharging the v5 port's live-6121 conformance debt; plus 11 bridge unit tests and a grammar conformance check over the four shipped companion files. | P1 |
-| **P4** | ✅ Done 2026-12-13: the `model-drivers` hook ships at the destination — `packages/stage-renderer-sdk/src/host/drivers-sdk-hook.ts` (contribution extraction per §7.1, the §8.2 identity assertion, address-keyed buffer, `tableEntries()` feeding the untouched `registry.load`, disable-mirror per §7.4, `reloadDriver` for §8.3/§10.6). D2 reconciliation = `reconcile(isAddressEnabled)` after `registry.load`, driven by `policy.isAllowed` (a default-enabled bundled record is never in the explicit list). Live2D pilot: the package carries `airi_plugin_manifest.json` + a tsdown build of the DOM-free half (§8.1) and enters main as a bundled record; the literal is gone from `driver-table.ts` (§8.3). E2E-4 (`apps/stage-tamagotchi/src/main/services/model-drivers/plugin-handoff.test.ts`) runs the full chain on real platform + real registry + real in-process renderer — including the negatives refused by the same code. The renderer toggle path is mediated in the app composition (§7.4). RFC 0002 amendment (A2) accepted by the user's staging directive. | A2 accepted |
-| **P5** | ✅ Done 2026-12-13. *Serving half*: the production serving route for stage-web disk plugins ships in `apps/server` — `services/plugins.ts` + `routes/plugins.ts` mounted at `/api/plugins` behind env `PLUGINS_ROOT` (unset = honestly empty, never an error): a grammar-validated listing (§4.1 via `@proj-airi/plugin-protocol`, the one grammar home now shared across transport and host) and artifact bytes under the proven allowlist shape — URL-safe segments, single-decode, JS-only (§5.2), containment after realpath, every refusal a uniform 404; responses carry `text/javascript` + `nosniff` because `import()` sniffs (§5.5 rule 5: identical artifact contract, http transport). 9 suite tests incl. a live junction-escape fixture. GA-1 drafted as text (§5.4). *Client half (the §11 host assignment)*: `createPluginsApiSource` (`packages/plugin-sdk/src/plugin-host/runtimes/web/index.ts`) speaks the `/api/plugins` listing shape — §4.1 entry selection through `resolveEntrypointPath`, now relocated beside the grammar in the platform core (byte mechanics and entry arithmetic are different concerns), transient fetch failure keeps the last snapshot (§7.2), a runtime-without-entry record lists then faults at load (§5.1), reimport busts the module map with a fresh fragment (§8.3), disappearance sweeps by list-membership probe. The providers destination hook moved to the destination SDK — `packages/inference-sdk/src/provider-sdk-hook.ts` — so both platforms register the same interpretation (§11: hosts are transport, not policy; tamagotchi's app-local copy deleted, its suites unchanged). `apps/stage-web/src/libs/plugin-host.ts` boots the served platform from `main.ts`, non-blocking — an absent server is an empty tree — and being the only process on web it holds the canonical enablement store itself (§13 D2: localStorage `airi:plugins:v1`, the desktop renderer keeps copying from main). Proof: 4 new web-runtime suite tests over the fetch/import seams, the tamagotchi platform suites green against the moved hook, typechecks and the stage-web production build. Upstream PR publications (A2/GA-1) remain explicit user action. | P2 |
+| **P4** | ✅ Done 2026-12-13: the `model-drivers` hook ships at the destination — `packages/stage-renderer-sdk/src/host/drivers-sdk-hook.ts` (contribution extraction per §7.1, the §8.2 identity assertion, address-keyed buffer, `tableEntries()` feeding the untouched `registry.load`, disable-mirror per §7.4, `reloadDriver` for §8.3/§10.6). D2 reconciliation = `reconcile(isAddressEnabled)` after `registry.load`, driven by `policy.isAllowed` (a default-enabled bundled record is never in the explicit list). Live2D pilot: the package carries `airi_plugin_manifest.json` + a tsdown build of the DOM-free half (§8.1) and enters main as a bundled record; the literal is gone from `driver-table.ts` (§8.3). E2E-4 (`apps/stage-tamagotchi/src/main/services/model-drivers/plugin-handoff.test.ts`) runs the full chain on real platform + real registry + real in-process renderer — including the negatives refused by the same code. The renderer toggle path is mediated in the app composition (§7.4). RFC 0002 untouched: P4 ships on the §7.5 compatibility note, per owner directive — no amendment, no RFC PR for the driver side. | §7.5 compat |
+| **P5** | ✅ Done 2026-12-13. *Serving half*: the production serving route for stage-web disk plugins ships in `apps/server` — `services/plugins.ts` + `routes/plugins.ts` mounted at `/api/plugins` behind env `PLUGINS_ROOT` (unset = honestly empty, never an error): a grammar-validated listing (§4.1 via `@proj-airi/plugin-protocol`, the one grammar home now shared across transport and host) and artifact bytes under the proven allowlist shape — URL-safe segments, single-decode, JS-only (§5.2), containment after realpath, every refusal a uniform 404; responses carry `text/javascript` + `nosniff` because `import()` sniffs (§5.5 rule 5: identical artifact contract, http transport). 9 suite tests incl. a live junction-escape fixture. GA-1 drafted as text (§5.4). *Client half (the §11 host assignment)*: `createPluginsApiSource` (`packages/plugin-sdk/src/plugin-host/runtimes/web/index.ts`) speaks the `/api/plugins` listing shape — §4.1 entry selection through `resolveEntrypointPath`, now relocated beside the grammar in the platform core (byte mechanics and entry arithmetic are different concerns), transient fetch failure keeps the last snapshot (§7.2), a runtime-without-entry record lists then faults at load (§5.1), reimport busts the module map with a fresh fragment (§8.3), disappearance sweeps by list-membership probe. The providers destination hook moved to the destination SDK — `packages/inference-sdk/src/provider-sdk-hook.ts` — so both platforms register the same interpretation (§11: hosts are transport, not policy; tamagotchi's app-local copy deleted, its suites unchanged). `apps/stage-web/src/libs/plugin-host.ts` boots the served platform from `main.ts`, non-blocking — an absent server is an empty tree — and being the only process on web it holds the canonical enablement store itself (§13 D2: localStorage `airi:plugins:v1`, the desktop renderer keeps copying from main). Proof: 4 new web-runtime suite tests over the fetch/import seams, the tamagotchi platform suites green against the moved hook, typechecks and the stage-web production build. Upstream PR publication (GA-1 only — the driver side needs none, §7.5) remains explicit user action. | P2 |
 
 ## 10. E2E test program
 
@@ -504,8 +521,11 @@ The owner directed execution as planned; the recommendations stand as the decisi
    flags are derived (§7.4). ✅ Accepted.
 3. **D3 bridge credentials** — user-typed per call, inside the RPC envelope; the credential store
    never crosses the bridge (§6.3). ✅ Accepted.
-4. **D4 RFC amendment** — A2 exists now as drafted text (§7.5) and stays a proposal; it is
-   formally put to RFC 0002 **before P4 starts**, not before P1. ✅ Recorded.
+4. **D4 RFC amendment** — settled against the original framing (owner directive, 2026-12-13):
+   RFC 0002 is **not amended**; it stays focused on the driver contract, and the plugin design
+   states its compatibility in §7.5 instead — enforced by the §10.1 kit and E2E-4, not by an RFC
+   cycle. (GA-1, against the plugin contract grammar this plan does own, remains a text proposal.)
+   ✅ Decided.
 
 P1 may begin: it touches only the hook, a bundled source, the destination-side host ownership, and
 test fixtures — no new platform surface.
