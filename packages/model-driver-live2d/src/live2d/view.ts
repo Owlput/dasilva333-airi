@@ -19,7 +19,7 @@ import type { Live2DBlend, Live2DUvRect } from './geometry'
 import type { ShadowTheme } from './theme-shadow'
 
 import { Application } from '@pixi/app'
-import { Texture } from '@pixi/core'
+import { BatchRenderer, Texture } from '@pixi/core'
 import { extensions } from '@pixi/extensions'
 import { Text } from '@pixi/text'
 import { Ticker, TickerPlugin } from '@pixi/ticker'
@@ -54,6 +54,18 @@ function registerPixiRuntime(): void {
   // https://guansss.github.io/pixi-live2d-display/#package-importing
   Live2DModel.registerTicker(Ticker)
   extensions.add(TickerPlugin)
+  // NOTICE: PIXI v6 scoped packages never self-register renderer PLUGINS — only the
+  // `pixi.js` umbrella does, and this repo has no `pixi.js` dependency. `BatchRenderer`
+  // is the plugin every `pluginName: 'batch'` child looks up (`renderer.plugins.batch`),
+  // which includes the caption `Text`: without it the first frame that carries a caption
+  // throws `undefined.start()` inside `BatchSystem.setObjectRenderer`, and `capture()` —
+  // a full-stage render — dies with it. Filters are unaffected because `FilterSystem` is
+  // a renderer SYSTEM, wired in the constructor chain, needing no registration at all;
+  // that system/plugin split is why the shadow always looked fine while captions did not
+  // (docs/design-head-tethered-captions.md §8.8 carries the legacy half of this story).
+  // Order matters exactly once: registration reaches renderers constructed AFTER it, and
+  // `start()` constructs the Application below, per mount.
+  extensions.add(BatchRenderer)
 }
 
 /**

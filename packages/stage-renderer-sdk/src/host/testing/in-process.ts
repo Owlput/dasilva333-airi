@@ -82,6 +82,14 @@ export interface InProcessHostOptions {
    * chain — one `registry.load`, first-party and contributed rows side by side.
    */
   table?: DriverTableEntry[]
+  /**
+   * A loader table layered OVER the harness's stub-only one (handover §10.7): an
+   * extension may resolve any kind, including the stub provider's, and the stub stays
+   * the fallback for everything it does not claim. This is the seam that lets a real
+   * driver's provider/mount modules — the ones an app's own table maps — run in the
+   * harness without the harness knowing any driver exists.
+   */
+  extraLoaders?: DriverLoaderTable
 }
 
 /** The model the fixture seeds, so a row pull, a load cue and a capture have something to address. */
@@ -222,7 +230,7 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
     }
 
     // The loader table is per window: the closure is what keeps two windows' sessions apart.
-    const loaders: DriverLoaderTable = {
+    const stubLoaders: DriverLoaderTable = {
       resolve: (kind, specifier) => {
         if (kind !== ModelDriverEntryKind.PROVIDER || specifier !== STUB_PROVIDER_SPECIFIER)
           return undefined
@@ -239,6 +247,16 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
       // No Vue here: the fixture's component half lives behind `./testing/components`.
       specifiers: kind => (kind === ModelDriverEntryKind.PROVIDER ? [STUB_PROVIDER_SPECIFIER] : []),
     }
+    // An extension table (a real driver's own loaders, handover §10.7) is asked FIRST;
+    // the stub is the fallback. `specifiers` unions so the startup check still sees every
+    // specifier this window can actually run.
+    const extra = options.extraLoaders
+    const loaders: DriverLoaderTable = extra
+      ? {
+          resolve: (kind, specifier) => extra.resolve(kind, specifier) ?? stubLoaders.resolve(kind, specifier),
+          specifiers: kind => [...new Set([...extra.specifiers(kind), ...stubLoaders.specifiers(kind)])],
+        }
+      : stubLoaders
 
     const prompts = createPromptStore(storage)
 

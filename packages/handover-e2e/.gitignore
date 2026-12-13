@@ -1,0 +1,6 @@
+# Downloaded/resolved fixture assets (Cubism core, Hiyori archive) and the origin rendezvous.
+.fixtures/
+
+# Visual evidence written by `page.screenshot()` and vitest's failure-capture.
+artifacts/
+src/__screenshots__/

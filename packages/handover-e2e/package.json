@@ -1,0 +1,49 @@
+{
+  "name": "@proj-airi/handover-e2e",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plugin handover end-to-end in a real browser: a served provider plugin over real HTTP, a mounted Live2D driver with real WebGL",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/handover-e2e"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/model-driver-live2d": "workspace:^",
+    "@proj-airi/plugin-protocol": "workspace:^",
+    "@proj-airi/plugin-sdk": "workspace:^",
+    "@proj-airi/stage-renderer-sdk": "workspace:^",
+    "@proj-airi/stage-ui": "workspace:^"
+  },
+  "devDependencies": {
+    "@pixi/app": "^6.5.10",
+    "@pixi/core": "^6.5.10",
+    "@pixi/extensions": "^6.5.10",
+    "@pixi/text": "^6.5.10",
+    "@pixi/ticker": "^6.5.10",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "@vitest/browser-playwright": "catalog:vitest",
+    "jszip": "^3.10.1",
+    "pixi-filters": "4",
+    "pixi-live2d-display": "^0.4.0",
+    "playwright": "^1.58.2",
+    "valibot": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:vitest",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-tsc": "^3.1.8"
+  }
+}
