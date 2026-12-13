@@ -32,6 +32,11 @@ import {
   LIVE2D_PANELS_SPECIFIER,
   LIVE2D_PICKER_SPECIFIER,
   LIVE2D_PROVIDER_SPECIFIER,
+  MMD_IMPORT_SPECIFIER,
+  MMD_MOUNT_SPECIFIER,
+  MMD_PANELS_SPECIFIER,
+  MMD_PICKER_SPECIFIER,
+  MMD_PROVIDER_SPECIFIER,
   STUB_MOUNT_SPECIFIER,
   STUB_PANEL_SPECIFIER,
   STUB_PICKER_SPECIFIER,
@@ -79,6 +84,14 @@ export function firstPartyDriverLoaders(options: { includeStub: boolean }): Driv
   register(EntryKind.PANELS, VRM_PANELS_SPECIFIER, () => import('@proj-airi/model-driver-vrm/panels'))
   register(EntryKind.PICKER, VRM_PICKER_SPECIFIER, () => import('@proj-airi/model-driver-vrm/picker'))
   register(EntryKind.IMPORT, VRM_IMPORT_SPECIFIER, () => import('@proj-airi/model-driver-vrm/import'))
+
+  // The MMD driver, same shape (Three, three-stdlib and the Ammo wasm ride the lazy chunks; the wasm itself is
+  // fetched by `ammojs-typed` on first physics use, not here).
+  register(EntryKind.PROVIDER, MMD_PROVIDER_SPECIFIER, () => import('@proj-airi/model-driver-mmd/provider'))
+  register(EntryKind.MOUNT, MMD_MOUNT_SPECIFIER, () => import('@proj-airi/model-driver-mmd/mount'))
+  register(EntryKind.PANELS, MMD_PANELS_SPECIFIER, () => import('@proj-airi/model-driver-mmd/panels'))
+  register(EntryKind.PICKER, MMD_PICKER_SPECIFIER, () => import('@proj-airi/model-driver-mmd/picker'))
+  register(EntryKind.IMPORT, MMD_IMPORT_SPECIFIER, () => import('@proj-airi/model-driver-mmd/import'))
 
   if (options.includeStub) {
     register(EntryKind.PROVIDER, STUB_PROVIDER_SPECIFIER, () => import('./stub-entry'))

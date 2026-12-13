@@ -15,10 +15,12 @@
  *     pull in plain records and nothing else (its `./locales` entry is that by construction).
  */
 import live2d from '@proj-airi/model-driver-live2d/locales'
+import mmd from '@proj-airi/model-driver-mmd/locales'
 import vrm from '@proj-airi/model-driver-vrm/locales'
 
 /** Every installed driver's bundle, merged into this window's i18n before the app is mounted. */
 export const installedDriverLocales = [
   live2d,
   vrm,
+  mmd,
 ]

@@ -73,3 +73,108 @@ this file is the live checklist + shape memory.
 - [ ] pnpm install (user) → `pnpm -F @proj-airi/model-driver-vrm typecheck` + app typecheck → `pnpm -F … test` (vitest)
 - also owed after install: bundle-optimization build validation (`SOURCE_MAP=true NODE_OPTIONS=--max-old-space-size=12288 pnpm -F @proj-airi/stage-web build` → `node scripts/analyze-bundle-maps.mjs`)
 - then MMD, then Spine (same checklist; MMD needs jszip + textures companion; Spine is pixi 6 + spine runtimes).
+
+## MMD driver decisions (this batch) — source map of `packages/stage-ui-mmd` (2026-12-13)
+
+**Format facts (empirical, from the legacy source):**
+- Model = PMX/PMD binary; motions are **separate VMD files** (the format never embeds clips — unlike VRM's glb).
+  Textures/toon (`png jpg jpeg bmp tga dds spa sph toon`, per `mmd-zip-extractor.ts:28-38`; the validator's regex
+  additionally lists gif/webp but MMDLoader does not decode those — keep the extractor set) ride in the same ZIP.
+- ZIP handling (`mmd-zip-extractor.ts`): `decodeFileName` UTF-8 fatal → **Shift-JIS fallback** (Japanese archives);
+  model pick = prefer `.pmx` over `.pmd`, shallowest path; textures keyed by `relativePath.toLowerCase()` vs the
+  model's dir; `mmd-zip-loader.ts` builds blob URLs per entry + a `urlModifier` resolving by full-path suffix then
+  basename. NOTICE to port verbatim (`composables/mmd/loader.ts:29-36`): MMDLoader prepends the **blob:** model URL
+  as texture base, so the modifier must still run on blob-prefixed requests (an early `blob:` short-circuit broke
+  every ZIP texture); only `data:` (embedded toon) passes through.
+- `utils/mmd-loader.ts`: ZIP sniff = PK\x03\x04 magic; material fixup for three r184 — color textures retagged
+  SRGB (data maps stay linear), grey baked ambient-emissive replaced by **albedo self-glow 0.45**;
+  `waitForTextures` via `LoadingManager.onLoad` + 4 s timeout guard (preview only).
+- `composables/mmd/animation-manager.ts`: `MMDAnimationHelper({ afterglow: 2.0, resetPhysicsOnLoop: false })`
+  (NOTICE: true snaps rigid bodies every loop → periodic fling); Ammo is **required before adding the mesh** (physics
+  created up front, only toggled) via `utils/ammo.ts` — lazy dynamic import publishing `globalThis.Ammo` because
+  three-stdlib MMDPhysics reads the ambient global (memoized promise); helper constructed with the idle clip so a
+  mixer always exists — placeholder = **large-duration track-less clip** (zero-length fires loop every frame);
+  crossfade 0.4 s default; one-shot finished → revert to idle (`revertToIdleOnFinish`), `playCycleAction` = no revert
+  (for card idle cycles); `setIdleMotion` swaps the loop.
+- `constants/morphs.ts`: 14 logical `MorphSlot`s (5 vowels JP あいうえお-first candidates, blink/winks, 6 emotion
+  slots) + `resolveMorphName` (override → first candidate present → undefined) over `SkinnedMesh.morphTargetDictionary`;
+  `EMOTION_MORPHS` weights 0.7–0.8 (#590 lesson) + per-emotion blendDuration 0.15–0.6; managed weights MUST be written
+  **after** `helper.update()` (VMDs key morphs too) and `morphTargetInfluences` is read live, never cached
+  (`morph.ts:86-90` NOTICE). `expression.ts` = easeInOutCubic cross-fade from captured live start weights.
+- `blink.ts`: identical timing to VRM (0.2 s sine, 1–6 s random interval). `gaze.ts`: rotates **左目/右目 eye bones**
+  (NOT 両目 — the grant solver already ran inside `helper.update`; 両目 only as fallback) + head 頭 at half authority
+  (eye yaw 0.35 / pitch 0.25 rad; head 0.2/0.12), damping `1-exp(-10Δ)`, idle saccades 400–2200 ms range 0.4;
+  gaze modes `camera|mouse|none` ≅ sdk GazeMode CAMERA/POINTER/NONE (TARGET = point→offset, doable now).
+- Scene loop order (`MMD.vue:427-457`): helper → emote → blink → lip-sync → mouthOpenSize fallback → gaze → raw
+  preview morph. Renderer: `NoToneMapping` (filmic washes toon colors), alpha canvas, `preserveDrawingBuffer:true`,
+  pixelRatio `min(dpr,2)*renderScale`. Framing: Box3 fit of BOTH axes ×1.2, fov default 40.
+  `getHeadPose`: 頭 bone + 2.0 local-up anchor, hips センター/下半身 for model height.
+- Materials: `collectMaterials` descriptors; per-name opacity with `__origTransparent` userData cache (restore ≠
+  force-transparent). Preview (`utils/mmd-preview.ts`): 512×768, fov 30, **physics-free** (never pulls Ammo),
+  webP 0.85.
+- Motion resolution: builtin VMDs are **app static assets** (`public/assets/mmd/animations/*.vmd`, 14 files) —
+  content, not format runtime. VMD bind = `loadMMDAnimationClip` (camera-only VMDs rejected: result must have
+  `.tracks`); 0-track clip ⇒ rig-name mismatch warning; per-load fresh `MMDLoader` context so a stale manager
+  cannot poison later loads.
+- Legacy stores (retention sources, NEVER read by the driver): pinia `mmd` + channel `airi-stores-stage-ui-mmd`
+  (guard-named); ~42 `settings/mmd/*` localStorage keys — physics/ik/grant/gravity, gazeMode+trackingMode (dup),
+  scale/**collides**: `settings/mmd/scale` is read by BOTH `stores/mmd.ts` (default 1) and `stores/view-control.ts`
+  (default 0.1) — two placement systems over one key, recorded so the handover prefers view-control's value;
+  modelOffset/modelSize/modelOrigin/camera*/light scene keys/envSelect/skyBoxIntensity; morph-overrides,
+  emotion-action-map, material-opacity, available-materials (runtime), custom-motions + `mmd-motion-{uuid}`
+  localforage File rows, deleted-motions (built-in tombstones).
+
+**Driver decisions:**
+- id `ai.moeru.airi.mmd`; package `@proj-airi/model-driver-mmd`; deps three(catalog), three-stdlib(catalog),
+  ammojs-typed(catalog), jszip(catalog), sdk, ui, vue, vue-i18n. Capability `runtime` discovery; NO POI/view/hitTest;
+  caption **false** (legacy MMD has no caption surface).
+- Import normalizes to **one archive**: `model.{id}.bytes` holds the ZIP when the input is a zip; loose
+  `pmx/pmd (+textures)` inputs are **re-packed into a JSZip** at commit so the storage shape is uniform and load =
+  detect-PK → extract → blob URLs → MMDLoader. Parts: `mmd-zip | mmd-pmx | mmd-pmd`; probe = pure zip listing
+  (variants via `.pmx/.pmd` extension scan, textureCount, `estimatedSizeBytes` = **uncompressed** sum, plan §6.2);
+  the 30-morph truncation disappears (morphs are runtime-discovered after load, `query-mount` → vocabulary).
+- Custom VMDs mirror the VRM-VRMA flow exactly: motion panel upload → `model.{id}.motion.{vid}` + `.bytes` →
+  participates in the MOTIONS vocabulary + ACT motion tokens → prompt republish `regenerate`. **Built-in app VMDs
+  are not ported** (a recorded product delta: the new path starts motion-less until the user imports VMDs; a motion
+  catalogue can serve them later host-side). `deleted-motions` is legacy-only → `unused`.
+- Vocabulary: expressions = the resolved logical slots (14 max per model, names `vowelA…serious` — stable across
+  models, the whole point of the slot layer) + raw morph names addressable by override; motions = registered clip
+  names (custom imports + profile idle). ACT emotion tokens drive `EMOTION_MORPHS` cross-fades (same table as the
+  panel previews), motion tokens `playAction`.
+- Profile body (per model+profile, replaces placement+appearance): { scale (view-control default 0.1 clamp
+  [0.01,2]), offsetX/offsetY (scene units ±20), rotationY (rad ±π), restingExpression?: slot,
+  materialOpacity?: Record<name,number>, morphOverrides?: Partial<Record<MorphSlot,string>> }. Adoption =
+  persistent PROFILE cue (needs modelId).
+- `settings.view` (all honoured by the view, so all ship as knobs — the VRM trim-rule applies to honouring, not to
+  count): { maxFps, physicsEnabled, ikEnabled, grantEnabled, physicsGravity, gazeMode, albedoGlow, renderScale,
+  cameraFov, autoBlink }. Lights/skybox stay behind the same rule: they port with the render panel in the same
+  batch ONLY because MMD.vue honours them — decided: ship ambient/directional color+intensity+position too.
+  `followSpeed` dropped (gaze damping is internal, same ruling as VRM).
+- Cues: LOAD (bytes→mesh, failures map asset-missing/internal); EXPRESSION key→slot (unknown slot → unknown-key;
+  raw morph names accepted when the model exposes them, transient hold → back to resting); MOTION {key,repeat}
+  via playAction/playCycle semantics + `animation-finished` on the non-loop path; ACT full token parsing;
+  PROFILE adopt; GAZE mode map (POINTER/CAMERA/NONE/TARGET-point; POI unsupported); RESET view|transform|
+  expression|motion; CAPTURE webP off preserved buffer; stopAll = stopAllAction + idle; occupiesPoint bbox.
+- Migration: retain zip-or-loose bytes + textures + placement + material opacity + morph overrides + custom VMD
+  rows into `legacy.{modelId}` (one row, offer-once, `restoreLegacy` prefers retained bytes; url/deleted-motions/
+  emotion-action-map → `unusedLegacyMembers`); import-by-reference; `MODEL_ID_CONFLICT` guards.
+
+## MMD status
+- [x] legacy source mapped (this section) — every load/render/cue/storage semantic above is cited from
+      `packages/stage-ui-mmd/src` (MMD.vue, stores, composables, utils)
+- [x] package config (clone vrm scaffold: tsdown/vitest/tsconfig/manifest json)
+- [x] manifest/protocol/session/manager
+- [x] storage/settings/profile — record additionally caches `materials[]` (added when `describeCatalogue` needed
+      a material list for the capabilities panel and per-material opacity for the appearance panel)
+- [x] import-probe (pure zip), prompt, act, legacy, renderer/ (interface+create-renderer+cues), vmd loader glue
+- [x] mount/panels/picker/locales/index (five panels, 119 locale keys)
+- [x] tests: 19 suites, 222 assertions green via the Node fallback runner (paths/slots/expressions/camera-fit/
+      gaze/blink/motion, manifest, panels, settings, profile, act, storage, prompt, legacy, import, manager,
+      renderer cues, locales, and the existing pure-module set); two loader-path bugs found and fixed by tests
+      (`extensionOf` must read the basename; `pickModelPath` ties break on path, not map order)
+- [x] app wiring (specifiers, loaders 5 rows, locales merge, bundled record, dep, vite exclude, dev route
+      `pages/devtools/model-driver-mmd.vue` + the `mount/` and `picker/` barrels)
+- [x] guards: 8/8 + `assert-main-dom-free` OK (the MMD manager joins the followed graph; two trips were fixed by
+      rewording doc comments away from `settings/mmd/` and `display-model-`, never by widening an allowlist)
+- [ ] install-gated: typecheck + vitest for `@proj-airi/model-driver-mmd` and the app
+- [ ] Spine batch after (same pattern; pixi 6 runtime, ~15 keys)

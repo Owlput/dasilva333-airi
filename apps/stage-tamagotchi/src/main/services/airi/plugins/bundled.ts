@@ -9,6 +9,7 @@
 import type { BundledPluginEntry } from '@proj-airi/plugin-sdk/plugin-host'
 
 import live2dManifest from '@proj-airi/model-driver-live2d/airi_plugin_manifest.json'
+import mmdManifest from '@proj-airi/model-driver-mmd/airi_plugin_manifest.json'
 import vrmManifest from '@proj-airi/model-driver-vrm/airi_plugin_manifest.json'
 
 import { createBundledSource } from '@proj-airi/plugin-sdk/plugin-host'
@@ -26,6 +27,10 @@ export function mainBundledPluginSources() {
     {
       manifest: vrmManifest as BundledPluginEntry['manifest'],
       load: async () => await import('@proj-airi/model-driver-vrm/manager'),
+    },
+    {
+      manifest: mmdManifest as BundledPluginEntry['manifest'],
+      load: async () => await import('@proj-airi/model-driver-mmd/manager'),
     },
   ]
   return [createBundledSource('bundled', entries)]

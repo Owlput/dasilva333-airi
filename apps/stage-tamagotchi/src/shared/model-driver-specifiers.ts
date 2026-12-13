@@ -57,3 +57,18 @@ export const VRM_MOUNT_SPECIFIER = '@proj-airi/model-driver-vrm/mount'
 export const VRM_PANELS_SPECIFIER = '@proj-airi/model-driver-vrm/panels'
 export const VRM_PICKER_SPECIFIER = '@proj-airi/model-driver-vrm/picker'
 export const VRM_IMPORT_SPECIFIER = '@proj-airi/model-driver-vrm/import'
+
+/**
+ * The MMD driver (Phase 3, after VRM).
+ *
+ * Same rule as above: these are the package's `exports` subpaths, and `resolveEntrypoint` in
+ * `@proj-airi/model-driver-mmd/manager` answers exactly these strings.
+ */
+export const MMD_DRIVER_ID = 'ai.moeru.airi.mmd'
+export const MMD_MANIFEST_SPECIFIER = '@proj-airi/model-driver-mmd/manifest'
+export const MMD_MANAGER_SPECIFIER = '@proj-airi/model-driver-mmd/manager'
+export const MMD_PROVIDER_SPECIFIER = '@proj-airi/model-driver-mmd/provider'
+export const MMD_MOUNT_SPECIFIER = '@proj-airi/model-driver-mmd/mount'
+export const MMD_PANELS_SPECIFIER = '@proj-airi/model-driver-mmd/panels'
+export const MMD_PICKER_SPECIFIER = '@proj-airi/model-driver-mmd/picker'
+export const MMD_IMPORT_SPECIFIER = '@proj-airi/model-driver-mmd/import'

@@ -68,13 +68,14 @@ export default defineConfig({
           '@proj-airi/electron-vueuse',
           '@proj-airi/plugin-sdk',
           // NOTICE: Main loads these drivers' declarations and managers at boot (`services/model-drivers/
-          // driver-table.ts` for Live2D; `services/airi/plugins/bundled.ts` for the VRM plugin record),
+          // driver-table.ts` for Live2D; `services/airi/plugins/bundled.ts` for the VRM and MMD plugin records),
           // both lazy `import()`s of `./manifest` and `./manager`. The packages are source-only
           // (`exports` point at `src/*.ts`), so externalizing them leaves a runtime import of TypeScript that Node
           // cannot resolve past the SDK's extensionless source imports — the declaration then fails to load and
           // the driver looks missing. Bundling them into main is what makes the specifiers real code.
           '@proj-airi/model-driver-live2d',
           '@proj-airi/model-driver-vrm',
+          '@proj-airi/model-driver-mmd',
         ],
       },
       rollupOptions: {
