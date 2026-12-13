@@ -20,7 +20,7 @@ import { Format, LogLevel, setGlobalFormat, setGlobalLogLevel, useLogg } from '@
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { initScreenCaptureForMain } from '@proj-airi/electron-screen-capture/main'
-import { createConsoleLogger } from '@proj-airi/stage-renderer-sdk/host'
+import { createConsoleLogger, createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { DEFAULT_CORS_BYPASS_URLS } from '@proj-airi/stage-shared'
 import { app, BrowserWindow, ipcMain, Notification, screen, session } from 'electron'
 import { createLoggLogger, injeca, lifecycle } from 'injeca'
@@ -68,6 +68,7 @@ import { setupDiscordService } from './services/airi/discord'
 import { createI18nService } from './services/airi/i18n'
 import { createMcpServersService, setupMcpStdioManager } from './services/airi/mcp-servers'
 import { setupPluginHost } from './services/airi/plugins'
+import { mainBundledPluginSources } from './services/airi/plugins/bundled'
 import { registerPluginSchemePrivileges } from './services/airi/plugins/scheme'
 import { createMicToggleService } from './services/airi/shortcuts/mic-toggle'
 import { createStageMateService } from './services/airi/stage-mate'
@@ -435,9 +436,23 @@ app.whenReady().then(async () => {
     build: async () => setupMcpStdioManager(),
   })
 
+  // The `model-drivers` destination adapter (§7): the platform hands off driver
+  // contributions to it during `start()` — the bundled Live2D record boots with it
+  // (§5.1) — and the registry binds later, in `services:model-drivers`. In-process
+  // only: a bridge announce on this key stays an Unfulfilled status (§7.1, §12).
+  const driversHookLog = useLogg('main/model-drivers-hook').useGlobalConfig()
+  const driversHook = createDriversSdkHook({
+    info: (message, fields) => driversHookLog.withFields(fields ?? {}).log(message),
+    warn: (message, fields) => driversHookLog.withFields(fields ?? {}).warn(message),
+  })
+
   const pluginHost = injeca.provide('modules:plugin-host', {
     dependsOn: { serverChannel },
-    build: async ({ dependsOn }) => setupPluginHost({ serverChannel: dependsOn.serverChannel }),
+    build: async ({ dependsOn }) => setupPluginHost({
+      serverChannel: dependsOn.serverChannel,
+      sources: mainBundledPluginSources(),
+      sdkHooks: [{ key: 'model-drivers', hook: driversHook.hook }],
+    }),
   })
 
   const beatSync = injeca.provide('windows:beat-sync', () => setupBeatSync())
@@ -450,18 +465,64 @@ app.whenReady().then(async () => {
   // The model-driver host: registry, managers, cue broker and live mount descriptors, all in main (§4.2).
   // It persists nothing but its own state file — no record store, no prompt store, no IndexedDB (D1).
   const modelDriverHost = injeca.provide('services:model-drivers', {
-    dependsOn: { app: electronApp, backgroundWindow },
-    build: ({ dependsOn }) => createModelDriverHostService({
-      context,
-      logger: createConsoleLogger(),
-      state: createModelDriverStateStore({
-        path: join(dependsOn.app.getPath('userData'), 'model-drivers', 'state.json'),
-        onWarning: message => console.warn(`[@proj-airi/stage-tamagotchi] [model-drivers] ${message}`),
-      }),
-      background: dependsOn.backgroundWindow,
-      // The stub is a fixture, so it is registered only by a development build (§4.8).
-      table: firstPartyDriverTable({ includeStub: is.dev }),
-    }),
+    dependsOn: { app: electronApp, backgroundWindow, pluginHost },
+    build: async ({ dependsOn }) => {
+      const platform = dependsOn.pluginHost.platform
+      // §5.4 — bundled records are `enabled` but un-loaded until asked, and the ask
+      // must land BEFORE the one-shot table is composed. `ensureLoaded` is idempotent
+      // and policy-respecting: a user-disabled driver contributes nothing and returns null.
+      for (const record of platform.view()) {
+        if ((record.manifest as { sdkKeys?: string[] } | null)?.sdkKeys?.includes('model-drivers'))
+          await platform.ensureLoaded(record.address)
+      }
+      const service = createModelDriverHostService({
+        context,
+        logger: createConsoleLogger(),
+        state: createModelDriverStateStore({
+          path: join(dependsOn.app.getPath('userData'), 'model-drivers', 'state.json'),
+          onWarning: message => console.warn(`[@proj-airi/stage-tamagotchi] [model-drivers] ${message}`),
+        }),
+        background: dependsOn.backgroundWindow,
+        // The stub is a fixture, so it is registered only by a development build (§4.8).
+        // Plugin contributions join the SAME one-shot table (§7.1): `registry.load` validates
+        // them through the unchanged chain (§10.5 — refused by the same code as first-party).
+        table: [
+          ...firstPartyDriverTable({ includeStub: is.dev }),
+          ...driversHook.tableEntries(),
+        ],
+        // §7.4 — for a plugin-sourced driver the platform is the only enablement truth;
+        // the renderer-facing toggle is routed through it, never written to the flag directly.
+        mediation: {
+          isSourced: driverId => driversHook.isSourced(driverId),
+          route: async (driverId, enabled) => {
+            const address = driversHook.addressOf(driverId)
+            if (!address)
+              return
+            if (enabled)
+              await platform.enable(address)
+            else
+              await platform.disable(address)
+          },
+        },
+      })
+      // Bound last, after the platform started: contributions were buffered at boot, and
+      // everything from here on (toggles, reloads, withdrawals) moves the live registry.
+      driversHook.bind(service.registry)
+      return {
+        ...service,
+        start: async () => {
+          await service.start()
+          // §7.4 hydration order: state read, then derived flags FOLLOW the platform's
+          // policy — a stale `state.json` can never outvote an explicit platform disable.
+          // `isAllowed`, not the `enabled` list: a bundled record is enabled by category
+          // default and never named in the list until a user touches it.
+          await driversHook.reconcile((address) => {
+            const record = platform.view().find(entry => entry.address === address)
+            return !!record && platform.policy.isAllowed(address, record.category)
+          })
+        },
+      }
+    },
   })
 
   const widgetsManager = injeca.provide('windows:widgets', {

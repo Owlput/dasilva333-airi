@@ -1,4 +1,4 @@
-import type { Logger, PolicyState, PolicyStore } from '@proj-airi/plugin-sdk/plugin-host'
+import type { Logger, PluginSource, PolicyState, PolicyStore, SdkHook } from '@proj-airi/plugin-sdk/plugin-host'
 import type { ManifestV1 } from '@proj-airi/plugin-sdk/types'
 
 import type {
@@ -108,7 +108,15 @@ function createLogger(): Logger {
   }
 }
 
-export async function setupPluginHost(params: { serverChannel: HubServerChannelLike }): Promise<PluginHostService> {
+export interface SetupPluginHostParams {
+  serverChannel: HubServerChannelLike
+  /** §5.1/§7 — sources beyond the disk folder (the app's bundled plugin records). */
+  sources?: readonly PluginSource[]
+  /** §7 — the destination hooks this app instance installs, keyed by sdkKey. */
+  sdkHooks?: readonly { key: string, hook: SdkHook }[]
+}
+
+export async function setupPluginHost(params: SetupPluginHostParams): Promise<PluginHostService> {
   const log = useLogg('main/plugin-host').useGlobalConfig()
   const pluginsRoot = join(app.getPath('userData'), 'plugins', 'v1')
   await mkdir(pluginsRoot, { recursive: true })
@@ -126,6 +134,12 @@ export async function setupPluginHost(params: { serverChannel: HubServerChannelL
     category: 'user',
     runtime: 'electron',
   }))
+  for (const source of params.sources ?? [])
+    platform.addSource(source)
+  // Before `start()`, always: boot-enabled records hand off during the boot pass
+  // (§5.4), so a hook registered afterwards would miss its first contributions.
+  for (const { key, hook } of params.sdkHooks ?? [])
+    platform.registerSdkHook(key, hook)
 
   // §5.5 transport: `airi-plugin://` answers ONLY inside roots this instance has
   // discovered; the renderer's relay imports entry bytes through it.

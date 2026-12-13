@@ -285,5 +285,10 @@ export function createManager(handle: RegistryHandle, options: Live2DManagerOpti
   }
 }
 
-/** Re-exported so main's table and this manager cannot disagree about the module it lives in. */
+/**
+ * Re-exported so main's table and this manager cannot disagree about the module it lives in.
+ * `manifest` (the aliased declaration) is what the plugin hand-off pair rule reads (§7.1):
+ * the entry module carries both halves, which is why `entrypoints.electron` names just this file.
+ */
 export { LIVE2D_MANAGER_SPECIFIER }
+export { LIVE2D_MANIFEST as manifest } from './manifest'

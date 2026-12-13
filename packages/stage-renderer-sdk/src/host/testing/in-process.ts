@@ -76,6 +76,12 @@ export interface InProcessHostOptions {
   models?: StubModel[]
   /** How long a window has to answer an entry request. Defaults to the service's ten seconds. */
   entryTimeoutMs?: number
+  /**
+   * Additional table entries (handover §10.5): the stub fixture is always present and
+   * a `model-drivers` hook's contributions go in here, so the harness proves the real
+   * chain — one `registry.load`, first-party and contributed rows side by side.
+   */
+  table?: DriverTableEntry[]
 }
 
 /** The model the fixture seeds, so a row pull, a load cue and a capture have something to address. */
@@ -108,7 +114,7 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
       state: driver,
       entries: { [ModelDriverEntryKind.PROVIDER]: { specifier: STUB_PROVIDER_SPECIFIER } },
     }),
-  }]
+  }, ...(options.table ?? [])]
 
   const service = createModelDriverHostService({
     table,

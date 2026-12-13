@@ -5,10 +5,8 @@
  * modules so the assertions are deterministic; §5.4's "no bytes at boot" is asserted too.
  */
 
-import type { SdkHook } from '@proj-airi/plugin-sdk/plugin-host'
+import type { BundledPluginEntry, SdkHook } from '@proj-airi/plugin-sdk/plugin-host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
-
-import type { BundledPluginEntry } from './bundled'
 
 import {
   createProviderPluginRegistry,
@@ -17,10 +15,8 @@ import {
   resetProviderPluginServices,
 } from '@proj-airi/inference-sdk/provider-plugin'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
-import { createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
+import { bundledManifest, createBundledSource, createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 import { afterEach, describe, expect, it } from 'vitest'
-
-import { bundledManifest, createBundledSource } from './bundled'
 
 interface HookEvent {
   kind: 'handoff' | 'disable'
@@ -68,7 +64,7 @@ function pluginNamespace(
 }
 
 function bundledEntry(id: string, load: () => Promise<unknown>): BundledPluginEntry {
-  return { manifest: bundledManifest({ id: `ai.moeru.${id}`, name: id }), load }
+  return { manifest: bundledManifest({ id: `ai.moeru.${id}`, name: id, sdkKeys: ['providers'] }), load }
 }
 
 async function startTestPlatform(entries: BundledPluginEntry[], hook: SdkHook) {
@@ -172,7 +168,7 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
     const { hook } = createTestDestination()
     const platform = createPlatform({ store: null })
     platform.addSource(createBundledSource('test-bundled', [{
-      manifest: { ...bundledManifest({ id: 'ai.moeru.broken', name: 'broken' }), version: 'not-semver' },
+      manifest: { ...bundledManifest({ id: 'ai.moeru.broken', name: 'broken', sdkKeys: ['providers'] }), version: 'not-semver' },
       load: async () => pluginNamespace('broken', []),
     }]))
     await platform.registerSdkHook('providers', hook)
@@ -219,7 +215,7 @@ describe('reload re-runs the platform half (plan E2E-5, §8.3)', () => {
     let loads = 0
     const { registry, hook, events } = createTestDestination()
     const platform = await startTestPlatform([{
-      manifest: bundledManifest({ id: 'ai.moeru.alpha', name: 'alpha' }),
+      manifest: bundledManifest({ id: 'ai.moeru.alpha', name: 'alpha', sdkKeys: ['providers'] }),
       load: async () => {
         loads++
         return pluginNamespace('provider-alpha', ['alpha-chat'])
@@ -279,11 +275,11 @@ describe('real first-party provider modules through the chain (plan E2E-1, §9)'
     const { registry, hook } = createTestDestination()
     const platform = await startTestPlatform([
       {
-        manifest: bundledManifest({ id: 'ai.moeru.provider-local', name: 'provider-local' }),
+        manifest: bundledManifest({ id: 'ai.moeru.provider-local', name: 'provider-local', sdkKeys: ['providers'] }),
         load: async () => await import('../../../../../../plugins/provider-local/src/plugin'),
       },
       {
-        manifest: bundledManifest({ id: 'ai.moeru.provider-online', name: 'provider-online' }),
+        manifest: bundledManifest({ id: 'ai.moeru.provider-online', name: 'provider-online', sdkKeys: ['providers'] }),
         load: async () => await import('../../../../../../plugins/provider-online/src/plugin'),
       },
     ], hook)

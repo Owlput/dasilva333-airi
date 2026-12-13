@@ -145,6 +145,13 @@ export interface DriverRegistry {
   resolveEntrypoint: (request: EntrypointRequest) => Promise<ContractResult<EntrypointResolution>>
   /** Re-create every manager as a main-process restart does; the row cache survives. */
   restartManagers: () => Promise<void>
+  /**
+   * Reload semantics for ONE driver (plugin handover §8.3/§10.6): release the manager and
+   * re-create it from the table entry — which for a plugin-sourced driver reads the CURRENT
+   * contribution — without touching the enable flag, the rows, or any other driver. The
+   * reloaded driver's channels drop: their pipes belonged to the released manager.
+   */
+  reloadDriver: (driverId: ModelDriverId) => Promise<boolean>
   /** Release every manager and channel; nothing may answer afterwards. */
   release: () => Promise<void>
   /** Record whether the driver retained the legacy copies of its models (`legacy-retention/{driverId}`). */
@@ -653,6 +660,20 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
           },
         }
       }
+    },
+
+    async reloadDriver(driverId) {
+      if (!manifests.has(driverId))
+        return false
+
+      releaseManager(driverId)
+      for (const [key, cached] of [...channels]) {
+        if (cached.driverId === driverId)
+          channels.delete(key)
+      }
+      if (!(enabled.get(driverId) ?? true))
+        return true
+      return createManagerFor(driverId)
     },
 
     async restartManagers() {

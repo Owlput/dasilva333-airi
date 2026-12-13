@@ -10,21 +10,19 @@
  * carries no plugin modules, exactly as the direct-glob path promised.
  */
 
-import type { Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { BundledPluginEntry, Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
-import type { BundledPluginEntry } from './bundled'
 import type { RelaySource } from './relay'
 
 import { defineInvoke } from '@moeru/eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
-import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { bundledManifest, createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 
 import { electronPluginRelayChangedEvent, electronPluginRelayList } from '../../../shared/eventa'
-import { bundledManifest, createBundledSource } from './bundled'
 import { createRelaySource, refreshRelay } from './relay'
 
 // The providers hook itself lives at the destination: `@proj-airi/inference-sdk/provider-sdk-hook`
@@ -38,6 +36,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.provider-local',
       name: 'provider-local',
+      sdkKeys: ['providers'],
       description: 'Local provider definitions (bundled first-party)',
     }),
     load: async () => await import('../../../../../../plugins/provider-local/src/plugin'),
@@ -46,6 +45,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.provider-online',
       name: 'provider-online',
+      sdkKeys: ['providers'],
       description: 'Cloud provider definitions (bundled first-party)',
     }),
     load: async () => await import('../../../../../../plugins/provider-online/src/plugin'),
@@ -54,6 +54,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.inference-engines',
       name: 'inference-engines',
+      sdkKeys: ['providers'],
       description: 'On-device engines and host capabilities (bundled first-party)',
     }),
     load: async () => await import('../../../../../../plugins/provider-local/src/engines'),

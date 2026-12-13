@@ -17,16 +17,18 @@
  */
 import type { HostLogger } from '@proj-airi/stage-renderer-sdk'
 import type {
+  DriverRegistry,
   DriverStateSnapshot,
   DriverTableEntry,
   ModelDriverHostPush,
 } from '@proj-airi/stage-renderer-sdk/host'
 
 import type { ModelDriverHostState } from '../../../shared/model-drivers-eventa'
-import type { InvokeSender } from './handlers'
+import type { InvokeSender, ModelDriverHandlerControl } from './handlers'
 import type { ModelDriverStateStore } from './state-store'
 
 import { createContext } from '@moeru/eventa/adapters/electron/main'
+import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 import {
   createConsoleLogger,
   createModelDriverHostService as createHostService,
@@ -56,13 +58,26 @@ export interface ModelDriverBackgroundWindowPort {
   close: () => Promise<void>
 }
 
+/**
+ * §7.4 (handover plan) — mediation of the renderer-facing enablement path for
+ * PLUGIN-SOURCED drivers: for those ids the plugin platform is the only
+ * enablement truth, so the app composition routes the toggle through it and the
+ * `model-drivers` hook mirrors the verdict back into the registry's derived flag.
+ */
+export interface ModelDriverEnablementMediation {
+  isSourced: (driverId: string) => boolean
+  route: (driverId: string, enabled: boolean) => Promise<void>
+}
+
 export interface ModelDriverHostServiceOptions {
   /** The global (window-agnostic) main-process context. Handlers derive the sender from it. */
   context: MainEventContext
   state: ModelDriverStateStore
   background: ModelDriverBackgroundWindowPort
-  /** The static first-party table (§4.2 step 1). */
+  /** The static first-party table (§4.2 step 1), plugin contributions appended at composition. */
   table: DriverTableEntry[]
+  /** Present once the plugin host exists; without it every id writes its flag directly. */
+  mediation?: ModelDriverEnablementMediation
   logger?: HostLogger
 }
 
@@ -77,6 +92,12 @@ export function modelDriverWindowId(webContentsId: number): string {
 }
 
 export interface ModelDriverHostService {
+  /**
+   * The driver registry. Exposed for one thing: the `model-drivers` hook binds to it
+   * (§7.2). Enablement still flows only through the mediated handlers or the hook —
+   * composition reads, nobody else writes.
+   */
+  readonly registry: DriverRegistry
   /** Read the declarations, create the managers, write the normalized state. Called once, at startup. */
   start: () => Promise<void>
   snapshot: () => ModelDriverHostState
@@ -216,9 +237,33 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
   // IPC
   // ---------------------------------------------------------------------------------------------
 
+  /**
+   * §7.4 — one wrapper, for one reason: a sourced driver's enable flag is written
+   * by the platform's verdict (delivered through the hook), never by the renderer's
+   * request. First-party ids, and every other control operation, pass through untouched.
+   */
+  const mediation = options.mediation
+  const control: ModelDriverHandlerControl = mediation
+    ? {
+        ...service,
+        setEnabled: async (request) => {
+          if (!mediation.isSourced(request.driverId))
+            return service.setEnabled(request)
+          await mediation.route(request.driverId, request.enabled)
+          if (service.registry.isEnabled(request.driverId) !== request.enabled) {
+            return {
+              ok: false,
+              error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: `platform enablement for \`${request.driverId}\` did not settle on \`${request.enabled}\`` },
+            }
+          }
+          return { ok: true, value: undefined }
+        },
+      }
+    : service
+
   registerModelDriverHandlers({
     context: options.context,
-    control: service,
+    control,
     resolveSender,
     onIdentified: sender => registered.set(sender.windowId, sender.tag),
     logger,
@@ -229,6 +274,7 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
   // ---------------------------------------------------------------------------------------------
 
   const hostService: ModelDriverHostService = {
+    registry: service.registry,
     start: () => service.start(),
     snapshot: () => service.snapshot(),
     windowClosed: windowId => service.windowClosed(windowId),

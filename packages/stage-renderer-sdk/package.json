@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./host": "./src/host/index.ts",
+    "./driver-conformance": "./src/host/driver-conformance.ts",
     "./testing": "./src/host/testing/index.ts",
     "./testing/components": "./src/host/testing/stub-modules.ts"
   },

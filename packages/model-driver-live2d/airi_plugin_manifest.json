@@ -1,0 +1,12 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "id": "ai.moeru.airi.live2d",
+  "name": "live2d",
+  "version": "0.1.0",
+  "description": "Live2D stage driver (RFC 0002). Bundled plugin record since the platform handover §8: the plugin manifest carries identity only — the driver's capabilities and requirements stay in ModelDriverManifest, and the declaration half never crosses a wire.",
+  "entrypoints": {
+    "electron": "dist/manager.js"
+  },
+  "sdkKeys": ["model-drivers"]
+}

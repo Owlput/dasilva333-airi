@@ -22,6 +22,7 @@ import type {
   ModelDriverActivationReport,
   ModelDriverCapabilities,
   ModelDriverEntryKind,
+  ModelDriverId,
   ModelDriverImportReport,
   ModelDriverLegacyHandoverEntry,
   ModelDriverLegacyHandoverReport,
@@ -172,6 +173,12 @@ export function createStubDriverState(): StubDriverState {
 export interface StubMountOptions {
   surface: RendererMountSurfaceKind
   purpose: RendererMountPurpose
+  /**
+   * The driver this mount answers as. Defaults to the harness stub id; a second
+   * fixture driver (the `model-drivers` hand-off suites) must not echo the first's
+   * identity, or the broker rejects its own transaction.
+   */
+  driverId?: ModelDriverId
   /** A `load` this mount must fail, reported as an error with readiness going to `model-error`. */
   failLoad?: ContractFailure
   /** Answer a `capture` with bytes that are not bytes, to exercise the host's payload check. */
@@ -199,6 +206,7 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
   let readiness: RendererMountReadinessState = Readiness.UNMOUNTED
   let mountId: string | undefined
   const modelIds: ModelId[] = []
+  const driverId = options.driverId ?? STUB_DRIVER_ID
 
   const mount: StubMount = {
     surface: options.surface,
@@ -268,7 +276,7 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
 
       return ok({
         nonce: envelope.nonce,
-        modelDriverId: STUB_DRIVER_ID,
+        modelDriverId: driverId,
         ...(mountId ? { mountId } : {}),
         results,
         handled: results.every(result => result.status === 'resolved'),
@@ -309,6 +317,8 @@ function isStubReply(message: unknown): message is StubReply {
 /** What one window's runtime half is created with. */
 export interface StubRuntimeOptions {
   state: StubDriverState
+  /** The driver identity every answer from this half carries. Defaults to the harness stub id. */
+  driverId?: ModelDriverId
   /** This window's mounts. The window-side half filters them by the envelope's target. */
   mounts: StubMount[]
   /** `true` (default) publishes a prompt for every known model when activated, as a prompt-capable driver must. */
@@ -328,11 +338,11 @@ export interface StubRendererHalf {
 }
 
 /** Mint the next publication for one model and profile. */
-function promptFor(state: StubDriverState, model: StubModel, empty: boolean): ModelPromptPublication {
+function promptFor(state: StubDriverState, driverId: ModelDriverId, model: StubModel, empty: boolean): ModelPromptPublication {
   const key = `${model.modelId}/${model.profileId}`
   const version = (state.publications.get(key)?.version ?? 0) + 1
   return {
-    modelDriverId: STUB_DRIVER_ID,
+    modelDriverId: driverId,
     modelId: model.modelId,
     profileId: model.profileId,
     text: empty ? '' : `You are rendering ${model.name}.`,
@@ -345,6 +355,7 @@ function promptFor(state: StubDriverState, model: StubModel, empty: boolean): Mo
 /** Build the window half for one window's state and mounts. */
 export function createStubRendererHalf(options: StubRuntimeOptions): StubRendererHalf {
   const { state, mounts } = options
+  const driverId = options.driverId ?? STUB_DRIVER_ID
   const publishOnActivate = options.publishOnActivate ?? true
   const publishEmpty = options.publishEmpty ?? false
   const modelListeners = new Set<() => void>()
@@ -356,7 +367,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
   }
 
   const descriptorFor = (model: Pick<StubModel, 'modelId' | 'name' | 'authorName'>): ModelDescriptor => ({
-    modelDriverId: STUB_DRIVER_ID,
+    modelDriverId: driverId,
     modelId: model.modelId,
     name: model.name,
     importedAt: Date.now(),
@@ -383,7 +394,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
   }
 
   const provider: ModelProvider = {
-    modelDriverId: STUB_DRIVER_ID,
+    modelDriverId: driverId,
 
     list: () => ok([...state.models.values()].map(descriptorFor)),
 
@@ -478,7 +489,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       // A prompt-capable driver must publish once per model and profile on activation.
       if (publishOnActivate) {
         for (const model of state.models.values()) {
-          const publication = promptFor(state, model, publishEmpty)
+          const publication = promptFor(state, driverId, model, publishEmpty)
           state.publications.set(`${model.modelId}/${model.profileId}`, publication)
           injected.prompt.publish(publication)
         }
@@ -496,7 +507,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
 
     export() {
       const bundle: ModelDriverTransferBundle = {
-        modelDriverId: STUB_DRIVER_ID,
+        modelDriverId: driverId,
         payload: state.driverBundle ?? new Blob([JSON.stringify([...state.models.keys()])]),
       }
       return ok(bundle)
@@ -540,7 +551,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
 
       return ok({
         schemaVersion: retained.schemaVersion,
-        driverId: STUB_DRIVER_ID,
+        driverId,
         modelId: retained.modelId,
         legacyModelId: retained.legacyModelId,
         meta: retained.meta,
@@ -568,7 +579,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
         }
         // One row per model profile.
         const rows: ModelSummary[] = [...state.models.values()].map(model => ({
-          modelDriverId: STUB_DRIVER_ID,
+          modelDriverId: driverId,
           modelId: model.modelId,
           profileId: model.profileId,
           name: model.name,
@@ -600,7 +611,7 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
             id: call.id,
             value: {
               nonce: envelope.nonce,
-              modelDriverId: STUB_DRIVER_ID,
+              modelDriverId: driverId,
               results: envelope.cues.map(() => ({ status: 'rejected' as const, reason: CueRejection.NO_TARGET })),
               handled: false,
             } satisfies CueAck,
@@ -674,6 +685,8 @@ function matchesSelection(mount: StubMount, selection: MountSelection): boolean 
 /** What one manager half is created with. */
 export interface StubManagerOptions {
   state: StubDriverState
+  /** The driver identity the manager answers as. Defaults to the harness stub id. */
+  driverId?: ModelDriverId
   /** Which specifiers this stub resolves for each entry kind. `null` means "this driver ships none". */
   entries?: Partial<Record<ModelDriverEntryKind, EntrypointResolution>>
 }
@@ -685,6 +698,7 @@ let nextCallId = 0
 export function createStubManagerFactory(options: StubManagerOptions): (handle: RegistryHandle) => ModelDriverManager {
   const { state } = options
   const entries = options.entries ?? {}
+  const driverId = options.driverId ?? STUB_DRIVER_ID
 
   return (handle): ModelDriverManager => {
     const waiting = new Map<number, { key: string, resolve: (value: unknown) => void, reject: (error: ContractFailure) => void }>()
@@ -713,7 +727,7 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
 
       const pending = (async (): Promise<ContractResult<ManagerChannel>> => {
         const requested = await handle.requestRenderer({
-          driverId: STUB_DRIVER_ID,
+          driverId,
           ...(surface ? { surface } : {}),
           ...(purpose ? { purpose } : {}),
         })
@@ -794,7 +808,7 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
     }
 
     return {
-      modelDriverId: STUB_DRIVER_ID,
+      modelDriverId: driverId,
 
       listModels: () => call<ModelSummary[]>(undefined, undefined, { method: 'list-models' }),
 

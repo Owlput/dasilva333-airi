@@ -69,6 +69,7 @@ export function startStubProviderEntry(options: StubProviderEntryOptions): Drive
   const half = createStubRendererHalf({
     state,
     mounts,
+    driverId: options.driverId,
     ...(options.publishEmpty !== undefined ? { publishEmpty: options.publishEmpty } : {}),
   })
 
@@ -82,7 +83,7 @@ export function startStubProviderEntry(options: StubProviderEntryOptions): Drive
     services: () => services,
     activated: () => activated,
     openMount: ({ surface, purpose }) => {
-      const mount = createStubMount({ surface, purpose }, state)
+      const mount = createStubMount({ surface, purpose, driverId: options.driverId }, state)
       mounts.push(mount)
       return mount
     },
