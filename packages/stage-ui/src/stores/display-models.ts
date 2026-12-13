@@ -3,7 +3,7 @@ import type { MmdTextureFile } from '@proj-airi/stage-ui-mmd/utils/mmd-zip-extra
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { AiriOutfit } from './modules/airi-card'
 
-import JSZip from 'jszip'
+import type JSZip from 'jszip'
 import localforage from 'localforage'
 
 import { debug } from '@proj-airi/stage-shared'
@@ -715,6 +715,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     if (format === DisplayModelFormat.SpineZip) {
       try {
         const arrayBuffer = await file.arrayBuffer()
+        const { default: JSZip } = await import('jszip')
         const zipInstance = await JSZip.loadAsync(arrayBuffer)
         const allPaths = Object.keys(zipInstance.files)
 
@@ -819,6 +820,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     if (format === DisplayModelFormat.Live2dZip) {
       try {
         const arrayBuffer = await file.arrayBuffer()
+        const { default: JSZip } = await import('jszip')
         const zipInstance = await JSZip.loadAsync(arrayBuffer)
         const allPaths = Object.keys(zipInstance.files)
 
@@ -1110,6 +1112,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
               }
             }
 
+            const { default: JSZip } = await import('jszip')
             const subZip = new JSZip()
             const manifestDir = model.manifestPath.split(/[\\/]/).slice(0, -1).join('/')
             const rawRefs = findLive2dReferences(model.data)
@@ -1997,6 +2000,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       const arrayBuffer = await file.arrayBuffer()
 
       if (format.includes('live2d')) {
+        const { default: JSZip } = await import('jszip')
         const zipInstance = await JSZip.loadAsync(arrayBuffer)
         debug('[DisplayModels] getOrLoadModelCapabilities: ZIP loaded. Total files:', Object.keys(zipInstance.files).length)
 
@@ -2140,6 +2144,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         }
       }
       else if (format.includes('spine')) {
+        const { default: JSZip } = await import('jszip')
         const zipInstance = await JSZip.loadAsync(arrayBuffer)
         const filePaths = Object.keys(zipInstance.files).filter(f => !isMacOSJunk(f) && !zipInstance.files[f].dir)
 

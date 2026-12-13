@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
+import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three/stores/custom-vrm-animations'
+import { useModelStore } from '@proj-airi/stage-ui-three/stores/model-store'
 import { storeToRefs } from 'pinia'
 import {
   DialogContent,
@@ -8,11 +9,9 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-
-import RendererStage from '../../../../../scenes/RendererStage.vue'
 
 import { parseActor } from '../../../../../../composables/queues'
 import { stripMarkers, stripPacingEnvelopes } from '../../../../../../composables/response-categoriser'
@@ -27,6 +26,10 @@ import { useSettingsUserProfile } from '../../../../../../stores/settings/user-p
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useStarterCardCommit } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
+
+// NOTICE: see EmotionCalibrationStudio — the finale's live preview must not pull the
+// renderer packages into the onboarding chunk's static graph.
+const RendererStage = defineAsyncComponent(() => import('../../../../../scenes/RendererStage.vue'))
 
 const props = defineProps<{
   onNext?: () => void

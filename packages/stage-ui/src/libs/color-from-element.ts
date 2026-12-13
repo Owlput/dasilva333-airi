@@ -1,7 +1,5 @@
 import type { Color } from 'culori'
 
-import html2canvas from 'html2canvas'
-
 import { average } from 'culori'
 import { Vibrant } from 'node-vibrant/browser'
 
@@ -159,6 +157,9 @@ async function extractWithHtml2Canvas(element: HTMLElement, options: ColorFromEl
   const captureWidth = region.width ?? element.offsetWidth
   const captureHeight = region.height ?? element.offsetHeight
 
+  // NOTICE: html2canvas (~200 KB gzip) loads on demand: the vibrant palette path
+  // never needs it, and theme sampling runs long after boot.
+  const { default: html2canvas } = await import('html2canvas')
   const canvas = await html2canvas(element, {
     allowTaint: options?.allowTaint ?? true,
     useCORS: options?.useCORS ?? true,

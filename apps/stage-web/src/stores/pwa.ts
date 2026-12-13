@@ -1,5 +1,5 @@
 import { isEnvTruthy } from '@proj-airi/stage-shared'
-import { ToasterPWAUpdateReady } from '@proj-airi/stage-ui/components'
+import ToasterPWAUpdateReady from '@proj-airi/stage-ui/components/scenarios/toasters/toaster-pwa-update-ready.vue'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'

@@ -282,7 +282,10 @@ describe('useNan0Store (Host Orchestrator Integration)', () => {
       expect(store.isProcessing).toBe(false)
     })
 
-    it('synchronizes affect vector with AIRI avatar MoodState (derivedAiriMood)', () => {
+    // NOTICE: derivedAiriMood is republished by an async watcher (the kernel runtime
+    // loads lazily to keep ~320 KB gzip out of the boot graph), so each mutation
+    // needs one macrotask flush before the derived value is asserted.
+    it('synchronizes affect vector with AIRI avatar MoodState (derivedAiriMood)', async () => {
       const store = useNan0Store()
 
       // Default state derives a valid MoodState
@@ -294,6 +297,7 @@ describe('useNan0Store (Host Orchestrator Integration)', () => {
       // Gremlin rage -> angry
       store.updateEmotion('rage', 0.8)
       store.updateEmotion('irritation', 0.7)
+      await new Promise(resolve => setTimeout(resolve))
       expect(store.derivedAiriMood.current).toBe('angry')
       expect(store.derivedAiriMood.intensity).toBe(0.9)
       expect(store.derivedAiriMood.valence).toBeLessThan(0)
@@ -302,6 +306,7 @@ describe('useNan0Store (Host Orchestrator Integration)', () => {
       store.resetToBaseline()
       store.updateEmotion('fear', 0.8)
       store.updateEmotion('suspicion', 0.8)
+      await new Promise(resolve => setTimeout(resolve))
       expect(store.derivedAiriMood.current).toBe('sad')
       expect(store.derivedAiriMood.intensity).toBe(0.7)
 
@@ -309,6 +314,7 @@ describe('useNan0Store (Host Orchestrator Integration)', () => {
       store.resetToBaseline()
       store.updateEmotion('possessiveness', 0.8)
       store.updateEmotion('warmth', 0.6)
+      await new Promise(resolve => setTimeout(resolve))
       expect(store.derivedAiriMood.current).toBe('happy')
       expect(store.derivedAiriMood.intensity).toBe(0.6)
       expect(store.derivedAiriMood.valence).toBeGreaterThan(0)

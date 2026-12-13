@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter } from 'vue'
 
-import { useGetNativeAppModal } from '@proj-airi/stage-ui/composables'
+import { useGetNativeAppModal } from '@proj-airi/stage-ui/composables/use-native-app-modal'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { onScopeDispose, toValue } from 'vue'
 

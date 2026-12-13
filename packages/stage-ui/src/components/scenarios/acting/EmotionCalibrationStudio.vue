@@ -2,9 +2,10 @@
 import type { CuratedExpressionItem } from '../../../composables/use-expression-curation'
 
 import { useLive2d } from '@proj-airi/stage-ui-live2d/stores'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useCustomVrmAnimationsStore, useModelStore } from '@proj-airi/stage-ui-three'
+import { useMmd } from '@proj-airi/stage-ui-mmd/stores'
+import { useSpine } from '@proj-airi/stage-ui-spine/stores'
+import { useCustomVrmAnimationsStore } from '@proj-airi/stage-ui-three/stores/custom-vrm-animations'
+import { useModelStore } from '@proj-airi/stage-ui-three/stores/model-store'
 import { storeToRefs } from 'pinia'
 import {
   DialogContent,
@@ -13,10 +14,9 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
-import RendererStage from '../../scenes/RendererStage.vue'
 import BrainModelPicker from '../chat/BrainModelPicker.vue'
 import ExpressionCurationModal from '../dialogs/ExpressionCurationModal.vue'
 
@@ -29,6 +29,11 @@ import { useProvidersStore } from '../../../stores/providers'
 import { getProviderDefinition } from '../../../stores/providers/catalog'
 import { providerDefaultModel } from '../../../stores/providers/derived'
 import { useSettings } from '../../../stores/settings'
+
+// NOTICE: the live preview canvas is optional UI (a static fallback renders while it
+// is absent) and RendererStage statically reaches every legacy renderer package.
+// Async-loading it keeps three/pixi out of this chunk until the preview mounts.
+const RendererStage = defineAsyncComponent(() => import('../../scenes/RendererStage.vue'))
 
 export interface CueAllowlist {
   version: 1

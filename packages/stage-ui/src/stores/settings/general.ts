@@ -1,8 +1,12 @@
-import messages from '@proj-airi/i18n/locales'
-
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { onMounted } from 'vue'
+
+// NOTICE: this is the support list only, previously read as `Object.keys()` of the
+// aggregate locale module — which imported all ten language subtrees into every
+// consumer of the settings stores (the app shells included) for a string list.
+// Keep in sync with packages/i18n/src/locales/index.ts.
+const SUPPORTED_LOCALES = ['en', 'es', 'fr', 'id', 'ja', 'ko', 'ru', 'vi', 'zh-Hans', 'zh-CN', 'zh-Hant', 'zh-TW']
 
 const languageRemap: Record<string, string> = {
   'zh-CN': 'zh-Hans',
@@ -41,7 +45,7 @@ export const useSettingsGeneral = defineStore('settings-general', () => {
       language = navigator.language || 'en'
     }
 
-    const languages = Object.keys(messages!)
+    const languages = SUPPORTED_LOCALES
     if (languageRemap[language || 'en'] != null) {
       language = languageRemap[language || 'en']
     }

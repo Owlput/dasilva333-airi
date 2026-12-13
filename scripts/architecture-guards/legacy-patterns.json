@@ -47,7 +47,6 @@
         "packages/stage-ui/src/components/scenes/index.ts",
         "packages/stage-ui/src/composables/use-control-strip-action.ts",
         "packages/stage-ui/src/composables/use-data-maintenance.ts",
-        "packages/stage-ui/src/composables/use-expression-curation.ts",
         "packages/stage-ui/src/composables/use-idle-animations.ts",
         "packages/stage-ui/src/features/motions/live2d/use-live2d-stage-ambient-motion.ts",
         "packages/stage-ui/src/libs/vfx/index.ts",
@@ -200,6 +199,17 @@
       "landedInPhase": 2,
       "allow": [
         "packages/stage-renderer-sdk/src/host/speech.ts"
+      ]
+    },
+    {
+      "id": "eager-locale-aggregate",
+      "pattern": "from ['\"]@proj-airi/i18n/locales['\"]",
+      "why": "The aggregate locale module bundles every language subtree (~290 KB gzip); web shells must load per-locale subpaths lazily (apps/stage-web/src/modules/i18n.ts). Electron-bundled surfaces and Storybook may keep it eager — their modules ship from disk.",
+      "landedInPhase": 3,
+      "allow": [
+        "apps/stage-pocket/src/modules/i18n.ts",
+        "apps/stage-tamagotchi/src/renderer/modules/i18n.ts",
+        "packages/stage-ui/stories/modules/i18n.ts"
       ]
     }
   ]

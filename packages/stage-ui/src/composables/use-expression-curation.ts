@@ -2,10 +2,6 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelCapabilityItem } from '../stores/display-models'
 
-import { useLive2d } from '@proj-airi/stage-ui-live2d/stores'
-import { useMmd } from '@proj-airi/stage-ui-mmd'
-import { useSpine } from '@proj-airi/stage-ui-spine'
-import { useModelStore } from '@proj-airi/stage-ui-three'
 import { storeToRefs } from 'pinia'
 import { computed, ref, toRaw } from 'vue'
 import { toast } from 'vue-sonner'
@@ -60,11 +56,6 @@ export function useExpressionCuration() {
   const displayModelsStore = useDisplayModelsStore()
   const airiCardStore = useAiriCardStore()
   const controlStripStore = useSettingsControlStrip()
-
-  const live2dStore = useLive2d()
-  const mmdStore = useMmd()
-  const spineStore = useSpine()
-  const modelStore = useModelStore()
 
   const { activeCard, activeCardId } = storeToRefs(airiCardStore)
   const { stageEnabled, stageMateEnabled } = storeToRefs(controlStripStore)
@@ -278,7 +269,10 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
   /**
    * Triggers a live test preview of a blendshape or expression on stage.
    */
-  function previewOnStage(modelType: string, rawKey: string) {
+  // NOTICE: the renderer stores load dynamically on first preview: they are this
+  // composable's only reach into the renderer packages, and an eager import hoisted
+  // the whole three/pixi stack into every chunk that imports the curation flow.
+  async function previewOnStage(modelType: string, rawKey: string) {
     if (!isStageOpen.value) {
       toast.info(`Stage window is closed. (Preview: ${rawKey})`)
       return
@@ -286,10 +280,12 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
 
     try {
       if (modelType === 'live2d') {
-        live2dStore.triggerEmotion(rawKey, 1.0)
+        const { useLive2d } = await import('@proj-airi/stage-ui-live2d/stores')
+        useLive2d().triggerEmotion(rawKey, 1.0)
       }
       else if (modelType === 'vrm') {
-        modelStore.triggerEmotion(rawKey, 1.0)
+        const { useModelStore } = await import('@proj-airi/stage-ui-three/stores/model-store')
+        useModelStore().triggerEmotion(rawKey, 1.0)
         if (stageMateEnabled.value && typeof window !== 'undefined' && (window as any).electron) {
           import('@proj-airi/electron-vueuse').then(({ useElectronEventaInvoke }) => {
             import('@proj-airi/stage-shared').then(({ electronStageMateTriggerExpression }) => {
@@ -300,6 +296,8 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
         }
       }
       else if (modelType === 'mmd') {
+        const { useMmd } = await import('@proj-airi/stage-ui-mmd/stores')
+        const mmdStore = useMmd()
         mmdStore.previewExpression = rawKey
         setTimeout(() => {
           if (mmdStore.previewExpression === rawKey) {
@@ -308,6 +306,8 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
         }, 2000)
       }
       else if (modelType === 'spine') {
+        const { useSpine } = await import('@proj-airi/stage-ui-spine/stores')
+        const spineStore = useSpine()
         const match = rawKey.match(/^(.+?)\s*\[(.+?)\]$/)
         if (match) {
           spineStore.selectVariantAndSkin(match[1].trim(), match[2].trim())

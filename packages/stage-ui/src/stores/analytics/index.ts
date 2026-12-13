@@ -3,7 +3,7 @@ import type { AboutBuildInfo } from '../../components/scenarios/about/types'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import { useBuildInfo } from '../../composables'
+import { useBuildInfo } from '../../composables/use-build-info'
 
 export const useSharedAnalyticsStore = defineStore('analytics-shared', () => {
   const buildInfo = ref<AboutBuildInfo>(useBuildInfo())

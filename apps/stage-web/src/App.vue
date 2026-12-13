@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { debug } from '@proj-airi/stage-shared'
-import { GetNativeAppDialog, OnboardingV3, StageTransitions, ToasterRoot } from '@proj-airi/stage-ui/components'
-import { useChromaticHue } from '@proj-airi/stage-ui/composables'
+import StageTransitions from '@proj-airi/stage-ui/components/layouts/stage-transitions.vue'
+import GetNativeAppDialog from '@proj-airi/stage-ui/components/scenarios/dialogs/download/GetNativeAppDialog.vue'
+import ToasterRoot from '@proj-airi/stage-ui/components/scenarios/toasters/toaster-root.vue'
+import { useChromaticHue } from '@proj-airi/stage-ui/composables/use-chromatic-hue'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
@@ -12,20 +14,25 @@ import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 import { toast, Toaster } from 'vue-sonner'
 
 import PerformanceOverlay from './components/Devtools/PerformanceOverlay.vue'
 
 import { useGetAppPopup } from './composables/use-get-app-popup'
+import { setLocale } from './modules/i18n'
 import { usePWAStore } from './stores/pwa'
+
+// NOTICE: the first-run wizard is gated by `showingSetup` below, and its step tree
+// statically reaches RendererStage plus all four renderer packages. Imported eagerly,
+// that hoisted the legacy renderer stack into the boot graph; the async boundary keeps
+// Onboarding V3 in its own chunk, loaded when the overlay opens.
+const OnboardingV3 = defineAsyncComponent(() => import('@proj-airi/stage-ui/components/scenarios/dialogs/onboarding/v3/onboarding-v3.vue'))
 
 usePWAStore()
 
 const contextBridgeStore = useContextBridgeStore()
-const i18n = useI18n()
 // Locale is a document-level setting; bind the narrow store so the deprecated
 // `useSettings` aggregate (eleven sub-stores) never constructs here.
 const { language } = storeToRefs(useSettingsGeneral())
@@ -43,7 +50,8 @@ const isRemoteClient = computed(() => remoteHost.isRemoteClient)
 const { triggerDelayedGetAppPopup } = useGetAppPopup(isRemoteClient)
 
 watch(language, () => {
-  i18n.locale.value = language.value
+  // Lazy locale module first, then flip: non-English strings live outside the boot chunk.
+  void setLocale(language.value)
 })
 
 useChromaticHue()

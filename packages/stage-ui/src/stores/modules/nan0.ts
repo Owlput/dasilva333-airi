@@ -4,6 +4,7 @@ import type {
   Nan0EntityLedgerAdapter,
   Nan0EpistemicFact,
   Nan0EpistemicGroundingContext,
+  Nan0Kernel,
   Nan0KernelState,
   Nan0Observation,
   Nan0PreparedTurn,
@@ -11,20 +12,12 @@ import type {
   Nan0ReasoningClient,
   Nan0ReasoningRequest,
   Nan0StateStore,
+  Nan0SubconsciousShadowEngine,
   Nan0SystemOneProvider,
 } from '@proj-airi/nan0-runtime'
 
 import type { CoreMood, MoodState } from '../../types/mood'
 
-import {
-  deriveMood,
-  formatSystemOnePromptState,
-  InMemoryStateStore,
-  LocalStorageStateStore,
-  Nan0Kernel,
-  Nan0SubconsciousShadowEngine,
-  SystemNan0Clock,
-} from '@proj-airi/nan0-runtime'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useBroadcastChannel } from '@vueuse/core'
 import { defineStore } from 'pinia'
@@ -37,6 +30,17 @@ import { useProvidersStore } from '../providers'
 import { useSettingsUserProfile } from '../settings/user-profile'
 import { useAiriCardStore } from './airi-card'
 import { useSystemOneStore } from './system-one'
+
+// NOTICE: the kernel runtime (~320 KB gzip) loads lazily behind a single shared
+// promise. The boot chain (App -> proactivity -> chat -> this store) imports this
+// module at startup, but every value use below is inside an async action or the
+// mood watcher — none of which run before the first cognition turn.
+let nan0RuntimePromise: Promise<typeof import('@proj-airi/nan0-runtime')> | null = null
+function loadNan0Runtime() {
+  if (!nan0RuntimePromise)
+    nan0RuntimePromise = import('@proj-airi/nan0-runtime')
+  return nan0RuntimePromise
+}
 
 // NOTICE: Architectural Invariant - Multi-Window Single-Leader Model (Pass 11 & Domain 5)
 // In AIRI Electron desktop (stage-tamagotchi), only the Main Window (Control Strip / Stage at '#/' or '')
@@ -183,8 +187,15 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
   const isPouting = computed(() => demandsSilence.value && (emotions.value.pride ?? 0) >= 0.7)
 
   // AIRI Avatar MoodState Synchrony (Pass 11 & Domain 5)
-  const derivedAiriMood = computed<MoodState>(() => {
-    const profile = deriveMood(emotions.value)
+  // NOTICE: was a sync computed over deriveMood; the runtime cannot be imported
+  // eagerly (see loadNan0Runtime). Mood is re-derived by the watcher below on every
+  // emotions mutation, so readers keep the same reactive contract one microtask
+  // later. The seed mirrors the switch's default branch for the zero-valued
+  // NAN0_DEFAULT_EMOTIONS initial state.
+  const derivedAiriMood = shallowRef<MoodState>({ current: 'neutral', intensity: 0.2, valence: 0, arousal: 0, lastUpdate: Date.now() })
+  watch(emotions, async (value) => {
+    const { deriveMood } = await loadNan0Runtime()
+    const profile = deriveMood(value)
     let current: CoreMood = 'neutral'
     let intensity = 0.5
     switch (profile.primary) {
@@ -222,14 +233,14 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
         intensity = 0.2
         break
     }
-    return {
+    derivedAiriMood.value = {
       current,
       intensity,
       valence: profile.valence,
       arousal: profile.arousal,
       lastUpdate: Date.now(),
     }
-  })
+  }, { deep: true, immediate: true })
 
   // Cross-window BroadcastChannel synchronization
   const isLeader = isMainWindow()
@@ -432,6 +443,10 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
     if (kernel.value && (activeCardId.value === targetCardId || !cardId) && kernel.value.isBooted) {
       return kernel.value
     }
+
+    // All kernel value constructors below come from the lazy runtime; the shared
+    // promise is already warm for every caller that reaches this line twice.
+    const { InMemoryStateStore, LocalStorageStateStore, Nan0Kernel, Nan0SubconsciousShadowEngine, SystemNan0Clock, formatSystemOnePromptState } = await loadNan0Runtime()
 
     activeCardId.value = targetCardId
 
