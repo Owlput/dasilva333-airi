@@ -747,18 +747,21 @@ prefix always ends with the separator (`local:model-drivers.models.`), never wit
 | `local:model-drivers.deleted.{modelId}` | tombstone | Canonical from Phase 1. The legacy `local:sync-metadata/deleted-models/{id}` keeps being read during migration. |
 | `local:model-drivers.markers.model-migration.{modelId}` | marker | Written only after a model's import transaction commits. |
 | `local:model-drivers.markers.driver-migration.{driverId}` | marker | Written when every known legacy model of that driver has a `model-migration` marker. |
+| `local:model-drivers.host-state` | `DriverStateSnapshot` (version 1) | **Web only** (redesign v27): the browser tab's host-state snapshot — enable flags, the rows display-fallback, `legacyRetention`. Desktop's answer is the `state.json` file below (main owns it; web has no main, so the same content rides the `local:` mount, under the host root so backup/purge carry it). A corrupt value starts from the default state, never a broken boot. |
 
-Three pieces live outside web storage:
+Three pieces live outside the `local:` mount:
 
 - **`{userData}/model-drivers/state.json`** (Electron main) — `enabled` flags, the last successful
   row cache (display-only), and `legacy-retention/{driverId}` (`{ cutoverVersion, removeAfterRelease }`).
   Main is the single owner of `legacy-retention`; the renderer reads it over IPC and never writes it.
-  There is deliberately no row cache in web storage.
-- **Dev-driver-host platform keys** (localStorage, development roots only) — `airi:web-dev:model-drivers:v1`
-  (`apps/stage-web/src/libs/model-drivers/dev-host.ts`) and `airi:pocket-dev:model-drivers:v1`
+  Web has no main, so the same snapshot lives in web storage instead: `local:model-drivers.host-state` (table above).
+- **Dev-driver-host platform key** (localStorage, development roots only) — `airi:pocket-dev:model-drivers:v1`
   (`apps/stage-pocket/src/libs/model-drivers/dev-host.ts`): the `createStoragePolicyStore` record of the window-local
   driver platform (per-driver enable/install state), the localStorage sibling of `state.json` for the boots that have
   no Electron main. Each app owns its key so a shared origin can never cross-adopt another app's platform.
+  (stage-web's `airi:web-dev:model-drivers:v1` retired with redesign v27: the web boot platform registers the
+  `model-drivers` hook on the production `airi:plugins:v1` store, so driver enablement shares one policy record
+  with providers; the dev-only `dev-host.ts` that owned the key is deleted.)
 - **Handover browser-lane platform keys** (localStorage, the `packages/handover-e2e` test origin only) —
   `airi:handover-e2e:providers:v1`, `airi:handover-e2e:live2d:v1`, `airi:handover-e2e:providers-bundled:v1`,
   `airi:handover-e2e:lifecycle:v1`, `airi:handover-e2e:lifecycle:v2`, `airi:handover-e2e:drivers-platform:v1`,
@@ -1208,7 +1211,7 @@ Persisted Three.js scene state — camera rig, model transform, lighting, and sk
 
 | Key | Type | Default | File |
 | :--- | :--- | :--- | :--- |
-| `airi:plugins:v1` | JSON plugin policy `{ enabled, boot, disabled, known: string[] }` | — | `apps/stage-web/src/libs/plugin-host.ts` (web canonical, handover §13 D2) |
+| `airi:plugins:v1` | JSON plugin policy `{ enabled, boot, disabled, known: string[] }` | — | `apps/stage-web/src/libs/plugin-host.ts` (web canonical, handover §13 D2; since redesign v27 it also carries the four bundled `model-drivers` records — one platform, both hooks) |
 | `airi:producer:context-depth` | `number` | `6` | `stores/dating-sim.ts` |
 | `airi:producer:auto-send` | `boolean` | — | `composables/use-producer.ts` |
 | `airi:producer:auto-play-all` | `boolean` | — | `composables/use-producer.ts` |

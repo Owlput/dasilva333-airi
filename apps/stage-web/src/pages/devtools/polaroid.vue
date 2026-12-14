@@ -5,25 +5,26 @@
  * The Live2D photo booth, on the driver machinery (redesign v24): the legacy `Live2DCanvas`/`Live2DModel` it
  * mounted are detached, so the page hosts the driver's own mount through `MountHost`, drives it through the
  * driver's own panels, and takes its shot through the contract's `CAPTURE` cue — no window ever touches a
- * renderer's canvas again. The model import lives here because the web driver host is dev-scope and its storage
- * is in-memory (`dev-host.ts`): each session re-imports its Hiyori.
+ * renderer's canvas again. Since redesign v27 the page runs on the app's boot host (durable IndexedDB driver
+ * store), so an imported model survives a reload and the import panel is a convenience, not a per-session ritual.
  */
-import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+import type { ModelSummary } from '@proj-airi/stage-renderer-sdk'
 
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
-import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { LIVE2D_DRIVER_ID } from '@proj-airi/model-driver-live2d'
+import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { Screen } from '@proj-airi/ui'
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 
-import { startDevDriverHost } from '../../libs/model-drivers/dev-host'
-
-const adapter = shallowRef<ModelDriverAdapter>()
-const adapterError = ref<string>()
+/** The window's boot host (redesign v27): the same adapter the stage and Settings use; rows survive reloads. */
+const driverHost = useModelDriverHost()
+const adapter = computed(() => driverHost?.adapter.value)
+const adapterError = computed(() => driverHost ? undefined : 'This window has no model-driver host.')
 const rows = ref<ModelSummary[]>([])
 const selected = ref<ModelSummary>()
 const readiness = ref<RendererMountReadinessState>()
@@ -35,14 +36,16 @@ const mountModel = computed(() => selected.value
   ? { modelId: selected.value.modelId, profileId: selected.value.profileId }
   : null)
 
-onMounted(() => {
-  void startDevDriverHost().then((host) => {
-    if (!host)
-      adapterError.value = 'This window cannot host driver code (the in-process dev host failed to start).'
-    else
-      adapter.value = host.adapter
-  })
-})
+// Rows are durable now, so the first pull shows whatever the boot host's manager reports; import refreshes below.
+watch(adapter, async (current) => {
+  if (!current)
+    return
+  const pulled = await current.pullRows(LIVE2D_DRIVER_ID)
+  if (pulled.ok) {
+    rows.value = pulled.value
+    selected.value ??= pulled.value[0]
+  }
+}, { immediate: true })
 
 function download(href: string, name: string) {
   const link = document.createElement('a')
@@ -125,14 +128,14 @@ onUnmounted(() => {
 
 <template>
   <div flex flex-col items-center gap-4 p-4>
-    <p v-if="adapterError" class="w-full max-w-xl rounded bg-red-500/10 p-2 text-xs text-red-300 font-mono">
+    <p v-if="adapterError" class="max-w-xl w-full rounded bg-red-500/10 p-2 text-xs text-red-300 font-mono">
       {{ adapterError }}
     </p>
 
     <div h-full w-full>
       <Screen v-slot="{ width }" relative min-h-70dvh>
         <div
-          class="mx-auto overflow-hidden rounded-full border-2 border-neutral-200 dark:border-neutral-800"
+          class="mx-auto overflow-hidden border-2 border-neutral-200 rounded-full dark:border-neutral-800"
           :style="{ width: `${width}px`, maxWidth: '420px', aspectRatio: '3 / 4' }"
         >
           <MountHost
@@ -163,7 +166,7 @@ onUnmounted(() => {
       />
     </div>
 
-    <section v-if="adapter" class="w-full max-w-xl flex flex-col gap-2">
+    <section v-if="adapter" class="max-w-xl w-full flex flex-col gap-2">
       <h2 class="text-xs text-neutral-400 font-mono">
         rows: {{ rows.length }} · mount: {{ readiness ?? 'unmounted' }}
       </h2>

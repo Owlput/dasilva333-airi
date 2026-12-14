@@ -1,3 +1,5 @@
+import type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
+import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 import type { Plugin } from 'vue'
 import type { Router, RouteRecordRaw } from 'vue-router'
 
@@ -7,6 +9,7 @@ import NProgress from 'nprogress'
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
 import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
+import { modelDriverHostKey } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -19,12 +22,13 @@ import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
-import { createApp } from 'vue'
+import { createApp, shallowRef } from 'vue'
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
+import { startWebModelDriverHost } from './libs/model-drivers/host'
 import { startServedPluginHost } from './libs/plugin-host'
 import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
 import { publishDebugBridge } from './modules/debug-bridge'
@@ -43,7 +47,19 @@ import 'uno.css'
 // bundled records plus the served `/api/plugins` tree and flips the stage-ui catalogue
 // seams to acquisition-backed. Nothing is evaluated at boot: the engines are pulled by
 // the feature that needs one, the catalogue by the surface that lists it.
+//
+// The driver host (redesign v27) rides the SAME platform: the `model-drivers` hook takes
+// its table from the records this platform hands off, and the loopback service+adapter is
+// composed once the lane is up. The app instance already carries the host key when the
+// first page mounts — surfaces read the adapter ref when it fills (P3-D26: the key marks
+// the window, not the resolved adapter).
 const inferenceHost = createInferenceHost()
+
+/** The window's host pair, filled after boot; the injection value every host surface reads. */
+const modelDriverHost = {
+  adapter: shallowRef<ModelDriverAdapter | undefined>(undefined),
+  prompts: shallowRef<HostPromptService | undefined>(undefined),
+}
 
 // Install transparent Web CORS reverse-proxy interceptor for web clients
 setupWebCorsProxy()
@@ -57,7 +73,14 @@ void startServedPluginHost(inferenceHost)
   // The shared plugin surfaces (`/settings/modules/plugins`, `/devtools/plugin-host`)
   // read one inspector store: desktop feeds it over IPC (renderer `App.vue`), web
   // feeds it the served platform directly (rosetta §16).
-  .then(({ platform, inspector }) => attachPluginInspectorBridge(platform, inspector, pinia))
+  .then(async (lane) => {
+    attachPluginInspectorBridge(lane.platform, lane.inspector, pinia)
+    const host = await startWebModelDriverHost(lane)
+    if (host) {
+      modelDriverHost.adapter.value = host.adapter
+      modelDriverHost.prompts.value = host.prompts
+    }
+  })
   .catch((error: unknown) => console.warn('[plugins] served lane unavailable', { error: String(error) }))
 
 // TODO: vite-plugin-vue-layouts is long deprecated, replace with another layout solution
@@ -113,7 +136,12 @@ catch (e) {
   console.error('--- [AIRI DEBUG] Failed to initialize store bridge ---', e)
 }
 
-createApp(App)
+const app = createApp(App)
+// The driver-host key, provided at the app root (the mirror of desktop's `App.vue`
+// `provideModelDriverHost`): every page below the router-view — stage, settings → Model,
+// devtools — reads the same window host. The refs fill when the boot above resolves.
+app.provide(modelDriverHostKey, modelDriverHost)
+app
   .use(MotionPlugin)
   // TODO: Fix autoAnimatePlugin type error
   .use(autoAnimatePlugin as unknown as Plugin)

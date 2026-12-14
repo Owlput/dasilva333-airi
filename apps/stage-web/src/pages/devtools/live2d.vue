@@ -11,19 +11,21 @@
  * `model-driver-live2d`, and neither the SDK nor AIRI may gain a new interface for it (redesign v24 rule). The
  * capability is the driver's to build first; until then the section is gone, tracked in rosetta.
  */
-import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+import type { ModelSummary } from '@proj-airi/stage-renderer-sdk'
 
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
 import { LIVE2D_DRIVER_ID } from '@proj-airi/model-driver-live2d'
 import { ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
-import { computed, onMounted, ref, shallowRef } from 'vue'
-import { startDevDriverHost } from '../../libs/model-drivers/dev-host'
+import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
+import { computed, ref, watch } from 'vue'
 
-const adapter = shallowRef<ModelDriverAdapter>()
-const hostError = ref<string>()
+/** The window's boot host (redesign v27): provided at the app root, the adapter fills when boot resolves. */
+const driverHost = useModelDriverHost()
+const adapter = computed(() => driverHost?.adapter.value)
 const rows = ref<ModelSummary[]>([])
 const selected = ref<ModelSummary>()
 const readiness = ref<RendererMountReadinessState>(RendererMountReadinessState.UNMOUNTED)
@@ -38,22 +40,15 @@ function say(line: string) {
   log.value = [line, ...log.value].slice(0, 50)
 }
 
-onMounted(() => {
-  void startDevDriverHost().then(async (host) => {
-    if (!host) {
-      hostError.value = 'This window cannot host driver code (the in-process dev host failed to start).'
-      return
-    }
-    const current = host.adapter
-    adapter.value = current
-    for (const id of host.missingDrivers)
-      say(`driver record did not land: ${id}`)
-    const entry = await current.ensureEntry(LIVE2D_DRIVER_ID)
-    if (!entry.ok)
-      say(`ensureEntry failed: ${entry.error.message}`)
-    await refresh()
-  })
-})
+// The boot host is the store: rows are durable, so a reload re-finds what was imported once.
+watch(adapter, async (current) => {
+  if (!current)
+    return
+  const entry = await current.ensureEntry(LIVE2D_DRIVER_ID)
+  if (!entry.ok)
+    say(`ensureEntry failed: ${entry.error.message}`)
+  await refresh()
+}, { immediate: true })
 
 async function refresh() {
   const current = adapter.value
@@ -83,16 +78,12 @@ function onSelect(selection: { modelId: string, profileId: string }) {
         Live2D Driver Playground
       </h1>
       <span class="rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300">
-        dev host · in-memory driver store
+        boot host · durable driver store
       </span>
       <span class="ml-auto text-xs text-neutral-400">
         rows: {{ rows.length }} · mount: {{ readiness }}
       </span>
     </header>
-
-    <p v-if="hostError" class="m-3 rounded bg-red-500/10 px-3 py-2 text-xs text-red-300">
-      {{ hostError }}
-    </p>
 
     <div class="grid grid-cols-1 min-h-0 flex-1 lg:grid-cols-[1fr_360px]">
       <section class="relative min-h-0 border-neutral-800 lg:border-r">

@@ -1,8 +1,10 @@
-import en from '@proj-airi/i18n/locales/en'
-
 import type { LocaleMessages } from 'vue-i18n'
 
+import en from '@proj-airi/i18n/locales/en'
+
 import { createI18n } from 'vue-i18n'
+
+import { installedDriverLocales } from '../libs/model-drivers/locales'
 
 // NOTICE: only English ships in the boot chunk. Every locale module carries the full
 // subtree set (base/settings/stage/onboarding/tamagotchi/docs), so importing the
@@ -67,6 +69,22 @@ export const i18n = createI18n({
   messages: bootMessages,
 })
 
+// Drivers ship the records their own UI shows (P3-D23, web twin of desktop's merge): every bundle
+// is already namespaced (`model-drivers.live2d.*`), merging is deep, and untranslated languages
+// fall back through `fallbackLocale` like any other key. The `./locales` entries are message data
+// only by construction, so this adds no renderer code to the boot chunk.
+//
+// NOTICE: it also runs again after every lazy locale load — `setLocaleMessage` REPLACES the tree,
+// so a driver bundle merged once at boot would not survive switching to a language whose module
+// is loaded later (desktop merges after its eager tree for the same reason).
+function mergeDriverLocales() {
+  for (const bundle of installedDriverLocales) {
+    for (const [locale, driverMessages] of Object.entries(bundle))
+      i18n.global.mergeLocaleMessage(locale, driverMessages as LocaleMessages<object>)
+  }
+}
+mergeDriverLocales()
+
 /**
  * Resolve a raw language value (setting value or navigator locale), lazy-load its
  * message subtree, and make it active. Falls back to `en` for unknown locales.
@@ -76,6 +94,8 @@ export async function setLocale(language: string | null | undefined): Promise<vo
   if (!i18n.global.availableLocales.includes(locale)) {
     const messages = (await localeLoaders[locale]()).default
     i18n.global.setLocaleMessage(locale, messages)
+    // The replace just above dropped any driver records for this locale (boot only had `en`); re-merge.
+    mergeDriverLocales()
   }
   i18n.global.locale.value = locale
 }

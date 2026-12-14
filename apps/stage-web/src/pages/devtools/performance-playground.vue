@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import type { ModelSummary } from '@proj-airi/stage-renderer-sdk'
 import type { ChatProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
-import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
 
-import { createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
-import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
-import { ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
 import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm'
+import { createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
+import { ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { useAudioContext, useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatMaintenanceStore } from '@proj-airi/stage-ui/stores/chat/maintenance'
@@ -16,9 +18,7 @@ import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { generateSpeech } from '@xsai/generate-speech'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-
-import { startDevDriverHost } from '../../libs/model-drivers/dev-host'
+import { computed, onUnmounted, ref, watch } from 'vue'
 
 const currentAudioSource = ref<AudioBufferSourceNode>()
 
@@ -35,19 +35,16 @@ function setupAnalyser() {
  * driver's own to manage now, and lip-sync stays absent here exactly as it is absent from the driver
  * (`view.ts`: speech frames deferred) — this bench tests the chat/speech/playback layers, not a canvas.
  */
-const adapter = shallowRef<ModelDriverAdapter>()
+/** The window's boot host (redesign v27): durable rows, so the bench mounts what Settings → Model imported. */
+const driverHost = useModelDriverHost()
+const adapter = computed(() => driverHost?.adapter.value)
 const mountModel = ref<{ modelId: string, profileId: string } | null>(null)
 const mountError = ref<string>()
 const readiness = ref<RendererMountReadinessState>(RendererMountReadinessState.UNMOUNTED)
 
-onMounted(async () => {
-  const host = await startDevDriverHost()
-  if (!host) {
-    mountError.value = 'This window cannot host driver code (the in-process dev host failed to start).'
+watch(adapter, async (current) => {
+  if (!current)
     return
-  }
-  const current = host.adapter
-  adapter.value = current
   mountError.value = await (async () => {
     const entry = await current.ensureEntry(VRM_DRIVER_ID)
     if (!entry.ok)
@@ -58,12 +55,12 @@ onMounted(async () => {
     const rows: ModelSummary[] = pulled.value
     const first = rows[0]
     if (!first)
-      return 'The (in-memory) web driver store is empty: import a VRM through a driver route first; a reload clears it.'
+      return 'The web driver store is empty: import a VRM in Settings → Model first — it survives reloads now.'
     mountModel.value = { modelId: first.modelId, profileId: first.profileId }
     setupAnalyser()
     return undefined
   })()
-})
+}, { immediate: true })
 
 const providersStore = useProvidersStore()
 const speechStore = useSpeechStore()

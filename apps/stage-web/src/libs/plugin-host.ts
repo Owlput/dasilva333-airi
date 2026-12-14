@@ -23,16 +23,27 @@
  */
 
 import type { Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { DriversSdkHookHandle } from '@proj-airi/stage-renderer-sdk/host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
-import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
-import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 
-/** Persisted-key inventory: docs/data-catalog.md. */
+import { WEB_DRIVER_IDS, WEB_DRIVER_RECORDS } from './model-drivers/driver-records'
+import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
+
+/**
+ * Persisted-key inventory: docs/data-catalog.md.
+ *
+ * One platform, both hooks (redesign v27): the web mirror of desktop's architecture, where main's platform
+ * carries `providers` AND `model-drivers` — on web this process IS main (D1), so the same policy store is
+ * the enablement truth for driver records too. A user disabling a driver here removes it from the host's
+ * table on the next boot, exactly like a provider.
+ */
 const POLICY_STORAGE_KEY = 'airi:plugins:v1'
 
 function createConsoleLogger(): Logger {
@@ -49,6 +60,13 @@ function createConsoleLogger(): Logger {
 export interface ServedPluginLane {
   platform: PluginPlatform
   log: Logger
+  /**
+   * The driver-host seam (redesign v27): the live `model-drivers` hook this platform registered, plus the
+   * bundled driver addresses that did not land. `libs/model-drivers/host.ts` is its only consumer — it
+   * composes the boot host from `tableEntries()`, binds to the registry, and reconciles flags after start.
+   */
+  drivers: DriversSdkHookHandle
+  failedDrivers: string[]
   /**
    * Provenance for the inspector bridge (rosetta §16): the listing origin in
    * place of a disk root (web has no folder to show), and the `known` set
@@ -78,7 +96,13 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
 
   const listUrl = `${origin}/api/plugins`
   platform.addSource(createBundledSource('bundled', WEB_BUNDLED_RECORDS))
+  // The four first-party drivers ride the same platform as the provider records: their own
+  // manifests are the ship records (§8.2), and a served disk plugin declaring the
+  // `model-drivers` key joins the same hook with no extra path (§11: hosts are transport, not policy).
+  platform.addSource(createBundledSource('bundled-drivers', WEB_DRIVER_RECORDS))
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
+  const drivers = createDriversSdkHook(log)
+  await platform.registerSdkHook('model-drivers', drivers.hook)
   platform.addSource(createPluginsApiSource({ listUrl }))
 
   // The stage-ui seams keep their timing contract; the install route is the
@@ -94,5 +118,10 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
   if (boot.loadedAtBoot.length > 0) {
     log.info('served plugins loaded at boot', { addresses: boot.loadedAtBoot })
   }
-  return { platform, log, inspector: { root: listUrl, knownAtBoot } }
+  // Pull the driver records to hand-off (§7.1): a record that faults lands in `failedDrivers`, and the
+  // host boots with whatever contributions arrived. Sequential, same law as the provider records.
+  const failedDrivers = await ensureRecords(platform, WEB_DRIVER_IDS)
+  if (failedDrivers.length > 0)
+    log.warn('driver records did not land', { addresses: failedDrivers })
+  return { platform, log, drivers, failedDrivers, inspector: { root: listUrl, knownAtBoot } }
 }
