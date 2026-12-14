@@ -778,9 +778,11 @@ export function useDataMaintenance() {
   async function resetSettingsState() {
     await settingsStore.resetState()
     audioSettingsStore.resetState()
-    // NOTICE (redesign v24): the legacy live2d store reset is gone with the detached renderer. Driver-side
-    // state lives in the plugin platform store (`airi:{app}:model-drivers:*` keys, docs/data-catalog.md);
-    // no wipe-all interface for it exists in the SDK, so a full factory reset leaves driver rows imported.
+    // NOTICE (redesign v24, key families corrected in the v27 docs pass): the legacy live2d store reset died with
+    // the detached renderer. Driver state is deliberately out of reach here — the per-driver `airi-driver.*` and
+    // host `local:model-drivers.*` namespaces, desktop's `{userData}/model-drivers/state.json`, and the platform
+    // record carrying enablement (`airi:plugins:v1` on web) all survive; the SDK has no wipe-all interface on the
+    // plugin host, and the host may not write or clear driver storage (§7 ownership). Full list: docs/data-catalog.md §3.2.
     mcpStore.resetState()
     onboardingStore.resetSetupState()
     airiCardStore.resetState()

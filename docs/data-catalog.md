@@ -803,6 +803,20 @@ Three pieces live outside the `local:` mount:
   removes that profile's body and prompt. `purge` removes every key in the namespace. These keys are
   **not** part of AIRI's backup until the driver's `driverTransfer` bundle lands.
 
+  **Factory reset does not reach driver state** (redesign v24 regression 9; cataloged here per the W5 pass):
+  Settings → Data → *Delete all data* (`deleteAllData` in `packages/stage-ui/src/composables/use-data-maintenance.ts`)
+  clears the settings/audio/MCP/onboarding/card stores, provider configs, chat sessions, and the legacy display-models
+  catalog rows — and leaves the driver side untouched: every per-model key under `airi-driver.{driverId}.…` (including
+  `model.{modelId}.bytes`), the host records `local:model-drivers.*` (models, profiles, prompt publications, pending
+  payloads, tombstones, migration markers), the web host snapshot `local:model-drivers.host-state` (redesign v27),
+  desktop's `{userData}/model-drivers/state.json`, and the platform record that carries driver enablement
+  (`airi:plugins:v1` on web; `state.json` on desktop). This is deliberate, not an oversight: `purge` is scoped to one
+  driver and driven from the driver side, the host may not write or clear driver storage (§7 ownership), and no
+  wipe-all interface exists on the plugin host in the SDK. Per-model deletion — the only host-sanctioned removal —
+  rides the driver's delete flow above. After a reset the catalog holds only presets and cards fall back to unbound —
+  yet `pullRows` still answers the driver's own rows, so Settings → Model and the pickers list the "deleted" models
+  again, and re-importing the same file mints a fresh id beside the old row rather than adopting it.
+
 ### 3.3 Stickers
 
 | Attribute | Value |
