@@ -18,10 +18,14 @@
  * process imports, not a source twin.
  */
 
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import UnoCSS from '@unocss/vite'
 import vue from '@vitejs/plugin-vue'
+
 import { playwright } from '@vitest/browser-playwright'
+import { presetIcons, presetWind3 } from 'unocss'
 import { defineConfig } from 'vitest/config'
 
 import { getFixtures } from './src/support/commands'
@@ -44,22 +48,70 @@ const alias = [
   { find: '@proj-airi/plugin-sdk', replacement: at('plugin-sdk', 'src') },
   { find: '@proj-airi/stage-renderer-sdk', replacement: at('stage-renderer-sdk', 'src') },
   { find: '@proj-airi/stage-ui', replacement: at('stage-ui', 'src') },
+  // The bundled provider lane (stage-web's `plugin-bundled-records.ts`, imported as the
+  // production file it is) evaluates the real inference plugin graph; these aliases are
+  // the inference-e2e list carried over verbatim — source resolution, optimizer kept
+  // out of every package whose module graph the tests must control.
+  // NOTICE: `@proj-airi/inference-kokoro` is deliberately NOT aliased: its exports map
+  // (`./models` → `./src/kokoro/models.ts`) does not follow the `src/<subpath>` shape a
+  // prefix alias reproduces, and `provider-local` imports that subpath by name. Left
+  // bare, pnpm's workspace link resolves it through the real exports map — to the same
+  // `src/*.ts` files (dev-server-served, optimizer-excluded via `workspaceIds`).
+  { find: '@proj-airi/inference-needle', replacement: resolve(repo, 'plugins', 'inference-needle', 'src') },
+  { find: '@proj-airi/inference-onnxruntime', replacement: resolve(repo, 'plugins', 'inference-onnxruntime', 'src') },
+  { find: '@proj-airi/inference-transformers', replacement: resolve(repo, 'plugins', 'inference-transformers', 'src') },
+  { find: '@proj-airi/inference-web-llm', replacement: resolve(repo, 'plugins', 'inference-web-llm', 'src') },
+  { find: '@proj-airi/inference-web-rwkv', replacement: resolve(repo, 'plugins', 'inference-web-rwkv', 'src') },
+  { find: '@proj-airi/vad', replacement: at('vad', 'src') },
+  { find: '@proj-airi/worker-sdk', replacement: at('worker-sdk', 'src') },
+  { find: '@proj-airi/stage-shared', replacement: at('stage-shared', 'src') },
 ]
 
 const workspaceIds = [
   '@proj-airi/inference-sdk',
+  '@proj-airi/inference-kokoro',
+  '@proj-airi/inference-needle',
+  '@proj-airi/inference-onnxruntime',
+  '@proj-airi/inference-transformers',
+  '@proj-airi/inference-web-llm',
+  '@proj-airi/inference-web-rwkv',
   '@proj-airi/model-driver-live2d',
   '@proj-airi/plugin-protocol',
   '@proj-airi/plugin-sdk',
   '@proj-airi/stage-renderer-sdk',
   '@proj-airi/stage-ui',
+  '@proj-airi/stage-shared',
+  '@proj-airi/vad',
+  '@proj-airi/worker-sdk',
 ]
 
 export default defineConfig({
   // Nothing is served from disk here; fixtures come from the node fixture server.
   publicDir: false,
   // The Live2D mount is a real `.vue` file: the driver's own production component.
-  plugins: [vue()],
+  plugins: [
+    // NOTICE: stage-pages SFCs carry unplugin-vue-router `<route lang="yaml">` blocks;
+    // the app's router plugin consumes them. The lane hosts pages on a bare Vue root, so
+    // the route virtual-modules are stubbed to an empty default — metadata the tests
+    // never read, and nothing else about the SFC changes.
+    {
+      // NOTICE: the route block arrives as `?vue&type=route&index=0&lang.yaml`, and
+      // plugin-vue re-derives its raw YAML in its own transform — so the stub must run
+      // `post`, after plugin-vue, to win the final module text.
+      name: 'handover-stub-route-blocks',
+      enforce: 'post',
+      transform: (code: string, id: string) => (id.includes('type=route') ? 'export default {}' : undefined),
+    },
+    vue(),
+    // The devtools plugin-host page is the SHIPPED SFC — shipping its look requires the
+    // same atomic CSS the apps compile. Minimal inline preset (no root config: it fetches
+    // web fonts at load), with the solar icon collection pointed at the workspace copy so
+    // `i-solar:*` classes render instead of collapsing to nothing.
+    UnoCSS({
+      presets: [presetWind3(), presetIcons({ collections: { solar: () => JSON.parse(readFileSync(resolve(repo, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')) } })],
+      configFile: false,
+    }),
+  ],
   resolve: { alias },
   server: {
     // The suites import workspace sources outside this package's root.
@@ -90,6 +142,40 @@ export default defineConfig({
       '@moeru/eventa',
       '@moeru/std',
       'picomatch',
+      // The real provider catalogues (bundled lane): every bare import the two
+      // first-party provider packages and their inference-plugin graph reach at module
+      // evaluation. Workers are lazy (registered as data), so nothing heavy below
+      // `@huggingface/transformers` or `@mlc-ai/web-llm` is on this list on purpose.
+      '@date-fns/utc',
+      '@xsai/generate-text',
+      '@xsai/model',
+      '@xsai/utils-chat',
+      '@xsai-ext/providers/create',
+      '@xsai-ext/providers/special/create',
+      '@xsai-ext/providers/utils',
+      'async-mutex',
+      'aws4fetch',
+      'date-fns',
+      // The devtools UI lane mounts the shipped page: `@proj-airi/ui` resolves to source,
+      // so its bare runtime deps must be optimizer-known before the first page load.
+      'reka-ui',
+      '@vueuse/core',
+      'pinia',
+      'vue-sonner',
+      // The VRM mount lane: three-vrm ships CJS (needs pre-bundling), the view module
+      // deep-imports the GLTFLoader example, and the animation plugin rides the mount graph.
+      'three',
+      'three/examples/jsm/loaders/GLTFLoader.js',
+      '@pixiv/three-vrm',
+      '@pixiv/three-vrm-animation',
+      'es-toolkit',
+      'es-toolkit/promise',
+      'is-network-error',
+      'nanoid',
+      'ofetch',
+      'uncrypto',
+      'unspeech',
+      'uuid',
     ],
   },
   test: {

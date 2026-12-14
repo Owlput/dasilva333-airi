@@ -759,6 +759,13 @@ Three pieces live outside web storage:
   (`apps/stage-pocket/src/libs/model-drivers/dev-host.ts`): the `createStoragePolicyStore` record of the window-local
   driver platform (per-driver enable/install state), the localStorage sibling of `state.json` for the boots that have
   no Electron main. Each app owns its key so a shared origin can never cross-adopt another app's platform.
+- **Handover browser-lane platform keys** (localStorage, the `packages/handover-e2e` test origin only) —
+  `airi:handover-e2e:providers:v1`, `airi:handover-e2e:live2d:v1`, `airi:handover-e2e:providers-bundled:v1`,
+  `airi:handover-e2e:lifecycle:v1`, `airi:handover-e2e:lifecycle:v2`, `airi:handover-e2e:drivers-platform:v1`,
+  `airi:handover-e2e:devtools:v1`
+  (one `createStoragePolicyStore` record per suite file): each file removes its own key(s) in setup/teardown, and the
+  lane runs on a loopback fixture origin, so these keys never appear on a shipping app's origin. They exist here only
+  because the catalog tracks every key the platform's persistence layer can write, including test lanes.
 - **Driver storage** (renderer only) — one localforage instance `airi-driver.{driverId}` for payloads,
   and a namespaced key space for small values behind `HostStorageInterface`. That namespace is composed
   by the renderer adapter from the window's storage primitives (`airi-driver.{driverId}.…`, above the

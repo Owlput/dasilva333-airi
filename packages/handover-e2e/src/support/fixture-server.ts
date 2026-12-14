@@ -14,8 +14,8 @@
  *   served from here; the browser then loads the core exactly like the app's `<script>` tag does.
  */
 
-import { createServer } from 'node:http'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 
 export { FIXTURE_ADDRESSES } from './fixtures'
@@ -54,6 +54,16 @@ const ASSETS: AssetSource[] = [
     ],
     // The exact URL the apps' vite configs download the model from.
     url: 'https://dist.ayaka.moe/live2d-models/hiyori_free_zh.zip',
+  },
+  {
+    // The app's OWN preset VRM (onboarding `preset-vrm-2`): a real VRoid Studio
+    // export, ~27 MB, with textures — the mount lane renders THIS, not a toy.
+    file: 'AvatarSample_B.vrm',
+    locals: [
+      'packages/stage-ui/src/assets/vrm/models/AvatarSample-B/AvatarSample_B.vrm',
+      '.cache/vrm/models/AvatarSample-B/AvatarSample_B.vrm',
+    ],
+    url: 'https://dist.ayaka.moe/vrm-models/VRoid-Hub/AvatarSample-B/AvatarSample_B.vrm',
   },
 ]
 
@@ -100,6 +110,10 @@ interface ServedPlugin {
   manifest: Record<string, unknown>
   /** Artifact path relative to the plugin root → JS text. */
   files: Record<string, string>
+  /** Artifact answers are held this long before ending — the §5.2 byte-timeout fixture. */
+  delayMs?: number
+  /** Override the success `content-type`; used by the wrong-MIME refusal fixture. */
+  mime?: string
 }
 
 /**
@@ -144,6 +158,77 @@ const ENTRY_B = `export default {
 `
 
 const ENTRY_WEB_LESS = `export default { apiVersion: 1, id: 'ai.moeru.airi.e2e-webless', providers: [] }\n`
+
+// ---------------------------------------------------------------- extended fixtures
+//
+// The lifecycle suite's cast. They appear ONLY under `/api/plugins?full=1` so the
+// existing served lane keeps its exact three-record listing; each one exists to make
+// a platform fault path real in the browser (§4.5 invalid + collision, §5.2 byte
+// timeout + wrong MIME, §5.2 unfulfilled-SDK, §7.2 disappearance).
+
+// NOTICE: no backticks inside — this string IS template-literal source. The provider's
+// `generate` is the plugin doing its actual job (a configured HTTP round trip carrying
+// the config's key), which is what the lifecycle suite invokes after hand-off.
+const ENTRY_EXTENDED = `const here = new URL('/v1', import.meta.url).href
+export default {
+  apiVersion: 1,
+  id: 'ai.moeru.airi.e2e-extended',
+  providers: [{
+    id: 'e2e-extended-chat',
+    name: 'Extended',
+    tasks: ['chat'],
+    createProvider(config) {
+      const base = String(config.baseUrl || here).replace(/\\/+$/, '')
+      return {
+        async generate(prompt, options) {
+          const stream = !!(options && options.stream)
+          const response = await fetch(base + '/chat/completions', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + (config.apiKey || '') },
+            body: JSON.stringify({ model: config.model || 'e2e-chat', messages: [{ role: 'user', content: prompt }], stream }),
+          })
+          if (!response.ok)
+            throw new Error('completion failed: ' + response.status)
+          if (!stream)
+            return await response.json()
+          const reader = response.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          let text = ''
+          let chunks = 0
+          for (;;) {
+            const next = await reader.read()
+            if (next.done)
+              break
+            buffer += decoder.decode(next.value, { stream: true })
+            const blocks = buffer.split('\\n\\n')
+            buffer = blocks.pop() || ''
+            for (const block of blocks) {
+              const data = block.replace(/^data: /, '')
+              if (!data || data === '[DONE]')
+                continue
+              const parsed = JSON.parse(data)
+              const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta && parsed.choices[0].delta.content || ''
+              if (delta) {
+                text += delta
+                chunks += 1
+              }
+            }
+          }
+          return { text, chunks, auth: response.headers.get('x-e2e-auth') }
+        },
+      }
+    },
+  }],
+}
+`
+
+const ENTRY_EXTRA = `export default {
+  apiVersion: 1,
+  id: 'ai.moeru.airi.e2e-extra',
+  providers: [{ id: 'e2e-extra-chat', name: 'Extra', tasks: ['chat'] }],
+}
+`
 
 function manifest(over: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -192,6 +277,94 @@ const PLUGINS: ServedPlugin[] = [
   },
 ]
 
+const EXTENDED: ServedPlugin[] = [
+  {
+    // The ordinary healthy served record for the lifecycle suite: enable, load,
+    // hand off, then disappear from the listing (§7.2 sweep) and reappear fresh (§7.1).
+    slug: 'e2e-extended',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-extended',
+      name: 'e2e-extended',
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTENDED },
+  },
+  {
+    // §4.2: grammar failure on the CLIENT — the real host filters these server-side,
+    // so serving one proves the platform does not trust the listing's validation.
+    slug: 'e2e-invalid',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-invalid',
+      name: 'e2e-invalid',
+      version: 'not-semver',
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTENDED },
+  },
+  {
+    // §4.5: two slugs, one manifest id — both records quarantine as `invalid`.
+    slug: 'e2e-collide-a',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-collide',
+      name: 'e2e-collide-a',
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTENDED },
+  },
+  {
+    slug: 'e2e-collide-b',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-collide',
+      name: 'e2e-collide-b',
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTENDED },
+  },
+  {
+    // §5.2: the bytes stall far past the suite's short `byteTimeoutMs` (2.5 s vs a 1 s
+    // budget); the LOAD fails, the page survives. The gap is generous on purpose: a cold
+    // dev-server transform of a healthy artifact must never be mistaken for the stall.
+    slug: 'e2e-slow',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-slow',
+      name: 'e2e-slow',
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTENDED },
+    delayMs: 2_500,
+  },
+  {
+    // §5.5 rule 5 / E2E-2b: a module served under a non-JS MIME must fail `import()`,
+    // not half-execute. `nosniff` is what makes Chromium honor the declared type.
+    slug: 'e2e-wrongmime',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-wrongmime',
+      name: 'e2e-wrongmime',
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTENDED },
+    mime: 'application/octet-stream',
+  },
+  {
+    // §5.2: declares a key nothing registers. The record loads, the known key hands
+    // off, the unknown one reports `unfulfilled-SDK` — partial coverage is legal.
+    slug: 'e2e-extra',
+    manifest: manifest({
+      id: 'ai.moeru.airi.e2e-extra',
+      name: 'e2e-extra',
+      sdkKeys: ['providers', 'ai.e2e.unknown-sdk'],
+      entrypoints: { web: 'dist/index.js' },
+    }),
+    files: { 'dist/index.js': ENTRY_EXTRA },
+  },
+]
+
+/**
+ * §7.2 disappearance in a served tree is list membership (§5.3): toggling this set is
+ * "the folder went away" / "it came back", without touching the other lanes' listings.
+ */
+const hidden = new Set<string>()
+
 // ---------------------------------------------------------------- the server
 
 const hits: string[] = []
@@ -223,21 +396,88 @@ function send(response: import('node:http').ServerResponse, status: number, body
 function servePlugin(response: import('node:http').ServerResponse, pathname: string): void {
   const rest = decodeURIComponent(pathname.slice('/api/plugins/'.length))
   const [slug, ...tail] = rest.split('/')
-  const plugin = PLUGINS.find(item => item.slug === slug)
+  const plugin = [...PLUGINS, ...EXTENDED].find(item => item.slug === slug)
   const rel = tail.join('/')
   if (!plugin || !rel || !(rel in plugin.files)) {
     // The real host answers every refusal uniformly (apps/server `c.notFound()`).
     send(response, 404, Buffer.from('not found'), { 'content-type': 'text/plain' })
     return
   }
-  // The exact success headers of `apps/server`'s artifact route: the MIME is
-  // load-bearing (the browser refuses to import() a module served as octet-stream).
-  send(response, 200, Buffer.from(plugin.files[rel], 'utf-8'), {
-    'content-type': 'text/javascript; charset=utf-8',
+  const body = Buffer.from(plugin.files[rel], 'utf-8')
+  const headers = {
+    // The exact success headers of `apps/server`'s artifact route — except for the
+    // fixture that opts out of the JS MIME on purpose (the wrong-MIME refusal).
+    'content-type': plugin.mime ?? 'text/javascript; charset=utf-8',
     'cache-control': 'no-cache',
     'x-content-type-options': 'nosniff',
-  })
+  }
+  if (!plugin.delayMs) {
+    send(response, 200, body, headers)
+    return
+  }
+  // NOTICE: the hit is logged at request time, the answer rides a timer — the byte
+  // timeout fixture needs a stalled response, not a queued one, so `setTimeout`
+  // (not awaited work) is the whole delay.
+  setTimeout(() => send(response, 200, body, headers), plugin.delayMs)
 }
+
+function listing(url: URL): ServedPlugin[] {
+  const full = url.searchParams.has('full')
+  const pool = full ? [...PLUGINS, ...EXTENDED] : [...PLUGINS]
+  return pool.filter(plugin => !hidden.has(plugin.slug))
+}
+
+function json(response: import('node:http').ServerResponse, body: unknown): void {
+  send(response, 200, JSON.stringify(body), { 'content-type': 'application/json', 'cache-control': 'no-store' })
+}
+
+// The OpenAI-compatible model list the REAL first-party definitions fetch: the
+// `openai-compatible-audio-transcription` vendor's listModels runs `@xsai/model`
+// against this shape, so a passing assertion means a production client factory
+// made a production request against a production-looking endpoint.
+const REMOTE_MODELS = {
+  object: 'list',
+  data: [
+    { id: 'whisper-large-v3', object: 'model', owned_by: 'e2e-fixture' },
+    { id: 'gpt-4o', object: 'model', owned_by: 'e2e-fixture' },
+  ],
+}
+
+// The completion the endpoint answers. Both shapes the app's chat clients speak:
+// the JSON body (`@xsai/generate-text`'s non-stream path) and an SSE stream
+// (`generateTextStream` chunks), so an assertion on either proves the WHOLE
+// installed-definition pipeline — factory, fetch, auth header, parsing — ran.
+const COMPLETION_TEXT = 'owl put the avatar to sleep'
+function completionBody(model: unknown, stream: boolean, auth = '') {
+  if (!stream) {
+    return JSON.stringify({
+      id: 'chatcmpl-e2e',
+      object: 'chat.completion',
+      created: 1,
+      model: typeof model === 'string' ? model : 'e2e-model',
+      choices: [{ index: 0, message: { role: 'assistant', content: COMPLETION_TEXT }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 4, completion_tokens: 6, total_tokens: 10 },
+      // The header the plugin carried — proof the config's key reached the wire.
+      e2e_auth: auth,
+    })
+  }
+  const wordChunks = COMPLETION_TEXT.split(' ')
+  const events = wordChunks.map((word, index) => JSON.stringify({
+    id: 'chatcmpl-e2e',
+    object: 'chat.completion.chunk',
+    choices: [{ index: 0, delta: { content: index === 0 ? word : ` ${word}` }, finish_reason: null }],
+  }))
+  events.push(JSON.stringify({ id: 'chatcmpl-e2e', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }))
+  return `${events.map(event => `data: ${event}\n\n`).join('')}data: [DONE]\n\n`
+}
+
+function unhideAll(): void {
+  hidden.clear()
+}
+
+// Exported for the suites' teardown: every file that toggles membership returns the
+// listing to the full truth before finishing, so file order cannot matter.
+export { unhideAll }
 
 export async function startFixtureServer(): Promise<void> {
   // Idempotent: browser mode may invoke global setup more than once in this process;
@@ -250,17 +490,74 @@ export async function startFixtureServer(): Promise<void> {
 
     if (request.method === 'OPTIONS') {
       send(response, 204, Buffer.alloc(0), {
-        'access-control-allow-methods': 'GET, OPTIONS',
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
         'access-control-allow-headers': '*',
       })
       return
     }
     if (url.pathname === '/api/plugins') {
-      send(response, 200, JSON.stringify({
-        // The apps/server listing shape, verbatim: only grammar-valid manifests are
-        // served; the client re-checks grammar independently (§5.2) and does not trust it.
-        plugins: PLUGINS.map(({ slug, manifest: manifestBody }) => ({ slug, manifest: manifestBody })),
-      }), { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      json(response, {
+        // The apps/server listing shape, verbatim — with one deliberate cruelty for
+        // the lifecycle suite: `?full=1` also lists the grammar-invalid record, which
+        // the real host would have filtered. The platform must not trust the listing
+        // (§5.2), and the base listing (no query) stays exactly the three records the
+        // served lane asserts against.
+        plugins: listing(url).map(({ slug, manifest: manifestBody }) => ({ slug, manifest: manifestBody })),
+      })
+      return
+    }
+    if (url.pathname === '/__hide' || url.pathname === '/__unhide') {
+      const slug = url.searchParams.get('slug')
+      if (!slug) {
+        send(response, 400, Buffer.from('slug required'), { 'content-type': 'text/plain' })
+        return
+      }
+      if (url.pathname === '/__hide')
+        hidden.add(slug)
+      else
+        hidden.delete(slug)
+      json(response, { hidden: [...hidden] })
+      return
+    }
+    if (url.pathname === '/v1/models') {
+      json(response, REMOTE_MODELS)
+      return
+    }
+    if (url.pathname === '/v1/chat/completions' && request.method === 'POST') {
+      // Prove the plugin's request carried WHAT it was configured with: the key the
+      // consumer passed at `createProvider` time must arrive as the auth header.
+      const auth = String(request.headers.authorization ?? '')
+      const chunks: Buffer[] = []
+      request.on('data', chunk => chunks.push(chunk))
+      request.on('end', () => {
+        let stream = false
+        let model: unknown
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf-8')) as { stream?: boolean, model?: unknown }
+          stream = body.stream === true
+          model = body.model
+        }
+        catch {
+          send(response, 400, Buffer.from('bad json'), { 'content-type': 'text/plain' })
+          return
+        }
+        if (stream) {
+          send(response, 200, Buffer.from(completionBody(model, true)), {
+            'content-type': 'text/event-stream',
+            'cache-control': 'no-cache',
+            'x-e2e-auth': auth,
+            'access-control-expose-headers': 'x-e2e-auth',
+          })
+          return
+        }
+        // NOTICE: through `send`, not writeHead — `send` carries the CORS grant the
+        // cross-origin plugin fetch needs to read the response at all.
+        send(response, 200, Buffer.from(completionBody(model, false, auth)), {
+          'content-type': 'application/json',
+          'x-e2e-auth': auth,
+          'access-control-expose-headers': 'x-e2e-auth',
+        })
+      })
       return
     }
     if (url.pathname.startsWith('/api/plugins/')) {
@@ -276,6 +573,11 @@ export async function startFixtureServer(): Promise<void> {
       send(response, 200, asset, url.pathname.endsWith('.zip')
         ? { 'content-type': 'application/zip', 'cache-control': 'no-store' }
         : { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
+      return
+    }
+    const vrmAsset = url.pathname.startsWith('/vrm/') ? assetBuffers.get(url.pathname.slice('/vrm/'.length)) : undefined
+    if (vrmAsset) {
+      send(response, 200, vrmAsset, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
       return
     }
     if (url.pathname === '/__hits') {

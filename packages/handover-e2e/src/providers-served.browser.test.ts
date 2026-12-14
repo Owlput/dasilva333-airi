@@ -19,7 +19,6 @@
 import type { ProviderPluginRegistry } from '@proj-airi/inference-sdk/provider-plugin'
 import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 
-import { commands } from 'vitest/browser'
 import {
   createProviderPluginRegistry,
   getProviderPluginService,
@@ -29,6 +28,7 @@ import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-ho
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { commands } from 'vitest/browser'
 
 import { FIXTURE_ADDRESSES, FIXTURE_PROVIDER_ID as PROVIDER_ID } from './support/fixtures'
 
@@ -106,8 +106,18 @@ beforeAll(async () => {
   const lane = buildLane()
   platform = lane.platform
   registry = lane.registry
+  // NOTICE: the hit log is server-global and survives across test files; the boot
+  // claim below is about THIS lane's start(), so it measures a delta. (The lifecycle
+  // suite's artifacts legitimately appear in the absolute count when files share a run.)
+  artifactHitsBeforeStart = await countArtifactHits()
   await platform.start()
 })
+
+async function countArtifactHits(): Promise<number> {
+  return countHits(await requestHits(), '/dist/index.js')
+}
+
+let artifactHitsBeforeStart = 0
 
 afterAll(async () => {
   // No platform teardown exists to call: the lane ends with the page. The store is the
@@ -132,8 +142,7 @@ describe('the served listing is discovery, not execution', () => {
 
   it('executes nothing at boot: no artifact bytes moved, no providers exist', async () => {
     expect(registry.providers()).toEqual([])
-    const hits = await requestHits()
-    expect(countHits(hits, '/dist/index.js')).toBe(0)
+    expect(await countArtifactHits()).toBe(artifactHitsBeforeStart)
   })
 })
 
