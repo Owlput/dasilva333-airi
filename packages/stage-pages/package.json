@@ -69,7 +69,6 @@
     "@types/d3-force": "catalog:",
     "@types/d3-selection": "catalog:",
     "@types/d3-zoom": "catalog:",
-    "@types/splitpanes": "catalog:",
     "@types/three": "^0.183.1",
     "unplugin-info": "catalog:",
     "vue-tsc": "^3.1.8"

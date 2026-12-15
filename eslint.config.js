@@ -1,3 +1,5 @@
+import pluginPerfectionist from 'eslint-plugin-perfectionist'
+
 import { defineConfig } from '@moeru/eslint-config'
 
 export default defineConfig({
@@ -53,6 +55,9 @@ export default defineConfig({
   ignores: [
     '**/*.md',
   ],
+  plugins: {
+    perfectionist: pluginPerfectionist,
+  },
   rules: {
     'perfectionist/sort-imports': [
       'error',

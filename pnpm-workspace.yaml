@@ -27,11 +27,26 @@ overrides:
   side-channel: npm:@nolyfill/side-channel@^1.0.44
   string.prototype.matchall: npm:@nolyfill/string.prototype.matchall@^1.0.44
   vite: ~6.2.5
+  # NOTICE: @ungap/structured-clone@1.3.0 is deprecated for CWE-502 and
+  # mdast-util-to-hast allows the fixed ^1.x line.
+  # https://www.npmjs.com/package/@ungap/structured-clone
+  'mdast-util-to-hast>@ungap/structured-clone': ^1.4.0
+  # NOTICE: @xmldom/xmldom@0.8.11 is deprecated for critical issues and
+  # plist allows the fixed ^0.8.x line.
+  # https://www.npmjs.com/package/@xmldom/xmldom
+  'plist>@xmldom/xmldom': ^0.8.15
+  # NOTICE: node-notifier@10 (via wxt/web-ext-run) uses uuid@8. The uuid
+  # deprecation explicitly recommends uuid@11 for CommonJS consumers.
+  # https://www.npmjs.com/package/uuid
+  'node-notifier>uuid': ^11.0.0
+# NOTICE: get-windows keeps the Windows-only install/binding guard from
+# active-win; Linux and macOS use its JavaScript implementation.
+# https://www.npmjs.com/package/get-windows
 patchedDependencies:
   '@huggingface/transformers': patches/@huggingface__transformers.patch
-  '@moeru/eventa': patches/@moeru__eventa.patch
-  '@moeru/eventa@0.3.0': patches/@moeru__eventa@0.3.0.patch
-  active-win@9.0.0: patches/active-win@9.0.0.patch
+  '@moeru/eventa@1.0.0-beta.10': patches/@moeru__eventa.patch
+  '@moeru/eventa@1.0.4': patches/@moeru__eventa@1.0.4.patch
+  get-windows@10.0.0: patches/get-windows@10.0.0.patch
   node-gyp@11.5.0: patches/node-gyp@11.5.0.patch
   pixi-live2d-display: patches/pixi-live2d-display.patch
   srvx: patches/srvx.patch
@@ -52,7 +67,7 @@ catalog:
   '@iconify-json/tabler': ^1.2.27
   '@intlify/core': ^11.2.8
   '@modelcontextprotocol/sdk': ^1.27.1
-  '@moeru/eslint-config': 0.1.0-beta.15
+  '@moeru/eslint-config': 0.1.0-beta.20
   '@moeru/eventa': ^1.0.0-beta.8
   '@moeru/std': 0.1.0-beta.17
   '@nekopaw/tempora': 0.4.0-alpha.1
@@ -64,7 +79,6 @@ catalog:
   '@types/d3-selection': ^3.0.11
   '@types/d3-zoom': ^3.0.8
   '@types/hast': ^3.0.4
-  '@types/splitpanes': ^2.2.6
   '@types/three': ^0.183.1
   '@types/unist': ^3.0.3
   '@types/ws': ^8.18.1
@@ -164,7 +178,6 @@ onlyBuiltDependencies:
   - '@ffmpeg-installer/linux-x64'
   - '@napi-rs/image'
   - '@parcel/watcher'
-  - active-win
   - bufferutil
   - canvas
   - core-js
@@ -174,6 +187,7 @@ onlyBuiltDependencies:
   - es5-ext
   - esbuild
   - ffmpeg-static
+  - get-windows
   - koffi
   - less
   - msw

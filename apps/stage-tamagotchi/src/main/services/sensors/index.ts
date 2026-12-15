@@ -26,13 +26,13 @@ let loudness: any = null
 let si: any = null
 
 try {
-  activeWindow = require('active-win')
+  activeWindow = require('get-windows')
   if (activeWindow && typeof activeWindow.activeWindow === 'function') {
     activeWindow = activeWindow.activeWindow
   }
 }
 catch (err) {
-  console.warn('[Sensors] Failed to load active-win native module. Will use fallbacks.', err)
+  console.warn('[Sensors] Failed to load get-windows native module. Will use fallbacks.', err)
 }
 
 try {
@@ -111,7 +111,7 @@ async function getActiveWindowInfo(): Promise<WindowInfo | null> {
 
   try {
     if (typeof activeWindow !== 'function')
-      throw new Error('active-win is not loaded')
+      throw new Error('get-windows is not loaded')
     const result = await activeWindow()
     if (result) {
       return {
@@ -124,7 +124,7 @@ async function getActiveWindowInfo(): Promise<WindowInfo | null> {
     const now = Date.now()
     if (now - lastActiveWinErrorTime > ERROR_LOG_INTERVAL) {
       // eslint-disable-next-line no-console
-      console.log('[getActiveWindowInfo] active-win failed or missing:', err, 'using Koffi fallback if on Windows.')
+      console.log('[getActiveWindowInfo] get-windows failed or missing:', err, 'using Koffi fallback if on Windows.')
       lastActiveWinErrorTime = now
     }
 

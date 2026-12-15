@@ -42,7 +42,7 @@
     "@xsai/shared-chat": "catalog:",
     "@xsai/stream-transcription": "0.4.0-beta.8",
     "@xsai/utils-chat": "catalog:",
-    "@xsai-transformers/shared": "^0.0.11",
+    "@xsai-transformers/shared": "^0.2.0",
     "aws4fetch": "catalog:",
     "clustr": "^1.0.2",
     "date-fns": "^4.1.0",

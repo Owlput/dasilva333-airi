@@ -17,7 +17,7 @@ import { resourceFromAttributes } from '@opentelemetry/resources'
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { NodeSDK } from '@opentelemetry/sdk-node'
-import { BatchSpanProcessor, ParentBasedSampler, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace-node'
+import { BatchSpanProcessor, ParentBasedSampler, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace'
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions'
 
 const logger = useLogger('otel')
@@ -79,13 +79,13 @@ export function initOtel(env: Env) {
   const sdk = new NodeSDK({
     resource,
     sampler,
-    spanProcessors: [new BatchSpanProcessor(traceExporter)],
+    spanProcessors: [new BatchSpanProcessor({ exporter: traceExporter })],
     metricReaders: [new PeriodicExportingMetricReader({
       exporter: metricExporter,
       exportIntervalMillis: 15_000,
       exportTimeoutMillis: 10_000,
     })],
-    logRecordProcessors: [new BatchLogRecordProcessor(logExporter)],
+    logRecordProcessors: [new BatchLogRecordProcessor({ exporter: logExporter })],
     instrumentations: [
       new HttpInstrumentation({
         ignoreIncomingRequestHook: (req: IncomingMessage) => {

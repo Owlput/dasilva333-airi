@@ -40,7 +40,7 @@
     "@proj-airi/vad": "workspace:^",
     "@xsai-ext/providers": "catalog:",
     "@xsai/stream-transcription": "0.4.0-beta.8",
-    "@xsai-transformers/shared": "^0.0.11",
+    "@xsai-transformers/shared": "^0.2.0",
     "es-toolkit": "catalog:",
     "localforage": "^1.10.0",
     "zod": "catalog:"
