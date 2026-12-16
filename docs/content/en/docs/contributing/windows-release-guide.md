@@ -100,12 +100,6 @@ Electron renderer processes are browser environments. Many modern dependencies (
 1. **Force Browser Aliases**: Map Node-specific packages to their browser equivalents in `electron.vite.config.ts`.
 2. **Custom Shimming**: Implement a virtual `node:crypto` shim (e.g., `apps/stage-tamagotchi/src/renderer/shims/node-crypto.ts`) that maps `node:crypto.webcrypto` to `window.crypto`.
 
-### DuckDB Environment Leakage
-`@proj-airi/duckdb-wasm` (and its dependencies) may attempt to load Node.js-specific WASM loaders or bundles even in the renderer.
-
-**Solution:**
-Use a custom Vite plugin (e.g., `force-node-crypto-shim` in our config) to intercept `resolveId` and redirected any path like `bundles/default-node` to `bundles/default-browser`.
-
 ### Global Module Shimming
 To prevent "leakage" of Node.js modules like `process`, `module`, and `path` into the renderer bundle:
 1. Use the custom Vite plugin to catch imports starting with `node:` or common Node-only module names.
@@ -175,6 +169,5 @@ The Stage-Mate companion engine (`apps/stage-mate`) has its own independent life
      - Verify whether any code, assets, or patches in `apps/stage-mate/` actually changed.
      - **If there are no changes, leave it alone and do not touch it.** Do not increment versions, do not create tags, and do not publish new engine release packages.
      - Only if intentional, tested changes were made to `apps/stage-mate/` should its version be bumped, tagged, and the release pipeline executed.
-
 
 

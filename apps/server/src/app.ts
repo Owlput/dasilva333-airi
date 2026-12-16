@@ -146,9 +146,8 @@ async function createApp() {
   })
 
   const db = injeca.provide('services:db', {
-    dependsOn: { env: parsedEnv },
-    build: async ({ dependsOn, on }) => {
-      const { db: dbInstance, pool } = createDrizzle(dependsOn.env.DATABASE_URL)
+    build: async ({ on }) => {
+      const { db: dbInstance, pool } = createDrizzle()
       await dbInstance.execute('SELECT 1')
       logger.log('Connected to database')
       await migrateDatabase(dbInstance)

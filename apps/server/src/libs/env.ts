@@ -9,8 +9,6 @@ import { nonEmpty, object, optional, parse, pipe, string } from 'valibot'
 const EnvSchema = object({
   API_SERVER_URL: optional(string(), 'http://localhost:3000'),
 
-  DATABASE_URL: pipe(string(), nonEmpty('DATABASE_URL is required')),
-
   // Handover P5: root of the static plugin tree served at /api/plugins.
   // Unset means no tree: the endpoints stay mounted and honestly empty.
   PLUGINS_ROOT: optional(string()),

@@ -11,7 +11,6 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis'
-import { PgInstrumentation } from '@opentelemetry/instrumentation-pg'
 import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs'
@@ -79,22 +78,25 @@ export function initOtel(env: Env) {
   const sdk = new NodeSDK({
     resource,
     sampler,
-    spanProcessors: [new BatchSpanProcessor({ exporter: traceExporter })],
-    metricReaders: [new PeriodicExportingMetricReader({
-      exporter: metricExporter,
-      exportIntervalMillis: 15_000,
-      exportTimeoutMillis: 10_000,
-    })],
-    logRecordProcessors: [new BatchLogRecordProcessor({ exporter: logExporter })],
+    spanProcessors: [
+      new BatchSpanProcessor({ exporter: traceExporter }),
+    ],
+    metricReaders: [
+      new PeriodicExportingMetricReader({
+        exporter: metricExporter,
+        exportIntervalMillis: 15_000,
+        exportTimeoutMillis: 10_000,
+      }),
+    ],
+    logRecordProcessors: [
+      new BatchLogRecordProcessor({ exporter: logExporter }),
+    ],
     instrumentations: [
       new HttpInstrumentation({
         ignoreIncomingRequestHook: (req: IncomingMessage) => {
           // Ignore health check requests to reduce noise
           return req.url === '/health'
         },
-      }),
-      new PgInstrumentation({
-        enhancedDatabaseReporting: true,
       }),
       new IORedisInstrumentation(),
       new RuntimeNodeInstrumentation(),

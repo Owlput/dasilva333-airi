@@ -1,35 +1,30 @@
 import { PGlite } from '@electric-sql/pglite'
 import { migrate } from '@proj-airi/drizzle-orm-browser-migrator/pg'
 import { migrations } from '@proj-airi/server-schema'
-import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres'
-import { drizzle as drizzlePglite } from 'drizzle-orm/pglite'
-import { Pool } from 'pg'
+import { drizzle } from 'drizzle-orm/pglite'
 
 import * as fullSchema from '../schemas'
 
 export type Database = any
 
-export function createDrizzle(dsn: string) {
-  const usePglite = !dsn || dsn.includes('@db:') || dsn.startsWith('pglite://')
-
-  if (usePglite) {
-    console.log('[Database] Using local embedded PGlite database (no Postgres server required)')
-    const client = new PGlite()
-    const db = drizzlePglite(client, { schema: fullSchema })
-    return {
-      db,
-      pool: {
-        end: async () => {
-          await client.close()
-        },
+// NOTICE: embedded PGlite (Postgres compiled to WASM, in-process) is the only
+// storage backend. The external-Postgres path (pg + drizzle-orm/node-postgres)
+// was dropped because every shipped DSN — the tracked example .env and the
+// delivery guide both use `@db:5432` — hit the old heuristic's PGlite branch,
+// so the compose `db` container was started and health-checked but never
+// connected; the vchord image it pinned belonged to the abandoned pgvector plan.
+export function createDrizzle() {
+  console.info('[Database] Using local embedded PGlite database (no Postgres server required)')
+  const client = new PGlite()
+  const db = drizzle(client, { schema: fullSchema })
+  return {
+    db,
+    pool: {
+      end: async () => {
+        await client.close()
       },
-    }
+    },
   }
-
-  console.log('[Database] Connecting to external Postgres server')
-  const pool = new Pool({ connectionString: dsn })
-  const db = drizzlePg(pool, { schema: fullSchema })
-  return { db, pool }
 }
 
 export function migrateDatabase(db: Database) {
