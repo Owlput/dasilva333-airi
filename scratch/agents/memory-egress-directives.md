@@ -22,10 +22,14 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 9. "rest yours to explore. you have mem0 for storing events, zep for graph and relational knowledge, openviking for structural knowledge. make use of the three. though don't make changes that you can't track or revert. produce document for your r bookkeeping. commit unsigned at checkpoint you feel appropriate." *(sent twice)*
 10. "also don't forget you have dsh itself as a model for managing conversations and contexts"
 11. "you probably need to keep my words as-is in your scratchpad in case you forget it"
+12. "continue your research"
+13. "you may setup a goal to keep things going in case you stopped for some reason. also you may make use of LLM and other neural networks in any part of the memory system. to do that you have to design explicit interfaces between components, like the model driver sdk do."
+
+*(13 recorded 2026-12-17; goal `goal-5ac90bfe` created the same turn: keep the exploration going; the LLM-usage permission is conditional on explicit driver-style interfaces — that is the research frontier now: inventory every neural call site in the memory system, then draft RFC 0008 — cognition ports.)*
 
 ## Task state when this line is read (keep updated)
 
 - Ledger file: `scratch/agents/memory-egress-directives.md` (this file) — **tracked** (checked: not ignored; `scratch/agents/` already holds the two committed plan docs), so it is committed with checkpoint A and survives any local loss.
-- Done: commit A `65d5608a4` (research doc + catalog F1/F3 + ledger), commit B `a2c290e54` (RFC 0007 + rosetta pointers), and this C checkpoint: DSH §1.4 rebuilt from the **live Cordis service directory** (sessionPersistence/sessionProjections/sessionProjectionCache/sessionQuery/sessionStatus/compaction/goals/tokenMeter/systemPrompt/sessionReferenceResolver — quoted); memory-lab close read → D5 lineage reframe (triple-store = writer roles, not planes; Run-11 = P2/P3; authority tiers cited in RFC §8; family mapping added to RFC §5).
-- Next possible frontiers: (a) fetch-level depth on Zep edge fields (`valid_at`/`invalid_at`) + OpenViking memory-update policy page; (b) the promised RFC 0004 evidence re-verification pass against the moved tree; (c) owner review of RFC 0007 §12 + D5. Still no code authorized.
+- Done: commits A `65d5608a4`, B `a2c290e54`, C `3995a340b`, and this D checkpoint: **RFC 0008 Cognition Ports** drafted from verified call sites (engines.ts four-capability pull vs six raw `useLLM()` memory stores vs layered-memory's anonymous System-1 shape); research doc D6 records the owner condition; rosetta pointer added.
+- Remaining frontiers if exploration continues: (a) Zep/OpenViking field-level docs fetch failed (404s on guessed URLs — the §1.1–1.3 sourcing stands as-is); (b) RFC 0004 evidence re-verification pass against the moved tree (promised, not done); (c) owner review of RFCs 0007/0008. No code authorized; goal `goal-5ac90bfe` keeps the thread alive.
 - Not authorized / not started: any code change, any push, any RFC-0004 implementation phase.
