@@ -312,7 +312,9 @@ One bullet per rule; the incident and the reasoning behind it are in `DECISIONS-
   `saveParameters()`, so a motion curve wins, and the frame reports `handled` to suppress the library's own blink.
 - `baseAngleX + current` is a double count: set the focus controller and let `updateFocus()` apply the gain once.
 - A driver setting's dependency is still the driver's: `package.json` and the lockfile importer both need the
-  entry (`shamefully-hoist` only hides the gap), and guard 4 matches the text `settings/live2d/` even in a comment.
+  entry (blanket `shamefullyHoist` was removed 2026-12-16, so an undeclared import now fails typecheck/build
+  outright instead of resolving off a hoisted root copy), and guard 4 matches the text `settings/live2d/` even
+  in a comment.
 - The driver migration half is currently unimplemented (`migration: false`, no members). When a driver implements it,
   `migrate` retains and never imports: an import there leaves a row behind a host that recorded a refusal and
   corrupts check-then-skip (P3-D20).

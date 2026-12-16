@@ -26,7 +26,8 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@proj-airi/inference-sdk": "workspace:^",
-    "@proj-airi/onnx-runner": "workspace:^"
+    "@proj-airi/onnx-runner": "workspace:^",
+    "async-mutex": "catalog:"
   },
   "devDependencies": {
     "@types/audioworklet": "catalog:",

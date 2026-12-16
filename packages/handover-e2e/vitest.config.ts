@@ -22,8 +22,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import ts6 from '@typescript/typescript6'
-import UnoCSS from '@unocss/vite'
 import vue from '@vitejs/plugin-vue'
+import UnoCSS from 'unocss/vite'
 
 import { playwright } from '@vitest/browser-playwright'
 import { presetIcons, presetWind3 } from 'unocss'
@@ -180,7 +180,7 @@ export default defineConfig({
         presetWind3(),
         presetIcons({
           collections: {
-            solar: () => JSON.parse(readFileSync(resolve(repo, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')),
+            solar: () => JSON.parse(readFileSync(resolve(import.meta.dirname, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')),
           },
         }),
       ],

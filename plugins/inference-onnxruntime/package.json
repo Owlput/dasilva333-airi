@@ -40,7 +40,8 @@
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/onnx-runner": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
-    "async-mutex": "catalog:"
+    "async-mutex": "catalog:",
+    "localforage": "^1.10.0"
   },
   "devDependencies": {
     "vite": "catalog:"

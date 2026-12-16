@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@proj-airi/inference-kokoro": "workspace:^",
+    "@proj-airi/inference-needle": "workspace:^",
     "@proj-airi/inference-onnxruntime": "workspace:^",
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/inference-transformers": "workspace:^",

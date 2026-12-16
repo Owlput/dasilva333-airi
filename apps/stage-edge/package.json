@@ -21,6 +21,7 @@
   "dependencies": {
     "@proj-airi/i18n": "workspace:*",
     "cloudflare": "^7.5.0",
+    "esbuild": "^0.28.2",
     "open": "^11.0.4"
   },
   "devDependencies": {

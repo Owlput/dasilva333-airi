@@ -43,10 +43,13 @@ publicHoistPattern:
   - '@tresjs/*'
 
 # NOTICE: pnpm 12 reads `node_modules`-layout settings only from this file
-# (.npmrc is reduced to auth/registry/TLS/proxy). These hoist settings are the
-# Three.js/TresJS resolution fix that lived in .npmrc; pnpm <12 ignores them
-# here, so keep .npmrc in sync until the repo fully retires pnpm 10.
-shamefullyHoist: true
+# (.npmrc is reduced to auth/registry/TLS/proxy plus the same hoist lines for
+# pnpm <12 installs). Blanket hoisting was removed 2026-12-16: every phantom
+# import it masked now has an explicit manifest entry, and the Three.js/TresJS
+# case is carried by direct declarations plus pnpm's single-store-copy dedup,
+# not by hoisting. Do not re-enable shamefullyHoist: it makes undeclared
+# imports resolve, hiding them from typecheck, build, and `pnpm why`.
+shamefullyHoist: false
 shellEmulator: true
 
 packages:
