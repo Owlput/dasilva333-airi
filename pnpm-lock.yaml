@@ -736,7 +736,7 @@ importers:
     dependencies:
       '@better-auth/drizzle-adapter':
         specifier: ^1.7.30
-        version: 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))
+        version: 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))
       '@dotenvx/dotenvx':
         specifier: ^2.38.2
         version: 2.38.2
@@ -790,7 +790,7 @@ importers:
         version: 1.45.0
       '@proj-airi/drizzle-orm-browser-migrator':
         specifier: ^0.1.6
-        version: 0.1.6(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))
+        version: 0.1.6(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))
       '@proj-airi/plugin-protocol':
         specifier: workspace:*
         version: link:../../packages/plugin-protocol
@@ -799,13 +799,13 @@ importers:
         version: link:../../packages/server-schema
       better-auth:
         specifier: ^1.7.30
-        version: 1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+        version: 1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
       drizzle-valibot:
         specifier: 'catalog:'
-        version: 0.4.2(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(valibot@1.2.0(typescript@5.9.3))
+        version: 0.4.2(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(valibot@1.2.0(typescript@5.9.3))
       hono:
         specifier: 'catalog:'
         version: 4.11.3
@@ -821,7 +821,7 @@ importers:
     devDependencies:
       auth:
         specifier: ~1.7.30
-        version: 1.7.30(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(giget@3.3.2)(jose@6.3.1)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(kysely@0.28.20)(magicast@0.5.5)(nanostores@1.5.5)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+        version: 1.7.30(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(giget@3.3.2)(jose@6.3.1)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(kysely@0.28.20)(magicast@0.5.5)(nanostores@1.5.5)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
@@ -1007,39 +1007,21 @@ importers:
       capacitor-native-settings:
         specifier: 'catalog:'
         version: 8.2.0(@capacitor/core@9.2.0)
-      colorjs.io:
-        specifier: ^0.7.1
-        version: 0.7.1
-      culori:
-        specifier: ^4.0.2
-        version: 4.0.2
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
-      driver.js:
-        specifier: ^1.14.0
-        version: 1.14.0
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
-      html2canvas:
-        specifier: ^1.4.1
-        version: 1.4.1
+        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
-      localforage:
-        specifier: ^1.10.0
-        version: 1.10.0
       nanoid:
         specifier: 'catalog:'
         version: 5.1.6
-      node-vibrant:
-        specifier: ^4.0.4
-        version: 4.0.4
       nprogress:
         specifier: ^0.2.0
         version: 0.2.0
@@ -1058,12 +1040,6 @@ importers:
       remark-rehype:
         specifier: 'catalog:'
         version: 11.1.2
-      shiki:
-        specifier: ^4.6.1
-        version: 4.6.1
-      splitpanes:
-        specifier: 'catalog:'
-        version: 4.1.2(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       three:
         specifier: ^0.187.0
         version: 0.187.0
@@ -1158,9 +1134,6 @@ importers:
       '@proj-airi/vite-plugin-warpdrive':
         specifier: workspace:*
         version: link:../../packages/vite-plugin-warpdrive
-      '@shikijs/markdown-it':
-        specifier: ^4.6.1
-        version: 4.6.1
       '@types/audioworklet':
         specifier: 'catalog:'
         version: 0.0.103
@@ -1338,9 +1311,6 @@ importers:
       '@proj-airi/vad':
         specifier: workspace:^
         version: link:../../packages/vad
-      '@shikijs/markdown-it':
-        specifier: ^4.6.1
-        version: 4.6.1
       '@tresjs/cientos':
         specifier: ^5.13.0
         version: 5.13.0(@tresjs/core@5.12.0(three@0.187.0)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)))(three@0.187.0)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
@@ -1398,12 +1368,6 @@ importers:
       async-mutex:
         specifier: 'catalog:'
         version: 0.5.0
-      colorjs.io:
-        specifier: ^0.7.1
-        version: 0.7.1
-      culori:
-        specifier: ^4.0.2
-        version: 4.0.2
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
@@ -1449,12 +1413,6 @@ importers:
       nanoid:
         specifier: 'catalog:'
         version: 5.1.6
-      node-vibrant:
-        specifier: ^4.0.4
-        version: 4.0.4
-      nprogress:
-        specifier: ^0.2.0
-        version: 0.2.0
       opusscript:
         specifier: ^0.1.1
         version: 0.1.1
@@ -1633,9 +1591,6 @@ importers:
       '@types/culori':
         specifier: ^4.0.1
         version: 4.0.1
-      '@types/nprogress':
-        specifier: ^0.2.3
-        version: 0.2.3
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0
@@ -1668,7 +1623,7 @@ importers:
         version: 3.2.4
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
       electron:
         specifier: 45.5.0
         version: 45.5.0(supports-color@10.2.2)
@@ -1693,12 +1648,6 @@ importers:
       remark-rehype:
         specifier: ^11.1.2
         version: 11.1.2
-      shiki:
-        specifier: ^4.6.1
-        version: 4.6.1
-      splitpanes:
-        specifier: 'catalog:'
-        version: 4.1.2(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       std-env:
         specifier: ^4.3.0
         version: 4.3.0
@@ -1870,21 +1819,12 @@ importers:
       '@xsai/shared-chat':
         specifier: 'catalog:'
         version: 0.5.1
-      driver.js:
-        specifier: ^1.14.0
-        version: 1.14.0
       hono:
         specifier: 'catalog:'
         version: 4.11.3
-      html2canvas:
-        specifier: ^1.4.1
-        version: 1.4.1
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
-      localforage:
-        specifier: ^1.10.0
-        version: 1.10.0
       nanoid:
         specifier: 'catalog:'
         version: 5.1.6
@@ -1909,12 +1849,6 @@ importers:
       remark-rehype:
         specifier: 'catalog:'
         version: 11.1.2
-      shiki:
-        specifier: ^4.6.1
-        version: 4.6.1
-      splitpanes:
-        specifier: 'catalog:'
-        version: 4.1.2(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       three:
         specifier: ^0.187.0
         version: 0.187.0
@@ -2009,9 +1943,6 @@ importers:
       '@proj-airi/vite-plugin-warpdrive':
         specifier: workspace:*
         version: link:../../packages/vite-plugin-warpdrive
-      '@shikijs/markdown-it':
-        specifier: ^4.6.1
-        version: 4.6.1
       '@types/audioworklet':
         specifier: 'catalog:'
         version: 0.0.103
@@ -2672,25 +2603,6 @@ importers:
         specifier: catalog:vitest
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
-  packages/memory-pgvector:
-    dependencies:
-      '@guiiai/logg':
-        specifier: 'catalog:'
-        version: 1.2.12
-      '@proj-airi/server-sdk':
-        specifier: workspace:^
-        version: link:../server-sdk
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
-      postgres:
-        specifier: ^4.3.0
-        version: 4.3.0
-    devDependencies:
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
-
   packages/model-driver-lipsync:
     dependencies:
       wlipsync:
@@ -3073,9 +2985,9 @@ importers:
       animejs:
         specifier: ^5.0.1
         version: 5.0.1(@types/three@0.187.0)(three@0.187.0)
-      colorjs.io:
-        specifier: ^0.7.1
-        version: 0.7.1
+      culori:
+        specifier: ^4.0.2
+        version: 4.0.2
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
@@ -3085,18 +2997,12 @@ importers:
       nanoid:
         specifier: 'catalog:'
         version: 5.1.6
-      node-vibrant:
-        specifier: ^4.0.4
-        version: 4.0.4
       pinia:
         specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@7.0.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
-      three:
-        specifier: 'catalog:'
-        version: 0.187.0
       unspeech:
         specifier: catalog:xsai
         version: 0.1.20
@@ -3125,9 +3031,9 @@ importers:
       '@types/audioworklet':
         specifier: 'catalog:'
         version: 0.0.103
-      '@types/three':
-        specifier: ^0.187.0
-        version: 0.187.0
+      '@types/culori':
+        specifier: ^4.0.1
+        version: 4.0.1
       unplugin-info:
         specifier: 'catalog:'
         version: 1.4.0(@nuxt/kit@3.20.2(magicast@0.5.5))(esbuild@0.28.2)(rolldown@1.5.0)(rollup@4.71.0)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
@@ -3239,9 +3145,6 @@ importers:
       splitpanes:
         specifier: 'catalog:'
         version: 4.1.2(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
-      three:
-        specifier: 'catalog:'
-        version: 0.187.0
       unspeech:
         specifier: catalog:xsai
         version: 0.1.20
@@ -3510,7 +3413,7 @@ importers:
         version: 1.0.20
       better-auth:
         specifier: 'catalog:'
-        version: 1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(jsdom@27.4.0(@noble/hashes@2.0.1)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+        version: 1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(jsdom@27.4.0(@noble/hashes@2.0.1)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       culori:
         specifier: ^4.0.2
         version: 4.0.2
@@ -9647,15 +9550,6 @@ packages:
     resolution: {integrity: sha512-i03/MF+GCF4BlafJuojpJEcq6oDXNSRJ3BECJbts/C+s/EZG7m/T76RVxzOZloiKgxLyEt4pmfOvXgl2fJno7Q==}
     engines: {node: '>=20'}
 
-  '@shikijs/markdown-it@4.6.1':
-    resolution: {integrity: sha512-cvutVWInTFaUjpxyg+LsOKQfkvhyJTgW2YZUiOvaMkt+zZGegV4LoXf7hGt1TNfGMWa1P4sgE61TkmmR2UGU9Q==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      markdown-it-async: ^2.2.0
-    peerDependenciesMeta:
-      markdown-it-async:
-        optional: true
-
   '@shikijs/primitive@4.6.1':
     resolution: {integrity: sha512-iOKuil68JfiDNmdbPojpOCv0tuznlJVy2vQJv5RBrREw7mpQIedcvzMLjk+kWoHzIor80Xqq2BEv30QFnhc4fQ==}
     engines: {node: '>=20'}
@@ -12130,9 +12024,6 @@ packages:
 
   draco3d@1.5.7:
     resolution: {integrity: sha512-m6WCKt/erDXcw+70IJXnG7M3awwQPAsZvJGX5zY7beBqpELw6RDGkYVU0W43AFxye4pDZ5i2Lbyc/NNGqwjUVQ==}
-
-  driver.js@1.14.0:
-    resolution: {integrity: sha512-BnCFuNU8QO2rrYiDra43Ortx6D6chqMvEMF1q3fWQfsC3xNyCX4T1P1vZDTXTxGdtcXh2v5r11hxSpNLF3DJVw==}
 
   drizzle-kit@0.31.11:
     resolution: {integrity: sha512-YCYqxTLIB2OCqf6w9/Vef13baBVbwQIPcbT4Y56AfO6B9ajZhDhD8Jkveg/hJvT/iuMloKD/IYYkyMMNhr7Kqg==}
@@ -14921,10 +14812,6 @@ packages:
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
-
-  postgres@4.3.0:
-    resolution: {integrity: sha512-szNqTXEd4J7oYteLv420B2uDz1dVciUuS15aLjiJUdLma3vRpgxXJgX6cbYiAK8BfLmSwhhdnqe8xgC5Dsuy2w==}
-    engines: {node: '>=18'}
 
   posthog-js@1.306.1:
     resolution: {integrity: sha512-wO7bliv/5tlAlfoKCUzwkGXZVNexk0dHigMf9tNp0q1rzs62wThogREY7Tz7h/iWKYiuXy1RumtVlTmHuBXa1w==}
@@ -18202,12 +18089,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@better-auth/drizzle-adapter@1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))':
+  '@better-auth/drizzle-adapter@1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))':
     dependencies:
       '@better-auth/core': 1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5)
       '@better-auth/utils': 0.5.2
     optionalDependencies:
-      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
 
   '@better-auth/kysely-adapter@1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(kysely@0.28.20)':
     dependencies:
@@ -21386,10 +21273,10 @@ snapshots:
     dependencies:
       culori: 4.0.2
 
-  '@proj-airi/drizzle-orm-browser-migrator@0.1.6(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))':
+  '@proj-airi/drizzle-orm-browser-migrator@0.1.6(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))':
     dependencies:
       '@guiiai/logg': 1.2.12
-      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
 
   '@proj-airi/iconify-meteocons@0.1.5':
     dependencies:
@@ -21812,11 +21699,6 @@ snapshots:
   '@shikijs/langs@4.6.1':
     dependencies:
       '@shikijs/types': 4.6.1
-
-  '@shikijs/markdown-it@4.6.1':
-    dependencies:
-      markdown-it: 15.1.0
-      shiki: 4.6.1
 
   '@shikijs/primitive@4.6.1':
     dependencies:
@@ -23946,7 +23828,7 @@ snapshots:
 
   at-least-node@1.0.0: {}
 
-  auth@1.7.30(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(giget@3.3.2)(jose@6.3.1)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(kysely@0.28.20)(magicast@0.5.5)(nanostores@1.5.5)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)):
+  auth@1.7.30(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(giget@3.3.2)(jose@6.3.1)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(kysely@0.28.20)(magicast@0.5.5)(nanostores@1.5.5)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)):
     dependencies:
       '@babel/core': 7.29.19(supports-color@10.2.2)
       '@babel/preset-react': 7.28.5(@babel/core@7.29.19(supports-color@10.2.2))(supports-color@10.2.2)
@@ -23956,7 +23838,7 @@ snapshots:
       '@better-auth/utils': 0.5.2
       '@clack/prompts': 1.9.0
       '@mrleebo/prisma-ast': 0.16.0
-      better-auth: 1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      better-auth: 1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       c12: 4.0.0-rc.4(dotenv@17.3.1)(giget@3.3.2)(jiti@2.7.0)(magicast@0.5.5)
       chalk: 5.6.2
       commander: 15.1.0
@@ -24046,10 +23928,10 @@ snapshots:
 
   baseline-browser-mapping@2.9.11: {}
 
-  better-auth@1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(jsdom@27.4.0(@noble/hashes@2.0.1)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)):
+  better-auth@1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(jsdom@27.4.0(@noble/hashes@2.0.1)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)):
     dependencies:
       '@better-auth/core': 1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5)
-      '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))
+      '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))
       '@better-auth/kysely-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(kysely@0.28.20)
       '@better-auth/memory-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)
       '@better-auth/mongo-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)
@@ -24067,7 +23949,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       drizzle-kit: 0.31.11
-      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.0.1)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       vue: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
     transitivePeerDependencies:
@@ -24079,10 +23961,10 @@ snapshots:
       - jsdom
       - vite
 
-  better-auth@1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)):
+  better-auth@1.7.30(@opentelemetry/api@1.10.0)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)):
     dependencies:
       '@better-auth/core': 1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5)
-      '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))
+      '@better-auth/drizzle-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))
       '@better-auth/kysely-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(kysely@0.28.20)
       '@better-auth/memory-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)
       '@better-auth/mongo-adapter': 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.28.20)(nanostores@1.5.5))(@better-auth/utils@0.5.2)
@@ -24100,7 +23982,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       drizzle-kit: 0.31.11
-      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       vue: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
     transitivePeerDependencies:
@@ -24858,8 +24740,6 @@ snapshots:
 
   draco3d@1.5.7: {}
 
-  driver.js@1.14.0: {}
-
   drizzle-kit@0.31.11:
     dependencies:
       '@drizzle-team/brocli': 0.10.2
@@ -24867,17 +24747,16 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.16
 
-  drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0):
+  drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261211.1
       '@electric-sql/pglite': 0.6.3
       '@opentelemetry/api': 1.10.0
       kysely: 0.28.20
-      postgres: 4.3.0
 
-  drizzle-valibot@0.4.2(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0))(valibot@1.2.0(typescript@5.9.3)):
+  drizzle-valibot@0.4.2(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20))(valibot@1.2.0(typescript@5.9.3)):
     dependencies:
-      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)(postgres@4.3.0)
+      drizzle-orm: 0.45.4(@cloudflare/workers-types@5.20261211.1)(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(kysely@0.28.20)
       valibot: 1.2.0(typescript@5.9.3)
 
   dunder-proto@1.0.1:
@@ -28309,8 +28188,6 @@ snapshots:
       nanoid: 3.3.20
       picocolors: 1.1.1
       source-map-js: 1.3.0
-
-  postgres@4.3.0: {}
 
   posthog-js@1.306.1:
     dependencies:

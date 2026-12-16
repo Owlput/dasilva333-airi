@@ -3,17 +3,20 @@ import type { Ref } from 'vue'
 import type { BackgroundProvider } from '../components/Backgrounds'
 import type { BackgroundItem } from '../stores/background'
 
-import Color from 'colorjs.io'
-
 import { withRetry } from '@moeru/std'
 import { colorFromElement, patchThemeSamplingHtml2CanvasClone } from '@proj-airi/stage-ui/libs'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useTheme } from '@proj-airi/ui'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
+import { converter, formatHex } from 'culori'
 import { storeToRefs } from 'pinia'
 import { nextTick, watch } from 'vue'
 
 import { BackgroundKind } from '../stores/background'
+
+// The meta theme-color just needs "any CSS color -> #rrggbb"; culori is already the repo's
+// color engine (stage-ui stores/theme + components), so no second color library is justified.
+const toSrgb = converter('rgb')
 
 export function themeColorFromPropertyOf(colorFromClass: string, property: string): () => Promise<string> {
   return async () => {
@@ -49,7 +52,11 @@ export function useThemeColor(colorFrom: () => string | Promise<string>) {
     if (!('window' in globalThis) || globalThis.window == null)
       return
 
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', new Color(await colorFrom()).to('srgb').toString({ format: 'hex' }))
+    const srgb = toSrgb(await colorFrom())
+    // Unparseable values (an empty custom property, say) skip the update instead of throwing,
+    // matching how stage-ui's getHueFrom guards the converter's undefined.
+    if (srgb)
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', formatHex(srgb))
   }
 
   return {
@@ -90,7 +97,10 @@ export function useBackgroundThemeColor({
       void updateThemeColor()
   }, 250, { immediate: false })
 
-  watch([() => selectedOption.value?.kind, () => themeColorsHueDynamic.value], ([kind, dynamic]) => {
+  watch([
+    () => selectedOption.value?.kind,
+    () => themeColorsHueDynamic.value,
+  ], ([kind, dynamic]) => {
     if (kind === BackgroundKind.Wave && dynamic) {
       void updateThemeColor()
       resume()
