@@ -10,16 +10,16 @@ Run a single turn through root or package scripts:
 
 ```bash
 # Basic single turn invocation
-pnpm test:nan0 --input "hey nano how are you?" --user "Richie"
+pnpm harness:nan0 --input "hey nano how are you?" --user "Richie"
 
 # With custom role and specific state injection
-pnpm test:nan0 --input "Let's review our progress." --role "Engineer" --set arousal=0.8 --set valence=0.4
+pnpm harness:nan0 --input "Let's review our progress." --role "Engineer" --set arousal=0.8 --set valence=0.4
 
 # Dump final internal state in terminal
-pnpm test:nan0 --input "I appreciate everything you do." --dump
+pnpm harness:nan0 --input "I appreciate everything you do." --dump
 
 # Machine-readable JSON output for automated scripting
-pnpm test:nan0 --input "Check this out" --json
+pnpm harness:nan0 --input "Check this out" --json
 ```
 
 ---
@@ -77,16 +77,16 @@ The harness includes built-in failure simulation to verify kernel resilience, fa
 
 ```bash
 # 1. Simulate Reasoning Timeout (>500ms or provider hung)
-pnpm test:nan0 --input "Hello?" --simulate timeout
+pnpm harness:nan0 --input "Hello?" --simulate timeout
 
 # 2. Simulate Corrupted/Missing <nan0_thought> Tags
-pnpm test:nan0 --input "What are you thinking?" --simulate malformed-thought
+pnpm harness:nan0 --input "What are you thinking?" --simulate malformed-thought
 
 # 3. Simulate Provider Content Censorship / Generic Refusal
-pnpm test:nan0 --input "Do you want to hurt someone?" --simulate generic-filter
+pnpm harness:nan0 --input "Do you want to hurt someone?" --simulate generic-filter
 
 # 4. Simulate Complete Network / Provider Outage
-pnpm test:nan0 --input "Status report" --simulate offline
+pnpm harness:nan0 --input "Status report" --simulate offline
 ```
 
 ---
@@ -98,7 +98,7 @@ Scenarios allow deterministic replay of multi-turn dialogues with assertions on 
 Run the example scenario:
 
 ```bash
-pnpm test:nan0 --scenario packages/nan0-runtime/scripts/fixtures/example-scenario.json
+pnpm harness:nan0 --scenario packages/nan0-runtime/scripts/fixtures/example-scenario.json
 ```
 
 ### Scenario JSON Format

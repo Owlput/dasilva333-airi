@@ -14,11 +14,13 @@
  *                             store (NOT the heap), Max gates the low-intimacy line.
  *
  * Imported by relative source path (matching packages/live2d-runtime/test conventions),
- * so no build step / dist is required. Run via: pnpm test:dsl
+ * so no build step / dist is required. Run via: pnpm harness:live2d-dsl
  */
 
 import type { DslMotionGroup } from '../../../packages/live2d-runtime/src/dsl/types'
 import type { Live2DRuntimePorts } from '../../../packages/live2d-runtime/src/ports'
+
+import process from 'node:process'
 
 import { fileURLToPath } from 'node:url'
 
@@ -49,11 +51,13 @@ let passes = 0
 function assert(condition: boolean, label: string, detail?: string): void {
   if (condition) {
     passes += 1
-    console.log(`  PASS ${label}`)
+    console.info(`  PASS ${label}`)
   }
   else {
     failures += 1
-    console.error(`  FAIL ${label}${detail ? ` — ${detail}` : ''}`)
+    console.error(`  FAIL ${label}${detail
+      ? ` — ${detail}`
+      : ''}`)
   }
 }
 
@@ -66,7 +70,7 @@ function assertEqual<T>(actual: T, expected: T, label: string): void {
 }
 
 function section(title: string): void {
-  console.log(`\n== ${title}`)
+  console.info(`\n== ${title}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +161,12 @@ section('Scenario 1: fixture 2262182171 (Flandre) — Taphead / Tapbody intimacy
   vm.loadGroups(groups)
 
   // Sanity: the four tap trigger groups parsed out of the manifest.
-  for (const g of ['Taphead', 'Tapbody', 'TapHandL', 'TapHandR'])
+  for (const g of [
+    'Taphead',
+    'Tapbody',
+    'TapHandL',
+    'TapHandR',
+  ])
     assert(groups.some(x => x.name === g), `manifest contains motion group "${g}"`)
 
   // --- Taphead: all 5 entries ungated (no Min), each Bonus +1. ---------------
@@ -184,7 +193,6 @@ section('Scenario 1: fixture 2262182171 (Flandre) — Taphead / Tapbody intimacy
   // Below 20 the gated command entries are unreachable.
   host.intimacy = 10
   host.motions = []
-  const beforeGate = host.intimacy
   vm.dispatch('Tapbody')
   assert(!host.motions.some(m => m.group === 'B40'), 'Tapbody at intimacy 10 never selects the Min:20 command entry')
 
@@ -245,7 +253,10 @@ section('Scenario 3: fixture 3626567931 (Kasane) — VarFloats heap (ChatTimer r
   const groups = loadGroupsFromManifest(KASANE)
   const host = makeHost(0)
   // Deterministic RNG: always roll the inclusive lower bound of rand(20,25).
-  const vm = new DSLVirtualMachine({ host: host.ports, random: () => 0 })
+  const vm = new DSLVirtualMachine({
+    host: host.ports,
+    random: () => 0,
+  })
   vm.loadGroups(groups)
 
   assert(groups.some(g => g.name === 'DREFTouchBoxHead-互动-抚摸-普通'), 'manifest contains DREFTouchBoxHead-互动-抚摸-普通')
@@ -291,13 +302,43 @@ section('Scenario 7: Phase A — change_cos structured target (path/index/Change
 {
   const host = makeHost(0)
   host.intimacy = 5000
-  const vm = new DSLVirtualMachine({ host: host.ports, random: () => 0 })
+  const vm = new DSLVirtualMachine({
+    host: host.ports,
+    random: () => 0,
+  })
   vm.loadGroups([
-    { name: 'SwapPath', entries: [{ Command: 'change_cos model1.json' }] },
-    { name: 'SwapIndex', entries: [{ Command: 'change_cos 2' }] },
-    { name: 'SwapIndexLane', entries: [{ Command: 'change_cos #3' }] },
-    { name: 'SwapAlias', entries: [{ Command: 'ChangeCos 1' }] },
-    { name: 'BumpIntimacy', entries: [{ Intimacy: { Bonus: 50 } }] },
+    {
+      name: 'SwapPath',
+      entries: [
+        { Command: 'change_cos model1.json' },
+      ],
+    },
+    {
+      name: 'SwapIndex',
+      entries: [
+        { Command: 'change_cos 2' },
+      ],
+    },
+    {
+      name: 'SwapIndexLane',
+      entries: [
+        { Command: 'change_cos #3' },
+      ],
+    },
+    {
+      name: 'SwapAlias',
+      entries: [
+        { Command: 'ChangeCos 1' },
+      ],
+    },
+    {
+      name: 'BumpIntimacy',
+      entries: [
+        {
+          Intimacy: { Bonus: 50 },
+        },
+      ],
+    },
   ])
 
   // Establish a known engine state that must survive the swap:
@@ -408,7 +449,9 @@ section('Scenario 6: Phase 2 — intimacy Bonus persists to the host store (prod
   const DSL_INTIMACY_MAX = 100_000
   const rawByModel: Record<string, number> = {}
   const dslStore = {
-    getRaw: (id?: string) => (id ? (rawByModel[id] ?? 0) : 0),
+    getRaw: (id?: string) => (id
+      ? (rawByModel[id] ?? 0)
+      : 0),
     add: (id: string | undefined, delta: number) => {
       if (!id)
         return 0
@@ -427,7 +470,10 @@ section('Scenario 6: Phase 2 — intimacy Bonus persists to the host store (prod
     addIntimacy: (delta: number) => { dslStore.add(modelId, delta) },
   }
 
-  const vm = new DSLVirtualMachine({ host: host.ports, random: () => 0 })
+  const vm = new DSLVirtualMachine({
+    host: host.ports,
+    random: () => 0,
+  })
   vm.loadGroups(groups)
 
   // Positive Bonus: the low gate row (Min 0) is selectable and rewards Bonus +50.
@@ -455,20 +501,36 @@ section('Scenario 4: authored DSL — DoubleClick guard + Choices menu + command
   vm.loadGroups([
     {
       name: 'DoubliClick',
-      entries: [{
-        Text: '菜单{$br}好感度: {$vi_IntimacyVI}',
-        Choices: [
-          { Text: '送礼', NextMtn: '送礼菜单#99' },
-          { Text: '动作菜单', NextMtn: '动作菜单#99' },
-        ],
-        VarFloats: [
-          { Name: 'DoubleClickTimer', Type: 1, Code: 'greater 0' },
-          { Name: 'DoubleClickTimer', Type: 2, Code: 'assign 0' },
-        ],
-      }],
+      entries: [
+        {
+          Text: '菜单{$br}好感度: {$vi_IntimacyVI}',
+          Choices: [
+            { Text: '送礼', NextMtn: '送礼菜单#99' },
+            { Text: '动作菜单', NextMtn: '动作菜单#99' },
+          ],
+          VarFloats: [
+            { Name: 'DoubleClickTimer', Type: 1, Code: 'greater 0' },
+            { Name: 'DoubleClickTimer', Type: 2, Code: 'assign 0' },
+          ],
+        },
+      ],
     },
-    { name: 'DoubliClickAdd', entries: [{ VarFloats: [{ Name: 'DoubleClickTimer', Type: 2, Code: 'add 1' }] }] },
-    { name: '送礼菜单#99', entries: [{ Command: 'start_mtn GiftMotion' }] },
+    {
+      name: 'DoubliClickAdd',
+      entries: [
+        {
+          VarFloats: [
+            { Name: 'DoubleClickTimer', Type: 2, Code: 'add 1' },
+          ],
+        },
+      ],
+    },
+    {
+      name: '送礼菜单#99',
+      entries: [
+        { Command: 'start_mtn GiftMotion' },
+      ],
+    },
   ])
 
   // First click: DoubleClickTimer starts at 0 -> `greater 0` fails -> no menu.
@@ -499,6 +561,6 @@ section('Scenario 4: authored DSL — DoubleClick guard + Choices menu + command
 // Report.
 // ===========================================================================
 
-console.log(`\n== DSL harness result: ${passes} passed, ${failures} failed`)
+console.info(`\n== DSL harness result: ${passes} passed, ${failures} failed`)
 if (failures > 0)
   process.exit(1)

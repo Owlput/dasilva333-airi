@@ -3,10 +3,12 @@ import type { ChildProcess } from 'node:child_process'
 import type { globalAppConfigSchema } from '../../../configs/global'
 import type { Config } from '../../../libs/electron/persistence'
 
-import { spawn } from 'node:child_process'
+import process, { env, platform } from 'node:process'
+
+import { Buffer } from 'node:buffer'
+import { execSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { env, platform } from 'node:process'
 
 import koffi from 'koffi'
 
@@ -183,7 +185,13 @@ export function createStageMateService(params?: {
                   },
                 },
               }))
-              log.withFields({ window: bounds, modelId: activeModelId, mode: activeViewportMode, enabled: isEnabled, positioning: activeModelPosition }).log('Dispatched stage:state:sync to Stage-Mate')
+              log.withFields({
+                window: bounds,
+                modelId: activeModelId,
+                mode: activeViewportMode,
+                enabled: isEnabled,
+                positioning: activeModelPosition,
+              }).log('Dispatched stage:state:sync to Stage-Mate')
               return
             }
 
@@ -208,7 +216,10 @@ export function createStageMateService(params?: {
                   config.windows.push(newRecord as any)
                 }
                 else {
-                  config.windows[existingIndex] = { ...config.windows[existingIndex], ...newRecord }
+                  config.windows[existingIndex] = {
+                    ...config.windows[existingIndex],
+                    ...newRecord,
+                  }
                 }
                 params.appConfig.update(config)
                 log.withFields(newRecord).log('Persisted stage-mate window bounds to config.json')
@@ -343,7 +354,7 @@ export function createStageMateService(params?: {
         checkedPaths: candidates,
         resourcesPath: process.resourcesPath,
         cwd: process.cwd(),
-      }).warn('StageMate standalone app binary not found. Launch StageMate externally or run pnpm stage-mate:fetch.')
+      }).warn('StageMate standalone app binary not found. Launch StageMate externally or run pnpm setup:stage-mate.')
       return
     }
 
@@ -351,7 +362,13 @@ export function createStageMateService(params?: {
     log.withFields({ binPath }).log('Spawning StageMate sidecar process...')
 
     if (platform === 'darwin' && binPath.endsWith('.app')) {
-      const child = spawn('open', ['-n', binPath, '--args', '--token', token], {
+      const child = spawn('open', [
+        '-n',
+        binPath,
+        '--args',
+        '--token',
+        token,
+      ], {
         detached: true,
         stdio: 'ignore',
       })
@@ -402,7 +419,6 @@ export function createStageMateService(params?: {
 
     if (platform === 'darwin') {
       try {
-        const { execSync } = require('node:child_process')
         execSync('killall -9 StageMate MateEngineX 2>/dev/null || true')
       }
       catch {}
@@ -411,7 +427,10 @@ export function createStageMateService(params?: {
     sidecarProcess = null
     sidecarPid = null
     stopMouseTelemetry()
-    broadcast({ type: 'control:stage', data: { enabled: false } })
+    broadcast({
+      type: 'control:stage',
+      data: { enabled: false },
+    })
   }
 
   function dispatchModelLoad(targetFile: string, modelId?: string, position?: { x: number, y: number, scale?: number }) {
@@ -466,7 +485,9 @@ export function createStageMateService(params?: {
 
     const writePromise = (async () => {
       try {
-        const buf = Buffer.isBuffer(req.data) ? req.data : Buffer.from(req.data)
+        const buf = Buffer.isBuffer(req.data)
+          ? req.data
+          : Buffer.from(req.data)
 
         if (existsSync(targetFile) && statSync(targetFile).size === buf.length) {
           log.log(`Model ${req.modelId} already on disk with identical size. Dispatching stage:vrm:load.`)
@@ -626,9 +647,15 @@ export function createStageMateService(params?: {
     return cachedDisplayBounds ?? { width: 1920, height: 1080 }
   }
 
-  screen.on('display-metrics-changed', () => { cachedDisplayBounds = null })
-  screen.on('display-added', () => { cachedDisplayBounds = null })
-  screen.on('display-removed', () => { cachedDisplayBounds = null })
+  screen.on('display-metrics-changed', () => {
+    cachedDisplayBounds = null
+  })
+  screen.on('display-added', () => {
+    cachedDisplayBounds = null
+  })
+  screen.on('display-removed', () => {
+    cachedDisplayBounds = null
+  })
 
   function startMouseTelemetry() {
     if (mouseTicker)
@@ -684,10 +711,16 @@ export function createStageMateService(params?: {
 
     if (isEnabled) {
       await ensureRunning()
-      broadcast({ type: 'control:stage', data: { enabled: true } })
+      broadcast({
+        type: 'control:stage',
+        data: { enabled: true },
+      })
     }
     else {
-      broadcast({ type: 'control:stage', data: { enabled: false } })
+      broadcast({
+        type: 'control:stage',
+        data: { enabled: false },
+      })
     }
   })
 

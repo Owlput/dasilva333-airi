@@ -16,7 +16,7 @@ flowchart LR
     A[Git Clone] --> B[start_airi.sh / start_airi.bat / install.bat]
     B -->|Check apps/stage-mate/bin/| C{Binary Found?}
     C -->|Yes| D[Launch Electron + Stage-Mate]
-    C -->|No| E[pnpm stage-mate:fetch]
+    C -->|No| E[pnpm setup:stage-mate]
     E -->|Download from GitHub Release| F[Extract to apps/stage-mate/bin/]
     F --> D
 ```
@@ -47,7 +47,7 @@ flowchart LR
 3. **`apps/stage-mate/scripts/build.ts`**:
    - Compiles Unity and automatically syncs the output to `apps/stage-mate/bin/`.
 4. **`apps/stage-mate/package.json` & root `package.json`**:
-   - Added `"engine:fetch": "tsx scripts/fetch-runtime.ts"` and root script `"stage-mate:fetch"`.
+   - Added `"engine:fetch": "tsx scripts/fetch-runtime.ts"` and root script `"setup:stage-mate"` (formerly `stage-mate:fetch`).
 5. **Startup Scripts**:
    - `start_airi.sh`: Auto-checks `apps/stage-mate/bin/` and triggers fetch if missing.
    - `start_airi.bat`: Auto-checks `apps\stage-mate\bin\` and triggers fetch if missing.
@@ -110,7 +110,7 @@ Test that the CLI fetcher and startup script work end-to-end:
 rmdir /s /q apps\stage-mate\bin
 
 # 2. Run the fetcher
-pnpm run stage-mate:fetch
+pnpm run setup:stage-mate
 
 # 3. Verify apps\stage-mate\bin\StageMate.exe exists
 dir apps\stage-mate\bin

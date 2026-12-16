@@ -26,10 +26,10 @@ engine) directly against the extracted model fixtures under `apps/stage-edge/.mo
 ## Run
 
 ```bash
-pnpm test:dsl
+pnpm harness:live2d-dsl
 ```
 
-(See the `test:dsl` script in the repo-root `package.json`.)
+(See the `harness:live2d-dsl` script in the repo-root `package.json`.)
 
 ## Isolation
 

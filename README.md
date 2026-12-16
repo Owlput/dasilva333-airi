@@ -346,14 +346,20 @@ pnpm dev:tamagotchi
 
 ### Web — Stage Web
 
-Run the backend and frontend in separate terminals:
+Run backend and frontend together:
+
+~~~shell
+pnpm dev:web:full
+~~~
+
+Or in separate terminals:
 
 ~~~shell
 pnpm dev:server
 ~~~
 
 ~~~shell
-pnpm dev:web
+pnpm dev
 ~~~
 
 ### Mobile — Stage Pocket

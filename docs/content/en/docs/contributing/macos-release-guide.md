@@ -56,7 +56,7 @@ Ensure all manifests, package definitions, and documentation links are synchroni
 
 1. **Desktop Version (`apps/stage-tamagotchi/package.json`)**:
    Update `version` using the date-stamped stable format:
-   ```json
+   ```text
    "version": "[major].[minor].[patch]-stable.[YYYYMMDD]"
    ```
    *(Note: The release script checks if the date stamp matches today's date to avoid multi-machine tag drift.)*
@@ -201,7 +201,7 @@ If you need to run macOS desktop packaging manually:
 
 ### Vue Template Compilation Errors
 - **Symptoms**: `[unplugin-vue-named-template-pre] Element is missing end tag.`
-- **Resolution**: Run `pnpm run typecheck:web` locally to locate and correct unmatched Vue template tags.
+- **Resolution**: Run `pnpm -F @proj-airi/stage-tamagotchi run typecheck:web` locally to locate and correct unmatched Vue template tags.
 
 ### Xcode SPM Dependency or CoreAI Failures
 - **Symptoms**: `xcodebuild archive` fails resolving Swift Package Manager packages or complains about missing `CoreLLMKit`.
@@ -211,4 +211,3 @@ If you need to run macOS desktop packaging manually:
 - **Symptoms**: Simulator or device launches into a blank screen with error: `[DevBridge] Navigation failed: The file “index.html” couldn’t be opened because there is no such file.`
 - **Cause**: The Vite web bundle was never compiled into `apps/stage-pocket/dist` or synced to `apps/stage-pocket/ios/App/App/public`.
 - **Resolution**: Run `pnpm -F @proj-airi/stage-pocket run build && pnpm -F @proj-airi/stage-pocket exec cap sync ios` (or `pnpm run open:ios`), then re-run the scheme in Xcode.
-

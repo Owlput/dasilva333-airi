@@ -57,7 +57,7 @@
 
 *(Note: 4 additional test files across `@proj-airi/stage-ui` and `@proj-airi/live2d-runtime` contain 8 tests conditional on external models or live API keys, yielding 114 total test files cataloged and audited).*
 
-*(Totals note, 2026-11-27: the per-workspace rows above sum to **149 suites / 1,756 tests**, the baseline row says **144 / 1,732**, and the header says **110 / 1,218** — the three have drifted apart independently of this change. `pnpm test:catalog:audit` was run on this date: **188 catalogued paths, 0 missing-file errors, 9 active suites not catalogued** — so every row still points at a real file, but the catalogue is incomplete rather than wrong, and none of the three totals is an audit result. What *was* verified by running the workspaces: `@proj-airi/stage-renderer-sdk` = **9 files / 193 tests** and `@proj-airi/stage-tamagotchi` = **10 files / 66 tests**, both green. Treat the per-suite column as the trustworthy number and the totals as un-audited.)*
+*(Totals note, 2026-11-27: the per-workspace rows above sum to **149 suites / 1,756 tests**, the baseline row says **144 / 1,732**, and the header says **110 / 1,218** — the three have drifted apart independently of this change. `pnpm audit:test-catalog` was run on this date: **188 catalogued paths, 0 missing-file errors, 9 active suites not catalogued** — so every row still points at a real file, but the catalogue is incomplete rather than wrong, and none of the three totals is an audit result. What *was* verified by running the workspaces: `@proj-airi/stage-renderer-sdk` = **9 files / 193 tests** and `@proj-airi/stage-tamagotchi` = **10 files / 66 tests**, both green. Treat the per-suite column as the trustworthy number and the totals as un-audited.)*
 
 *(Phase 2, 2026-11-28: the SDK row is now **19 files / 298 tests** and the stage-ui plus app model-driver suites add **5 files / 42 tests**; all of it was executed with the package's committed fallback runner, because `vitest` still cannot start in the authoring sandbox — Vite bundles its config with `esbuild`, and the sandbox refuses the service spawn (P2-D15). The runner gained `beforeEach`/`afterEach` for the two app-side suites, which open and close a real `broadcast-channel` transport per test. `pnpm -r typecheck` results for this work: `@proj-airi/stage-renderer-sdk` (tsc), `@proj-airi/stage-ui` (vue-tsc) and `@proj-airi/stage-tamagotchi` (`typecheck:node` + `typecheck:web`) are **clean** once the dependencies were installed, and that pass found ten type defects the suites could not (P2-D15). `scripts/audit-test-catalog.mjs` still cannot run here: it shells out through `cmd.exe`, which the sandbox denies.)*
 
@@ -594,8 +594,8 @@ The following harnesses execute outside the default headless `pnpm run test:run`
 
 | Harness / Script | Command | Purpose & Invariants Verified | Execution Requirements | CI Status |
 |---|---|---|---|---|
-| **Live2D DSL Scenarios** | `pnpm run test:dsl` | Executes full Live2D DSL scenarios, verifying instruction sequencing, costume swaps, and timers in headless Node. | Node.js + TypeScript (zero external assets required) | Run on demand locally |
-| **Attention Ecology Harness** | `pnpm run test:attention` | Runs end-to-end screen perception, cascaded salience gates, pHash deduplication, OCR, and vision routing. | Node.js + synthetic image buffers | Run on demand locally |
+| **Live2D DSL Scenarios** | `pnpm run harness:live2d-dsl` | Executes full Live2D DSL scenarios, verifying instruction sequencing, costume swaps, and timers in headless Node. | Node.js + TypeScript (zero external assets required) | Run on demand locally |
+| **Attention Ecology Harness** | `pnpm run harness:attention` | Runs end-to-end screen perception, cascaded salience gates, pHash deduplication, OCR, and vision routing. | Node.js + synthetic image buffers | Run on demand locally |
 | **Headless Steam Scenarios** | [`packages/live2d-runtime/test/headless-scenario-runner.test.ts`](../packages/live2d-runtime/test/headless-scenario-runner.test.ts) | Tests full Cubism runtime with actual downloaded Steam Workshop models (`live2d_2883004043`, `live2d_2262182171`). | External assets in `SCRATCH_TMP_DIR` | Skipped in CI if assets absent (`it.skipIf`) |
 | **Extracted Model Scenarios** | [`packages/live2d-runtime/test/integration-extracted-models.test.ts`](../packages/live2d-runtime/test/integration-extracted-models.test.ts) | Validates physics parameters and expression mappings against real Live2D model archives. | External assets in `SCRATCH_TMP_DIR` | Skipped in CI if assets absent (`it.skipIf`) |
 | **Live OpenRouter LLM Evaluation** | [`packages/stage-ui/src/stores/llm.test.ts`](../packages/stage-ui/src/stores/llm.test.ts) | Validates live LLM response and vision capability detection against remote OpenRouter models (phi-4, gpt-4o, gpt-4o-mini). | `LLM_API_OPENROUTER_API_KEY` environment variable | Skipped in CI if API key absent (`describe.skipIf`) |
@@ -682,8 +682,8 @@ pnpm vitest run apps/stage-tamagotchi
 pnpm vitest run packages/stage-ui/src/libs/pacing/turn-pacing-coordinator.test.ts
 
 # Run cleanroom domain script harnesses
-pnpm run test:dsl          # Live2D DSL interpreter scenario harness
-pnpm run test:attention    # Attention Ecology vision/perception harness
+pnpm run harness:live2d-dsl          # Live2D DSL interpreter scenario harness
+pnpm run harness:attention    # Attention Ecology vision/perception harness
 
 # Real-browser end-to-end local inference (14 engine suites; opt-in, not in the root project list).
 # CPU mode: the engines take their WASM path, which is what a machine without a usable GPU gets.
