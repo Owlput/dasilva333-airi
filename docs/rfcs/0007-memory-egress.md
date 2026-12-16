@@ -23,6 +23,8 @@ The four references are **architectural shapes, not dependencies** (research doc
 
 This RFC takes the geometry and leaves the semantics where the DevLog left them: **in AIRI**. Chips, emotional exhaust, mood shifts, universes, and the sacred rule are not adopted from anyone — they are AIRI's *writers*, and they are precisely the writers a mem0 or a Zep deployment never has. The planes are substrates; meaning stays upstairs.
 
+The lineage is closer than the archetype names suggest. The memory-lab archive already derived the same laws locally: [design-prospective-rich-journal.md](../memory_lab/design-prospective-rich-journal.md) §2's "Irreplaceable Journal" rule ("the Dreaming worker **derives** value… but **never overwrites or deletes** the original") is §3's rule 2; its contradiction policy in [memory-schema-and-lifecycle-spec.md](../memory_lab/memory-schema-and-lifecycle-spec.md) — "let event records preserve timeline truth / let fact records track current canonical belief" — *is* the division between the event plane (§6.1) and the relational plane (§6.2), found independently. That spec's five record families, six-tier authority ordering, and ten-stage lifecycle are this RFC's prior art (§5 maps to it); its Run-11 wishlist (PCL-v2 invalidation gate, recursive tree summarization, emotional-bias retrieval) is what phases P2 and P3 productionize. One reframe the lab did not make, and this RFC needs: its STMM/LTMM/DRMM tiers classify records by *mutability policy*, but a record's mutability follows from the **substrate law** of the plane that stores it — so STMM/LTMM/DRMM are roles writers play when submitting through the spine, not stores themselves (DRMM is already de-facto virtual: its records live in chips, the ledger, and the journal today).
+
 Symptoms, verified (file:line in the research doc §2):
 
 - **Ungoverned writes.** Journal entries authored from [assistant-item.vue](../packages/stage-ui/src/components/scenarios/chat/assistant-item.vue) and [user-item.vue](../packages/stage-ui/src/components/scenarios/chat/user-item.vue) at render time; `appendEvent` from five stores; a UI retry can double-write what the pipeline already recorded, because no layer owns "one thing, remembered once."
@@ -87,7 +89,7 @@ interface EgressEvent<T = unknown> {
 | `system.notice` | append lifecycle marker | lifecycle | event (log projection only) | what today's `appendEvent` carries |
 | `checkpoint.sealed` | append lifecycle marker | lifecycle | conversation, structural | span bounds, summary, watermark |
 
-Adding a kind is a change to this table (as in RFC 0005: a new row is an RFC change). `affect.shifted` is the row no archetype has — the DevLog's point, kept as a first-class kind so emotion is *remembered*, not a side effect of dreaming.
+Adding a kind is a change to this table (as in RFC 0005: a new row is an RFC change). `affect.shifted` is the row no archetype has — the DevLog's point, kept as a first-class kind so emotion is *remembered*, not a side effect of dreaming. Mapping to the lab's record families (prior-art spec): fact → `claim.asserted`/`claim.invalidated`; event → `turn.exchanged` + `observation.recorded` (episodic half); session summary → `checkpoint.sealed`; profile summary → the structural plane's thread node (§6.3); journal/sacred → the event plane's journal side with lab authority tier 1 (§8).
 
 ## 6. The planes
 
@@ -123,7 +125,7 @@ Search (`memory-text-journal.search`) keeps its union but returns a typed **plan
 
 ## 8. Gates, consent, sync
 
-**Write gating** replaces scattered `extensions.airi.grounding*Enabled` *write-side* meanings: the spine holds one table of `kind × plane → allowed by card/config` (e.g. a card may accept Discord turns into the event plane but never into the graph). Read gating stays where it is (0004 profiles).
+**Write gating** replaces scattered `extensions.airi.grounding*Enabled` *write-side* meanings: the spine holds one table of `kind × plane → allowed by card/config` (e.g. a card may accept Discord turns into the event plane but never into the graph). Read gating stays where it is (0004 profiles). Where two records of different authority conflict, resolution follows the lab's tier order — manual/user-authored journal over explicitly observed facts over sourced events over summaries over speculation ([memory-schema spec, Authority Model](../memory_lab/memory-schema-and-lifecycle-spec.md): "Higher-authority records should be harder to overwrite and easier to cite"); the envelope's `privilege` (§4.1) is the machine-checkable half of that ordering.
 
 **Sync (BYOS/outbox).** Event plane: unchanged (journal already merges). Relational: merge rules added (§6.2, F2) — the graph becomes a first-class synced store. Conversation: sessions already sync; checkpoint records live under the session key space so they ride it. Structural: **not synced as truth** — flagged `derived: true`; a new device rebuilds the tree from synced inputs (bounded by the watermark) rather than merging trees. This is the research doc's D1 offline-first law expressed as a sync rule: sync what happened, derive what it means.
 
@@ -156,7 +158,7 @@ Order rationale: the event plane is the smallest legal step (it mostly *stops* b
 
 ## 12. Open questions
 
-1. **Chips' home.** Echo chips are dream products with citations (event-plane-like) *and* they mutate the graph (relational inputs). v1 routes `affect.shifted` to the event plane and lets the graph consume it; if chip-editing UI grows, do chips become first-class relational-adjacent records?
+1. **Chips' home.** Echo chips are dream products with citations (event-plane-like) *and* they mutate the graph (relational inputs). v1 routes `affect.shifted` to the event plane and lets the graph consume it; the lab treats DRMM as its own mutable tier, which v1 rejects (§2 reframe) — but if chip-editing UI grows, do chips become first-class relational-adjacent records?
 2. **Image journal.** `artifact.created` payloads reference blobs by key — does the structural tree gain a `works/` branch (gallery-as-knowledge), or stay conversation/event only?
 3. **Director notes and provisioning sessions.** Both are checkpoint-shaped (`checkpoint.sealed` + §6.3's watermark). Fold their bookkeeping under one job-ledger law later, or keep them bespoke? (DSH's goal/rounds pattern argues yes, eventually.)
 4. **Universe as partition vs scope.** §4.1 carries `universeId` in scope; §6.3 partitions the tree by it. If cross-universe knowledge ever needs to leak (a person who exists in two universes), partition choice is load-bearing.
