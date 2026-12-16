@@ -1,0 +1,13 @@
+diff --git a/compiler-sfc/register-ts.js b/compiler-sfc/register-ts.js
+--- a/compiler-sfc/register-ts.js
++++ b/compiler-sfc/register-ts.js
+@@ -1,3 +1,8 @@
+ if (typeof require !== 'undefined') {
+-  require('@vue/compiler-sfc').registerTS(() => require('typescript'))
++  // NOTICE: typescript@7 (the native tsgo CLI line) ships no JS compiler
++  // API, and @vue/compiler-sfc needs one to resolve imported `extends`
++  // base types; the JS-API identity stays on 6.x (the repo pins it as
++  // '@typescript/typescript6'). Same redirect pattern as the
++  // '@masknet/eslint-plugin' patch. Drop once vue supports TypeScript 7.
++  require('@vue/compiler-sfc').registerTS(() => require('@typescript/typescript6'))
+ }
