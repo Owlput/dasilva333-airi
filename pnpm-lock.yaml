@@ -501,19 +501,19 @@ overrides:
   axios: npm:feaxios@^0.0.23
   is-core-module: npm:@nolyfill/is-core-module@^1.0.39
   isarray: npm:@nolyfill/isarray@^1.0.44
+  mdast-util-to-hast>@ungap/structured-clone: ^1.4.0
+  node-notifier>uuid: ^11.0.0
   onnxruntime-web: npm:onnxruntime-web@^1.31.1
+  plist>@xmldom/xmldom: ^0.8.15
   safe-buffer: npm:@nolyfill/safe-buffer@^1.0.44
   safer-buffer: npm:@nolyfill/safer-buffer@^1.0.44
   side-channel: npm:@nolyfill/side-channel@^1.0.44
   string.prototype.matchall: npm:@nolyfill/string.prototype.matchall@^1.0.44
   vite: ~8.4.4
-  mdast-util-to-hast>@ungap/structured-clone: ^1.4.0
-  plist>@xmldom/xmldom: ^0.8.15
-  node-notifier>uuid: ^11.0.0
 
 packageExtensionsChecksum: sha256-UCFi+cr2PGQ7+Ux3cl4NB/aqHL2xwGcHHm2PMjek+0g=
 
-pnpmfileChecksum: sha256-ZdhN/cKBPFXwqsFOQRhO+zg+zmJwDffJVr2oZEKLmnY=
+pnpmfileChecksum: sha256-4lHdHL1KzBlR3GxWblnN039Xl431iGbc/UXyE4Egy1E=
 
 patchedDependencies:
   '@huggingface/transformers@4.3.2': 899f30d589016371d1c8326e0597821fa7b456c13e6dedb2bdb3a25f87adfb29

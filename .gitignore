@@ -73,6 +73,7 @@ components.d.ts
 # Cache
 .eslintcache
 **/.cache/
+**/.vitest/
 **/.vitepress/cache/
 **/tsconfig.tsbuildinfo
 
