@@ -22,6 +22,7 @@ import { Button, Callout, Section } from '@proj-airi/ui'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { expressionTokenName } from '../annotations'
 import {
   expressionToken,
   inspectAuthoredPrompt,
@@ -49,7 +50,9 @@ const editor = ref<HTMLTextAreaElement>()
 const canEdit = computed(() => !props.readOnly && props.profileId !== undefined)
 const dirty = computed(() => stored.value !== undefined && draft.value !== stored.value.text)
 const expressions = computed(() => record.value?.expressions ?? [])
-const animations = computed(() => record.value ? promptAnimations(record.value, custom.value) : [])
+const animations = computed(() => record.value
+  ? promptAnimations(record.value, custom.value)
+  : [])
 
 /** The pair publication would send for what is in the box right now, and the names it would drop. */
 const inspection = computed<AuthoredPromptInspection>(() => record.value
@@ -76,7 +79,9 @@ async function load() {
     draft.value = current?.text ?? ''
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -97,7 +102,11 @@ async function save() {
     notice.value = t('model-drivers.vrm.prompt.published', { version: prompt.version, count: prompt.tokens.length })
   }
   catch (cause) {
-    notice.value = t('model-drivers.vrm.prompt.publish-failed', { message: cause instanceof Error ? cause.message : String(cause) })
+    notice.value = t('model-drivers.vrm.prompt.publish-failed', {
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
+    })
   }
   finally {
     busy.value = false
@@ -122,7 +131,11 @@ async function regenerate() {
     notice.value = t('model-drivers.vrm.prompt.regenerated', { version: prompt.version })
   }
   catch (cause) {
-    notice.value = t('model-drivers.vrm.prompt.regenerate-failed', { message: cause instanceof Error ? cause.message : String(cause) })
+    notice.value = t('model-drivers.vrm.prompt.regenerate-failed', {
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
+    })
   }
   finally {
     busy.value = false
@@ -266,8 +279,8 @@ watch(() => [props.modelId, props.profileId], () => void load())
                     size="sm"
                     variant="secondary"
                     :disabled="!canEdit"
-                    :title="expressionToken(expression.key)"
-                    @click="insert(expressionToken(expression.key))"
+                    :title="expressionToken(expressionTokenName(expression))"
+                    @click="insert(expressionToken(expressionTokenName(expression)))"
                   >
                     {{ expression.label }}
                   </Button>

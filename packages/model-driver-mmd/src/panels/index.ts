@@ -3,8 +3,8 @@
  *
  * The declarations are a function rather than a constant because the adapter accepts either, and a function
  * keeps each panel's component out of the window's first paint: `component()` is the lazy import the host
- * calls only when that tab is active. Five panels are this driver's settings UI — appearance, motion, render,
- * prompt, capabilities.
+ * calls only when that tab is active. Six panels are this driver's settings UI — appearance, motion, render,
+ * prompt, studio, capabilities.
  *
  * The labels are **i18n keys**, not the English words (P3-D23): the declaration is built outside any component
  * instance, so it cannot call `useI18n()`; the host resolves the key and falls back to the raw value — visibly
@@ -34,6 +34,11 @@ export function declarations(): ModelDriverPanelDeclaration[] {
       id: 'mmd-prompt',
       label: 'model-drivers.mmd.panel.prompt',
       component: () => import('./MMDPromptPanel.vue'),
+    },
+    {
+      id: 'mmd-studio',
+      label: 'model-drivers.mmd.panel.studio',
+      component: () => import('./MMDStudioPanel.vue'),
     },
     {
       id: 'mmd-capabilities',

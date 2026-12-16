@@ -30,6 +30,7 @@ import type {
 } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DMotionPolicy } from '../motion'
+import type { StoredLive2DModel } from '../storage'
 import type { Live2DAuthoring, Live2DCapture, Live2DLoadOutcome, Live2DProfileOutcome, Live2DRenderer, Live2DRendererState } from './interface'
 
 import {
@@ -40,6 +41,7 @@ import {
   ResetScope,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { resolveExpressionKey, resolveMotionKey } from '../annotations'
 import { atlasEdits, recordAtlasEdit } from '../authoring/edits'
 import { Live2DView } from '../live2d/view'
 import { isMotionAudioAudible, modelMotionKey, readModelMotionPolicy, watchModelMotionPolicy } from '../motion'
@@ -75,6 +77,14 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
   let view: Live2DView | undefined
   /** The model on screen. Only set once a load has parsed it. */
   let currentModelId: ModelId | undefined
+  /**
+   * The catalogue of the model on screen, annotations included.
+   *
+   * Held so a cue name can be resolved *before* it reaches the view: a Studio alias (`callName`) maps back to the
+   * raw key the live model understands, while the key itself keeps working verbatim (`../annotations`). The record
+   * is only read at load, so a rename republishes at the next load — aliases are vocabulary, not per-frame state.
+   */
+  let loadedRecord: StoredLive2DModel | undefined
   /** The profile this renderer adopted; `reset(PROFILE)` restores this one. */
   let currentProfileId: ModelProfileId | undefined
   let unwatchProfile: Unsubscribe | undefined
@@ -102,8 +112,12 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
   function snapshot(): Live2DRendererState {
     return {
       readiness,
-      ...(currentModelId ? { modelId: currentModelId } : {}),
-      ...(currentProfileId ? { profileId: currentProfileId } : {}),
+      ...(currentModelId
+        ? { modelId: currentModelId }
+        : {}),
+      ...(currentProfileId
+        ? { profileId: currentProfileId }
+        : {}),
     }
   }
 
@@ -268,7 +282,9 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
     if (!current)
       return
     current.setPointer(point)
-    setHitArea(point ? current.hitTest(point)?.areaId ?? null : null)
+    setHitArea(point
+      ? current.hitTest(point)?.areaId ?? null
+      : null)
   }
 
   const renderer: Live2DRenderer & Live2DAuthoring = {
@@ -276,13 +292,20 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
 
     async load(model): Promise<Live2DLoadOutcome> {
       const current = view
-      if (!current)
-        return { ok: false, refusal: { code: 'internal', message: 'The Live2D view is not running' } }
+      if (!current) {
+        return {
+          ok: false,
+          refusal: { code: 'internal', message: 'The Live2D view is not running' },
+        }
+      }
 
       const bytes = await readModelBytes(services.storage, model.modelId)
       if (!bytes) {
         moveTo(Readiness.MODEL_ERROR)
-        return { ok: false, refusal: { code: 'asset-missing', message: `No Live2D model \`${model.modelId}\` in this driver's storage` } }
+        return {
+          ok: false,
+          refusal: { code: 'asset-missing', message: `No Live2D model \`${model.modelId}\` in this driver's storage` },
+        }
       }
 
       moveTo(Readiness.LOADING_MODEL)
@@ -291,11 +314,18 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       }
       catch (error) {
         currentModelId = undefined
+        loadedRecord = undefined
         moveTo(Readiness.MODEL_ERROR)
-        return { ok: false, refusal: { code: 'internal', message: `Could not load the Live2D model: ${error instanceof Error ? error.message : String(error)}` } }
+        return {
+          ok: false,
+          refusal: { code: 'internal', message: `Could not load the Live2D model: ${error instanceof Error
+            ? error.message
+            : String(error)}` },
+        }
       }
 
       currentModelId = model.modelId
+      loadedRecord = await readModelRecord(services.storage, model.modelId)
       releaseProfile()
 
       // A re-parse put the archive's own textures back, and the staged edits are the picture the user is looking at, so
@@ -319,7 +349,10 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
         if (await applyProfile(model.profileId) === 'missing') {
           releaseProfile()
           moveTo(Readiness.MODEL_ERROR)
-          return { ok: false, refusal: { code: 'profile-missing', message: `No Live2D profile \`${model.profileId}\` for model \`${model.modelId}\`` } }
+          return {
+            ok: false,
+            refusal: { code: 'profile-missing', message: `No Live2D profile \`${model.profileId}\` for model \`${model.modelId}\`` },
+          }
         }
       }
       else {
@@ -336,13 +369,23 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       return { ok: true }
     },
 
-    applyExpression: async (key, options) => view?.setExpression(key, options) ?? false,
+    applyExpression: async (key, options) => {
+      // A name is the driver's vocabulary first, the model's own second: an alias resolves to its key, a key
+      // passes through untouched, and an unknown name fails the way the view already fails it.
+      const name = loadedRecord
+        ? resolveExpressionKey(loadedRecord, key)
+        : key
+      return view?.setExpression(name, options) ?? false
+    },
 
     playMotion: async (key, repeat) => {
       const current = view
       if (!current)
         throw new Error('No model is loaded')
-      return current.playMotion(key, repeat)
+      const name = loadedRecord
+        ? resolveMotionKey(loadedRecord, key)
+        : key
+      return current.playMotion(name, repeat)
     },
 
     applyProfile,
@@ -440,6 +483,7 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       releaseSettings()
       releaseProfile()
       currentModelId = undefined
+      loadedRecord = undefined
       view?.destroy()
       view = undefined
       lastArea = null

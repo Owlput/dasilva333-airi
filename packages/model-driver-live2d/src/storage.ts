@@ -38,7 +38,28 @@ import { normalizeProfileBody } from './profile'
 export interface StoredLive2DExpression {
   /** Stable across sessions: the expression's `Name` from the model's settings, or the file basename. */
   key: string
+  /** Human-facing name, edited in the Studio. Always shown; never sent to the model. */
   label: string
+  /** A human-facing note for the Studio UI; what `promptNote` falls back to when the driver publishes one. */
+  description?: string
+  /**
+   * The name the published ACT token quotes, when it differs from `key`.
+   *
+   * `key` stays resolvable forever (old prompts and cards quote it); the alias only adds a second name, and a
+   * cue addressed by either lands on the same expression (see `annotations.ts`).
+   */
+  callName?: string
+  /** The description the model reads beside the token; falls back to `description`. */
+  promptNote?: string
+  /** The `.exp3.json` path inside the archive, when the settings file named one. */
+  file?: string
+  /** What setting this expression sets, read from that file at import (the Studio's "how it works"). */
+  params?: Array<{ id: string, value: number }>
+}
+
+/** The name a published token quotes for this expression: the user's alias when there is one. */
+export function expressionTokenName(expression: StoredLive2DExpression): string {
+  return expression.callName ?? expression.key
 }
 
 export interface StoredLive2DMotion {
@@ -46,6 +67,37 @@ export interface StoredLive2DMotion {
   key: string
   group: string
   index: number
+  /**
+   * A human name written in the Studio panel; absent means the model's own `group #index`.
+   *
+   * The rename never touches `key`: an ACT token quotes the key, so a renamed model would orphan every
+   * card that cues it. The label is display and prompt vocabulary only (see `prompt.ts`).
+   */
+  label?: string
+  /** Human-facing note for the Studio UI; `promptNote`'s fallback. */
+  description?: string
+  /** The name the published ACT token quotes, when it differs from `key`. `key` stays resolvable. */
+  callName?: string
+  /** The description the model reads beside the token; falls back to `description`. */
+  promptNote?: string
+  /** The `.motion3.json` path from the settings file. */
+  file?: string
+  /** The settings file's own playback facts, kept verbatim where present. */
+  loop?: boolean
+  priority?: number
+  sound?: string
+  fadeInTime?: number
+  fadeOutTime?: number
+}
+
+/** What a motion is called where a user or a prompt reads it: the Studio's name, or the file's own. */
+export function motionDisplayName(motion: StoredLive2DMotion): string {
+  return motion.label ?? `${motion.group} #${motion.index}`
+}
+
+/** The name a published token quotes for this motion: the user's alias when there is one. */
+export function motionTokenName(motion: StoredLive2DMotion): string {
+  return motion.callName ?? motion.key
 }
 
 export interface StoredLive2DModel {
@@ -125,7 +177,9 @@ export async function readModelBytes(storage: HostStorageInterface, modelId: Mod
   if (bytes)
     return bytes
   const encoded = await storage.get<string>(modelBytesKey(modelId))
-  return encoded ? base64ToBytes(encoded) : undefined
+  return encoded
+    ? base64ToBytes(encoded)
+    : undefined
 }
 
 export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, bytes: Uint8Array): Promise<void> {
@@ -232,7 +286,9 @@ export async function commitProfileBody(
     return undefined
   const body = normalizeProfileBody(live)
   const written = await writeProfileBody(store.storage, modelId, profileId, body)
-  return written === undefined ? undefined : body
+  return written === undefined
+    ? undefined
+    : body
 }
 
 /** The body a mount should draw now: live while a panel is moving it, stored otherwise. */

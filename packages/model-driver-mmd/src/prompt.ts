@@ -23,6 +23,7 @@ import type {
 
 import type { StoredMMD, StoredMMDMotionRecord } from './storage'
 
+import { modelNote, motionNote, publishedMotionName, publishedSlotName, slotNote } from './annotations'
 import { MMD_DRIVER_ID } from './manifest'
 import { EMOTION_NAMES } from './mmd/slots'
 import { modelProfileKey, readModelRecord } from './storage'
@@ -114,14 +115,23 @@ export function slotLabel(slot: string): string {
  * list — unioned by name so a caller that only has the record (a later-session prompt for an unmounted
  * model) still speaks every motion the row advertises.
  */
-export function promptMotions(record: StoredMMD, custom: StoredMMDMotionRecord[] = []): Array<{ key: string, label: string }> {
-  const entries = custom.map(motion => ({ key: motion.name, label: `${motion.name} (custom)` }))
-  const seen = new Set(entries.map(entry => entry.key))
+export function promptMotions(record: StoredMMD, custom: StoredMMDMotionRecord[] = []): Array<{ key: string, label: string, note?: string }> {
+  const entries = custom.map(motion => ({
+    key: publishedMotionName(record, motion.name),
+    label: motionNote(record, motion.name)?.label ?? `${motion.name} (custom)`,
+    note: modelNote(motionNote(record, motion.name)),
+  }))
+  // Deduplicate on the *name*, not the published spelling: an alias must not smuggle a duplicate row in.
+  const seen = new Set(custom.map(motion => motion.name))
   for (const motion of record.motions ?? []) {
-    if (!seen.has(motion.label)) {
-      seen.add(motion.label)
-      entries.push({ key: motion.label, label: `${motion.label} (custom)` })
-    }
+    if (seen.has(motion.label))
+      continue
+    seen.add(motion.label)
+    entries.push({
+      key: publishedMotionName(record, motion.label),
+      label: motionNote(record, motion.label)?.label ?? `${motion.label} (custom)`,
+      note: modelNote(motionNote(record, motion.label)),
+    })
   }
   return entries
 }
@@ -129,7 +139,7 @@ export function promptMotions(record: StoredMMD, custom: StoredMMDMotionRecord[]
 /** Every token this model accepts, expressions first, then motions. */
 export function promptTokens(record: StoredMMD, custom: StoredMMDMotionRecord[] = []): string[] {
   return [
-    ...record.resolvedSlots.map(slot => expressionToken(slot)),
+    ...record.resolvedSlots.map(slot => expressionToken(publishedSlotName(record, slot))),
     ...promptMotions(record, custom).map(motion => motionToken(motion.key)),
   ]
 }
@@ -153,8 +163,10 @@ export function buildMMDPrompt(record: StoredMMD, custom: StoredMMDMotionRecord[
 
   if (record.resolvedSlots.length > 0) {
     lines.push('Cue one of these to move the face:', '')
-    for (const slot of record.resolvedSlots)
-      lines.push(`- ${slotLabel(slot)} — \`${expressionToken(slot)}\``)
+    for (const slot of record.resolvedSlots) {
+      const note = slotNote(record, slot)
+      lines.push(`- ${note?.label ?? slotLabel(slot)} — \`${expressionToken(publishedSlotName(record, slot))}\`${noteTail(modelNote(note))}`)
+    }
   }
   else {
     lines.push('This model has not been loaded yet, so its face has not been read; emotions will be applied once it loads.')
@@ -164,7 +176,7 @@ export function buildMMDPrompt(record: StoredMMD, custom: StoredMMDMotionRecord[
   if (motions.length > 0) {
     lines.push('Cue one of these to move the body:', '')
     for (const motion of motions)
-      lines.push(`- ${motion.label} — \`${motionToken(motion.key)}\``)
+      lines.push(`- ${motion.label} — \`${motionToken(motion.key)}\`${noteTail(motion.note)}`)
   }
   else {
     lines.push('This model has no imported motions; it holds its idle pose until VMD files are added in the motion panel.')
@@ -176,7 +188,10 @@ export function buildMMDPrompt(record: StoredMMD, custom: StoredMMDMotionRecord[
     'This model exposes per-material opacity and morph overrides; the appearance panel controls them and they are part of a profile.',
   )
 
-  return { text: lines.join('\n'), tokens: promptTokens(record, custom) }
+  return {
+    text: lines.join('\n'),
+    tokens: promptTokens(record, custom),
+  }
 }
 
 const ACT_TOKEN = /<\|ACT:([^|]*)\|>/g
@@ -202,9 +217,31 @@ export interface AuthoredPromptInspection {
  */
 export function inspectAuthoredPrompt(text: string, record: StoredMMD, custom: StoredMMDMotionRecord[] = []): AuthoredPromptInspection {
   // The renderer accepts slots, emotion names and raw morph names (mmd/expressions.ts precedence), so all
-  // three count as known here.
-  const expressions = new Set([...record.resolvedSlots, ...record.morphs.map(morph => morph.name), ...EMOTION_NAMES])
-  const motions = new Set(promptMotions(record, custom).map(motion => motion.key))
+  // three count as known here, each mapping to the canonical published token: the slot's alias when the
+  // Studio gave it one, the raw name for a projection that has no slot of its own yet.
+  const expressionNames = new Map<string, string>()
+  for (const name of [
+    ...EMOTION_NAMES,
+    ...record.morphs.map(morph => morph.name),
+  ])
+    expressionNames.set(name, expressionToken(name))
+  for (const slot of record.resolvedSlots)
+    expressionNames.set(slot, expressionToken(publishedSlotName(record, slot)))
+  for (const note of Object.values(record.slotNotes ?? {})) {
+    if (note?.callName !== undefined)
+      expressionNames.set(note.callName, expressionToken(note.callName))
+  }
+  // Every accepted motion spelling: both catalogue views' names, and the aliases that stand in for them.
+  const motionNames = new Map<string, string>()
+  for (const name of [
+    ...custom.map(motion => motion.name),
+    ...(record.motions ?? []).map(motion => motion.label),
+  ])
+    motionNames.set(name, motionToken(publishedMotionName(record, name)))
+  for (const note of Object.values(record.motionNotes ?? {})) {
+    if (note?.callName !== undefined)
+      motionNames.set(note.callName, motionToken(note.callName))
+  }
   const tokens: string[] = []
   const unknown: Array<{ kind: string, key: string }> = []
   const seen = new Set<string>()
@@ -217,9 +254,9 @@ export function inspectAuthoredPrompt(text: string, record: StoredMMD, custom: S
       if (kind !== 'emotion' && kind !== 'motion')
         continue
       const token = kind === 'motion'
-        ? (motions.has(key) ? motionToken(key) : undefined)
-        : (expressions.has(key) ? expressionToken(key) : undefined)
-      if (token) {
+        ? motionNames.get(key)
+        : expressionNames.get(key)
+      if (token !== undefined) {
         if (!tokens.includes(token))
           tokens.push(token)
         continue
@@ -284,7 +321,11 @@ export async function publishMMDPrompt(options: {
       && stored.tokens.every((token, index) => token === generated.tokens[index])
     prompt = unchanged
       ? stored
-      : { ...generated, version: (stored?.version ?? 0) + 1, publishedAt: Date.now() }
+      : {
+          ...generated,
+          version: (stored?.version ?? 0) + 1,
+          publishedAt: Date.now(),
+        }
   }
   else {
     prompt = stored
@@ -307,9 +348,17 @@ export async function publishAllMMDPrompts(
   customFor?: (modelId: ModelId) => Promise<StoredMMDMotionRecord[]>,
 ): Promise<void> {
   for (const record of records) {
-    const custom = customFor ? await customFor(record.modelId) : []
-    for (const profile of record.profiles)
-      await publishMMDPrompt({ services, record, profileId: profile.profileId, custom })
+    const custom = customFor
+      ? await customFor(record.modelId)
+      : []
+    for (const profile of record.profiles) {
+      await publishMMDPrompt({
+        services,
+        record,
+        profileId: profile.profileId,
+        custom,
+      })
+    }
   }
 }
 
@@ -368,4 +417,10 @@ export async function recordPromptResolution(
     version: publication.version,
     publishedAt: publication.publishedAt,
   })
+}
+/** The `: note` tail a catalogue line carries, or nothing when the user wrote no note. */
+function noteTail(note: string | undefined): string {
+  return note === undefined
+    ? ''
+    : `: ${note}`
 }

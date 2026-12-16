@@ -38,13 +38,17 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       return () => {}
@@ -66,8 +70,14 @@ function fakeServices(): { services: HostServices, published: ModelPromptPublica
       watch: () => () => {},
       sync: () => {},
     },
-    prompt: { publish: (publication: ModelPromptPublication) => published.push(publication) },
-    log: { info: () => {}, warn: () => {}, error: () => {} },
+    prompt: {
+      publish: (publication: ModelPromptPublication) => published.push(publication),
+    },
+    log: {
+      info: () => {},
+      warn: () => {},
+      error: () => {},
+    },
   } as unknown as HostServices
   return { services, published }
 }
@@ -78,8 +88,21 @@ function record(overrides: Partial<StoredSpine> = {}): StoredSpine {
     name: 'Sakura',
     importedAt: 1000,
     byteSize: 10,
-    variants: [{ name: 'default', layout: { skeletonPath: 'a.skel', skeletonFormat: 'binary', atlasPath: 'a.atlas', texturePaths: [] }, premultipliedAlpha: true }],
-    profiles: [{ profileId: 'profile_1', name: 'Default' }],
+    variants: [
+      {
+        name: 'default',
+        layout: {
+          skeletonPath: 'a.skel',
+          skeletonFormat: 'binary',
+          atlasPath: 'a.atlas',
+          texturePaths: [],
+        },
+        premultipliedAlpha: true,
+      },
+    ],
+    profiles: [
+      { profileId: 'profile_1', name: 'Default' },
+    ],
     animations: [],
     skins: [],
     resolvedEmotions: [],
@@ -97,41 +120,109 @@ describe('buildSpinePrompt', () => {
 
   it('lists emotions, animations and the wardrobe after discovery', () => {
     const { text, tokens } = buildSpinePrompt(record({
-      animations: [{ name: 'wave' }, { name: 'think.loop', durationMs: 900 }],
+      animations: [
+        { name: 'wave' },
+        { name: 'think.loop', durationMs: 900 },
+      ],
       skins: ['Normal', 'school'],
       resolvedEmotions: ['happy', 'sad'],
       variants: [
-        { name: 'default', layout: { skeletonPath: 'a.skel', skeletonFormat: 'binary', atlasPath: 'a.atlas', texturePaths: [] }, premultipliedAlpha: true },
-        { name: 'school', layout: { skeletonPath: 'b.skel', skeletonFormat: 'binary', atlasPath: 'b.atlas', texturePaths: [] }, premultipliedAlpha: true },
+        {
+          name: 'default',
+          layout: {
+            skeletonPath: 'a.skel',
+            skeletonFormat: 'binary',
+            atlasPath: 'a.atlas',
+            texturePaths: [],
+          },
+          premultipliedAlpha: true,
+        },
+        {
+          name: 'school',
+          layout: {
+            skeletonPath: 'b.skel',
+            skeletonFormat: 'binary',
+            atlasPath: 'b.atlas',
+            texturePaths: [],
+          },
+          premultipliedAlpha: true,
+        },
       ],
     }))
     expect(text).toContain(expressionToken('happy'))
     expect(text).toContain(motionToken('think.loop'))
     expect(text).toContain('outfits (default, school)')
     expect(text).toContain('skins (Normal, school)')
-    expect(tokens).toEqual([expressionToken('happy'), expressionToken('sad'), motionToken('wave'), motionToken('think.loop')])
+    expect(tokens).toEqual([
+      expressionToken('happy'),
+      expressionToken('sad'),
+      motionToken('wave'),
+      motionToken('think.loop'),
+    ])
+  })
+
+  it('publishes the Studio names, and reads either spelling back as the same token', () => {
+    const annotated = record({
+      animations: [
+        { name: 'wave', durationMs: 800 },
+      ],
+      resolvedEmotions: ['happy'],
+      emotionNotes: {
+        happy: { label: 'Beaming', callName: 'cheer', promptNote: 'head tilts, bright' },
+      },
+      animationNotes: {
+        wave: { label: 'A slow wave', description: 'greets from across the room' },
+      },
+    })
+    const { text, tokens } = buildSpinePrompt(annotated)
+    expect(tokens).toEqual([
+      expressionToken('cheer'),
+      motionToken('wave'),
+    ])
+    expect(text).toContain('Beaming — `<|ACT:emotion="cheer"|>`: head tilts, bright')
+    // The animation has a human note but no prompt note: the human note is what the model learns, verbatim.
+    expect(text).toContain('A slow wave — `<|ACT:motion="wave"|>`: greets from across the room')
+
+    // Emotion keys and aliases both answer; a motion token naming an emotion alias is legal here.
+    expect(authoredTokens(`${expressionToken('happy')} ${motionToken('cheer')}`, annotated)).toEqual([
+      expressionToken('cheer'),
+      motionToken('cheer'),
+    ])
   })
 })
 
 describe('inspectAuthoredPrompt', () => {
-  const loaded = record({ animations: [{ name: 'wave' }], resolvedEmotions: ['happy'] })
+  const loaded = record({
+    animations: [
+      { name: 'wave' },
+    ],
+    resolvedEmotions: ['happy'],
+  })
 
   it('keeps known tokens and reports unknown animation names', () => {
     const text = `${motionToken('wave')} ${motionToken('backflip')}`
     const inspected = inspectAuthoredPrompt(text, loaded)
-    expect(inspected.tokens).toEqual([motionToken('wave')])
-    expect(inspected.unknown).toEqual([{ kind: 'motion', key: 'backflip' }])
+    expect(inspected.tokens).toEqual([
+      motionToken('wave'),
+    ])
+    expect(inspected.unknown).toEqual([
+      { kind: 'motion', key: 'backflip' },
+    ])
   })
 
   it('treats every emotion key as projectable, catalogue or not (a missing animation no-ops at play)', () => {
     const inspected = inspectAuthoredPrompt(expressionToken('curious'), loaded)
-    expect(inspected.tokens).toEqual([expressionToken('curious')])
+    expect(inspected.tokens).toEqual([
+      expressionToken('curious'),
+    ])
     expect(inspected.unknown).toEqual([])
   })
 
   it('ignores modifiers and de-duplicates repeated pairs', () => {
     const inspected = inspectAuthoredPrompt('<|ACT:emotion="happy" intensity="0.5"|> and again <|ACT:emotion="happy"|>', loaded)
-    expect(inspected.tokens).toEqual([expressionToken('happy')])
+    expect(inspected.tokens).toEqual([
+      expressionToken('happy'),
+    ])
     expect(inspected.unknown).toEqual([])
   })
 
@@ -143,7 +234,11 @@ describe('inspectAuthoredPrompt', () => {
 describe('publication', () => {
   it('generates, stores and publishes the first copy', async () => {
     const { services, published } = fakeServices()
-    const prompt = await publishSpinePrompt({ services, record: record(), profileId: 'profile_1' })
+    const prompt = await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+    })
     expect(prompt.version).toBe(1)
     expect(published).toHaveLength(1)
     expect(published[0]).toMatchObject({ modelDriverId: 'ai.moeru.airi.spine', modelId: 'model_1', version: 1 })
@@ -153,39 +248,85 @@ describe('publication', () => {
 
   it('republishes a stored copy without bumping', async () => {
     const { services, published } = fakeServices()
-    const first = await publishSpinePrompt({ services, record: record(), profileId: 'profile_1' })
-    const second = await publishSpinePrompt({ services, record: record(), profileId: 'profile_1' })
+    const first = await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+    })
+    const second = await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+    })
     expect(second.version).toBe(first.version)
     expect(published).toHaveLength(2)
   })
 
   it('regenerate bumps only on a real change', async () => {
     const { services } = fakeServices()
-    const first = await publishSpinePrompt({ services, record: record(), profileId: 'profile_1' })
-    const same = await publishSpinePrompt({ services, record: record(), profileId: 'profile_1', regenerate: true })
+    const first = await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+    })
+    const same = await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+      regenerate: true,
+    })
     expect(same.version).toBe(first.version)
-    const changed = await publishSpinePrompt({ services, record: record({ animations: [{ name: 'wave' }] }), profileId: 'profile_1', regenerate: true })
+    const changed = await publishSpinePrompt({
+      services,
+      record: record({
+        animations: [
+          { name: 'wave' },
+        ],
+      }),
+      profileId: 'profile_1',
+      regenerate: true,
+    })
     expect(changed.version).toBe(first.version + 1)
     expect(changed.tokens).toContain(motionToken('wave'))
   })
 
   it('authored saves bump, derive tokens from the text, and drop names the model lacks (D5)', async () => {
     const { services, published } = fakeServices()
-    const loaded = record({ animations: [{ name: 'wave' }] })
-    const first = await saveAuthoredPrompt({ services, record: loaded, profileId: 'profile_1', text: `A. ${motionToken('nope')}` })
+    const loaded = record({
+      animations: [
+        { name: 'wave' },
+      ],
+    })
+    const first = await saveAuthoredPrompt({
+      services,
+      record: loaded,
+      profileId: 'profile_1',
+      text: `A. ${motionToken('nope')}`,
+    })
     expect(first.version).toBe(1)
     expect(first.tokens).toEqual([])
     // The stored text is verbatim, dropped names and all — the token list is the narrowing, not the text.
     expect((await readStoredPrompt(services.storage, 'model_1', 'profile_1'))?.text).toContain('nope')
-    const second = await saveAuthoredPrompt({ services, record: loaded, profileId: 'profile_1', text: `B. ${motionToken('wave')}` })
+    const second = await saveAuthoredPrompt({
+      services,
+      record: loaded,
+      profileId: 'profile_1',
+      text: `B. ${motionToken('wave')}`,
+    })
     expect(second.version).toBe(2)
-    expect(second.tokens).toEqual([motionToken('wave')])
+    expect(second.tokens).toEqual([
+      motionToken('wave'),
+    ])
     expect(published.map(publication => publication.version)).toEqual([1, 2])
   })
 
   it('records a host arbitration verbatim and does not republish (D26)', async () => {
     const { services, published } = fakeServices()
-    await publishSpinePrompt({ services, record: record(), profileId: 'profile_1' })
+    await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+    })
     published.length = 0
     await recordPromptResolution(services.storage, {
       modelDriverId: 'ai.moeru.airi.spine',
@@ -200,21 +341,39 @@ describe('publication', () => {
     const stored = await readStoredPrompt(services.storage, 'model_1', 'profile_1')
     expect(stored).toMatchObject({ text: 'host winner', version: 40, publishedAt: 123 })
     // The next own publication is strictly newer than the host's copy.
-    const next = await saveAuthoredPrompt({ services, record: record(), profileId: 'profile_1', text: 'after' })
+    const next = await saveAuthoredPrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+      text: 'after',
+    })
     expect(next.version).toBe(41)
   })
 
   it('publishes for every profile of every model at activation (D-10)', async () => {
     const { services, published } = fakeServices()
-    const two = record({ profiles: [{ profileId: 'profile_1', name: 'A' }, { profileId: 'profile_2', name: 'B' }] })
+    const two = record({
+      profiles: [
+        { profileId: 'profile_1', name: 'A' },
+        { profileId: 'profile_2', name: 'B' },
+      ],
+    })
     await publishAllSpinePrompts(services, [two])
     expect(published.map(publication => publication.profileId)).toEqual(['profile_1', 'profile_2'])
   })
 
   it('removeStoredPrompt drops only that profile\'s copy', async () => {
     const { services } = fakeServices()
-    await publishSpinePrompt({ services, record: record(), profileId: 'profile_1' })
-    await publishSpinePrompt({ services, record: record(), profileId: 'profile_2' })
+    await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_1',
+    })
+    await publishSpinePrompt({
+      services,
+      record: record(),
+      profileId: 'profile_2',
+    })
     await removeStoredPrompt(services.storage, 'model_1', 'profile_1')
     expect(await readStoredPrompt(services.storage, 'model_1', 'profile_1')).toBeUndefined()
     expect(await readStoredPrompt(services.storage, 'model_1', 'profile_2')).toBeDefined()

@@ -24,8 +24,8 @@
  */
 import type { HostStorageInterface, ModelId, ModelProfileId, Unsubscribe } from '@proj-airi/stage-renderer-sdk'
 
-import type { VRMStore } from './settings'
 import type { VRMProfileBody } from './profile'
+import type { VRMStore } from './settings'
 
 import { normalizeProfileBody } from './profile'
 
@@ -33,6 +33,12 @@ export interface StoredVRMExpression {
   /** Stable across sessions: the expression name from the file (VRM 0.x group name, VRMC_vrm key, or morph target). */
   key: string
   label: string
+  /** Studio annotation: what it looks like, written for the human reader; never sent to the model. */
+  description?: string
+  /** Studio annotation: the name published in ACT tokens. The `key` stays resolvable forever (see `./annotations`). */
+  callName?: string
+  /** Studio annotation: what the model reads beside the token; the prompt falls back to `description`. */
+  promptNote?: string
 }
 
 export interface StoredVRMAnimation {
@@ -44,6 +50,10 @@ export interface StoredVRMAnimation {
   clipIndex?: number
   /** Set when a mount has played the clip and measured it; advisory only. */
   durationMs?: number
+  /** Studio annotation fields; see `StoredVRMExpression`. The published name is `callName ?? label`. */
+  description?: string
+  callName?: string
+  promptNote?: string
 }
 
 export interface StoredVRM {
@@ -129,7 +139,9 @@ export async function readModelBytes(storage: HostStorageInterface, modelId: Mod
   if (bytes)
     return bytes
   const encoded = await storage.get<string>(modelBytesKey(modelId))
-  return encoded ? base64ToBytes(encoded) : undefined
+  return encoded
+    ? base64ToBytes(encoded)
+    : undefined
 }
 
 export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, bytes: Uint8Array): Promise<void> {
@@ -160,6 +172,11 @@ export interface StoredVRMA {
   createdAt: number
   /** Measured by the first mount that played it; advisory only. */
   durationMs?: number
+  /** Studio annotation fields (`StoredVRMExpression` has the definitions). `name` itself stays the registration handle. */
+  label?: string
+  description?: string
+  callName?: string
+  promptNote?: string
 }
 
 export async function listVrmaRecords(storage: HostStorageInterface, modelId: ModelId): Promise<StoredVRMA[]> {
@@ -188,7 +205,9 @@ export async function readVrmaBytes(storage: HostStorageInterface, modelId: Mode
   if (bytes)
     return bytes
   const encoded = await storage.get<string>(vrmaBytesKey(modelId, vrmaId))
-  return encoded ? base64ToBytes(encoded) : undefined
+  return encoded
+    ? base64ToBytes(encoded)
+    : undefined
 }
 
 export async function writeVrmaBytes(storage: HostStorageInterface, modelId: ModelId, vrmaId: string, bytes: Uint8Array): Promise<void> {
@@ -266,7 +285,9 @@ export async function commitProfileBody(
     return undefined
   const body = normalizeProfileBody(live)
   const written = await writeProfileBody(store.storage, modelId, profileId, body)
-  return written === undefined ? undefined : body
+  return written === undefined
+    ? undefined
+    : body
 }
 
 /** The body a mount should draw now: live while a panel is moving it, stored otherwise. */

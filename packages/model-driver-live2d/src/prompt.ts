@@ -25,8 +25,9 @@ import type {
 
 import type { StoredLive2DModel } from './storage'
 
+import { modelNote } from './annotations'
 import { LIVE2D_DRIVER_ID } from './manifest'
-import { modelProfileKey, readModelRecord } from './storage'
+import { expressionTokenName, modelProfileKey, motionDisplayName, motionTokenName, readModelRecord } from './storage'
 
 /** One stored publication, in the driver's own namespace. The host's copy is separate on purpose (D26). */
 export interface StoredLive2DPrompt {
@@ -71,22 +72,30 @@ export async function removeStoredPrompt(
   await storage.remove(promptKey(modelId, profileId))
 }
 
-/** The token for one expression, in the form AIRI's parser resolves. */
-export function expressionToken(key: string): string {
-  return `<|ACT:emotion="${key}"|>`
+/** The token for one expression, in the form AIRI's parser resolves. The name is the published one: an alias when the Studio set one, the key otherwise. */
+export function expressionToken(name: string): string {
+  return `<|ACT:emotion="${name}"|>`
 }
 
-/** The token for one motion. The key is this driver's own `group#index`. */
-export function motionToken(key: string): string {
-  return `<|ACT:motion="${key}"|>`
+/** The token for one motion. The default name is this driver's own `group#index`. */
+export function motionToken(name: string): string {
+  return `<|ACT:motion="${name}"|>`
 }
 
 /** Every token this model accepts, expressions first, then motions. */
 export function promptTokens(record: StoredLive2DModel): string[] {
   return [
-    ...record.expressions.map(expression => expressionToken(expression.key)),
-    ...record.motions.map(motion => motionToken(motion.key)),
+    ...record.expressions.map(expression => expressionToken(expressionTokenName(expression))),
+    ...record.motions.map(motion => motionToken(motionTokenName(motion))),
   ]
+}
+
+/** The `: note` tail one vocabulary line carries: the prompt-facing note, falling back to the human note. */
+function vocabularyNote(entry: { promptNote?: string, description?: string }): string {
+  const note = modelNote(entry)
+  return note
+    ? `: ${note}`
+    : ''
 }
 
 /**
@@ -109,7 +118,7 @@ export function buildLive2DPrompt(record: StoredLive2DModel): { text: string, to
   if (record.expressions.length > 0) {
     lines.push('Cue one of these to change the face:', '')
     for (const expression of record.expressions)
-      lines.push(`- ${expression.label} — \`${expressionToken(expression.key)}\``)
+      lines.push(`- ${expression.label} — \`${expressionToken(expressionTokenName(expression))}\`${vocabularyNote(expression)}`)
   }
   else {
     lines.push('This model ships no expressions, so emotion is carried by the text and the voice alone.')
@@ -119,7 +128,7 @@ export function buildLive2DPrompt(record: StoredLive2DModel): { text: string, to
   if (record.motions.length > 0) {
     lines.push('Cue one of these to move the body:', '')
     for (const motion of record.motions)
-      lines.push(`- ${motion.group} #${motion.index} — \`${motionToken(motion.key)}\``)
+      lines.push(`- ${motionDisplayName(motion)} — \`${motionToken(motionTokenName(motion))}\`${vocabularyNote(motion)}`)
   }
   else {
     lines.push('This model ships no motions; it holds its idle pose.')
@@ -131,7 +140,10 @@ export function buildLive2DPrompt(record: StoredLive2DModel): { text: string, to
       lines.push(`- ${area}`)
   }
 
-  return { text: lines.join('\n'), tokens: promptTokens(record) }
+  return {
+    text: lines.join('\n'),
+    tokens: promptTokens(record),
+  }
 }
 
 const ACT_TOKEN = /<\|ACT:([^|]*)\|>/g
@@ -154,8 +166,22 @@ export interface AuthoredPromptInspection {
  * the list stays stable, and an unknown *pair* is reported where a wholly unknown token would hide a known partner.
  */
 export function inspectAuthoredPrompt(text: string, record: StoredLive2DModel): AuthoredPromptInspection {
-  const expressions = new Set(record.expressions.map(expression => expression.key))
-  const motions = new Set(record.motions.map(motion => motion.key))
+  // Both spellings resolve — the raw key (what existed before any alias) and the published alias — and both
+  // reduce to the canonical token the alias form. `unknown` still reports the name the text actually used.
+  const expressions = new Map<string, string>()
+  for (const expression of record.expressions) {
+    const token = expressionToken(expressionTokenName(expression))
+    expressions.set(expression.key, token)
+    if (expression.callName)
+      expressions.set(expression.callName, token)
+  }
+  const motions = new Map<string, string>()
+  for (const motion of record.motions) {
+    const token = motionToken(motionTokenName(motion))
+    motions.set(motion.key, token)
+    if (motion.callName)
+      motions.set(motion.callName, token)
+  }
   const tokens: string[] = []
   const unknown: Array<{ kind: string, key: string }> = []
   const seen = new Set<string>()
@@ -168,10 +194,10 @@ export function inspectAuthoredPrompt(text: string, record: StoredLive2DModel): 
       // and reporting them as unknown would put a warning on every correctly parameterised token.
       if (kind !== 'emotion' && kind !== 'motion')
         continue
-      const token = kind === 'emotion' && expressions.has(key)
-        ? expressionToken(key)
-        : kind === 'motion' && motions.has(key)
-          ? motionToken(key)
+      const token = kind === 'emotion'
+        ? expressions.get(key)
+        : kind === 'motion'
+          ? motions.get(key)
           : undefined
       if (token) {
         if (!tokens.includes(token))
@@ -239,7 +265,11 @@ export async function publishLive2DPrompt(options: {
       && stored.tokens.every((token, index) => token === generated.tokens[index])
     prompt = unchanged
       ? stored
-      : { ...generated, version: (stored?.version ?? 0) + 1, publishedAt: Date.now() }
+      : {
+          ...generated,
+          version: (stored?.version ?? 0) + 1,
+          publishedAt: Date.now(),
+        }
   }
   else {
     prompt = stored

@@ -7,21 +7,26 @@
  */
 import type { ContractResult, HostStorageInterface, ModelConfirmOptions, ModelDriverId, ModelId, ModelImportCommit, ModelImportCommitEntry, ModelImportSelection, ModelProbeInput, ModelProbeResult } from '@proj-airi/stage-renderer-sdk'
 
-import type { StoredLive2DModel, StoredLive2DMotion } from './storage'
+import type { StoredLive2DExpression, StoredLive2DModel, StoredLive2DMotion } from './storage'
 
 import JSZip from 'jszip'
 
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
-import { writeModelBytes, writeModelRecord, writeProfile } from './storage'
+import { readModelBytes, writeModelBytes, writeModelRecord, writeProfile } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 export interface Live2DArchiveInspection {
   settingsFile: string | null
   name: string
-  expressions: Array<{ key: string, label: string }>
+  expressions: StoredLive2DExpression[]
   motions: StoredLive2DMotion[]
   hitAreas: string[]
 }
@@ -39,6 +44,140 @@ function basename(path: string): string {
   return path.split('/').pop() ?? path
 }
 
+/** The directory a settings file lives in; model3 paths are relative to it, not to the archive root. */
+function dirnameOf(path: string): string {
+  const cut = path.lastIndexOf('/')
+  return cut === -1
+    ? ''
+    : path.slice(0, cut)
+}
+
+/**
+ * Find a file the settings file references.
+ *
+ * Three shapes are tried because exports disagree on how they spell the same path: verbatim (and case-insensitive,
+ * via `findEntry`), under the settings file's directory, and as a suffix of a deeper path.
+ */
+function resolveArchiveEntry(reader: JSZip, settingsDir: string, relative: string): JSZip.JSZipObject | null {
+  const clean = relative.replace(/^\.\//, '')
+  const direct = findEntry(reader, clean)
+  if (direct)
+    return direct
+  if (settingsDir) {
+    const nested = findEntry(reader, `${settingsDir}/${clean}`)
+    if (nested)
+      return nested
+  }
+  const suffix = Object.keys(reader.files)
+    .find(key => !reader.files[key].dir && (key === clean || key.endsWith(`/${clean}`)))
+  return suffix
+    ? reader.file(suffix)
+    : null
+}
+
+/** How many parameter overrides one expression may record; a pose blinder is a curiosity, not a vocabulary. */
+const MAX_EXPRESSION_PARAMS = 48
+
+function parseExpressionParameters(body: unknown): Array<{ id: string, value: number }> {
+  const source = body as Record<string, unknown> | undefined
+  const list = Array.isArray(source?.Parameters)
+    ? source.Parameters
+    : Array.isArray(source?.parameters)
+      ? source.parameters
+      : []
+  const params: Array<{ id: string, value: number }> = []
+  for (const entry of list) {
+    const item = entry as Record<string, unknown> | undefined
+    const id = typeof item?.Id === 'string'
+      ? item.Id
+      : typeof item?.id === 'string'
+        ? item.id
+        : undefined
+    const value = Number(item?.Value ?? item?.value)
+    if (id !== undefined && id !== '' && Number.isFinite(value)) {
+      params.push({ id, value })
+      if (params.length >= MAX_EXPRESSION_PARAMS)
+        break
+    }
+  }
+  return params
+}
+
+/**
+ * The manipulation facts of one archive: which file each vocabulary item runs, and what it moves.
+ *
+ * Parsed without Pixi, at import — this is the Studio's "how it works" answer, and the only place the zip is
+ * read for anything other than rendering. A malformed inner file costs its own facts and nothing else: an
+ * unreadable `.exp3.json` must never fail an import whose model is fine.
+ */
+async function collectArchiveFacts(
+  reader: JSZip,
+  settingsFile: string,
+  settings: Record<string, any>,
+): Promise<{ expressions: StoredLive2DExpression[], motions: StoredLive2DMotion[] }> {
+  const references = settings.FileReferences ?? settings.fileReferences ?? {}
+  const settingsDir = dirnameOf(settingsFile)
+
+  const expressions: StoredLive2DExpression[] = []
+  for (const raw of references.Expressions ?? references.expressions ?? []) {
+    const rawName = typeof raw?.Name === 'string'
+      ? raw.Name
+      : undefined
+    const rawFile = typeof raw?.File === 'string'
+      ? raw.File
+      : undefined
+    const key = rawName ?? (rawFile
+      ? basename(rawFile).replace(/\.exp3?\.json$/i, '')
+      : undefined)
+    if (!key || expressions.some(expression => expression.key === key))
+      continue
+    const expression: StoredLive2DExpression = { key, label: rawName ?? key }
+    if (rawFile) {
+      expression.file = rawFile
+      const entry = resolveArchiveEntry(reader, settingsDir, rawFile)
+      if (entry) {
+        try {
+          const params = parseExpressionParameters(JSON.parse(await entry.async('text')))
+          if (params.length > 0)
+            expression.params = params
+        }
+        catch {
+          // A damaged expression file is a missing fact, not a failed import.
+        }
+      }
+    }
+    expressions.push(expression)
+  }
+
+  const motions: StoredLive2DMotion[] = []
+  const groups = references.Motions ?? references.motions ?? {}
+  for (const [group, definitions] of Object.entries(groups)) {
+    if (!Array.isArray(definitions))
+      continue
+    definitions.forEach((definition: unknown, index: number) => {
+      const motion: StoredLive2DMotion = { key: `${group}#${index}`, group, index }
+      const raw = definition as Record<string, unknown> | undefined
+      if (raw && typeof raw === 'object') {
+        if (typeof raw.File === 'string')
+          motion.file = raw.File
+        if (typeof raw.Loop === 'boolean')
+          motion.loop = raw.Loop
+        if (typeof raw.Priority === 'number' && Number.isFinite(raw.Priority))
+          motion.priority = raw.Priority
+        if (typeof raw.Sound === 'string')
+          motion.sound = raw.Sound
+        if (typeof raw.FadeInTime === 'number' && Number.isFinite(raw.FadeInTime))
+          motion.fadeInTime = raw.FadeInTime
+        if (typeof raw.FadeOutTime === 'number' && Number.isFinite(raw.FadeOutTime))
+          motion.fadeOutTime = raw.FadeOutTime
+      }
+      motions.push(motion)
+    })
+  }
+
+  return { expressions, motions }
+}
+
 /** Case-insensitive lookup of one archive entry, because exports disagree on capitalisation. */
 function findEntry(reader: JSZip, path: string): JSZip.JSZipObject | null {
   const direct = reader.file(path)
@@ -46,7 +185,9 @@ function findEntry(reader: JSZip, path: string): JSZip.JSZipObject | null {
     return direct
   const lower = path.toLowerCase()
   const match = Object.keys(reader.files).find(key => key.toLowerCase() === lower && !reader.files[key].dir)
-  return match ? reader.file(match) : null
+  return match
+    ? reader.file(match)
+    : null
 }
 
 /**
@@ -62,7 +203,9 @@ export async function inspectLive2DArchive(file: File): Promise<ContractResult<L
     reader = await JSZip.loadAsync(await file.arrayBuffer())
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Not a readable zip archive: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Not a readable zip archive: ${error instanceof Error
+      ? error.message
+      : String(error)}`)
   }
 
   const paths = Object.keys(reader.files).filter(path => !isMacOSJunk(path) && !reader.files[path].dir)
@@ -79,33 +222,16 @@ export async function inspectLive2DArchive(file: File): Promise<ContractResult<L
     settings = JSON.parse(await entry.async('text'))
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `The settings file is not valid JSON: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `The settings file is not valid JSON: ${error instanceof Error
+      ? error.message
+      : String(error)}`)
   }
 
   const references = settings.FileReferences ?? settings.fileReferences ?? {}
   if (!references.Moc && !references.moc)
     return fail(ContractFailureCode.UNSUPPORTED_INPUT, 'The settings file declares no `.moc3` file; this archive is not a Cubism 4 model')
 
-  const expressions: Array<{ key: string, label: string }> = []
-  for (const expression of references.Expressions ?? references.expressions ?? []) {
-    const rawName = typeof expression?.Name === 'string' ? expression.Name : undefined
-    const rawFile = typeof expression?.File === 'string' ? expression.File : undefined
-    const key = rawName ?? (rawFile ? basename(rawFile).replace(/\.exp3?\.json$/i, '') : undefined)
-    if (!key)
-      continue
-    if (!expressions.some(item => item.key === key))
-      expressions.push({ key, label: rawName ?? key })
-  }
-
-  const motions: StoredLive2DMotion[] = []
-  const groups = references.Motions ?? references.motions ?? {}
-  for (const [group, definitions] of Object.entries(groups)) {
-    if (!Array.isArray(definitions))
-      continue
-    definitions.forEach((_definition, index) => {
-      motions.push({ key: `${group}#${index}`, group, index })
-    })
-  }
+  const { expressions, motions } = await collectArchiveFacts(reader, settingsFile, settings)
 
   const hitAreas: string[] = []
   for (const area of settings.HitAreas ?? []) {
@@ -137,7 +263,9 @@ export interface Live2DProbeOptions {
  * driver never invents one, and each selected entry settles independently (C21).
  */
 export async function probeLive2DArchive(options: Live2DProbeOptions): Promise<ContractResult<ModelProbeResult>> {
-  const archive = options.input.files.length === 1 ? options.input.files[0] : undefined
+  const archive = options.input.files.length === 1
+    ? options.input.files[0]
+    : undefined
   if (!archive || !archive.name.toLowerCase().endsWith('.zip')) {
     return ok({
       confidence: 0,
@@ -167,11 +295,13 @@ export async function probeLive2DArchive(options: Live2DProbeOptions): Promise<C
   return ok({
     confidence: 1,
     name: inspection.name,
-    parts: [{
-      partIndex: 0,
-      name: inspection.name,
-      meta: { format: 'live2d-zip', sizeBytes: archive.size },
-    }],
+    parts: [
+      {
+        partIndex: 0,
+        name: inspection.name,
+        meta: { format: 'live2d-zip', sizeBytes: archive.size },
+      },
+    ],
     confirmImport: commit,
   })
 }
@@ -198,7 +328,9 @@ async function commitLive2DImport(options: CommitOptions): Promise<ContractResul
         importedAt: Date.now(),
         byteSize: archive.size,
         settingsFile: inspection.settingsFile,
-        profiles: [{ profileId: selection.profileId, name: 'Default' }],
+        profiles: [
+          { profileId: selection.profileId, name: 'Default' },
+        ],
         expressions: inspection.expressions,
         motions: inspection.motions,
         hitAreas: inspection.hitAreas,
@@ -227,7 +359,9 @@ async function commitLive2DImport(options: CommitOptions): Promise<ContractResul
     catch (error) {
       entries.push({
         selection,
-        result: fail(ContractFailureCode.INTERNAL, `Could not store the Live2D model: ${error instanceof Error ? error.message : String(error)}`),
+        result: fail(ContractFailureCode.INTERNAL, `Could not store the Live2D model: ${error instanceof Error
+          ? error.message
+          : String(error)}`),
       })
     }
   }
@@ -259,7 +393,14 @@ export async function importLive2DArchive(options: {
     inspection: inspected.value,
     storage: options.storage,
     driverId: options.driverId,
-    selections: [{ partIndex: 0, modelId: options.modelId, profileId: options.profileId, name: inspected.value.name }],
+    selections: [
+      {
+        partIndex: 0,
+        modelId: options.modelId,
+        profileId: options.profileId,
+        name: inspected.value.name,
+      },
+    ],
     notify: options.notify,
   })
   if (!commit.ok)
@@ -270,4 +411,74 @@ export async function importLive2DArchive(options: {
     return entry?.result ?? fail(ContractFailureCode.INTERNAL, 'The import committed no entry')
 
   return ok({ name: inspected.value.name })
+}
+
+/**
+ * Backfill the manipulation facts an existing record is missing (the Studio's lazy enrichment).
+ *
+ * Records written before the probe began parsing expression parameters carry no `file`/`params`, and the raw
+ * archive they came with is still in this driver's storage — so the Studio re-reads it and merges **only what is
+ * absent**, leaving labels, aliases, notes and profiles untouched. An archive that cannot be read answers
+ * `undefined` and writes nothing: no facts is better than wrong facts, and a silent failure here would leave the
+ * user staring at an empty "how it works" with no way to retry.
+ */
+export async function enrichLive2DRecordFacts(
+  storage: HostStorageInterface,
+  record: StoredLive2DModel,
+): Promise<StoredLive2DModel | undefined> {
+  const bytes = await readModelBytes(storage, record.modelId)
+  if (!bytes)
+    return undefined
+
+  let reader: JSZip
+  try {
+    reader = await JSZip.loadAsync(bytes)
+  }
+  catch {
+    return undefined
+  }
+
+  if (!record.settingsFile)
+    return undefined
+  const entry = findEntry(reader, record.settingsFile)
+  if (!entry)
+    return undefined
+
+  let settings: Record<string, any>
+  try {
+    settings = JSON.parse(await entry.async('text'))
+  }
+  catch {
+    return undefined
+  }
+
+  const facts = await collectArchiveFacts(reader, record.settingsFile, settings)
+  const expressions = record.expressions.map((expression) => {
+    const found = facts.expressions.find(item => item.key === expression.key)
+    if (!found)
+      return expression
+    return {
+      ...expression,
+      file: expression.file ?? found.file,
+      params: expression.params ?? found.params,
+    }
+  })
+  const motions = record.motions.map((motion) => {
+    const found = facts.motions.find(item => item.key === motion.key)
+    if (!found)
+      return motion
+    return {
+      ...motion,
+      file: motion.file ?? found.file,
+      loop: motion.loop ?? found.loop,
+      priority: motion.priority ?? found.priority,
+      sound: motion.sound ?? found.sound,
+      fadeInTime: motion.fadeInTime ?? found.fadeInTime,
+      fadeOutTime: motion.fadeOutTime ?? found.fadeOutTime,
+    }
+  })
+
+  const enriched: StoredLive2DModel = { ...record, expressions, motions }
+  await writeModelRecord(storage, enriched)
+  return enriched
 }

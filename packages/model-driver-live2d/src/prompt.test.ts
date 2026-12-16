@@ -36,7 +36,9 @@ function memoryStorage(): HostStorageInterface {
     },
     getBytes: (key: string) => {
       const value = values.get(key)
-      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+      return Promise.resolve(value instanceof Uint8Array
+        ? value
+        : undefined)
     },
     setBytes: async (key: string, bytes: Uint8Array) => {
       values.set(key, bytes)
@@ -45,7 +47,9 @@ function memoryStorage(): HostStorageInterface {
       values.delete(key)
       return Promise.resolve()
     },
-    keys: () => Promise.resolve([...values.keys()]),
+    keys: () => Promise.resolve([
+      ...values.keys(),
+    ]),
     watch: () => () => {},
   }
 }
@@ -71,9 +75,17 @@ const MODEL: StoredLive2DModel = {
   importedAt: 1,
   byteSize: 3,
   settingsFile: 'Hiyori.model3.json',
-  profiles: [{ profileId: 'profile_1', name: 'Default' }, { profileId: 'profile_2', name: 'Nighty' }],
-  expressions: [{ key: 'happy', label: 'Happy' }, { key: 'sad', label: 'Sad' }],
-  motions: [{ key: 'Idle#0', group: 'Idle', index: 0 }],
+  profiles: [
+    { profileId: 'profile_1', name: 'Default' },
+    { profileId: 'profile_2', name: 'Nighty' },
+  ],
+  expressions: [
+    { key: 'happy', label: 'Happy' },
+    { key: 'sad', label: 'Sad' },
+  ],
+  motions: [
+    { key: 'Idle#0', group: 'Idle', index: 0 },
+  ],
   hitAreas: ['Head'],
 }
 
@@ -95,13 +107,60 @@ describe('live2d prompt', () => {
   })
 
   it('says so, rather than staying silent, when a model has no expressions or motions', () => {
-    const prompt = buildLive2DPrompt({ ...MODEL, expressions: [], motions: [], hitAreas: [] })
+    const prompt = buildLive2DPrompt({
+      ...MODEL,
+      expressions: [],
+      motions: [],
+      hitAreas: [],
+    })
 
     expect(promptTokens(MODEL).length).toBe(3)
     expect(prompt.tokens).toEqual([])
     expect(prompt.text).toContain('ships no expressions')
     expect(prompt.text).toContain('ships no motions')
     expect(prompt.text).not.toContain('Touchable regions')
+  })
+
+  it('publishes the annotated names, and reads either spelling back as the same token', () => {
+    const annotated: StoredLive2DModel = {
+      ...MODEL,
+      expressions: [
+        {
+          key: 'happy',
+          label: 'Joy',
+          callName: 'beaming',
+          promptNote: 'eyes crinkle, head tilts up',
+        },
+        { key: 'sad', label: 'Sad', description: 'quiet, looks down' },
+      ],
+      motions: [
+        {
+          key: 'Idle#0',
+          group: 'Idle',
+          index: 0,
+          callName: 'breath',
+        },
+      ],
+    }
+    const prompt = buildLive2DPrompt(annotated)
+
+    // The token list is what AIRI extracts cues from, so it carries the published names, not the file's keys.
+    expect(prompt.tokens).toEqual([
+      expressionToken('beaming'),
+      expressionToken('sad'),
+      motionToken('breath'),
+    ])
+    expect(prompt.text).toContain('Joy — `<|ACT:emotion="beaming"|>`: eyes crinkle, head tilts up')
+    // A prompt note the user never wrote falls back to the human note; the other spelling has no note at all.
+    expect(prompt.text).toContain('Sad — `<|ACT:emotion="sad"|>`: quiet, looks down')
+
+    // Authored text may quote either spelling; both reduce to the canonical published token.
+    const authored = `Glee ${expressionToken('beaming')}; gloom ${expressionToken('sad')}; rest ${motionToken('Idle#0')}`
+    expect(authoredTokens(authored, annotated)).toEqual([
+      expressionToken('beaming'),
+      expressionToken('sad'),
+      motionToken('breath'),
+    ])
   })
 
   it('derives the published token list from authored text and drops what the model cannot perform', () => {
@@ -133,7 +192,9 @@ describe('live2d prompt', () => {
       '<|ACT:emotion="dance"|>',
     ].join(' '), MODEL)
 
-    expect(inspection.tokens).toEqual([expressionToken('happy')])
+    expect(inspection.tokens).toEqual([
+      expressionToken('happy'),
+    ])
     // De-duplicated and in first-use order: the panel lists what would be silently ignored, once each.
     expect(inspection.unknown).toEqual([
       { kind: 'motion', key: 'Wave#2' },
@@ -162,7 +223,13 @@ describe('live2d prompt', () => {
     // The catalogue changed, so the generated text did too: one new version, not a silent overwrite.
     const regenerated = await publishLive2DPrompt({
       services,
-      record: { ...MODEL, expressions: [...MODEL.expressions, { key: 'cool', label: 'Cool' }] },
+      record: {
+        ...MODEL,
+        expressions: [
+          ...MODEL.expressions,
+          { key: 'cool', label: 'Cool' },
+        ],
+      },
       profileId: 'profile_1',
       regenerate: true,
     })
@@ -175,7 +242,12 @@ describe('live2d prompt', () => {
     const { services } = fakeServices(storage)
 
     const first = await publishLive2DPrompt({ services, record: MODEL, profileId: 'profile_1' })
-    const again = await publishLive2DPrompt({ services, record: MODEL, profileId: 'profile_1', regenerate: true })
+    const again = await publishLive2DPrompt({
+      services,
+      record: MODEL,
+      profileId: 'profile_1',
+      regenerate: true,
+    })
 
     expect(again.version).toBe(first.version)
     expect(again.publishedAt).toBe(first.publishedAt)
@@ -204,7 +276,9 @@ describe('live2d prompt', () => {
     })
 
     expect(authored.version).toBe(2)
-    expect(authored.tokens).toEqual([expressionToken('sad')])
+    expect(authored.tokens).toEqual([
+      expressionToken('sad'),
+    ])
     expect((await readStoredPrompt(storage, 'model_1', 'profile_1'))?.version).toBe(1)
     expect(published.at(-1)?.profileId).toBe('profile_2')
   })
@@ -230,7 +304,12 @@ describe('live2d prompt', () => {
     // Recording is not publishing: the host already stored this pair.
     expect(published).toHaveLength(1)
 
-    const next = await publishLive2DPrompt({ services, record: MODEL, profileId: 'profile_1', regenerate: true })
+    const next = await publishLive2DPrompt({
+      services,
+      record: MODEL,
+      profileId: 'profile_1',
+      regenerate: true,
+    })
     expect(next.version).toBe(8)
   })
 

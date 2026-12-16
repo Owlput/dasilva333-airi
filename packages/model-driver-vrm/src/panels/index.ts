@@ -3,8 +3,8 @@
  *
  * The declarations are a function rather than a constant because the adapter accepts either, and a function
  * keeps each panel's component out of the window's first paint: `component()` is the lazy import the host
- * calls only when that tab is active. Five panels are this driver's settings UI — appearance, motion, render,
- * prompt, capabilities. No inspection panel yet: the V-HACK equivalent joins the format when its authoring
+ * calls only when that tab is active. Six panels are this driver's settings UI — appearance, motion, render,
+ * prompt, capabilities, studio. No inspection panel yet: the V-HACK equivalent joins the format when its authoring
  * layer is ported, and the host hides the tab list's absences gracefully.
  *
  * The labels are **i18n keys**, not the English words (P3-D23): the declaration is built outside any component
@@ -40,6 +40,11 @@ export function declarations(): ModelDriverPanelDeclaration[] {
       id: 'vrm-capabilities',
       label: 'model-drivers.vrm.panel.capabilities',
       component: () => import('./VRMCapabilitiesPanel.vue'),
+    },
+    {
+      id: 'vrm-studio',
+      label: 'model-drivers.vrm.panel.studio',
+      component: () => import('./VRMStudioPanel.vue'),
     },
   ]
 }

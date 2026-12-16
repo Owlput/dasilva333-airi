@@ -40,13 +40,17 @@ function fakeStorage() {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       return () => {}
@@ -63,7 +67,9 @@ function fakeServices(): { services: HostServices, published: ModelPromptPublica
     published,
     services: {
       storage: fakeStorage(),
-      prompt: { publish: (pair: ModelPromptPublication) => published.push(pair) },
+      prompt: {
+        publish: (pair: ModelPromptPublication) => published.push(pair),
+      },
     } as unknown as HostServices,
   }
 }
@@ -75,8 +81,13 @@ const RECORD: StoredMMD = {
   byteSize: 4096,
   format: 'zip',
   textureCount: 3,
-  profiles: [{ profileId: 'profile_1', name: 'Default' }],
-  morphs: [{ name: '笑い', slot: 'smile' }, { name: 'カスタム' }],
+  profiles: [
+    { profileId: 'profile_1', name: 'Default' },
+  ],
+  morphs: [
+    { name: '笑い', slot: 'smile' },
+    { name: 'カスタム' },
+  ],
   resolvedSlots: ['smile', 'vowelA'],
   gazeBones: ['左目', '右目'],
   motions: [],
@@ -96,15 +107,34 @@ describe('token vocabulary', () => {
 
   it('unions the fresh custom scan with the record cache without duplicating names', () => {
     const motions = promptMotions(
-      { ...RECORD, motions: [{ key: 'motion.a', label: 'a', durationMs: 1 }] },
-      [{ motionId: 'b', name: 'b', byteSize: 1, createdAt: 1 }],
+      {
+        ...RECORD,
+        motions: [
+          { key: 'motion.a', label: 'a', durationMs: 1 },
+        ],
+      },
+      [
+        {
+          motionId: 'b',
+          name: 'b',
+          byteSize: 1,
+          createdAt: 1,
+        },
+      ],
     )
     expect(motions.map(entry => entry.key)).toEqual(['b', 'a'])
   })
 })
 
 describe('buildMMDPrompt', () => {
-  const built = buildMMDPrompt(RECORD, [{ motionId: 'wave', name: 'wave', byteSize: 1, createdAt: 1 }])
+  const built = buildMMDPrompt(RECORD, [
+    {
+      motionId: 'wave',
+      name: 'wave',
+      byteSize: 1,
+      createdAt: 1,
+    },
+  ])
 
   it('names the model and both vocabularies', () => {
     expect(built.text).toContain('MMD avatar: Miku')
@@ -124,10 +154,61 @@ describe('buildMMDPrompt', () => {
   })
 
   it('lists expressions before motions in the token array', () => {
-    expect(promptTokens(RECORD, [{ motionId: 'wave', name: 'wave', byteSize: 1, createdAt: 1 }])).toEqual([
+    expect(promptTokens(RECORD, [
+      {
+        motionId: 'wave',
+        name: 'wave',
+        byteSize: 1,
+        createdAt: 1,
+      },
+    ])).toEqual([
       expressionToken('smile'),
       expressionToken('vowelA'),
       motionToken('wave'),
+    ])
+  })
+
+  it('publishes the Studio names, and reads either spelling back as the same token', () => {
+    const annotated: StoredMMD = {
+      ...RECORD,
+      slotNotes: {
+        smile: { label: 'A grin', callName: 'grin', promptNote: 'eyes narrow happily' },
+      },
+      motionNotes: {
+        wave: { description: 'small greeting, twice' },
+      },
+    }
+    const custom = [
+      {
+        motionId: 'wave',
+        name: 'wave',
+        byteSize: 1,
+        createdAt: 1,
+      },
+    ]
+    const prompt = buildMMDPrompt(annotated, custom)
+
+    expect(prompt.tokens).toEqual([
+      expressionToken('grin'),
+      expressionToken('vowelA'),
+      motionToken('wave'),
+    ])
+    expect(prompt.text).toContain('A grin — `<|ACT:emotion="grin"|>`: eyes narrow happily')
+    // The motion has only a human note: the prompt teaches with it verbatim, and the raw name is still published.
+    expect(prompt.text).toContain('wave (custom) — `<|ACT:motion="wave"|>`: small greeting, twice')
+
+    // The slot answers by key and alias alike; a raw morph spelling keeps its own token.
+    const inspection = inspectAuthoredPrompt(
+      `${expressionToken('smile')} ${expressionToken('笑い')} ${motionToken('ghost')}`,
+      annotated,
+      custom,
+    )
+    expect(inspection.tokens).toEqual([
+      expressionToken('grin'),
+      expressionToken('笑い'),
+    ])
+    expect(inspection.unknown).toEqual([
+      { kind: 'motion', key: 'ghost' },
     ])
   })
 })
@@ -135,8 +216,18 @@ describe('buildMMDPrompt', () => {
 describe('inspectAuthoredPrompt', () => {
   it('collects performable tokens in first-use order, de-duplicated', () => {
     const text = 'waves <|ACT:motion="wave"|> then smiles <|ACT:emotion="smile"|> and smiles again <|ACT:emotion="smile" intensity=0.5|>'
-    const inspected = inspectAuthoredPrompt(text, RECORD, [{ motionId: 'wave', name: 'wave', byteSize: 1, createdAt: 1 }])
-    expect(inspected.tokens).toEqual([motionToken('wave'), expressionToken('smile')])
+    const inspected = inspectAuthoredPrompt(text, RECORD, [
+      {
+        motionId: 'wave',
+        name: 'wave',
+        byteSize: 1,
+        createdAt: 1,
+      },
+    ])
+    expect(inspected.tokens).toEqual([
+      motionToken('wave'),
+      expressionToken('smile'),
+    ])
     expect(inspected.unknown).toEqual([])
   })
 
@@ -174,7 +265,12 @@ describe('publishMMDPrompt', () => {
   it('republishes the stored pair verbatim without regenerate (activation is not re-authoring)', async () => {
     const { services, published } = fakeServices()
     const first = await publishMMDPrompt({ services, record: RECORD, profileId: 'profile_1' })
-    await saveAuthoredPrompt({ services, record: RECORD, profileId: 'profile_1', text: 'authored <|ACT:emotion="smile"|>' })
+    await saveAuthoredPrompt({
+      services,
+      record: RECORD,
+      profileId: 'profile_1',
+      text: 'authored <|ACT:emotion="smile"|>',
+    })
     const again = await publishMMDPrompt({ services, record: RECORD, profileId: 'profile_1' })
     expect(again.text).toContain('authored')
     expect(again.version).toBe(first.version + 1)
@@ -184,13 +280,25 @@ describe('publishMMDPrompt', () => {
   it('bumps only on real change under regenerate', async () => {
     const { services } = fakeServices()
     const first = await publishMMDPrompt({ services, record: RECORD, profileId: 'profile_1' })
-    const unchanged = await publishMMDPrompt({ services, record: RECORD, profileId: 'profile_1', regenerate: true })
+    const unchanged = await publishMMDPrompt({
+      services,
+      record: RECORD,
+      profileId: 'profile_1',
+      regenerate: true,
+    })
     expect(unchanged.version).toBe(first.version)
     const withMotion = await publishMMDPrompt({
       services,
       record: RECORD,
       profileId: 'profile_1',
-      custom: [{ motionId: 'wave', name: 'wave', byteSize: 1, createdAt: 1 }],
+      custom: [
+        {
+          motionId: 'wave',
+          name: 'wave',
+          byteSize: 1,
+          createdAt: 1,
+        },
+      ],
       regenerate: true,
     })
     expect(withMotion.version).toBe(first.version + 1)
@@ -199,7 +307,13 @@ describe('publishMMDPrompt', () => {
 
   it('publishes every profile of every record given', async () => {
     const { services, published } = fakeServices()
-    const second = { ...RECORD, modelId: 'model_2', profiles: [{ profileId: 'p2', name: 'Alt' }] }
+    const second = {
+      ...RECORD,
+      modelId: 'model_2',
+      profiles: [
+        { profileId: 'p2', name: 'Alt' },
+      ],
+    }
     await publishAllMMDPrompts(services, [RECORD, second])
     expect(published.map(pair => `${pair.modelId}/${pair.profileId}`)).toEqual(['model_1/profile_1', 'model_2/p2'])
   })
@@ -216,9 +330,13 @@ describe('saveAuthoredPrompt', () => {
       text: 'smile <|ACT:emotion="smile"|> and no such face <|ACT:emotion="ghost"|>',
     })
     expect(saved.text).toContain('ghost')
-    expect(saved.tokens).toEqual([expressionToken('smile')])
+    expect(saved.tokens).toEqual([
+      expressionToken('smile'),
+    ])
     expect(saved.version).toBe(2)
-    expect(published.at(-1)?.tokens).toEqual([expressionToken('smile')])
+    expect(published.at(-1)?.tokens).toEqual([
+      expressionToken('smile'),
+    ])
     const stored = await readStoredPrompt(services.storage, 'model_1', 'profile_1')
     expect(stored?.version).toBe(2)
   })
@@ -237,10 +355,20 @@ describe('recordPromptResolution', () => {
       publishedAt: 123,
     })
     const stored = await readStoredPrompt(services.storage, 'model_1', 'profile_1')
-    expect(stored).toEqual({ text: 'host-rewritten', tokens: [], version: 9, publishedAt: 123 })
+    expect(stored).toEqual({
+      text: 'host-rewritten',
+      tokens: [],
+      version: 9,
+      publishedAt: 123,
+    })
     expect(published).toHaveLength(0)
     // The next publication is strictly newer than the host copy it now trails.
-    const next = await publishMMDPrompt({ services, record: RECORD, profileId: 'profile_1', regenerate: true })
+    const next = await publishMMDPrompt({
+      services,
+      record: RECORD,
+      profileId: 'profile_1',
+      regenerate: true,
+    })
     expect(next.version).toBe(10)
   })
 })

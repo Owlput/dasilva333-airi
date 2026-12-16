@@ -16,6 +16,7 @@ import type {
 } from '@proj-airi/stage-renderer-sdk'
 
 import type { SpineProfileBody } from '../profile'
+import type { StoredSpine } from '../storage'
 import type { SpineCatalogue, SpineLoadOutcome, SpineProfileOutcome, SpineRenderer, SpineRendererState } from './interface'
 
 import {
@@ -23,6 +24,7 @@ import {
   ResetScope as Scope,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { resolveEmotionKey, resolveMotionName } from '../annotations'
 import { normalizeProfileBody } from '../profile'
 import { readViewSettings, watchViewSettings } from '../settings'
 import { SpineView } from '../spine/view'
@@ -61,6 +63,11 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
   let adoptedProfileId: ModelProfileId | undefined
   /** The archive of the model currently on screen, so a variant switch reloads without a storage round-trip. */
   let loadedBytes: Uint8Array | undefined
+  /**
+   * The catalogue (and Studio annotations) of the model on screen, held so a cue name resolves *before* the view
+   * (see `../annotations`). Read at load and variant switch only — vocabulary, not per-frame state.
+   */
+  let loadedRecord: StoredSpine | undefined
   let unwatchProfile: Unsubscribe | undefined
   let unwatchView: Unsubscribe | undefined
   let resizeObserver: ResizeObserver | undefined
@@ -76,8 +83,12 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
   function snapshot(): SpineRendererState {
     return {
       readiness,
-      ...(currentModelId ? { modelId: currentModelId } : {}),
-      ...(adoptedProfileId ? { profileId: adoptedProfileId } : {}),
+      ...(currentModelId
+        ? { modelId: currentModelId }
+        : {}),
+      ...(adoptedProfileId
+        ? { profileId: adoptedProfileId }
+        : {}),
     }
   }
 
@@ -170,7 +181,9 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
   async function applyProfileBody(body: SpineProfileBody): Promise<void> {
     if (body.variant !== undefined && body.variant !== view.currentVariant()) {
       if (loadedBytes) {
-        const record = currentModelId ? await readModelRecord(services.storage, currentModelId) : undefined
+        const record = currentModelId
+          ? await readModelRecord(services.storage, currentModelId)
+          : undefined
         if (record) {
           try {
             await view.load(loadedBytes, record, body.variant)
@@ -195,13 +208,19 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
     const record = await readModelRecord(services.storage, model.modelId)
     if (!record) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'asset-missing', message: `No Spine model \`${model.modelId}\` in this driver's storage` } }
+      return {
+        ok: false,
+        refusal: { code: 'asset-missing', message: `No Spine model \`${model.modelId}\` in this driver's storage` },
+      }
     }
 
     const bytes = await readModelBytes(services.storage, model.modelId)
     if (!bytes) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'asset-missing', message: `Spine model \`${model.modelId}\` has no stored bytes` } }
+      return {
+        ok: false,
+        refusal: { code: 'asset-missing', message: `Spine model \`${model.modelId}\` has no stored bytes` },
+      }
     }
 
     // A named profile that does not exist is the host's §5.6 verdict, not a shrug: refuse before drawing.
@@ -210,7 +229,10 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
       const profile = await readProfile(services.storage, model.modelId, model.profileId)
       if (!profile) {
         moveTo(Readiness.MODEL_ERROR)
-        return { ok: false, refusal: { code: 'profile-missing', message: `Profile \`${model.profileId}\` does not exist on Spine model \`${model.modelId}\`` } }
+        return {
+          ok: false,
+          refusal: { code: 'profile-missing', message: `Profile \`${model.profileId}\` does not exist on Spine model \`${model.modelId}\`` },
+        }
       }
       profileBody = await readProfileBody(store, model.modelId, model.profileId)
     }
@@ -220,11 +242,20 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
     }
     catch (error) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'internal', message: error instanceof Error ? error.message : 'The Spine archive could not be parsed' } }
+      return {
+        ok: false,
+        refusal: {
+          code: 'internal',
+          message: error instanceof Error
+            ? error.message
+            : 'The Spine archive could not be parsed',
+        },
+      }
     }
 
     currentModelId = model.modelId
     loadedBytes = bytes
+    loadedRecord = record
     adoptedProfileId = model.profileId
     view.applyProfile(profileBody ?? normalizeProfileBody({}))
 
@@ -283,7 +314,9 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
       }
       case Scope.ALL: {
         view.stopMotion()
-        await applyProfileBody(currentModelId && adoptedProfileId ? await adoptedBody() : normalizeProfileBody({}))
+        await applyProfileBody(currentModelId && adoptedProfileId
+          ? await adoptedBody()
+          : normalizeProfileBody({}))
         return true
       }
       case Scope.GAZE:
@@ -338,14 +371,28 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
     resizeObserver?.disconnect()
     view.dispose()
     loadedBytes = undefined
+    loadedRecord = undefined
     moveTo(Readiness.UNMOUNTED)
   }
 
   return {
     state: snapshot,
     load,
-    applyExpression: (key, opts) => Promise.resolve(view.emote(key, { intensity: opts?.intensity, holdMs: opts?.holdMs })),
-    playMotion: (key, repeat) => view.playMotion(key, repeat !== undefined && repeat !== 1).finished,
+    // Names are the driver's vocabulary first, the skeleton's own second: a Studio alias resolves back to the
+    // emotion key or animation name, a known name passes through, and an unknown one fails exactly as the view
+    // already failed it (`../annotations`).
+    applyExpression: (key, opts) => {
+      const name = loadedRecord
+        ? resolveEmotionKey(loadedRecord, key)
+        : key
+      return Promise.resolve(view.emote(name, { intensity: opts?.intensity, holdMs: opts?.holdMs }))
+    },
+    playMotion: (key, repeat) => {
+      const name = loadedRecord
+        ? resolveMotionName(loadedRecord, key)
+        : key
+      return view.playMotion(name, repeat !== undefined && repeat !== 1).finished
+    },
     applyProfile,
     reset,
     capture,
@@ -373,6 +420,7 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
       catch {
         return false
       }
+      loadedRecord = record
       view.applyProfile(await adoptedBody())
       if (await writeModelCatalogue(services.storage, currentModelId, runtimeCatalogue()))
         options.onModelListChanged?.()
@@ -383,8 +431,16 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
       skins: view.skinNames(),
       variants: view.variantNames(),
       resolvedEmotions: view.resolvedEmotions(),
-      ...(view.spineVersion() !== undefined ? { spineVersion: view.spineVersion() } : {}),
-      ...(view.model0Facts() !== undefined ? { model0: view.model0Facts() } : {}),
+      ...(view.spineVersion() !== undefined
+        ? {
+            spineVersion: view.spineVersion(),
+          }
+        : {}),
+      ...(view.model0Facts() !== undefined
+        ? {
+            model0: view.model0Facts(),
+          }
+        : {}),
     }),
     dispose,
     onChange: (handler) => {

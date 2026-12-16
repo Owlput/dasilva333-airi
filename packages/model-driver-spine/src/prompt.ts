@@ -18,6 +18,7 @@ import type {
 
 import type { StoredSpine } from './storage'
 
+import { animationDisplayLabel, animationNote, emotionDisplayLabel, emotionNote, modelNote, publishedAnimationName, publishedEmotionName } from './annotations'
 import { SPINE_DRIVER_ID } from './manifest'
 import { EMOTION_KEYS } from './spine/animations'
 import { modelProfileKey, readModelRecord } from './storage'
@@ -73,7 +74,7 @@ export function motionToken(key: string): string {
   return `<|ACT:motion="${key}"|>`
 }
 
-/** Human labels for the nine emotions in a generated prompt; the key is what the token carries. */
+/** Human labels for the nine emotions in a generated prompt; a Studio label overrides one, this is the fallback. */
 export const EMOTION_LABELS: Record<string, string> = {
   happy: 'happy (beats, smiles)',
   sad: 'sad (droops)',
@@ -90,15 +91,22 @@ export function emotionLabel(key: string): string {
   return EMOTION_LABELS[key] ?? key
 }
 
-/** Every animation this model can play, from the last load's cached catalogue. */
-export function promptAnimations(record: StoredSpine): Array<{ key: string, label: string }> {
-  return record.animations.map(animation => ({ key: animation.name, label: animation.name }))
+/**
+ * Every animation this model can play, from the last load's cached catalogue, published under its annotated
+ * name (`./annotations`): `key` is what the token quotes, `label` what the line shows, `note` what it teaches.
+ */
+export function promptAnimations(record: StoredSpine): Array<{ key: string, label: string, note?: string }> {
+  return record.animations.map(animation => ({
+    key: publishedAnimationName(record, animation.name),
+    label: animationDisplayLabel(record, animation.name),
+    note: modelNote(animationNote(record, animation.name)),
+  }))
 }
 
 /** Every token this model accepts, expressions first, then animations. */
 export function promptTokens(record: StoredSpine): string[] {
   return [
-    ...record.resolvedEmotions.map(emotion => expressionToken(emotion)),
+    ...record.resolvedEmotions.map(emotion => expressionToken(publishedEmotionName(record, emotion))),
     ...promptAnimations(record).map(animation => motionToken(animation.key)),
   ]
 }
@@ -124,7 +132,7 @@ export function buildSpinePrompt(record: StoredSpine): { text: string, tokens: s
   if (record.resolvedEmotions.length > 0) {
     lines.push('Cue one of these to play the matching emotion animation over the idle:', '')
     for (const emotion of record.resolvedEmotions)
-      lines.push(`- ${emotionLabel(emotion)} — \`${expressionToken(emotion)}\``)
+      lines.push(`- ${emotionDisplayLabel(record, emotion, emotionLabel(emotion))} — \`${expressionToken(publishedEmotionName(record, emotion))}\`${noteTail(modelNote(emotionNote(record, emotion)))}`)
   }
   else {
     lines.push('This model has not been loaded yet, so its animations have not been read; emotions will be applied once it loads.')
@@ -134,7 +142,7 @@ export function buildSpinePrompt(record: StoredSpine): { text: string, tokens: s
   if (animations.length > 0) {
     lines.push('Cue one of these to move the body (they loop until the idle returns):', '')
     for (const animation of animations)
-      lines.push(`- ${animation.label} — \`${motionToken(animation.key)}\``)
+      lines.push(`- ${animation.label} — \`${motionToken(animation.key)}\`${noteTail(animation.note)}`)
   }
   else {
     lines.push('This model has no discovered animations yet; it holds its idle pose until it has been mounted once.')
@@ -153,7 +161,10 @@ export function buildSpinePrompt(record: StoredSpine): { text: string, tokens: s
       : 'This model is a single look; the appearance panel controls its placement and idle only.',
   )
 
-  return { text: lines.join('\n'), tokens: promptTokens(record) }
+  return {
+    text: lines.join('\n'),
+    tokens: promptTokens(record),
+  }
 }
 
 const ACT_TOKEN = /<\|ACT:([^|]*)\|>/g
@@ -175,8 +186,31 @@ export interface AuthoredPromptInspection {
  * unknown key. Animation names count as known motions, and as expressions too when they are emotion hits.
  */
 export function inspectAuthoredPrompt(text: string, record: StoredSpine): AuthoredPromptInspection {
-  const animations = new Set(record.animations.map(animation => animation.name))
-  const emotions = new Set<string>(EMOTION_KEYS)
+  // Every accepted spelling maps to the canonical published token: skeleton names and emotion keys answer first,
+  // Studio aliases reduce to the name they annotate, and nothing is guessed (P3-D41 keeps the list canonical).
+  const emotionNames = new Map<string, string>()
+  for (const emotion of EMOTION_KEYS)
+    emotionNames.set(emotion, expressionToken(publishedEmotionName(record, emotion)))
+  for (const note of Object.values(record.emotionNotes ?? {})) {
+    if (note?.callName !== undefined)
+      emotionNames.set(note.callName, expressionToken(note.callName))
+  }
+  const animationNames = new Map<string, string>()
+  for (const animation of record.animations) {
+    const token = motionToken(publishedAnimationName(record, animation.name))
+    animationNames.set(animation.name, token)
+  }
+  for (const note of Object.values(record.animationNotes ?? {})) {
+    if (note?.callName !== undefined)
+      animationNames.set(note.callName, motionToken(note.callName))
+  }
+  // A motion token naming an emotion is legal today; the published spelling is the emotion's alias when it has one.
+  for (const emotion of EMOTION_KEYS)
+    animationNames.set(emotion, motionToken(publishedEmotionName(record, emotion)))
+  for (const note of Object.values(record.emotionNotes ?? {})) {
+    if (note?.callName !== undefined)
+      animationNames.set(note.callName, motionToken(note.callName))
+  }
   const tokens: string[] = []
   const unknown: Array<{ kind: string, key: string }> = []
   const seen = new Set<string>()
@@ -188,11 +222,12 @@ export function inspectAuthoredPrompt(text: string, record: StoredSpine): Author
       // Only a cue is a name to look up; `intensity="0.8"` is a parameter of the cue beside it.
       if (kind !== 'emotion' && kind !== 'motion')
         continue
-      const known = kind === 'emotion'
-        ? emotions.has(key) || animations.has(key)
-        : animations.has(key) || EMOTION_KEYS.includes(key as never)
-      if (known) {
-        const token = kind === 'motion' ? motionToken(key) : expressionToken(key)
+      const token = kind === 'emotion'
+        ? emotionNames.get(key) ?? (record.animations.some(animation => animation.name === key)
+          ? expressionToken(key)
+          : undefined)
+        : animationNames.get(key)
+      if (token !== undefined) {
         if (!tokens.includes(token))
           tokens.push(token)
         continue
@@ -256,7 +291,11 @@ export async function publishSpinePrompt(options: {
       && stored.tokens.every((token, index) => token === generated.tokens[index])
     prompt = unchanged
       ? stored
-      : { ...generated, version: (stored?.version ?? 0) + 1, publishedAt: Date.now() }
+      : {
+          ...generated,
+          version: (stored?.version ?? 0) + 1,
+          publishedAt: Date.now(),
+        }
   }
   else {
     prompt = stored
@@ -334,4 +373,10 @@ export async function recordPromptResolution(
     version: publication.version,
     publishedAt: publication.publishedAt,
   })
+}
+/** The `: note` tail a catalogue line carries, or nothing when the user wrote no note. */
+function noteTail(note: string | undefined): string {
+  return note === undefined
+    ? ''
+    : `: ${note}`
 }

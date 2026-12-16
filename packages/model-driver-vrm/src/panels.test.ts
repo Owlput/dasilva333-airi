@@ -4,20 +4,21 @@
  * Only the declarations are asserted: resolving a component means importing a `.vue` file, which is the host's
  * job (`DriverPanelHost`) and needs an SFC build this Node suite does not have. What can be checked here is the
  * part the adapter validates — unique ids, labels an i18n lookup can try, a lazy factory per panel — plus the
- * fact that the driver declares the five panels it advertises through `capabilities.panels`.
+ * fact that the driver declares the six panels it advertises through `capabilities.panels`.
  */
 import { describe, expect, it } from 'vitest'
 
 import { declarations } from './panels'
 
 describe('vrm panels', () => {
-  it('declares appearance, motion, render, prompt and capabilities, in that order', () => {
+  it('declares appearance, motion, render, prompt, capabilities and studio, in that order', () => {
     expect(declarations().map(panel => panel.id)).toEqual([
       'vrm-appearance',
       'vrm-motion',
       'vrm-render',
       'vrm-prompt',
       'vrm-capabilities',
+      'vrm-studio',
     ])
   })
 
@@ -44,8 +45,12 @@ describe('vrm panels', () => {
 
   it('answers a fresh list each call, so a host cannot mutate the driver\'s declaration', () => {
     const first = declarations()
-    first.push({ id: 'injected', label: 'Injected', component: async () => ({ default: {} as never }) })
+    first.push({
+      id: 'injected',
+      label: 'Injected',
+      component: async () => ({ default: {} as never }),
+    })
 
-    expect(declarations()).toHaveLength(5)
+    expect(declarations()).toHaveLength(6)
   })
 })

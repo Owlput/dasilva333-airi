@@ -3,9 +3,13 @@
  *
  * The declarations are a function rather than a constant because the adapter accepts either, and a function keeps
  * each panel's component out of the window's first paint: `component()` is the lazy import the host calls only when
- * that tab is active. Seven panels are the whole of this driver's settings UI — appearance, parameters, motion, render,
- * prompt, capabilities, and the L-HACK inspector — and the host decides where they appear; the driver only says what it
+ * that tab is active. Eight panels are the whole of this driver's settings UI — appearance, parameters, motion, render,
+ * prompt, capabilities, studio, and the L-HACK inspector — and the host decides where they appear; the driver only says what it
  * has.
+ *
+ * The Studio is declared here for the same reason the inspector is: the human names, aliases and notes it edits live
+ * in this driver's records, and the prompt that follows a rename is published by this driver. The host offers the tab
+ * and the mount; the vocabulary is the driver's.
  *
  * The inspector is declared here rather than kept in a host settings page because it edits *this* driver's model: it
  * needs a PIXI texture, a Cubism drawable id and the archive this package stores, and a host page that knew those
@@ -51,6 +55,11 @@ export function declarations(): ModelDriverPanelDeclaration[] {
       id: 'live2d-capabilities',
       label: 'model-drivers.live2d.panel.capabilities',
       component: () => import('./Live2DCapabilitiesPanel.vue'),
+    },
+    {
+      id: 'live2d-studio',
+      label: 'model-drivers.live2d.panel.studio',
+      component: () => import('./Live2DStudioPanel.vue'),
     },
     {
       id: 'live2d-lhack',

@@ -7,9 +7,9 @@
  * `useI18n()`; the host resolves the key and falls back to the raw value — visibly wrong rather than
  * invisibly wrong.
  *
- * Five panels: appearance (placement + variant + skin), motion (idle and its cycle), render (the view
- * knobs), prompt, capabilities. There is no import panel: a Spine model carries its own animations, so the
- * motion panel curates names rather than files.
+ * Six panels: appearance (placement + variant + skin), motion (idle and its cycle), render (the view
+ * knobs), studio (the vocabulary, annotated), prompt, capabilities. There is no import panel: a Spine model
+ * carries its own animations, so the motion panel curates names rather than files.
  */
 import type { ModelDriverPanelDeclaration } from '@proj-airi/stage-renderer-sdk'
 
@@ -35,6 +35,11 @@ export function declarations(): ModelDriverPanelDeclaration[] {
       id: 'spine-prompt',
       label: 'model-drivers.spine.panel.prompt',
       component: () => import('./SpinePromptPanel.vue'),
+    },
+    {
+      id: 'spine-studio',
+      label: 'model-drivers.spine.panel.studio',
+      component: () => import('./SpineStudioPanel.vue'),
     },
     {
       id: 'spine-capabilities',

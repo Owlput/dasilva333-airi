@@ -21,6 +21,7 @@ import type {
 
 import type { StoredVRM, StoredVRMA } from './storage'
 
+import { animationTokenName, expressionTokenName, modelNote, vrmaDisplayName, vrmaTokenName } from './annotations'
 import { VRM_DRIVER_ID } from './manifest'
 import { modelProfileKey, readModelRecord } from './storage'
 
@@ -77,18 +78,32 @@ export function motionToken(key: string): string {
   return `<|ACT:motion="${key}"|>`
 }
 
-/** Every animation a token can name: the built-in clips first, then the model's custom VRMAs. */
-export function promptAnimations(record: StoredVRM, custom: StoredVRMA[] = []): Array<{ key: string, label: string }> {
+/**
+ * Every animation a token can name: the built-in clips first, then the model's custom VRMAs.
+ *
+ * `key` is the name the token will quote — the Studio alias when the item has one — and resolution maps it back
+ * to the clip's `clip#N` or the VRMA's registration name (`./annotations`), so a rename republishes without
+ * breaking the file's own names. `label` is display; `note` is what the prompt line teaches.
+ */
+export function promptAnimations(record: StoredVRM, custom: StoredVRMA[] = []): Array<{ key: string, label: string, note?: string }> {
   return [
-    ...record.animations.map(animation => ({ key: animation.label, label: animation.label })),
-    ...custom.map(vrma => ({ key: vrma.name, label: `${vrma.name} (custom)` })),
+    ...record.animations.map(animation => ({
+      key: animationTokenName(animation),
+      label: animation.label,
+      note: modelNote(animation),
+    })),
+    ...custom.map(vrma => ({
+      key: vrmaTokenName(vrma),
+      label: vrmaDisplayName(vrma),
+      note: modelNote(vrma),
+    })),
   ]
 }
 
 /** Every token this model accepts, expressions first, then animations. */
 export function promptTokens(record: StoredVRM, custom: StoredVRMA[] = []): string[] {
   return [
-    ...record.expressions.map(expression => expressionToken(expression.key)),
+    ...record.expressions.map(expression => expressionToken(expressionTokenName(expression))),
     ...promptAnimations(record, custom).map(animation => motionToken(animation.key)),
   ]
 }
@@ -99,6 +114,14 @@ export function promptTokens(record: StoredVRM, custom: StoredVRMA[] = []): stri
  * A description of *this* model, not of ACT in general: the generic "start every reply with an ACT token" rule
  * is the character's acting prompt that AIRI composes, and repeating it here lets two copies drift.
  */
+/** The `: note` tail a catalogue line carries, or nothing when the user wrote no note. */
+function noteTail(entry: { promptNote?: string, description?: string }): string {
+  const note = modelNote(entry)
+  return note === undefined
+    ? ''
+    : `: ${note}`
+}
+
 export function buildVRMPrompt(record: StoredVRM, custom: StoredVRMA[] = []): { text: string, tokens: string[] } {
   const animations = promptAnimations(record, custom)
   const lines: string[] = [
@@ -113,7 +136,7 @@ export function buildVRMPrompt(record: StoredVRM, custom: StoredVRMA[] = []): { 
   if (record.expressions.length > 0) {
     lines.push('Cue one of these to change the face:', '')
     for (const expression of record.expressions)
-      lines.push(`- ${expression.label} — \`${expressionToken(expression.key)}\``)
+      lines.push(`- ${expression.label} — \`${expressionToken(expressionTokenName(expression))}\`${noteTail(expression)}`)
   }
   else {
     lines.push('This model ships no expressions, so emotion is carried by the text and the voice alone.')
@@ -122,8 +145,11 @@ export function buildVRMPrompt(record: StoredVRM, custom: StoredVRMA[] = []): { 
   lines.push('', '### Animations')
   if (animations.length > 0) {
     lines.push('Cue one of these to move the body:', '')
-    for (const animation of animations)
-      lines.push(`- ${animation.label} — \`${motionToken(animation.key)}\``)
+    for (const animation of animations) {
+      lines.push(`- ${animation.label} — \`${motionToken(animation.key)}\`${animation.note === undefined
+        ? ''
+        : `: ${animation.note}`}`)
+    }
   }
   else {
     lines.push('This model ships no animations; it holds its idle pose.')
@@ -138,7 +164,10 @@ export function buildVRMPrompt(record: StoredVRM, custom: StoredVRMA[] = []): { 
     )
   }
 
-  return { text: lines.join('\n'), tokens: promptTokens(record, custom) }
+  return {
+    text: lines.join('\n'),
+    tokens: promptTokens(record, custom),
+  }
 }
 
 const ACT_TOKEN = /<\|ACT:([^|]*)\|>/g
@@ -160,8 +189,30 @@ export interface AuthoredPromptInspection {
  * stays stable; an unknown *pair* is reported where a wholly unknown token would hide a known partner.
  */
 export function inspectAuthoredPrompt(text: string, record: StoredVRM, custom: StoredVRMA[] = []): AuthoredPromptInspection {
-  const expressions = new Set(record.expressions.map(expression => expression.key))
-  const motions = new Set(promptAnimations(record, custom).map(animation => animation.key))
+  // Every accepted spelling maps to the canonical published token: keys and file names stay accepted beside a
+  // Studio alias, and an alias never produces a second token spelling (P3-D41 keeps the list canonical).
+  const expressions = new Map<string, string>()
+  for (const expression of record.expressions) {
+    const token = expressionToken(expressionTokenName(expression))
+    expressions.set(expression.key, token)
+    if (expression.callName !== undefined)
+      expressions.set(expression.callName, token)
+  }
+  const motions = new Map<string, string>()
+  for (const animation of record.animations) {
+    const token = motionToken(animationTokenName(animation))
+    for (const name of [animation.key, animation.label, animation.callName]) {
+      if (name !== undefined && !motions.has(name))
+        motions.set(name, token)
+    }
+  }
+  for (const vrma of custom) {
+    const token = motionToken(vrmaTokenName(vrma))
+    for (const name of [vrma.name, vrma.callName]) {
+      if (name !== undefined && !motions.has(name))
+        motions.set(name, token)
+    }
+  }
   const tokens: string[] = []
   const unknown: Array<{ kind: string, key: string }> = []
   const seen = new Set<string>()
@@ -173,10 +224,10 @@ export function inspectAuthoredPrompt(text: string, record: StoredVRM, custom: S
       // Only a cue is a name to look up; `intensity="0.8"` is a parameter of the cue beside it.
       if (kind !== 'emotion' && kind !== 'motion')
         continue
-      const token = kind === 'emotion' && expressions.has(key)
-        ? expressionToken(key)
-        : kind === 'motion' && motions.has(key)
-          ? motionToken(key)
+      const token = kind === 'emotion'
+        ? expressions.get(key)
+        : kind === 'motion'
+          ? motions.get(key)
           : undefined
       if (token) {
         if (!tokens.includes(token))
@@ -241,7 +292,11 @@ export async function publishVRMPrompt(options: {
       && stored.tokens.every((token, index) => token === generated.tokens[index])
     prompt = unchanged
       ? stored
-      : { ...generated, version: (stored?.version ?? 0) + 1, publishedAt: Date.now() }
+      : {
+          ...generated,
+          version: (stored?.version ?? 0) + 1,
+          publishedAt: Date.now(),
+        }
   }
   else {
     prompt = stored
@@ -264,9 +319,17 @@ export async function publishAllVRMPrompts(
   customFor?: (modelId: ModelId) => Promise<StoredVRMA[]>,
 ): Promise<void> {
   for (const record of records) {
-    const custom = customFor ? await customFor(record.modelId) : []
-    for (const profile of record.profiles)
-      await publishVRMPrompt({ services, record, profileId: profile.profileId, custom })
+    const custom = customFor
+      ? await customFor(record.modelId)
+      : []
+    for (const profile of record.profiles) {
+      await publishVRMPrompt({
+        services,
+        record,
+        profileId: profile.profileId,
+        custom,
+      })
+    }
   }
 }
 

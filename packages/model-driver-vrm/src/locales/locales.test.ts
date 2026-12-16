@@ -27,6 +27,7 @@ const COMPONENTS = [
   '../panels/VRMMotionPanel.vue',
   '../panels/VRMPromptPanel.vue',
   '../panels/VRMRenderPanel.vue',
+  '../panels/VRMStudioPanel.vue',
 ]
 
 /** The roots a merged tree may have; anything else would land outside the driver's namespace in the host. */
@@ -34,7 +35,9 @@ const ROOTS = ['model-drivers']
 
 function keysUsedBy(component: string): string[] {
   const source = readFileSync(new URL(component, import.meta.url), 'utf8')
-  return [...source.matchAll(/\bt\('([^']+)'/g)].map(match => match[1])
+  return [
+    ...source.matchAll(/\bt\('([^']+)'/g),
+  ].map(match => match[1])
 }
 
 function resolve(tree: unknown, key: string): unknown {
@@ -54,7 +57,9 @@ function leafKeys(tree: unknown, prefix = ''): string[] {
   if (!tree || typeof tree !== 'object')
     return []
   return Object.entries(tree as Record<string, unknown>)
-    .flatMap(([key, value]) => leafKeys(value, prefix ? `${prefix}.${key}` : key))
+    .flatMap(([key, value]) => leafKeys(value, prefix
+      ? `${prefix}.${key}`
+      : key))
 }
 
 describe('locale records of the VRM driver', () => {

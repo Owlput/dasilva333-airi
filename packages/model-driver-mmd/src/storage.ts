@@ -51,6 +51,21 @@ export interface StoredMMDMotion {
   durationMs?: number
 }
 
+/**
+ * One Studio annotation, keyed by a stable name in `StoredMMD.slotNotes` / `motionNotes`.
+ *
+ * The fields mean what they mean in the other drivers: `label` is the human-facing display name,
+ * `description` a note for the human alone, `callName` the name published inside ACT tokens (the raw slot or
+ * VMD name stays resolvable forever — see `./annotations`), `promptNote` what the model reads, falling back
+ * to `description`.
+ */
+export interface MMDAnnotationEntry {
+  label?: string
+  description?: string
+  callName?: string
+  promptNote?: string
+}
+
 export interface StoredMMD {
   modelId: ModelId
   name: string
@@ -78,6 +93,13 @@ export interface StoredMMD {
   materials?: string[]
   /** Custom VMDs merged from their records by `listMotions`; the mount caches measured durations here. */
   motions: StoredMMDMotion[]
+  /**
+   * Studio vocabulary, kept **out of** the runtime-cached rows: every mount rewrites `morphs`,
+   * `resolvedSlots` and `motions`, and motion names also arrive from independent VMD records. Keyed by the
+   * slot name / the VMD name the token quotes, so a user's names survive both churn paths.
+   */
+  slotNotes?: Record<string, MMDAnnotationEntry>
+  motionNotes?: Record<string, MMDAnnotationEntry>
   /**
    * A small encoded thumbnail (a short data URL), written by the first mount that rendered this model.
    *
@@ -149,7 +171,9 @@ export async function readModelBytes(storage: HostStorageInterface, modelId: Mod
   if (bytes)
     return bytes
   const encoded = await storage.get<string>(modelBytesKey(modelId))
-  return encoded ? base64ToBytes(encoded) : undefined
+  return encoded
+    ? base64ToBytes(encoded)
+    : undefined
 }
 
 export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, bytes: Uint8Array): Promise<void> {
@@ -184,11 +208,24 @@ export async function writeModelCatalogue(
   const record = await readModelRecord(storage, modelId)
   if (!record)
     return false
-  const same = JSON.stringify([record.morphs, record.resolvedSlots, record.gazeBones, record.materials ?? []])
-    === JSON.stringify([discovered.morphs, discovered.resolvedSlots, discovered.gazeBones, discovered.materials ?? []])
+  const same = JSON.stringify([
+    record.morphs,
+    record.resolvedSlots,
+    record.gazeBones,
+    record.materials ?? [],
+  ])
+  === JSON.stringify([
+    discovered.morphs,
+    discovered.resolvedSlots,
+    discovered.gazeBones,
+    discovered.materials ?? [],
+  ])
   if (same)
     return false
-  await writeModelRecord(storage, { ...record, ...discovered })
+  await writeModelRecord(storage, {
+    ...record,
+    ...discovered,
+  })
   return true
 }
 
@@ -231,7 +268,9 @@ export async function readMotionBytes(storage: HostStorageInterface, modelId: Mo
   if (bytes)
     return bytes
   const encoded = await storage.get<string>(motionBytesKey(modelId, motionId))
-  return encoded ? base64ToBytes(encoded) : undefined
+  return encoded
+    ? base64ToBytes(encoded)
+    : undefined
 }
 
 export async function writeMotionBytes(storage: HostStorageInterface, modelId: ModelId, motionId: string, bytes: Uint8Array): Promise<void> {
@@ -309,7 +348,9 @@ export async function commitProfileBody(
     return undefined
   const body = normalizeProfileBody(live)
   const written = await writeProfileBody(store.storage, modelId, profileId, body)
-  return written === undefined ? undefined : body
+  return written === undefined
+    ? undefined
+    : body
 }
 
 /** The body a mount should draw now: live while a panel is moving it, stored otherwise. */

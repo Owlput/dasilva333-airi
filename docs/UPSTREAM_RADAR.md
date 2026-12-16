@@ -10,15 +10,100 @@
 
 | PR | Title | Author | State | Priority / Rationale | Tracking Directives & Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [#2634](https://github.com/moeru-ai/airi/pull/2634) | `[WIP] feat(cortico-bridge): embed Cortico persona core as AIRI's brain` | `@peachoolong-uwu` | `Draft` (0 comments) | 🔴 **High Alert** (Radical divergence) | Proposes external Cortico daemon (`ws://localhost:6122`) replacing native memory. **Directive**: Monitor maintainer reaction to 2-process requirement & Web/Mobile breakage. Hold off on comments until maintainers triage. |
-| [#2672](https://github.com/moeru-ai/airi/pull/2672) | `refactor(stage-ui): bind conversations to window-local characters` | `@luoling8192` | `Open` (20 comments) | 🟡 **Architectural Interest** (Window decoupling) | Decouples character definition from window selection, scopes conversations to window-local character, adds standalone profile page and shared CharacterCard. **Directive**: Track decoupling pattern across windows and evaluate shared CharacterCard component. |
-| [#2541](https://github.com/moeru-ai/airi/pull/2541) | `Telltworose/feat/drop in plugins` (MCP-first tool architecture) | `@telltworose` | `Open` (Changes Requested) | 🟢 **Direct Fork Influence** (Security & MCP) | Author pivoted 180° away from in-process Node loader to MCP stdio child processes + card-level scoping (`tools.allowed`) per `@dasilva333`'s comment. **Directive**: Monitor author rebase and explanation to maintainer `@0xSelenicDove` regarding deleted files and merge conflicts. |
-| [#2290](https://github.com/moeru-ai/airi/pull/2290) | `feat(server): stream official ASR over WebSocket` | `@luoling8192` | `Open` (Changes Requested) | 🟡 **Audio Architecture** (ASR transport) | Official ASR streaming transport. User `@dasilva333` suggested OpenAI-compatible HTTP SSE (`stream: true`) to avoid per-utterance WS handshake overhead. **Directive**: Track author rebase and backend transport/billing decisions. |
-| [#2120](https://github.com/moeru-ai/airi/pull/2120) | `refactor(stage-pages): rebuild AIRI Card editor` | `@luoling8192` | `Open` (Changes Requested) | 🟡 **UI Architecture** (Editor lifecycle) | Rebuilding card editor in `stage-pages`. User `@dasilva333` shared dedicated route design. **Directive**: Track dirty-draft browser unload protection and component decoupling. |
+| [#2634](https://github.com/moeru-ai/airi/pull/2634) | `[WIP] feat(cortico-bridge): embed Cortico persona core as AIRI's brain` | `@peachoolong-uwu` | `CLOSED` (unmerged) | ⚪ **Resolved** | External Cortico daemon (`ws://localhost:6122`) proposal closed unmerged (last activity 2026-10-02). Fork's in-process Eight Pillars stance vindicated. **Directive**: archive, stop monitoring. |
+| [#2672](https://github.com/moeru-ai/airi/pull/2672) | `refactor(stage-ui): bind conversations to window-local characters` | `@luoling8192` | `CLOSED` (unmerged) | 🟡 **Architectural Interest** (Window decoupling) | PR closed unmerged 2026-10-08, but the concept shipped in v0.16.0 as the character rail + per-character conversation lists (`#3622`). **Directive**: monitor the shipped rail surface instead of the PR. |
+| [#2541](https://github.com/moeru-ai/airi/pull/2541) | `Telltworose/feat/drop in plugins` (MCP-first tool architecture) | `@telltworose` | `Open` (7 comments, last activity 2026-11-19) | 🟢 **Direct Fork Influence** (Security & MCP) | Author pivoted away from in-process Node loader to MCP stdio child processes + card-level scoping (`tools.allowed`) per `@dasilva333`'s comment; upstream itself meanwhile split `extension-protocol` and moved the extension host onto injeca. **Directive**: Monitor author rebase against `main` and maintainer triage. |
+| [#2290](https://github.com/moeru-ai/airi/pull/2290) | `feat(server): stream official ASR over WebSocket` | `@luoling8192` | `Open` (dormant since 2026-10-05) | 🟡 **Audio Architecture** (ASR transport) | Official ASR streaming transport. User `@dasilva333` suggested OpenAI-compatible HTTP SSE (`stream: true`) to avoid per-utterance WS handshake overhead. **Directive**: Track author rebase and backend transport/billing decisions. |
+| [#2120](https://github.com/moeru-ai/airi/pull/2120) | `refactor(stage-pages): rebuild AIRI Card editor` | `@luoling8192` | `CLOSED` (unmerged) | ⚪ **Resolved** | Rebuild never landed (closed 2026-10-21); v0.16.x shipped card-editor polish incrementally instead. **Directive**: archive. |
 
 ---
 
 <!-- RADAR_ENTRIES -->
+
+## [2026-12-16] Upstream Delta: `edbbcf53..d012bc30` (735 commits, 716 merged PRs, 14 releases v0.12.0 → v0.16.2, 2026-10-05 → 2026-12-16)
+
+> **Compact backfill entry** produced manually via `gh api` census — the scheduled tracker lapsed after 2026-10-05 (`.upstream-tracker-state.json` absent). Release-granularity on purpose: no per-file dumps. Subject census from 727 dated commits in range; GitHub compare API total: 735.
+
+### 🎯 Executive Highlights
+* **Upstream Focus & Key Merges** ([v0.12.0](https://github.com/moeru-ai/airi/releases/tag/v0.12.0) → [v0.16.2](https://github.com/moeru-ai/airi/releases/tag/v0.16.2), roughly one release per week):
+  1. **v0.12.0 (Oct 23)** — first stable of the line: MAGIC Live2D motion driver (`motion-driver-magic`), desktop MMD + Tachie, wake-word voice-pipeline rebuild, readable tool-call cards, Computer Use via AUV, floating chat, emotion stickers, Node 26.7 / pnpm 11.24 pins, IO tracer.
+  2. **v0.13.x (Oct 27–30)** — settings search + "needs attention" diagnostics, OTA page-only updates with crash **rollback**, update-channel cleanup (Stable/Canary/Nightly/Dev), Linux AppImage + pacman packages, per-task tool-step limit removed for long computer-use runs.
+  3. **v0.14.0 (Oct 29)** — voice calls on web/mobile, one composer mic button (dictation / walkie-talkie / voice-message), hard **"Use microphone" kill switch** (`#3210`), `Alert` status-banner unification, backdrop-surface ADR, and **recipes/long-term memory moved from localStorage to IndexedDB** (`#3235`, `#3241`) with cross-window sync and stale-window delete protection.
+  4. **v0.15.x (Nov 3–14)** — built-in character renamed **Iru**; Live2D **touch reactions** with 20 s debounce (`#3299`); MAGIC cursor tracking (`#3285`) + speaking-profile blend (`#3286`); Beat Sync moved **on top of MAGIC poses on one clock** (`#3420`); mobile Live2D editor, foldable support, custom title bars; voice-plugin **`onOutput` side** (lip-sync reads the output path); `extension-protocol` split (`#3443`); extension host on **injeca 0.5** (`#3439`); dependency dedup with **ESLint bans** on awilix, colorjs.io, debug, @better-fetch/fetch (`#3403`) and **localforage → unstorage** (`#3032`); `no-explicit-any` lint gate (`#3186`); x18n missing-key CI.
+  5. **v0.16.0 (Dec 4)** — **character rail** + per-character conversation lists (`#3622`) — the shipped form of closed `#2672`; floating-chat edge snapping; Computer Use + terminal with closed **Auto-approval cage** (`#3496`, `#3557`); Wayland screen capture (`#3629`, `#3658`); **context compaction** at token budget; voiceprint enrollment in onboarding (`#3500`); iMessage via Photon; Controls Island single-capsule dock.
+  6. **v0.16.1 (Dec 12)** — local **character recycle bin** with 7-day undo of chats + memories (`#3723`); unified "Characters and chats" sync switch; `MorphIsland`, `Dialog`, `ResponsiveDialog`, `ListItemButton`, indeterminate `Progress` + shared **spring helpers** in `@proj-airi/ui` (`#3706`); `VITE_DISTRIBUTION` channel model; virtualized floating-chat conversation list.
+  7. **v0.16.2 (Dec 15)** — **recipe cards that run scripts in chat bubbles** with persistent state and storage-change approval (`#3820` + `#3827`/`#3828`/`#3829`); tool cards **per result shape** (`#3798`); in-chat **approval cards** for desktop tools and memory/recipe changes (`#3793`, `#3757`); WeChat-style **hold-to-talk overlay** with auto ASR (`#3796`); **DeepSeek / Grok / SillyTavern chat importers** (`#3814` + `#3701`/`#3720`/`#3734`); long-term memory cross-device sync; Live2D **shared WebGL buffers across adjacent same-state meshes** (`#3804`).
+  8. **Unreleased since v0.16.2**: 5 commits (recipe-approval polish; removed unused `channel-gateway` module, `#3821`).
+* **Tempo note**: only **2 reverts** in the whole window (versus 5 in the 24 h emergency-revert wave of the 2026-10-05 entry) — upstream churn has stabilized. Type census: fix 240 / feat 231 / chore 133 / refactor 55 / docs 20 / test 16 / release 14 / ci 11 / perf 4 / build 1 / other 2.
+* **Fork convergence (independent validation of our dependency audit)**: upstream deleted and ESLint-banned **colorjs.io, awilix, debug, @better-fetch/fetch** (`#3403`) and replaced **localforage** with the shared unstorage instance (`#3032`) — the same phantom/weight conclusions our sweeps `eb59d752b` / `e38dfd719` reached independently. The ban-list + `no-explicit-any` + x18n CI gates are cheap hygiene candidates for our own lint config.
+* **Watchlist resolutions**: `#2634` (Cortico external-daemon brain), `#2672` (window-local characters PR form) and `#2120` (card editor rebuild) are all **CLOSED, unmerged**. The radical external-persona-daemon divergence is dead upstream; upstream instead converged on the fork's decoupled UX direction by shipping the v0.16 character rail.
+* **Discussion & Community Buzz** (hottest updated PRs in window): `#2948` serialize dev-environment deployments (26 comments, CLOSED — server infra, auto-reject); `#2435` local **FunASR** transcription provider (19 comments, still open — relevant to local-first STT); `#2382` Doubao bidirectional streaming TTS (17, open); `#1519` local singing-cover pipeline (12, open); `#2197` **Cubism 2** generation-specific loaders (10, open — fork dropped Cubism 2 by design); `#3000` identity-continuity evaluation package (8, open); `#2541` drop-in plugins (7, open).
+* **Cherry-Pick Candidates**:
+  - 💡 `#3723` (`f28d10ec5b`) character recycle bin — local-only, no account dependency; clean fit with our card management hub.
+  - 💡 `#3814` cluster (`7c38598837`, `4bbd335fdb`, `f3d3f5a959`) — new `chat-importers` package (DeepSeek/Grok/SillyTavern `.jsonl` → memories with evidence-categorized extraction); complements our card/import ethos.
+  - 💡 `#3706` (`ac11fc4988`) — `MorphIsland` + `springEasing`/`criticalSpring*` helpers: pure `@proj-airi/ui` primitives with no cloud coupling; feeds ControlStrip/Customizer surfaces.
+  - 💡 `#3210` (`e1df804cf3`) — hard microphone kill switch across every capture path; matches our privacy invariant; touches stage-ui + stage-layouts + tama.
+  - 💡 `#3420` (`543d8dfe33`) — Beat Sync on top of MAGIC on one clock: directly informs our pending **driver beat-sync port**; port the concept into `model-driver-live2d`, not the legacy files.
+  - 💡 Context compaction from `#3496` (+ `#3744` foreground-priority fix).
+  - 🛑 **Blocked by fork policy**: `#3804` shared WebGL buffers is a genuine perf win but lands inside `packages/stage-ui-live2d`, which is **frozen** in this fork. Reachable only via explicit unfreeze or re-implementation inside the model-driver rendering lane.
+  - ⚪ **Auto-Reject / Do Not Port**: hosted cloud / Flux / subscription / check-in / accounts / sign-in / Steam work, PostHog analytics, Kirie (Godot host), all Controls-Island changes (incl. the v0.16.0 capsule dock), the `api`/`api-server`/`auth`/`server` cluster (~56 commits), `#2197` Cubism 2.
+* **Divergence / Collision Warnings**:
+  - ⚠️ **`packages/stage-ui/src/stores/chat.ts` + `core-agent` runtime**: the December cluster (`#3757`/`#3793`/`#3798`/`#3820`) rewrote approval, recipe and tool-card flows there; our `<|ACTOR|>` multi-actor parser diverges further with every one of these. Hand-merge only, never blind-merge.
+  - ⚠️ **12 upstream commits land in `stage-ui-live2d`** (frozen here): `#3804`, `#3420`, `#3285`, `#3284`, `#2894` etc. Route learnings to the driver lane instead of the package.
+  - ⚠️ **Storage-layer divergence widened**: upstream moved recipes/memories to IndexedDB (`#3235`, `#3241`) and **deleted localforage** (`#3032`); we keep localforage for the tama arcade stores and our `local:*` + memory-pillars layout. Consult `docs/data-catalog.md` before porting anything storage-adjacent.
+  - ℹ️ Upstream pins Node 26.7.0 / pnpm 11.24.0; this fork runs Node 26.13.1 / pnpm 12.29.0 — we are ahead, no action.
+
+### 📋 Upstream Commits (curated key merges, not exhaustive)
+- `d012bc30fe` fix(core-agent,stage-ui,i18n): show a waiting line while the model writes a recipe proposal (#3829) _(chiba233, 2026-12-15)_
+- `2757faded2` feat(core-agent,stage-ui,stage-pages,stage-tamagotchi,i18n): let recipes bring card scripts (#3820) _(chiba233, 2026-12-15)_
+- `59d608738a` feat(chat-importers,stage-ui,stage-pages,i18n): support DeepSeek, Grok, and SillyTavern exports (#3814) _(luoling8192, 2026-12-14)_
+- `ff88bf1cba` feat(stage-ui,stage-pages,stage-tamagotchi,agents): keep a tool card per result shape and show tool results as cards (#3798) _(chiba233, 2026-12-13)_
+- `844d85f06b` perf(stage-ui-live2d): share WebGL buffers across adjacent Live2D meshes (#3804) _(luoling8192, 2026-12-13)_
+- `5d6f9a0c65` feat(stage-tamagotchi,stage-ui,i18n): ask for desktop tool approval in the chat (#3793) _(chiba233, 2026-12-12)_
+- `7d22d2a30a` feat(stage-ui,stage-layouts,i18n): add WeChat-style mobile hold-to-talk overlay with auto ASR (#3796) _(luoling8192, 2026-12-12)_
+- `3f2044fa86` fix(stage-ui): give foreground chat priority over background Compact (#3744) _(2026-12-08)_
+- `f28d10ec5b` feat(stage-ui,stage-pages,i18n): keep deleted characters with their chats and memories in a local recycle bin (#3723) _(luoling8192, 2026-12-06)_
+- `ac11fc4988` feat(ui): add MorphIsland primitive, shared springEasing, and Progress indeterminate mode (#3706) _(nekomeowww, 2026-12-06)_
+- `55d4f53f7c` feat(stage-ui,i18n): add approval cards for memory and recipe changes (#3757) _(chiba233, 2026-12-09)_
+- `b17e55652e` feat(stage-tamagotchi,stage-ui,i18n): rework the chat views around the character rail (#3622) _(chiba233, 2026-11-27)_
+- `3aa466f98c` feat: integrate computer-use MCP, terminal approval, and conversation compact (#3496) _(3361559784, 2026-11-19)_
+- `c7002e34f4` feat(stage-ui,stage-pages): enroll voiceprint in onboarding flow (#3500) _(sumimakito, 2026-11-13)_
+- `cbc49a880b` refactor(plugin-sdk,plugin-protocol): move permission and identity types to extension-protocol (#3443) _(nekomeowww, 2026-11-08)_
+- `43b3b97a6f` refactor(plugin-sdk): run the host internals on injeca (#3439) _(nekomeowww, 2026-11-08)_
+- `543d8dfe33` fix(stage-ui-live2d): move Beat Sync on top of MAGIC poses and on one clock (#3420) _(nekomeowww, 2026-11-06)_
+- `08734c1e03` refactor: replace awilix, colorjs.io, debug, and @better-fetch/fetch (#3403) _(luoling8192, 2026-11-05)_
+- `7bb4c94222` refactor(stage-ui,stage-layouts,stage-ui-mmd): store device files through unstorage (#3032) _(luoling8192, 2026-11-05)_
+- `43a282bd9a` feat(stage-ui): tell the character when the user touches the avatar (#3299) _(nekomeowww, 2026-11-01)_
+- `1ede78fead` feat(motion-driver-magic,stage-ui,i18n): blend MAGIC to a speaking profile while AIRI speaks (#3286) _(nekomeowww, 2026-11-01)_
+- `7ab1ecae4b` chore: enforce no-explicit-any with bulk suppressions (#3186) _(nayounsang, 2026-11-01)_
+- `84df1c2df4` feat(stage-ui-live2d,stage-ui): turn MAGIC motion toward the cursor (#3285) _(nekomeowww, 2026-10-31)_
+- `2c4d66c6bb` refactor(stage-ui,stage-pages): keep long-term memory in IndexedDB (#3241) _(chiba233, 2026-10-29)_
+- `ae9dfe5ec9` refactor(stage-ui): keep recipes in IndexedDB (#3235) _(chiba233, 2026-10-29)_
+- `c49201fd9b` feat(stage-ui,stage-layouts,stage-tamagotchi): redesign the web voice composer and add voice calls (#3223) _(nekomeowww, 2026-10-29)_
+- `e1df804cf3` feat(stage-ui,stage-tamagotchi,stage-layouts): add a microphone switch that closes the microphone for every feature (#3210) _(nekomeowww, 2026-10-29)_
+
+### 🔬 Subsystem Breakdown (commit-scope census — file-level detail omitted by design for this backfill)
+| Cluster | Scopes (commit counts) | Fork disposition |
+| :--- | :--- | :--- |
+| Product surfaces | `stage-ui` 244, `stage-tamagotchi` 146, `stage-pages` 50, `stage-layouts` 35, `ui` 21, `stage-web` 19, `stage-shared` 9, `stage-pocket` 9 | 🔍 inspect — the hand-merge zone |
+| Rendering & drivers | `stage-ui-live2d` 12 (fork-frozen), `motion-driver-magic` / `model-driver-mediapipe` ~5, `stage-ui-spine` / `stage-ui-mmd` minor | 🔍 route learnings to driver lane |
+| Cognition | `core-agent` 30 (recipe runtime, session actions, speech markdown) | ⚠️ hand-merge only |
+| Hosted cloud infra | `api` 17, `api-server` 15, `auth` 13, `server` 11, `computer-use-mcp` 7 | ⚪ ignore |
+| Platform & tooling | `nix` 73, `i18n` 59 (Thai added, Korean rebuild), `agents` 18, `deps` 13, `ci` 11, `testing-audio` 7, `stage-tamagotchi-kirie` 7 | 🔍 hygiene gates only worth mirroring |
+| New packages | `chat-importers` (5), `extension-protocol` (split from plugin-sdk) | 💡 port-adjacent |
+
+### 📬 Upstream PR Radar
+- **Volume**: 716 PRs merged and ~900 opened in the window (search API; order-of-magnitude). Per-PR enumeration omitted deliberately — the release clusters above carry the merged substance.
+- Notable still-open community PRs are listed under Discussion Buzz.
+
+### 👁️ Watched PRs Monitor
+- `#2634` — **CLOSED unmerged** (last activity 2026-10-02; the 2026-10-05 automated entry misreported it as `Draft` — tracker state was already stale). External persona daemon: dead upstream. Drop from watchlist.
+- `#2672` — **CLOSED unmerged** (2026-10-08); concept shipped as the v0.16.0 character rail (`#3622`, `#3697`). Replace PR watch with rail-surface watch.
+- `#2541` — OPEN (7 comments, last activity 2026-11-19). Author's MCP-stdio + card-scoped pivot now matches upstream's own direction (`extension-protocol`, injeca host). Keep watching rebase and maintainer triage.
+- `#2290` — OPEN, dormant since 2026-10-05.
+- `#2120` — **CLOSED unmerged** (2026-10-21); no rebuild, only incremental v0.16.x editor polish. Drop from watchlist.
+
+---
 
 ## [2026-10-05] Upstream Delta: `87230a0d..edbbcf53` (15 commits, 95 files, 35 PR update(s))
 

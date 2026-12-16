@@ -16,6 +16,7 @@ import { Button, Callout, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { motionDisplayName } from '../storage'
 import { loadPanelData } from './model-data'
 
 const props = defineProps<ModelDriverPanelProps>()
@@ -39,7 +40,9 @@ async function load() {
       error.value = t('model-drivers.live2d.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -133,7 +136,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             variant="secondary"
             @click="cueMotion(motion.key)"
           >
-            {{ motion.group }} #{{ motion.index }}
+            {{ motionDisplayName(motion) }}
           </Button>
         </div>
       </Section>

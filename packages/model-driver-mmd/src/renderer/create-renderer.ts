@@ -28,6 +28,7 @@ import type {
 } from '@proj-airi/stage-renderer-sdk'
 
 import type { MMDProfileBody } from '../profile'
+import type { StoredMMD } from '../storage'
 import type { MMDCatalogue, MMDLoadOutcome, MMDProfileOutcome, MMDRenderer, MMDRendererState } from './interface'
 
 import {
@@ -39,6 +40,7 @@ import {
   ResetScope as Scope,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { resolveMotionName, resolveSlotKey } from '../annotations'
 import { MMDView } from '../mmd/view'
 import { normalizeProfileBody } from '../profile'
 import { readViewSettings, watchViewSettings } from '../settings'
@@ -77,6 +79,13 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
   let currentModelId: ModelId | undefined
   /** The profile this renderer adopted; `reset(PROFILE)` restores this one. A try-on changes what is drawn, not this. */
   let adoptedProfileId: ModelProfileId | undefined
+  /**
+   * The catalogue (and Studio annotations) of the model on screen, with the VMD names registered at load, held
+   * so a cue name resolves *before* the view (see `../annotations`). Read at load only — vocabulary, not
+   * per-frame state; motions added after load answer by their own name without needing an alias rewrite.
+   */
+  let loadedRecord: StoredMMD | undefined
+  let loadedMotionNames: string[] = []
   let unwatchProfile: Unsubscribe | undefined
   let unwatchView: Unsubscribe | undefined
   let disposed = false
@@ -94,8 +103,12 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
   function snapshot(): MMDRendererState {
     return {
       readiness,
-      ...(currentModelId ? { modelId: currentModelId } : {}),
-      ...(adoptedProfileId ? { profileId: adoptedProfileId } : {}),
+      ...(currentModelId
+        ? { modelId: currentModelId }
+        : {}),
+      ...(adoptedProfileId
+        ? { profileId: adoptedProfileId }
+        : {}),
     }
   }
 
@@ -188,13 +201,19 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
     const record = await readModelRecord(services.storage, model.modelId)
     if (!record) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'asset-missing', message: `No MMD model \`${model.modelId}\` in this driver's storage` } }
+      return {
+        ok: false,
+        refusal: { code: 'asset-missing', message: `No MMD model \`${model.modelId}\` in this driver's storage` },
+      }
     }
 
     const bytes = await readModelBytes(services.storage, model.modelId)
     if (!bytes) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'asset-missing', message: `MMD model \`${model.modelId}\` has no stored bytes` } }
+      return {
+        ok: false,
+        refusal: { code: 'asset-missing', message: `MMD model \`${model.modelId}\` has no stored bytes` },
+      }
     }
 
     // A named profile that does not exist is the host's §5.6 verdict, not a shrug: refuse before drawing.
@@ -203,7 +222,10 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
       const profile = await readProfile(services.storage, model.modelId, model.profileId)
       if (!profile) {
         moveTo(Readiness.MODEL_ERROR)
-        return { ok: false, refusal: { code: 'profile-missing', message: `Profile \`${model.profileId}\` does not exist on MMD model \`${model.modelId}\`` } }
+        return {
+          ok: false,
+          refusal: { code: 'profile-missing', message: `Profile \`${model.profileId}\` does not exist on MMD model \`${model.modelId}\`` },
+        }
       }
       profileBody = await readProfileBody(store, model.modelId, model.profileId)
     }
@@ -213,13 +235,22 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
     }
     catch (error) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'internal', message: error instanceof Error ? error.message : 'The MMD package could not be parsed' } }
+      return {
+        ok: false,
+        refusal: {
+          code: 'internal',
+          message: error instanceof Error
+            ? error.message
+            : 'The MMD package could not be parsed',
+        },
+      }
     }
 
     // Stored VMDs register against the fresh rig; a motion key names a VMD as readily as an archive motion.
     // A VMD that fails to compile (camera-only, rig mismatch) must not sink the load — the legacy mount just
     // warned; the panel reports per-motion status instead.
-    for (const motion of await listMotionRecords(services.storage, model.modelId)) {
+    const motionRecords = await listMotionRecords(services.storage, model.modelId)
+    for (const motion of motionRecords) {
       const motionBytes = await readMotionBytes(services.storage, model.modelId, motion.motionId)
       if (!motionBytes)
         continue
@@ -232,6 +263,8 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
     }
 
     currentModelId = model.modelId
+    loadedRecord = record
+    loadedMotionNames = motionRecords.map(motion => motion.name)
     adoptedProfileId = model.profileId
     view.applyProfile(profileBody ?? normalizeProfileBody({}))
 
@@ -249,7 +282,14 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
     const described = view.describeExpressions()
     const slotByName = new Map(described.slots.map(entry => [entry.name, entry.slot]))
     return {
-      morphs: described.rawMorphs.map(name => ({ name, ...(slotByName.get(name) ? { slot: slotByName.get(name) } : {}) })),
+      morphs: described.rawMorphs.map(name => ({
+        name,
+        ...(slotByName.get(name)
+          ? {
+              slot: slotByName.get(name),
+            }
+          : {}),
+      })),
       resolvedSlots: described.slots.map(entry => entry.slot),
       gazeBones: view.boneNames().filter(name => name === '頭' || name === '両目' || name === '左目' || name === '右目'),
       materials: view.listMaterials().map(material => material.name),
@@ -311,7 +351,9 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
       case Scope.ALL: {
         view.stopMotion()
         view.clearGazeOverride()
-        view.applyProfile(currentModelId && adoptedProfileId ? await adoptedBody() : normalizeProfileBody({}))
+        view.applyProfile(currentModelId && adoptedProfileId
+          ? await adoptedBody()
+          : normalizeProfileBody({}))
         return true
       }
       case Scope.CAPTION:
@@ -393,14 +435,29 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
     unwatchView?.()
     resizeObserver?.disconnect()
     view.dispose()
+    loadedRecord = undefined
+    loadedMotionNames = []
     moveTo(Readiness.UNMOUNTED)
   }
 
   return {
     state: snapshot,
     load,
-    applyExpression: (key, opts) => Promise.resolve(view.emote(key, { intensity: opts?.intensity, holdMs: opts?.holdMs })),
-    playMotion: (key, repeat) => view.playMotion(key, repeat !== undefined && repeat !== 1).finished,
+    // Names are the driver's vocabulary first, the rig's own second: a Studio alias resolves back to the
+    // slot or VMD name, a known name passes through, and an unknown one fails exactly as the view already
+    // failed it (`../annotations`).
+    applyExpression: (key, opts) => {
+      const name = loadedRecord
+        ? resolveSlotKey(loadedRecord, key)
+        : key
+      return Promise.resolve(view.emote(name, { intensity: opts?.intensity, holdMs: opts?.holdMs }))
+    },
+    playMotion: (key, repeat) => {
+      const name = loadedRecord
+        ? resolveMotionName(loadedRecord, loadedMotionNames, key)
+        : key
+      return view.playMotion(name, repeat !== undefined && repeat !== 1).finished
+    },
     applyProfile,
     setGaze: setGazeMode,
     reset,
@@ -421,7 +478,9 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
       // expression, and the union it returns types cleanly as `durationMs?: number` absent-vs-present.
       motions: view.motionNames().map((name) => {
         const durationMs = view.motionDurationMs(name)
-        return durationMs === undefined ? { name } : { name, durationMs }
+        return durationMs === undefined
+          ? { name }
+          : { name, durationMs }
       }),
     }),
     materials: () => view.listMaterials(),

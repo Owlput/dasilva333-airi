@@ -28,6 +28,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { expressionToken, inspectAuthoredPrompt, motionToken, publishLive2DPrompt, readStoredPrompt, saveAuthoredPrompt } from '../prompt'
+import { expressionTokenName, motionDisplayName, motionTokenName } from '../storage'
 import { loadPanelData } from './model-data'
 
 const props = defineProps<ModelDriverPanelProps>()
@@ -71,7 +72,9 @@ async function load() {
     draft.value = current?.text ?? ''
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -91,7 +94,11 @@ async function save() {
     notice.value = t('model-drivers.live2d.prompt.published', { version: prompt.version, count: prompt.tokens.length })
   }
   catch (cause) {
-    notice.value = t('model-drivers.live2d.prompt.publish-failed', { message: cause instanceof Error ? cause.message : String(cause) })
+    notice.value = t('model-drivers.live2d.prompt.publish-failed', {
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
+    })
   }
   finally {
     busy.value = false
@@ -115,7 +122,11 @@ async function regenerate() {
     notice.value = t('model-drivers.live2d.prompt.regenerated', { version: prompt.version })
   }
   catch (cause) {
-    notice.value = t('model-drivers.live2d.prompt.regenerate-failed', { message: cause instanceof Error ? cause.message : String(cause) })
+    notice.value = t('model-drivers.live2d.prompt.regenerate-failed', {
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
+    })
   }
   finally {
     busy.value = false
@@ -259,8 +270,8 @@ watch(() => [props.modelId, props.profileId], () => void load())
                     size="sm"
                     variant="secondary"
                     :disabled="!canEdit"
-                    :title="expressionToken(expression.key)"
-                    @click="insert(expressionToken(expression.key))"
+                    :title="expressionToken(expressionTokenName(expression))"
+                    @click="insert(expressionToken(expressionTokenName(expression)))"
                   >
                     {{ expression.label }}
                   </Button>
@@ -278,10 +289,10 @@ watch(() => [props.modelId, props.profileId], () => void load())
                     size="sm"
                     variant="secondary"
                     :disabled="!canEdit"
-                    :title="motionToken(motion.key)"
-                    @click="insert(motionToken(motion.key))"
+                    :title="motionToken(motionTokenName(motion))"
+                    @click="insert(motionToken(motionTokenName(motion)))"
                   >
-                    {{ motion.group }} #{{ motion.index }}
+                    {{ motionDisplayName(motion) }}
                   </Button>
                 </div>
               </template>

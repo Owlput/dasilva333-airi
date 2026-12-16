@@ -27,8 +27,9 @@ import type {
   Unsubscribe,
 } from '@proj-airi/stage-renderer-sdk'
 
-import type { VRMLoadOutcome, VRMProfileOutcome, VRMRenderer, VRMRendererState } from './interface'
 import type { VRMProfileBody } from '../profile'
+import type { StoredVRM, StoredVRMA } from '../storage'
+import type { VRMLoadOutcome, VRMProfileOutcome, VRMRenderer, VRMRendererState } from './interface'
 
 import {
   GazeMode as Gaze,
@@ -39,6 +40,7 @@ import {
   ResetScope as Scope,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { resolveExpressionKey, resolveMotionKey } from '../annotations'
 import { normalizeProfileBody } from '../profile'
 import { readViewSettings, watchViewSettings } from '../settings'
 import {
@@ -74,6 +76,15 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
 
   let readiness: RendererMountReadinessState = Readiness.UNMOUNTED
   let currentModelId: ModelId | undefined
+  /**
+   * The catalogue of the model on screen: its record, and the VRMAs compiled onto it.
+   *
+   * Held so a cue name is resolved *before* it reaches the view: a Studio alias maps back to the `clip#N` key or
+   * the VRMA registration name, while the file's own names keep passing through verbatim (`../annotations`).
+   * Read at load only — annotations are vocabulary, not per-frame state.
+   */
+  let loadedRecord: StoredVRM | undefined
+  let loadedVrmAs: StoredVRMA[] = []
   /** The profile this renderer adopted; `reset(PROFILE)` restores this one. A try-on changes what is drawn, not this. */
   let adoptedProfileId: ModelProfileId | undefined
   let unwatchProfile: Unsubscribe | undefined
@@ -100,8 +111,12 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
   function snapshot(): VRMRendererState {
     return {
       readiness,
-      ...(currentModelId ? { modelId: currentModelId } : {}),
-      ...(adoptedProfileId ? { profileId: adoptedProfileId } : {}),
+      ...(currentModelId
+        ? { modelId: currentModelId }
+        : {}),
+      ...(adoptedProfileId
+        ? { profileId: adoptedProfileId }
+        : {}),
     }
   }
 
@@ -200,13 +215,19 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
     const record = await readModelRecord(services.storage, model.modelId)
     if (!record) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'asset-missing', message: `No VRM model \`${model.modelId}\` in this driver's storage` } }
+      return {
+        ok: false,
+        refusal: { code: 'asset-missing', message: `No VRM model \`${model.modelId}\` in this driver's storage` },
+      }
     }
 
     const bytes = await readModelBytes(services.storage, model.modelId)
     if (!bytes) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'asset-missing', message: `VRM model \`${model.modelId}\` has no stored bytes` } }
+      return {
+        ok: false,
+        refusal: { code: 'asset-missing', message: `VRM model \`${model.modelId}\` has no stored bytes` },
+      }
     }
 
     // A named profile that does not exist is the host's §5.6 verdict, not a shrug: refuse before drawing.
@@ -215,7 +236,10 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
       const profile = await readProfile(services.storage, model.modelId, model.profileId)
       if (!profile) {
         moveTo(Readiness.MODEL_ERROR)
-        return { ok: false, refusal: { code: 'profile-missing', message: `Profile \`${model.profileId}\` does not exist on VRM model \`${model.modelId}\`` } }
+        return {
+          ok: false,
+          refusal: { code: 'profile-missing', message: `Profile \`${model.profileId}\` does not exist on VRM model \`${model.modelId}\`` },
+        }
       }
       profileBody = await readProfileBody(store, model.modelId, model.profileId)
     }
@@ -223,17 +247,23 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
     const loaded = await view.load(bytes)
     if (!loaded.ok) {
       moveTo(Readiness.MODEL_ERROR)
-      return { ok: false, refusal: { code: 'internal', message: loaded.message ?? 'The VRM file could not be parsed' } }
+      return {
+        ok: false,
+        refusal: { code: 'internal', message: loaded.message ?? 'The VRM file could not be parsed' },
+      }
     }
 
     // Custom VRMAs compile against the fresh rig; a motion key may name one as readily as a glTF clip.
-    for (const vrma of await listVrmaRecords(services.storage, model.modelId)) {
+    const vrmAs = await listVrmaRecords(services.storage, model.modelId)
+    for (const vrma of vrmAs) {
       const vrmaBytes = await readVrmaBytes(services.storage, model.modelId, vrma.vrmaId)
       if (vrmaBytes)
         await view.addVrma(vrma.name, vrmaBytes)
     }
 
     currentModelId = model.modelId
+    loadedRecord = record
+    loadedVrmAs = vrmAs
     adoptedProfileId = model.profileId
     view.applyBody(profileBody ?? normalizeProfileBody({}))
     followProfile(model.modelId, model.profileId)
@@ -274,7 +304,9 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
 
   function setCaption(text: string): void {
     caption.textContent = text
-    caption.style.display = text.length > 0 ? 'block' : 'none'
+    caption.style.display = text.length > 0
+      ? 'block'
+      : 'none'
   }
 
   async function reset(scope: ResetScope): Promise<boolean> {
@@ -388,6 +420,8 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
     unwatchProfile?.()
     unwatchView?.()
     resizeObserver?.disconnect()
+    loadedRecord = undefined
+    loadedVrmAs = []
     view.dispose()
     caption.remove()
     moveTo(Readiness.UNMOUNTED)
@@ -396,8 +430,20 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
   return {
     state: snapshot,
     load,
-    applyExpression: (key, hold) => Promise.resolve(view.applyExpression(key, hold?.intensity ?? 1, hold?.holdMs)),
-    playMotion: (key, repeat) => view.playMotion(key, repeat !== undefined && repeat !== 1),
+    // Names are the driver's vocabulary first, the model's own second: an alias resolves to its stable handle,
+    // a known name passes through, and an unknown one fails exactly the way the view already failed it.
+    applyExpression: (key, hold) => {
+      const name = loadedRecord
+        ? resolveExpressionKey(loadedRecord, key)
+        : key
+      return Promise.resolve(view.applyExpression(name, hold?.intensity ?? 1, hold?.holdMs))
+    },
+    playMotion: (key, repeat) => {
+      const name = loadedRecord
+        ? resolveMotionKey(loadedRecord, loadedVrmAs, key)
+        : key
+      return view.playMotion(name, repeat !== undefined && repeat !== 1)
+    },
     applyProfile,
     setGaze: setGazeMode,
     setCaption,

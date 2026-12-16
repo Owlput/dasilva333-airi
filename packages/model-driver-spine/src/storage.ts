@@ -31,6 +31,20 @@ export interface StoredSpineAnimation {
   durationMs?: number
 }
 
+/**
+ * One Studio annotation, keyed by a stable name in `StoredSpine.emotionNotes` / `animationNotes`.
+ *
+ * The fields mean what they mean in the other drivers: `label` is the human-facing display name,
+ * `description` a note for the human alone, `callName` the name published inside ACT tokens (the raw key stays
+ * resolvable forever — see `./annotations`), `promptNote` what the model reads, falling back to `description`.
+ */
+export interface SpineAnnotationEntry {
+  label?: string
+  description?: string
+  callName?: string
+  promptNote?: string
+}
+
 export interface StoredSpine extends SpineVariantRowHolder {
   modelId: ModelId
   name: string
@@ -58,6 +72,13 @@ export interface StoredSpine extends SpineVariantRowHolder {
   skins: string[]
   /** Emotion keys that actually resolved to animations on the last load; the prompt's expression vocabulary. */
   resolvedEmotions: string[]
+  /**
+   * Studio vocabulary, kept **out of** the runtime-cached rows: `writeModelCatalogue` replaces `animations` and
+   * `resolvedEmotions` on every load, and a user's names must survive that. Keyed by the emotion key /
+   * skeleton animation name.
+   */
+  emotionNotes?: Record<string, SpineAnnotationEntry>
+  animationNotes?: Record<string, SpineAnnotationEntry>
   /**
    * A small encoded thumbnail (a short data URL), written by the first mount that rendered this model (D-8).
    */
@@ -123,7 +144,9 @@ export async function readModelBytes(storage: HostStorageInterface, modelId: Mod
   if (bytes)
     return bytes
   const encoded = await storage.get<string>(modelBytesKey(modelId))
-  return encoded ? base64ToBytes(encoded) : undefined
+  return encoded
+    ? base64ToBytes(encoded)
+    : undefined
 }
 
 export async function writeModelBytes(storage: HostStorageInterface, modelId: ModelId, bytes: Uint8Array): Promise<void> {
@@ -159,7 +182,10 @@ export async function writeModelCatalogue(
     === JSON.stringify([discovered.animations, discovered.skins, discovered.resolvedEmotions])
   if (same)
     return false
-  await writeModelRecord(storage, { ...record, ...discovered })
+  await writeModelRecord(storage, {
+    ...record,
+    ...discovered,
+  })
   return true
 }
 
@@ -229,7 +255,9 @@ export async function commitProfileBody(
     return undefined
   const body = normalizeProfileBody(live)
   const written = await writeProfileBody(store.storage, modelId, profileId, body)
-  return written === undefined ? undefined : body
+  return written === undefined
+    ? undefined
+    : body
 }
 
 /** The body a mount should draw now: live while a panel is moving it, stored otherwise. */
