@@ -23,7 +23,7 @@ import { initScreenCaptureForMain } from '@proj-airi/electron-screen-capture/mai
 import { createConsoleLogger, createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { DEFAULT_CORS_BYPASS_URLS } from '@proj-airi/stage-shared'
 import { app, BrowserWindow, ipcMain, Notification, screen, session } from 'electron'
-import { createLoggLogger, injeca, lifecycle } from 'injeca'
+import { createLoggLogger, injeca } from 'injeca'
 import { isLinux } from 'std-env'
 
 import icon from '../../resources/icon.png?asset'
@@ -130,7 +130,20 @@ if (webContentsDescriptor && webContentsDescriptor.get) {
 }
 
 const proto = BrowserWindow.prototype as any
-const methodsToGuard = ['show', 'hide', 'close', 'focus', 'restore', 'minimize', 'maximize', 'setBounds', 'setAlwaysOnTop', 'setMovable', 'setResizable', 'getBounds'] as const
+const methodsToGuard = [
+  'show',
+  'hide',
+  'close',
+  'focus',
+  'restore',
+  'minimize',
+  'maximize',
+  'setBounds',
+  'setAlwaysOnTop',
+  'setMovable',
+  'setResizable',
+  'getBounds',
+] as const
 for (const method of methodsToGuard) {
   const original = proto[method]
   if (typeof original === 'function') {
@@ -375,14 +388,24 @@ app.whenReady().then(async () => {
   // NOTICE: Coordinated startup splash relay (Main is the single authority).
   // The milestone table lives here because Pinia stores are per-window memory
   // and cannot be shared between the Splash and Control Strip renderers.
-  const STARTUP_MILESTONE_IDS: StartupMilestoneId[] = ['core-services', 'sync-engine', 'character-card', 'stage-actor']
+  const STARTUP_MILESTONE_IDS: StartupMilestoneId[] = [
+    'core-services',
+    'sync-engine',
+    'character-card',
+    'stage-actor',
+  ]
   const startupMilestones = new Map<StartupMilestoneId, StartupResourceState>(
-    STARTUP_MILESTONE_IDS.map(id => [id, { id, status: 'queued' as StartupMilestoneStatus }]),
+    STARTUP_MILESTONE_IDS.map(id => [
+      id,
+      { id, status: 'queued' as StartupMilestoneStatus },
+    ]),
   )
   let splashDismissed = false
 
   function buildStartupSnapshot(): StartupSnapshot {
-    const resources = STARTUP_MILESTONE_IDS.map(id => ({ ...startupMilestones.get(id)! }))
+    const resources = STARTUP_MILESTONE_IDS.map(id => ({
+      ...startupMilestones.get(id)!,
+    }))
     const finished = resources.filter(r => r.status === 'ready' || r.status === 'skipped').length
     return {
       resources,
@@ -428,8 +451,10 @@ app.whenReady().then(async () => {
   })
 
   const serverChannel = injeca.provide('modules:channel-server', {
-    dependsOn: { app: electronApp, lifecycle },
-    build: async ({ dependsOn }) => setupServerChannel(dependsOn),
+    // NOTICE: `app` stays in dependsOn purely for build ordering (after app-ready);
+    // injeca 0.5's per-unit `on` replaces the old global lifecycle.appHooks.
+    dependsOn: { app: electronApp },
+    build: async ({ on }) => setupServerChannel({ on }),
   })
 
   const mcpStdioManager = injeca.provide('modules:mcp-stdio-manager', {
@@ -451,7 +476,9 @@ app.whenReady().then(async () => {
     build: async ({ dependsOn }) => setupPluginHost({
       serverChannel: dependsOn.serverChannel,
       sources: mainBundledPluginSources(),
-      sdkHooks: [{ key: 'model-drivers', hook: driversHook.hook }],
+      sdkHooks: [
+        { key: 'model-drivers', hook: driversHook.hook },
+      ],
     }),
   })
 
@@ -545,12 +572,27 @@ app.whenReady().then(async () => {
   })
 
   const settingsWindow = injeca.provide('windows:settings', {
-    dependsOn: { widgetsManager, beatSync, autoUpdater, devtoolsMarkdownStressWindow, serverChannel, mcpStdioManager, i18n },
+    dependsOn: {
+      widgetsManager,
+      beatSync,
+      autoUpdater,
+      devtoolsMarkdownStressWindow,
+      serverChannel,
+      mcpStdioManager,
+      i18n,
+    },
     build: async ({ dependsOn }) => setupSettingsWindowReusableFunc(dependsOn),
   })
 
   const chatWindow = injeca.provide('windows:chat', {
-    dependsOn: { widgetsManager, serverChannel, mcpStdioManager, i18n, appConfig, settingsWindow },
+    dependsOn: {
+      widgetsManager,
+      serverChannel,
+      mcpStdioManager,
+      i18n,
+      appConfig,
+      settingsWindow,
+    },
     build: ({ dependsOn }) => setupChatWindowReusableFunc(dependsOn),
   })
 
@@ -567,13 +609,32 @@ app.whenReady().then(async () => {
   const splashWindow = injeca.provide('windows:splash', () => splashWindowManager)
 
   const mainWindow = injeca.provide('windows:main', {
-    dependsOn: { settingsWindow, stageWindow, chatWindow, widgetsManager, noticeWindow, beatSync, autoUpdater, serverChannel, mcpStdioManager, i18n, onboardingWindowManager, appConfig },
+    dependsOn: {
+      settingsWindow,
+      stageWindow,
+      chatWindow,
+      widgetsManager,
+      noticeWindow,
+      beatSync,
+      autoUpdater,
+      serverChannel,
+      mcpStdioManager,
+      i18n,
+      onboardingWindowManager,
+      appConfig,
+    },
     // NOTICE: Initial show is deferred until `electronSplashDismiss` fires.
     build: async ({ dependsOn }) => setupMainWindow({ ...dependsOn, deferInitialShow: true }),
   })
 
   const captionWindow = injeca.provide('windows:caption', {
-    dependsOn: { mainWindow, stageWindow, serverChannel, i18n, appConfig },
+    dependsOn: {
+      mainWindow,
+      stageWindow,
+      serverChannel,
+      i18n,
+      appConfig,
+    },
     build: async ({ dependsOn }) => setupCaptionWindowManager(dependsOn),
   })
 
@@ -583,7 +644,21 @@ app.whenReady().then(async () => {
   })
 
   const tray = injeca.provide('app:tray', {
-    dependsOn: { mainWindow, settingsWindow, onboardingWindow: onboardingWindowManager, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, i18n, appConfig, chatWindow, stageWindow, customizerWindow },
+    dependsOn: {
+      mainWindow,
+      settingsWindow,
+      onboardingWindow: onboardingWindowManager,
+      captionWindow,
+      widgetsWindow: widgetsManager,
+      serverChannel,
+      beatSyncBgWindow: beatSync,
+      aboutWindow,
+      i18n,
+      appConfig,
+      chatWindow,
+      stageWindow,
+      customizerWindow,
+    },
     build: async ({ dependsOn }) => {
       const configHelper = dependsOn.appConfig
       return setupTray({
@@ -595,7 +670,23 @@ app.whenReady().then(async () => {
   })
 
   injeca.invoke({
-    dependsOn: { mainWindow, tray, serverChannel, pluginHost, mcpStdioManager, onboardingWindow: onboardingWindowManager, appConfig, i18n, captionWindow, stageWindow, splashWindow, chatWindow, customizerWindow, beatSync, modelDriverHost },
+    dependsOn: {
+      mainWindow,
+      tray,
+      serverChannel,
+      pluginHost,
+      mcpStdioManager,
+      onboardingWindow: onboardingWindowManager,
+      appConfig,
+      i18n,
+      captionWindow,
+      stageWindow,
+      splashWindow,
+      chatWindow,
+      customizerWindow,
+      beatSync,
+      modelDriverHost,
+    },
     callback: (deps) => {
       // The host starts after the composition root exists: declarations are read, managers are created, and the
       // persisted flags are normalized into `state.json`. Nothing waits on it — a manager's first renderer
@@ -621,7 +712,9 @@ app.whenReady().then(async () => {
       const defaultBypassUrls = DEFAULT_CORS_BYPASS_URLS
 
       const coalesceCorsBypassUrls = (userUrls?: string[]): string[] => {
-        const list = Array.isArray(userUrls) ? [...userUrls] : []
+        const list = Array.isArray(userUrls)
+          ? [...userUrls]
+          : []
         for (const url of defaultBypassUrls) {
           if (!list.includes(url)) {
             list.push(url)
@@ -692,7 +785,11 @@ app.whenReady().then(async () => {
             windows[index] = { ...windows[index], dock }
           }
           else {
-            windows.push({ tag: 'caption', enabled: deps.captionWindow.isVisible(), dock })
+            windows.push({
+              tag: 'caption',
+              enabled: deps.captionWindow.isVisible(),
+              dock,
+            })
           }
           deps.appConfig.update({
             ...appConfig,
@@ -837,14 +934,24 @@ app.whenReady().then(async () => {
         const presetAppConfig = deps.appConfig.get()
         const winConfig = presetAppConfig?.windows?.find((w: any) => w.tag === target)
 
-        let width = bounds?.width || winConfig?.width || (target === 'actor' ? 450 : 600)
-        let height = bounds?.height || winConfig?.height || (target === 'actor' ? 600 : 800)
+        let width = bounds?.width || winConfig?.width || (target === 'actor'
+          ? 450
+          : 600)
+        let height = bounds?.height || winConfig?.height || (target === 'actor'
+          ? 600
+          : 800)
 
         // Ensure they are valid numbers
-        if (!width || isNaN(width) || width <= 0)
-          width = target === 'actor' ? 450 : 600
-        if (!height || isNaN(height) || height <= 0)
-          height = target === 'actor' ? 600 : 800
+        if (!width || isNaN(width) || width <= 0) {
+          width = target === 'actor'
+            ? 450
+            : 600
+        }
+        if (!height || isNaN(height) || height <= 0) {
+          height = target === 'actor'
+            ? 600
+            : 800
+        }
 
         let targetDisplay: Electron.Display | undefined
         if (monitorIndex !== undefined && monitorIndex !== null) {
@@ -1037,10 +1144,18 @@ app.whenReady().then(async () => {
               newY = workArea.y + (workArea.height - height) / 2
             }
             else {
-              const currentX = (bounds?.x === undefined || isNaN(bounds.x)) ? workArea.x : bounds.x
-              const currentY = (bounds?.y === undefined || isNaN(bounds.y)) ? workArea.y : bounds.y
-              const currentW = (bounds?.width === undefined || isNaN(bounds.width) || bounds.width <= 0) ? width : bounds.width
-              const currentH = (bounds?.height === undefined || isNaN(bounds.height) || bounds.height <= 0) ? height : bounds.height
+              const currentX = (bounds?.x === undefined || isNaN(bounds.x))
+                ? workArea.x
+                : bounds.x
+              const currentY = (bounds?.y === undefined || isNaN(bounds.y))
+                ? workArea.y
+                : bounds.y
+              const currentW = (bounds?.width === undefined || isNaN(bounds.width) || bounds.width <= 0)
+                ? width
+                : bounds.width
+              const currentH = (bounds?.height === undefined || isNaN(bounds.height) || bounds.height <= 0)
+                ? height
+                : bounds.height
               newX = currentX + (currentW - width) / 2
               newY = currentY + (currentH - height) / 2
             }
@@ -1077,7 +1192,9 @@ app.whenReady().then(async () => {
           }
           else {
             windows.push({
-              title: target === 'actor' ? 'AIRI' : 'AIRI',
+              title: target === 'actor'
+                ? 'AIRI'
+                : 'AIRI',
               tag: target,
               x: newBounds.x,
               y: newBounds.y,
@@ -1103,8 +1220,12 @@ app.whenReady().then(async () => {
         const workArea = primaryDisplay.workArea
 
         const orientation = deps.appConfig.get()?.windows?.find((w: any) => w.tag === 'main')?.orientation || 'vertical'
-        const mainW = orientation === 'vertical' ? 56 : 300
-        const mainH = orientation === 'vertical' ? 300 : 56
+        const mainW = orientation === 'vertical'
+          ? 56
+          : 300
+        const mainH = orientation === 'vertical'
+          ? 300
+          : 56
 
         const mainBounds = ensureWindowInVisibleBounds({
           x: Math.round(workArea.x + (workArea.width - mainW) / 2),
@@ -1373,7 +1494,11 @@ app.whenReady().then(async () => {
         }
         catch (error) {
           console.error('[Backup] Failed to list backups:', error)
-          return { success: false, directories: [], error: String(error) }
+          return {
+            success: false,
+            directories: [],
+            error: String(error),
+          }
         }
       })
 
@@ -1395,7 +1520,11 @@ app.whenReady().then(async () => {
         }
         catch (error) {
           console.error('[Backup] Failed to read backup files:', error)
-          return { success: false, files: {}, error: String(error) }
+          return {
+            success: false,
+            files: {},
+            error: String(error),
+          }
         }
       })
 
@@ -1438,7 +1567,10 @@ app.whenReady().then(async () => {
           return { success: true }
         }
         catch (error) {
-          return { success: false, error: String(error) }
+          return {
+            success: false,
+            error: String(error),
+          }
         }
       })
 
@@ -1496,7 +1628,10 @@ app.whenReady().then(async () => {
         }
         catch (error) {
           console.error('[BYOS-FS] Failed to write file:', error)
-          return { success: false, error: String(error) }
+          return {
+            success: false,
+            error: String(error),
+          }
         }
       })
 
@@ -1528,10 +1663,16 @@ app.whenReady().then(async () => {
           }
 
           if (encoding === 'base64') {
-            return { success: true, content: buffer.toString('base64') }
+            return {
+              success: true,
+              content: buffer.toString('base64'),
+            }
           }
           else {
-            return { success: true, content: buffer.toString('utf-8') }
+            return {
+              success: true,
+              content: buffer.toString('utf-8'),
+            }
           }
         }
         catch (error: any) {
@@ -1541,7 +1682,10 @@ app.whenReady().then(async () => {
           else {
             console.error('[BYOS-FS] Failed to read file:', error)
           }
-          return { success: false, error: String(error) }
+          return {
+            success: false,
+            error: String(error),
+          }
         }
       })
 
@@ -1558,7 +1702,10 @@ app.whenReady().then(async () => {
             return { success: true }
           }
           console.error('[BYOS-FS] Failed to delete file:', error)
-          return { success: false, error: String(error) }
+          return {
+            success: false,
+            error: String(error),
+          }
         }
       })
 
@@ -1592,7 +1739,11 @@ app.whenReady().then(async () => {
             return { success: true, files: [] }
           }
           console.error('[BYOS-FS] Failed to list files:', error)
-          return { success: false, files: [], error: String(error) }
+          return {
+            success: false,
+            files: [],
+            error: String(error),
+          }
         }
       })
 
@@ -1649,7 +1800,9 @@ app.whenReady().then(async () => {
         lineNumber: number
         sourceId: string
       }
-      const where = sourceId ? `${sourceId.split('/').pop()}:${lineNumber}` : 'renderer'
+      const where = sourceId
+        ? `${sourceId.split('/').pop()}:${lineNumber}`
+        : 'renderer'
       process.stdout.write(`[renderer:${window.id}] [${level}] ${message}  (${where})\n`)
     })
   })

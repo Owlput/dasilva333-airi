@@ -59,7 +59,9 @@ export class CloudflareStageDeployer {
     }
     const json: any = await res.json()
     const subdomain = json.result?.subdomain || null
-    return subdomain && subdomain !== 'workers' ? subdomain : null
+    return subdomain && subdomain !== 'workers'
+      ? subdomain
+      : null
   }
 
   /**
@@ -135,8 +137,11 @@ export class CloudflareStageDeployer {
   public async setKvValue(namespaceId: string, key: string, value: string): Promise<void> {
     const accountId = await this.ensureAccountId()
     console.info(`[Stage-Deployer] Writing KV key "${key}" into namespace ${namespaceId}...`)
-    await this.client.kv.namespaces.values.update(namespaceId, key, {
+    // NOTICE: cloudflare SDK v7 dropped the positional namespaceId on values.update/get;
+    // it is now a path-param field inside the params object.
+    await this.client.kv.namespaces.values.update(key, {
       account_id: accountId,
+      namespace_id: namespaceId,
       value,
     })
     console.info(`✓ KV key "${key}" updated successfully.`)
@@ -148,8 +153,9 @@ export class CloudflareStageDeployer {
   public async getKvValue(namespaceId: string, key: string): Promise<any> {
     const accountId = await this.ensureAccountId()
     console.info(`[Stage-Deployer] Reading KV key "${key}" from namespace ${namespaceId}...`)
-    const rawValue = await this.client.kv.namespaces.values.get(namespaceId, key, {
+    const rawValue = await this.client.kv.namespaces.values.get(key, {
       account_id: accountId,
+      namespace_id: namespaceId,
     })
     const text = await rawValue.text()
     try {
@@ -226,7 +232,9 @@ export default {
       ],
     }
 
-    formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }), 'metadata.json')
+    formData.append('metadata', new Blob([
+      JSON.stringify(metadata),
+    ], { type: 'application/json' }), 'metadata.json')
     formData.append('index.mjs', new Blob([workerScriptCode], { type: 'application/javascript+module' }), 'index.mjs')
 
     console.info(`[Stage-Deployer] Uploading ES module script to Cloudflare Workers API...`)
@@ -321,7 +329,9 @@ export default {
     const formData = new FormData()
     formData.append(
       'metadata',
-      new Blob([JSON.stringify(metadata)], { type: 'application/json' }),
+      new Blob([
+        JSON.stringify(metadata),
+      ], { type: 'application/json' }),
       'metadata',
     )
     formData.append(

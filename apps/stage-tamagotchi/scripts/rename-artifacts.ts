@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { cac } from 'cac'
 
-import packageJSON from '../package.json' assert { type: 'json' }
+import packageJSON from '../package.json' with { type: 'json' }
 
 import { getElectronBuilderConfig, getFilenames, getVersion } from './utils'
 
@@ -24,7 +24,10 @@ async function main() {
     .option(
       '--tag <tag>',
       'Tag to use for the release',
-      { default: '', type: [String] },
+      {
+        default: '',
+        type: [String],
+      },
     )
 
   const args = cli.parse()

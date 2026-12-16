@@ -13,22 +13,22 @@
     "airi-edge": "./bin/airi-edge.js"
   },
   "scripts": {
-    "build": "tsdown --entry src/index.ts && node -e \"const fs=require('fs'); const code=fs.readFileSync('dist/index.mjs','utf8'); fs.writeFileSync('src/bundle-code.ts', 'export const BUNDLED_WORKER_SCRIPT = ' + JSON.stringify(code) + ';\\n');\" && tsdown",
+    "build": "tsdown --entry src/index.ts && node scripts/emit-bundle-code.mjs && tsdown",
     "dev": "wrangler dev",
     "deploy": "tsx src/cli.ts deploy",
-    "typecheck": "node -e \"const fs=require('fs'); if(!fs.existsSync('src/bundle-code.ts')) fs.writeFileSync('src/bundle-code.ts', 'export const BUNDLED_WORKER_SCRIPT = \\'\\';\\n');\" && vue-tsc --noEmit"
+    "typecheck": "node scripts/ensure-bundle-code.mjs && vue-tsc --noEmit"
   },
   "dependencies": {
     "@proj-airi/i18n": "workspace:*",
-    "cloudflare": "^4.1.0",
-    "open": "^10.1.0"
+    "cloudflare": "^7.5.0",
+    "open": "^11.0.4"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250204.0",
-    "tsdown": "^0.20.3",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.3",
-    "vue-tsc": "^2.2.8",
-    "wrangler": "^3.107.2"
+    "@cloudflare/workers-types": "^5.20261211.1",
+    "tsdown": "^0.23.10",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vue-tsc": "^3.4.1",
+    "wrangler": "^4.173.1"
   }
 }

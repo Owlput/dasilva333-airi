@@ -39,9 +39,10 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@esotericsoftware/spine-webgl": "^4.2.0",
+    "@esotericsoftware/spine-webgl": "^4.3.14",
     "@esotericsoftware/spine-webgl-4-0": "npm:@esotericsoftware/spine-webgl@~4.0.31",
     "@esotericsoftware/spine-webgl-4-1": "npm:@esotericsoftware/spine-webgl@~4.1.56",
+    "@esotericsoftware/spine-webgl-4-2": "npm:@esotericsoftware/spine-webgl@~4.2.121",
     "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "jszip": "catalog:",
@@ -50,6 +51,6 @@
   },
   "devDependencies": {
     "vitest": "catalog:vitest",
-    "vue-tsc": "^3.1.8"
+    "vue-tsc": "^3.4.1"
   }
 }

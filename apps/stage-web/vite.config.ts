@@ -1,7 +1,9 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { cwd, env } from 'node:process'
 
 import VueI18n from '@intlify/unplugin-vue-i18n/vite'
+import ts6 from '@typescript/typescript6'
 import Vue from '@vitejs/plugin-vue'
 import Unocss from 'unocss/vite'
 import Info from 'unplugin-info/vite'
@@ -13,9 +15,16 @@ import VueMacros from 'vue-macros/vite'
 import { Download } from '@proj-airi/unplugin-fetch/vite'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
 import { createS3Provider, WarpDrivePlugin } from '@proj-airi/vite-plugin-warpdrive'
+import { registerTS } from '@vue/compiler-sfc'
 import { LFS, SpaceCard } from 'hfup/vite'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// NOTICE: the `vue` package registers compiler-sfc's TS loader as `require('typescript')`,
+// but TypeScript 7 no longer ships the JS compiler API that SFC imported-type resolution
+// needs (`ts.findConfigFile` crashes under vite 8 builds). Re-register the loader with the
+// full-API TypeScript 6 copy (the same one vue-tsc routes through internally).
+registerTS(() => ts6 as unknown as typeof import('typescript'))
 
 /**
  * Helper to retry an async function multiple times with optional backoff.
@@ -102,7 +111,10 @@ function InferencePrecacheBarrier(excludedFileNames: string[]) {
           chunks.push({
             name: item.fileName,
             text: item.code,
-            edges: [...item.imports, ...item.dynamicImports],
+            edges: [
+              ...item.imports,
+              ...item.dynamicImports,
+            ],
             isEntry: item.isEntry,
             isProvider: Object.keys(item.modules).some((id: string) => providerModule.test(id)),
           })
@@ -119,7 +131,10 @@ function InferencePrecacheBarrier(excludedFileNames: string[]) {
       }
 
       const byName = new Map<string, TextFile>()
-      for (const file of [...chunks, ...assets])
+      for (const file of [
+        ...chunks,
+        ...assets,
+      ])
         byName.set(file.name, file)
 
       // BFS from the HTML entries, treating provider roots as walls: any
@@ -146,11 +161,17 @@ function InferencePrecacheBarrier(excludedFileNames: string[]) {
 
       // One pass builds the asset reference index (asset name -> files whose
       // text names it); the fixed point then runs on the index, not the code.
-      const assetNames = [...assets.map(asset => asset.name), ...binaryAssets]
+      const assetNames = [
+        ...assets.map(asset => asset.name),
+        ...binaryAssets,
+      ]
       if (assetNames.length > 0) {
         // An empty alternation would match at every position; skip the scan.
         const assetPattern = new RegExp(assetNames.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
-        const referencedBy = new Map<string, Set<string>>(assetNames.map(name => [name, new Set<string>()]))
+        const referencedBy = new Map<string, Set<string>>(assetNames.map(name => [
+          name,
+          new Set<string>(),
+        ]))
         for (const file of byName.values()) {
           for (const match of file.text.matchAll(assetPattern)) {
             if (match[0] !== file.name)
@@ -490,6 +511,16 @@ export default defineConfig({
       plugins: {
         vue: Vue({
           include: [/\.vue$/, /\.md$/],
+          // NOTICE: @vue/compiler-sfc falls back to `typescript`'s ts.sys for resolving
+          // imported SFC types; that path no longer works under TypeScript 7, so hand it
+          // an explicit fs adapter.
+          script: {
+            fs: {
+              fileExists: (file: string) => existsSync(file),
+              readFile: (file: string) => readFileSync(file, 'utf-8'),
+              realpath: (file: string) => realpathSync(file),
+            },
+          },
           template: {
             compilerOptions: {
               isCustomElement: (tag: string) => tag.startsWith('Tres') && tag !== 'TresCanvas',
@@ -533,72 +564,74 @@ export default defineConfig({
     // https://github.com/antfu/vite-plugin-pwa
     ...(env.TARGET_HUGGINGFACE_SPACE
       ? []
-      : [VitePWA({
-          registerType: 'autoUpdate',
-          includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
-          manifest: {
-            name: 'AIRI',
-            short_name: 'AIRI',
-            icons: [
-              {
-                src: '/web-app-manifest-192x192.png',
-                sizes: '192x192',
-                type: 'image/png',
-              },
-              {
-                src: '/web-app-manifest-512x512.png',
-                sizes: '512x512',
-                type: 'image/png',
-              },
-              {
-                purpose: 'maskable',
-                sizes: '192x192',
-                src: '/maskable_icon_x192.png',
-                type: 'image/png',
-              },
-              {
-                purpose: 'maskable',
-                sizes: '512x512',
-                src: '/maskable_icon_x512.png',
-                type: 'image/png',
-              },
-            ],
-          },
-          workbox: {
-            maximumFileSizeToCacheInBytes: 64 * 1024 * 1024,
-            navigateFallbackDenylist: [
-              /^\/docs\//,
-              /^\/ui\//,
-              /^\/remote-assets\//,
-              /^\/api\//,
-            ],
-          },
-          integration: {
+      : [
+          VitePWA({
+            registerType: 'autoUpdate',
+            includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+            manifest: {
+              name: 'AIRI',
+              short_name: 'AIRI',
+              icons: [
+                {
+                  src: '/web-app-manifest-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+                {
+                  src: '/web-app-manifest-512x512.png',
+                  sizes: '512x512',
+                  type: 'image/png',
+                },
+                {
+                  purpose: 'maskable',
+                  sizes: '192x192',
+                  src: '/maskable_icon_x192.png',
+                  type: 'image/png',
+                },
+                {
+                  purpose: 'maskable',
+                  sizes: '512x512',
+                  src: '/maskable_icon_x512.png',
+                  type: 'image/png',
+                },
+              ],
+            },
+            workbox: {
+              maximumFileSizeToCacheInBytes: 64 * 1024 * 1024,
+              navigateFallbackDenylist: [
+                /^\/docs\//,
+                /^\/ui\//,
+                /^\/remote-assets\//,
+                /^\/api\//,
+              ],
+            },
+            integration: {
             // Runs right before workbox builds: the barrier plugin has filled
             // its drop list by then (generateBundle precedes closeBundle).
-            beforeBuildServiceWorker: (options) => {
-              options.workbox.globIgnores = [
-                ...(options.workbox.globIgnores ?? []),
-                ...inferencePrecacheDrops,
-              ]
-              if (inferencePrecacheDrops.length > 0) {
-                options.workbox.runtimeCaching = [
-                  ...(options.workbox.runtimeCaching ?? []),
-                  {
+              beforeBuildServiceWorker: (options) => {
+                options.workbox.globIgnores = [
+                  ...(options.workbox.globIgnores ?? []),
+                  ...inferencePrecacheDrops,
+                ]
+                if (inferencePrecacheDrops.length > 0) {
+                  options.workbox.runtimeCaching = [
+                    ...(options.workbox.runtimeCaching ?? []),
+                    {
                     // Hashed file names are immutable; cache once on first use
                     // so the engine plumbing is not re-downloaded every session.
-                    urlPattern: workboxPatternFor(inferencePrecacheDrops),
-                    handler: 'CacheFirst',
-                    options: {
-                      cacheName: 'inference-chunks',
-                      expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                      urlPattern: workboxPatternFor(inferencePrecacheDrops),
+                      handler: 'CacheFirst',
+                      options: {
+                        cacheName: 'inference-chunks',
+                        expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 180 },
+                      },
                     },
-                  },
-                ]
-              }
+                  ]
+                }
+              },
             },
-          },
-        })]),
+          }),
+        ]),
 
     // https://github.com/intlify/bundle-tools/tree/main/packages/unplugin-vue-i18n
     VueI18n({
@@ -621,24 +654,27 @@ export default defineConfig({
       : []),
 
     // HuggingFace Spaces
-    LFS({ root: cwd(), extraGlobs: [
+    LFS({
+      root: cwd(),
+      extraGlobs: [
       // Scene & Models
-      '*.vrm',
-      '*.vrma',
-      '*.hdr',
-      '*.cmo3',
-      // Images & Fonts
-      '*.png',
-      '*.jpg',
-      '*.jpeg',
-      '*.gif',
-      '*.webp',
-      '*.bmp',
-      '*.ttf',
-      '*.avif',
-      // Tensorflow / MediaPipe task
-      '*.task',
-    ] }),
+        '*.vrm',
+        '*.vrma',
+        '*.hdr',
+        '*.cmo3',
+        // Images & Fonts
+        '*.png',
+        '*.jpg',
+        '*.jpeg',
+        '*.gif',
+        '*.webp',
+        '*.bmp',
+        '*.ttf',
+        '*.avif',
+        // Tensorflow / MediaPipe task
+        '*.task',
+      ],
+    }),
     SpaceCard({
       root: cwd(),
       title: 'AIRI: Virtual Companion',
@@ -671,7 +707,12 @@ export default defineConfig({
       : [
           WarpDrivePlugin({
             prefix: env.STAGE_WEB_WARP_DRIVE_PREFIX || 'proj-airi/stage-web/main/',
-            include: [/\.wasm$/i, /\.ttf$/i, /\.vrm$/i, /\.zip$/i], // in existing assets, wasm, ttf, vrm files are the largest ones
+            include: [
+              /\.wasm$/i,
+              /\.ttf$/i,
+              /\.vrm$/i,
+              /\.zip$/i,
+            ], // in existing assets, wasm, ttf, vrm files are the largest ones
             manifest: true,
             clean: false,
             contentTypeBy: (filename: string) => {

@@ -41,7 +41,11 @@ function entryLog(name: string) {
   ].join('\n')
 }
 
-const execs = () => existsSync(logPath) ? readFileSync(logPath, 'utf-8').trim().split('\n').filter(Boolean) : []
+function execs() {
+  return existsSync(logPath)
+    ? readFileSync(logPath, 'utf-8').trim().split('\n').filter(Boolean)
+    : []
+}
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'airi-plugin-node-'))
@@ -75,7 +79,13 @@ beforeAll(async () => {
   // No canonical manifest: invisible to discovery (§8.1), even with a manifest
   // under the legacy filename.
   mkdirSync(join(pluginDir, 'legacy'), { recursive: true })
-  writeFileSync(join(pluginDir, 'legacy', 'legacy.json'), JSON.stringify({ apiVersion: 'v1', kind: KIND, name: 'legacy', version: '1.0.0', sdkKeys: ['chat'] }))
+  writeFileSync(join(pluginDir, 'legacy', 'legacy.json'), JSON.stringify({
+    apiVersion: 'v1',
+    kind: KIND,
+    name: 'legacy',
+    version: '1.0.0',
+    sdkKeys: ['chat'],
+  }))
 })
 
 afterAll(() => {
@@ -86,7 +96,9 @@ describe('§8.1 directory source (native)', () => {
   it('scans folders by the canonical manifest filename only; unreadable JSON still lists', async () => {
     const platform = createPlatform()
     platform.addSource(createDirectorySource({ id: 'user', dir: pluginDir, category: 'user' }))
-    await platform.registerSdkHook('chat', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('chat', {
+      onHandoffInProcess: () => {},
+    })
     await platform.start()
 
     const names = platform.view().map(entry => entry.name)
@@ -105,9 +117,9 @@ describe('§8.1 directory source (native)', () => {
     const store = createFilePolicyStore(join(root, 'policy.json'))
     const platform = createPlatform({ store })
     platform.addSource(createDirectorySource({ id: 'user', dir: pluginDir, category: 'user' }))
-    let handed: Array<{ namespace: Record<string, unknown>, reason: string | null }> = []
+    let handed: Array<{ namespace: unknown, reason: string | null }> = []
     await platform.registerSdkHook('chat', {
-      onHandoffInProcess: (namespace: Record<string, unknown>, info) => {
+      onHandoffInProcess: (namespace: unknown, info) => {
         handed.push({ namespace, reason: info.reason })
       },
     })
@@ -139,7 +151,9 @@ describe('§8.1 directory source (native)', () => {
   it('a declared entrypoint with missing bytes faults the record, not the host (§4.1)', async () => {
     const platform = createPlatform()
     platform.addSource(createDirectorySource({ id: 'user', dir: pluginDir, category: 'user' }))
-    await platform.registerSdkHook('chat', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('chat', {
+      onHandoffInProcess: () => {},
+    })
     await platform.start()
     const record = platform.view().find(entry => entry.name === 'broken')
     expect(record?.validation.status).toBe('ok') // grammar passed; resolution failed at load
@@ -148,9 +162,13 @@ describe('§8.1 directory source (native)', () => {
   })
 
   it('disappearance => terminal fault + entry discard; reappearance => fresh discovery (§7.2)', async () => {
-    const platform = createPlatform({ store: createFilePolicyStore(join(root, 'policy-removal.json')) })
+    const platform = createPlatform({
+      store: createFilePolicyStore(join(root, 'policy-removal.json')),
+    })
     platform.addSource(createDirectorySource({ id: 'user', dir: pluginDir, category: 'user' }))
-    await platform.registerSdkHook('chat', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('chat', {
+      onHandoffInProcess: () => {},
+    })
     await platform.start()
     await platform.enable('com.example.greeter')
     await platform.load('com.example.greeter')

@@ -1,0 +1,14 @@
+diff --git a/lib/rules/prefer-defer-import.js b/lib/rules/prefer-defer-import.js
+index 7cfe01dbc4c65a16d6ab2731214e94248c195904..5b2c971dd130fb1b3859e8b18b43e935595a371b 100644
+--- a/lib/rules/prefer-defer-import.js
++++ b/lib/rules/prefer-defer-import.js
+@@ -1,5 +1,8 @@
+ import { createRule } from "../rule.js";
+-import { SyntaxKind } from 'typescript';
++// NOTICE: typescript@7 (tsgo) drops the named `SyntaxKind` ESM export this
++// module-level import needs; the official TS6 bridge still provides it (same
++// enum value, DeferKeyword=166), so the rule behaves identically.
++import { SyntaxKind } from '@typescript/typescript6';
+ export default createRule({
+     name: 'prefer-defer-import',
+     meta: {

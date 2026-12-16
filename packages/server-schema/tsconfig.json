@@ -9,6 +9,7 @@
     "types": [
       "@proj-airi/unplugin-drizzle-orm-migrations/types"
     ],
+    "strict": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,

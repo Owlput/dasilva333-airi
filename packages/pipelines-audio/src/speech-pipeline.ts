@@ -226,7 +226,16 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
               // The tts() function returns null for specials, so no audio is produced.
               try {
                 await options.tts(
-                  { streamId: currentStreamId, intentId: currentIntentId, segmentId: currentSegmentId, text: '', special: currentSpecial, actorId: currentActorId, priority: intent.priority, createdAt: Date.now() },
+                  {
+                    streamId: currentStreamId,
+                    intentId: currentIntentId,
+                    segmentId: currentSegmentId,
+                    text: '',
+                    special: currentSpecial,
+                    actorId: currentActorId,
+                    priority: intent.priority,
+                    createdAt: Date.now(),
+                  },
                   intent.controller.signal,
                 )
               }
@@ -271,7 +280,7 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
           // while scheduling audio playback strictly sequentially as previous segments finish.
           if (options.ttsStream && !request.special) {
             const readyPieces: TAudio[] = []
-            let notifyPiece: (() => void) | null = null
+            const pendingNotify: { fire?: () => void } = {}
             let producerDone = false
             let producerError: unknown = null
 
@@ -284,7 +293,7 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
               try {
                 await options.ttsStream!(request, intent.controller.signal, (audio) => {
                   readyPieces.push(audio)
-                  notifyPiece?.()
+                  pendingNotify.fire?.()
                 })
               }
               catch (err) {
@@ -292,7 +301,7 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
               }
               finally {
                 producerDone = true
-                notifyPiece?.()
+                pendingNotify.fire?.()
                 releaseTtsSlot()
               }
             })()
@@ -314,8 +323,8 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
                   if (producerDone)
                     break
                   await new Promise<void>((resolve) => {
-                    notifyPiece = () => {
-                      notifyPiece = null
+                    pendingNotify.fire = () => {
+                      pendingNotify.fire = undefined
                       resolve()
                     }
                   })
@@ -338,11 +347,17 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
                 const ttsResult: TtsResult<TAudio> = {
                   streamId: request.streamId,
                   intentId: request.intentId,
-                  segmentId: pieceIndex === 0 ? request.segmentId : `${request.segmentId}:${pieceIndex}`,
-                  text: pieceIndex === 0 ? request.text : '',
+                  segmentId: pieceIndex === 0
+                    ? request.segmentId
+                    : `${request.segmentId}:${pieceIndex}`,
+                  text: pieceIndex === 0
+                    ? request.text
+                    : '',
                   special: request.special,
                   actorId: request.actorId,
-                  subSentences: pieceIndex === 0 ? request.subSentences : undefined,
+                  subSentences: pieceIndex === 0
+                    ? request.subSentences
+                    : undefined,
                   audio,
                   createdAt: Date.now(),
                 }

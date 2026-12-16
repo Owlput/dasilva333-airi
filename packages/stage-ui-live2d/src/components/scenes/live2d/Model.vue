@@ -517,9 +517,16 @@ async function resolveMetadata() {
 
       console.info(
         '[Live2D Metadata] Extracted CDI, EXP & VTube config directly from uploaded ZIP file',
-        Object.keys(artMeshColors).length > 0 ? `(${Object.keys(artMeshColors).length} ArtMesh colors)` : '(no ArtMesh colors in .vtube.json)',
+        Object.keys(artMeshColors).length > 0
+          ? `(${Object.keys(artMeshColors).length} ArtMesh colors)`
+          : '(no ArtMesh colors in .vtube.json)',
       )
-      return { cdiData, expFiles, savedActiveExpressions, artMeshColors }
+      return {
+        cdiData,
+        expFiles,
+        savedActiveExpressions,
+        artMeshColors,
+      }
     }
     catch (e) {
       console.warn('[Live2D Metadata] Failed to parse uploaded ZIP file:', e)
@@ -622,7 +629,12 @@ async function resolveMetadata() {
 
           console.info('[Live2D Metadata] Extracted CDI, EXP & VTube config directly from cached files in OPFS')
         }
-        return { cdiData, expFiles, savedActiveExpressions, artMeshColors }
+        return {
+          cdiData,
+          expFiles,
+          savedActiveExpressions,
+          artMeshColors,
+        }
       }
     }
     catch (e) {
@@ -658,7 +670,12 @@ async function resolveMetadata() {
     }
   }
 
-  return { cdiData, expFiles, savedActiveExpressions, artMeshColors }
+  return {
+    cdiData,
+    expFiles,
+    savedActiveExpressions,
+    artMeshColors,
+  }
 }
 
 async function loadModel() {
@@ -760,10 +777,13 @@ async function loadModel() {
     const declaredHitAreas = (live2DModel.internalModel?.settings as any)?.hitAreas || []
     console.info(`[Live2D Tactile] Loaded model has ${declaredHitAreas.length} hitboxes:`, declaredHitAreas.map((h: any) => `${h.Name || h.name} -> ${h.Id || h.id}`))
 
-    model.value.on('hit', (hitAreas) => {
-      if (model.value && hitAreas.includes('body'))
+    // NOTICE: the fork emits a custom 'hit' event carrying a string[] payload but its shipped
+    // types do not declare it, so binding through the pixi event map misinfers the argument.
+    const handleHit = (hitAreas: string[]) => {
+      if (model.value && hitAreas?.includes('body'))
         model.value.motion('tap_body')
-    })
+    }
+    ;(model.value as unknown as { on: (event: string, listener: (hitAreas: string[]) => void) => void }).on('hit', handleHit)
 
     // --- Motion
 
@@ -932,7 +952,9 @@ async function loadModel() {
       // Diagnostic: keep raw Param* replay disabled while testing motion playback
       // conflicts between discovered parameters and active motion curves.
       const modelId = props.modelId
-      const isReplayDisabled = modelId ? (live2dStore.modelParamReplayDisabled[modelId] ?? true) : true
+      const isReplayDisabled = modelId
+        ? (live2dStore.modelParamReplayDisabled[modelId] ?? true)
+        : true
       if (isReplayDisabled) {
         return
       }
@@ -979,7 +1001,9 @@ async function loadModel() {
           live2dStore.activeMotionText = { text: resolvedTextDef.text, language: resolvedTextDef.language }
           if (!isStage) {
             toast(resolvedTextDef.text, {
-              description: resolvedTextDef.language ? `Localized (${resolvedTextDef.language})` : 'Original Transcript',
+              description: resolvedTextDef.language
+                ? `Localized (${resolvedTextDef.language})`
+                : 'Original Transcript',
             })
           }
           else {
@@ -1073,7 +1097,9 @@ async function loadModel() {
           const choices = cycleMotions.filter(
             m => m.group !== current?.group || m.index !== current?.index,
           )
-          const selection = choices.length > 0 ? choices : cycleMotions
+          const selection = choices.length > 0
+            ? choices
+            : cycleMotions
           nextMotion = selection[Math.floor(Math.random() * selection.length)]
         }
 
@@ -1206,7 +1232,9 @@ async function loadModel() {
       }
 
       // 2. Expressions Parsing - Priority: zip-extracted > FileRefs > expressionManager
-      const expFiles = (resolvedMeta.expFiles && resolvedMeta.expFiles.length > 0) ? resolvedMeta.expFiles : settings?._expFiles
+      const expFiles = (resolvedMeta.expFiles && resolvedMeta.expFiles.length > 0)
+        ? resolvedMeta.expFiles
+        : settings?._expFiles
       if (expFiles && expFiles.length > 0) {
         availableExpressions.value = expFiles.map((exp: any) => ({
           name: exp.name,
@@ -1263,8 +1291,12 @@ async function loadModel() {
 
       // 2b. Initialize activeExpressions from .vtube.json saved active expressions if available
       const modelKey = props.modelId || props.modelSrc
-      const defaultsLoadedKey = modelKey ? `live2d_vtube_defaults_loaded_${modelKey}` : null
-      const hasLoadedDefaults = defaultsLoadedKey ? localStorage.getItem(defaultsLoadedKey) === 'true' : false
+      const defaultsLoadedKey = modelKey
+        ? `live2d_vtube_defaults_loaded_${modelKey}`
+        : null
+      const hasLoadedDefaults = defaultsLoadedKey
+        ? localStorage.getItem(defaultsLoadedKey) === 'true'
+        : false
 
       if (!hasLoadedDefaults && resolvedMeta.savedActiveExpressions && resolvedMeta.savedActiveExpressions.length > 0) {
         console.info('[Live2D] Activating saved active expressions from .vtube.json:', resolvedMeta.savedActiveExpressions)
@@ -1374,7 +1406,9 @@ async function loadModel() {
             addIntimacy: (delta: number) => dslAdapter!.addIntimacy(delta),
           },
           // DSL change_cos must also notify the adapter so its dispose can clean up.
-          costume: { changeCostume: (file: string, index?: number) => dslAdapter!.changeCostume(file, index) },
+          costume: {
+            changeCostume: (file: string, index?: number) => dslAdapter!.changeCostume(file, index),
+          },
         },
       })
       dslVM.loadGroups(rawGroups)
@@ -1405,7 +1439,9 @@ async function loadModel() {
   }
   catch (error) {
     console.error('[Live2D] Failed to load model:', error)
-    emits('error', error instanceof Error ? error : new Error(String(error)))
+    emits('error', error instanceof Error
+      ? error
+      : new Error(String(error)))
   }
   finally {
     modelLoading.value = false
@@ -1541,7 +1577,10 @@ function updateDropShadowFilter() {
 
 const handleResize = useDebounceFn(setScaleAndPosition, 100)
 
-watch([() => props.width, () => props.height], (newVal, oldVal) => {
+watch([
+  () => props.width,
+  () => props.height,
+], (newVal, oldVal) => {
   // If transitioning from unmeasured (<= 0) to positive dimensions, apply immediately without debounce
   if ((!oldVal || oldVal[0] <= 0 || oldVal[1] <= 0) && newVal[0] > 0 && newVal[1] > 0) {
     setScaleAndPosition()
@@ -1550,11 +1589,21 @@ watch([() => props.width, () => props.height], (newVal, oldVal) => {
     handleResize()
   }
 })
-watch([modelSrcRef, () => props.modelId, () => props.modelFile], async () => await loadModel(), { immediate: true })
+watch([
+  modelSrcRef,
+  () => props.modelId,
+  () => props.modelFile,
+], async () => await loadModel(), { immediate: true })
 watch(dark, updateDropShadowFilter, { immediate: true })
 watch([model, themeColorsHue], updateDropShadowFilter)
 watch(live2dShadowEnabled, updateDropShadowFilter)
-watch([model, offset, () => props.scale, () => props.xOffset, () => props.yOffset], setScaleAndPosition)
+watch([
+  model,
+  offset,
+  () => props.scale,
+  () => props.xOffset,
+  () => props.yOffset,
+], setScaleAndPosition)
 
 let dropShadowFrameCounter = 0
 // TODO: This is hacky!
@@ -1602,7 +1651,9 @@ watch(activeExpressions, (newExps, oldExps) => {
   const paramsToReset = new Set<string>()
 
   // Find which expressions are now inactive
-  const oldKeys = oldExps ? Object.keys(oldExps) : []
+  const oldKeys = oldExps
+    ? Object.keys(oldExps)
+    : []
   for (const key of oldKeys) {
     if (!newExps?.[key]) {
       const expEntry = findExpressionData(key)
@@ -1654,7 +1705,9 @@ watch(mouthOpenSize, (value) => {
   }
 })
 watch(currentMotion, value => setMotion(value.group, value.index))
-watch(paused, value => value ? pixiApp.value?.stop() : pixiApp.value?.start())
+watch(paused, value => value
+  ? pixiApp.value?.stop()
+  : pixiApp.value?.start())
 watch(() => props.idleAnimations, (idleAnimations) => {
   if (!model.value || !live2dIdleAnimationEnabled.value)
     return
@@ -1817,11 +1870,21 @@ function onCanvasMouseMove(event: MouseEvent) {
     if (hoveredArea !== hitArea) {
       hoveredArea = hitArea
       console.info(`[Live2D Tactile] Hovered hit area: ${hitArea} at global(${globalX.toFixed(1)}, ${globalY.toFixed(1)})`)
-      emits('hitAreaHover', { name: hitArea, x: mouseX, y: mouseY, hovered: true })
+      emits('hitAreaHover', {
+        name: hitArea,
+        x: mouseX,
+        y: mouseY,
+        hovered: true,
+      })
     }
     else {
       // Glow follows the cursor: emit updated cursor position
-      emits('hitAreaHover', { name: hitArea, x: mouseX, y: mouseY, hovered: true })
+      emits('hitAreaHover', {
+        name: hitArea,
+        x: mouseX,
+        y: mouseY,
+        hovered: true,
+      })
     }
   }
   else if (hoveredArea) {
@@ -1868,23 +1931,112 @@ function onCanvasClick(event: MouseEvent) {
     // Categorical pooling system based on body parts
     const hitAreaLower = hitArea.toLowerCase()
 
-    const privateHitAreas = ['bust', 'chest', 'boob', 'breast', 'crotch', 'skirt', 'thigh', 'leg', 'butt', 'hip', 'belly', 'private', '胸', '股', '尻', '脚', '足', 'おっぱい', 'お腹']
-    const headHitAreas = ['head', 'face', 'hair', '頭', 'アタマ', '顔', '髪']
+    const privateHitAreas = [
+      'bust',
+      'chest',
+      'boob',
+      'breast',
+      'crotch',
+      'skirt',
+      'thigh',
+      'leg',
+      'butt',
+      'hip',
+      'belly',
+      'private',
+      '胸',
+      '股',
+      '尻',
+      '脚',
+      '足',
+      'おっぱい',
+      'お腹',
+    ]
+    const headHitAreas = [
+      'head',
+      'face',
+      'hair',
+      '頭',
+      'アタマ',
+      '顔',
+      '髪',
+    ]
     const handHitAreas = ['hand', 'arm', 'finger', '手', '腕']
 
     let emotionKeywords: string[] = []
 
     if (privateHitAreas.some(k => hitAreaLower.includes(k))) {
       // Dynamic responses for sensitive areas
-      emotionKeywords = ['angry', 'anger', 'mad', 'frown', 'disgust', 'upset', 'hate', '怒', 'blush', 'shy', 'embarrass', 'red', '照', '恥', 'surprise', 'shock', 'gasp', '驚', 'cry', 'tear', 'sad', '泣', '悲']
+      emotionKeywords = [
+        'angry',
+        'anger',
+        'mad',
+        'frown',
+        'disgust',
+        'upset',
+        'hate',
+        '怒',
+        'blush',
+        'shy',
+        'embarrass',
+        'red',
+        '照',
+        '恥',
+        'surprise',
+        'shock',
+        'gasp',
+        '驚',
+        'cry',
+        'tear',
+        'sad',
+        '泣',
+        '悲',
+      ]
     }
     else if (headHitAreas.some(k => hitAreaLower.includes(k))) {
       // Dynamic responses for headpats
-      emotionKeywords = ['happy', 'smile', 'joy', 'laugh', 'glad', 'fun', '喜', '笑', 'wink', 'proud', 'smug', 'heh', 'ドヤ', 'blush', 'shy', '照', 'sleep', 'close', '眠', '閉']
+      emotionKeywords = [
+        'happy',
+        'smile',
+        'joy',
+        'laugh',
+        'glad',
+        'fun',
+        '喜',
+        '笑',
+        'wink',
+        'proud',
+        'smug',
+        'heh',
+        'ドヤ',
+        'blush',
+        'shy',
+        '照',
+        'sleep',
+        'close',
+        '眠',
+        '閉',
+      ]
     }
     else if (handHitAreas.some(k => hitAreaLower.includes(k))) {
       // Dynamic responses for holding hands
-      emotionKeywords = ['happy', 'smile', 'fun', 'glad', '喜', '笑', 'wink', 'surprise', 'shock', '驚', 'confused', 'think', 'what', '困', '思']
+      emotionKeywords = [
+        'happy',
+        'smile',
+        'fun',
+        'glad',
+        '喜',
+        '笑',
+        'wink',
+        'surprise',
+        'shock',
+        '驚',
+        'confused',
+        'think',
+        'what',
+        '困',
+        '思',
+      ]
     }
 
     let triggered = false
@@ -1966,7 +2118,11 @@ function cleanupCanvasListeners() {
   }
 }
 
-watch([interactionMode, model, () => props.app], () => {
+watch([
+  interactionMode,
+  model,
+  () => props.app,
+], () => {
   setupCanvasListeners()
 }, { immediate: true })
 

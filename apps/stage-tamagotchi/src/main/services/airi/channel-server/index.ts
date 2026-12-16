@@ -1,6 +1,6 @@
 import type { HubPeerConn, RouteContext, RouteDecision, RouteMiddleware } from '@proj-airi/server-runtime'
 import type { Server } from '@proj-airi/server-runtime/server'
-import type { Lifecycle } from 'injeca'
+import type { BuildContext } from 'injeca'
 
 import { randomUUID, X509Certificate } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -51,7 +51,9 @@ const channelServerConfigStore = createConfig('server-channel', 'config.json', c
 })
 
 function getServerChannelPort() {
-  return env.SERVER_CHANNEL_PORT ? Number.parseInt(env.SERVER_CHANNEL_PORT) : 6121
+  return env.SERVER_CHANNEL_PORT
+    ? Number.parseInt(env.SERVER_CHANNEL_PORT)
+    : 6121
 }
 
 async function getChannelServerConfig() {
@@ -75,7 +77,9 @@ async function normalizeChannelServerOptions(payload: unknown, fallback?: any) {
   return {
     hostname: parsed.data.hostname ?? fallback.hostname,
     authToken,
-    tlsConfig: typeof parsed.data.tlsConfig === 'undefined' ? null : parsed.data.tlsConfig,
+    tlsConfig: typeof parsed.data.tlsConfig === 'undefined'
+      ? null
+      : parsed.data.tlsConfig,
   }
 }
 
@@ -86,7 +90,9 @@ function getCertificateDomains(): string[] {
     'localhost',
     '127.0.0.1',
     '::1',
-    ...(hostname ? [hostname] : []),
+    ...(hostname
+      ? [hostname]
+      : []),
     ...localIPs,
   ]))
 }
@@ -121,23 +127,44 @@ async function installCACertificate(caCert: string) {
 
   try {
     if (platform === 'darwin') {
-      await x(`security`, ['add-trusted-cert', '-d', '-r', 'trustRoot', '-k', '/Library/Keychains/System.keychain', `"${caCertPath}"`], { nodeOptions: { stdio: 'ignore' } })
+      await x(`security`, [
+        'add-trusted-cert',
+        '-d',
+        '-r',
+        'trustRoot',
+        '-k',
+        '/Library/Keychains/System.keychain',
+        `"${caCertPath}"`,
+      ], {
+        nodeOptions: { stdio: 'ignore' },
+      })
     }
     else if (platform === 'win32') {
-      await x(`certutil`, ['-addstore', '-f', 'Root', `"${caCertPath}"`], { nodeOptions: { stdio: 'ignore' } })
+      await x(`certutil`, [
+        '-addstore',
+        '-f',
+        'Root',
+        `"${caCertPath}"`,
+      ], {
+        nodeOptions: { stdio: 'ignore' },
+      })
     }
     else if (platform === 'linux') {
       const caDir = '/usr/local/share/ca-certificates'
       const caFileName = 'airi-websocket-ca.crt'
       try {
         writeFileSync(join(caDir, caFileName), caCert)
-        await x('update-ca-certificates', [], { nodeOptions: { stdio: 'ignore' } })
+        await x('update-ca-certificates', [], {
+          nodeOptions: { stdio: 'ignore' },
+        })
       }
       catch {
         const userCaDir = join(env.HOME || '', '.local/share/ca-certificates')
         try {
           if (!existsSync(userCaDir)) {
-            await x(`mkdir`, ['-p', `"${userCaDir}"`], { nodeOptions: { stdio: 'ignore' } })
+            await x(`mkdir`, ['-p', `"${userCaDir}"`], {
+              nodeOptions: { stdio: 'ignore' },
+            })
           }
           writeFileSync(join(userCaDir, caFileName), caCert)
         }
@@ -226,7 +253,9 @@ export interface ServerChannel extends Server {
   addRoutingMiddleware: (middleware: RouteMiddleware) => () => void
 }
 
-export async function setupServerChannel(params: { lifecycle: Lifecycle }): Promise<ServerChannel> {
+// NOTICE: injeca 0.5 dropped the global `lifecycle` object; the owning unit now
+// threads its build-context `on` so start/stop hooks ride the unit lifecycle.
+export async function setupServerChannel(params: { on: BuildContext['on'] }): Promise<ServerChannel> {
   channelServerConfigStore.setup()
 
   const storedConfig = await getChannelServerConfig()
@@ -255,7 +284,9 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
     auth: { token: storedConfig.authToken },
     port: getServerChannelPort(),
     hostname: storedConfig.hostname || env.SERVER_RUNTIME_HOSTNAME || '127.0.0.1',
-    tlsConfig: storedConfig.tlsConfig ? await getOrCreateCertificate() : null,
+    tlsConfig: storedConfig.tlsConfig
+      ? await getOrCreateCertificate()
+      : null,
     connections: {
       onOpen: (conn) => {
         for (const callback of [...peerConnectionCallbacks]) {
@@ -330,7 +361,11 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
         try {
           await serverChannel.start()
           if (await isPortListening(getRuntimePort())) {
-            log.withFields({ reason, attempt, port: getRuntimePort() }).log('WebSocket server confirmed ready')
+            log.withFields({
+              reason,
+              attempt,
+              port: getRuntimePort(),
+            }).log('WebSocket server confirmed ready')
             return
           }
 
@@ -338,7 +373,12 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
         }
         catch (error) {
           const delayMs = Math.min(1000 * 2 ** (attempt - 1), 10000)
-          log.withFields({ reason, attempt, delayMs, port: getRuntimePort() }).withError(error as Error).error('WebSocket server start failed, retrying')
+          log.withFields({
+            reason,
+            attempt,
+            delayMs,
+            port: getRuntimePort(),
+          }).withError(error as Error).error('WebSocket server start failed, retrying')
           await new Promise(resolve => setTimeout(resolve, delayMs))
         }
       }
@@ -349,7 +389,7 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
     return startLoopTask
   }
 
-  params.lifecycle.appHooks.onStart(async () => {
+  params.on('start', async () => {
     const release = await mutex.acquire()
 
     const log = useLogg('main/server-runtime').useGlobalConfig()
@@ -358,7 +398,9 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
       await ensureServerRunning('app startup')
       healthCheckTimer = setInterval(async () => {
         if (!(await isPortListening(getRuntimePort()))) {
-          log.withFields({ port: getRuntimePort() }).warn('WebSocket server is down while app is running, restarting')
+          log.withFields({
+            port: getRuntimePort(),
+          }).warn('WebSocket server is down while app is running, restarting')
           await ensureServerRunning('health check')
         }
       }, 5000)
@@ -371,7 +413,7 @@ export async function setupServerChannel(params: { lifecycle: Lifecycle }): Prom
       release()
     }
   })
-  params.lifecycle.appHooks.onStop(async () => {
+  params.on('stop', async () => {
     const release = await mutex.acquire()
 
     const log = useLogg('main/server-runtime').useGlobalConfig()
@@ -495,7 +537,9 @@ export async function createServerChannelService(params: { serverChannel: Server
         await params.serverChannel.updateConfig({
           port: getServerChannelPort(),
           hostname: env.SERVER_RUNTIME_HOSTNAME || '0.0.0.0',
-          tlsConfig: next.tlsConfig ? await getOrCreateCertificate() : null,
+          tlsConfig: next.tlsConfig
+            ? await getOrCreateCertificate()
+            : null,
         })
         await params.serverChannel.start()
       }

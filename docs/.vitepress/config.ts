@@ -1,4 +1,5 @@
-import type { DefaultTheme } from 'vitepress'
+import type { Token } from 'markdown-it'
+import type { DefaultTheme, UserConfig } from 'vitepress'
 
 import type { SharedSidebarItem } from '../shared-sidebar'
 
@@ -30,11 +31,24 @@ import {
 } from './meta'
 import { frontmatterAssets } from './plugins/vite-frontmatter-assets'
 
+// NOTICE: markdown-it 15 (bundled by vitepress 2) ships its own types while the
+// anchor plugin is still typed against @types/markdown-it 14; this alias carries
+// vitepress's expected anchor-options shape for the cast at the config site.
+type VitepressAnchorOptions = NonNullable<NonNullable<UserConfig['markdown']>['anchor']>
+
 function toVitepressItems(items: SharedSidebarItem[]): DefaultTheme.SidebarItem[] {
   return items.map(item => ({
     text: item.text,
-    ...(item.link ? { link: withBase(`/en/docs/${item.link}`) } : {}),
-    ...(item.items ? { items: toVitepressItems(item.items) } : {}),
+    ...(item.link
+      ? {
+          link: withBase(`/en/docs/${item.link}`),
+        }
+      : {}),
+    ...(item.items
+      ? {
+          items: toVitepressItems(item.items),
+        }
+      : {}),
   })) as DefaultTheme.SidebarItem[]
 }
 
@@ -73,26 +87,85 @@ export default defineConfig({
   description: projectDescription,
   titleTemplate: projectShortName,
   head: [
-    ['meta', { name: 'theme-color', content: '#0b0d0f' }],
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg', sizes: 'any' }],
-    ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }],
-    ['meta', { name: 'apple-mobile-web-app-title', content: projectName }],
-    ['meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }],
-    ['meta', { name: 'author', content: `${teamMembers.map(c => c.name).join(', ')} and ${projectName} contributors` }],
-    ['meta', { name: 'keywords', content: '' }],
-    ['meta', { property: 'og:title', content: projectName }],
-    ['meta', { property: 'og:site_name', content: projectName }],
-    ['meta', { property: 'og:image', content: ogImage }],
-    ['meta', { property: 'og:description', content: projectDescription }],
-    ['meta', { property: 'og:url', content: ogUrl }],
-    ['meta', { name: 'twitter:title', content: projectName }],
-    ['meta', { name: 'twitter:description', content: projectDescription }],
-    ['meta', { name: 'twitter:image', content: ogImage }],
-    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['link', { rel: 'mask-icon', href: '/logo.svg', color: '#ffffff' }],
+    [
+      'meta',
+      { name: 'theme-color', content: '#0b0d0f' },
+    ],
+    [
+      'link',
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        href: '/favicon.svg',
+        sizes: 'any',
+      },
+    ],
+    [
+      'link',
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
+    ],
+    [
+      'meta',
+      { name: 'apple-mobile-web-app-title', content: projectName },
+    ],
+    [
+      'meta',
+      { name: 'apple-mobile-web-app-capable', content: 'yes' },
+    ],
+    [
+      'meta',
+      { name: 'author', content: `${teamMembers.map(c => c.name).join(', ')} and ${projectName} contributors` },
+    ],
+    [
+      'meta',
+      { name: 'keywords', content: '' },
+    ],
+    [
+      'meta',
+      { property: 'og:title', content: projectName },
+    ],
+    [
+      'meta',
+      { property: 'og:site_name', content: projectName },
+    ],
+    [
+      'meta',
+      { property: 'og:image', content: ogImage },
+    ],
+    [
+      'meta',
+      { property: 'og:description', content: projectDescription },
+    ],
+    [
+      'meta',
+      { property: 'og:url', content: ogUrl },
+    ],
+    [
+      'meta',
+      { name: 'twitter:title', content: projectName },
+    ],
+    [
+      'meta',
+      { name: 'twitter:description', content: projectDescription },
+    ],
+    [
+      'meta',
+      { name: 'twitter:image', content: ogImage },
+    ],
+    [
+      'meta',
+      { name: 'twitter:card', content: 'summary_large_image' },
+    ],
+    [
+      'link',
+      { rel: 'mask-icon', href: '/logo.svg', color: '#ffffff' },
+    ],
     // Proxying Plausible through Netlify | Plausible docs
     // https://plausible.io/docs/proxy/guides/netlify
-    ['script', { async: '', src: 'https://plausible.io/js/pa-HI8-_JIBI6d_2IgIr2Tai.js' }],
+    [
+      'script',
+      { async: '', src: 'https://plausible.io/js/pa-HI8-_JIBI6d_2IgIr2Tai.js' },
+    ],
     ['script', {}, `
       window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
       plausible.init()
@@ -147,8 +220,14 @@ export default defineConfig({
       themeConfig: {
         // https://vitepress.dev/reference/default-theme-config
         nav: [
-          { text: 'Docs', link: withBase('/en/docs/overview/') },
-          { text: 'Blog', link: withBase('/en/blog/') },
+          {
+            text: 'Docs',
+            link: withBase('/en/docs/overview/'),
+          },
+          {
+            text: 'Blog',
+            link: withBase('/en/blog/'),
+          },
           {
             text: `v${version}`,
             items: [
@@ -158,8 +237,14 @@ export default defineConfig({
           {
             text: 'About',
             items: [
-              { text: 'Privacy Policy', link: withBase('/en/about/privacy') },
-              { text: 'Terms of Use', link: withBase('/en/about/terms') },
+              {
+                text: 'Privacy Policy',
+                link: withBase('/en/about/privacy'),
+              },
+              {
+                text: 'Terms of Use',
+                link: withBase('/en/about/terms'),
+              },
             ],
           },
         ],
@@ -197,26 +282,56 @@ export default defineConfig({
               {
                 text: 'Basic Setup',
                 items: [
-                  { text: 'Environment Setup & Prerequisites', link: withBase('/en/docs/contributing/') },
-                  { text: 'Desktop App', link: withBase('/en/docs/contributing/tamagotchi') },
-                  { text: 'Web UI', link: withBase('/en/docs/contributing/webui') },
-                  { text: 'Documentation Site', link: withBase('/en/docs/contributing/docs') },
+                  {
+                    text: 'Environment Setup & Prerequisites',
+                    link: withBase('/en/docs/contributing/'),
+                  },
+                  {
+                    text: 'Desktop App',
+                    link: withBase('/en/docs/contributing/tamagotchi'),
+                  },
+                  {
+                    text: 'Web UI',
+                    link: withBase('/en/docs/contributing/webui'),
+                  },
+                  {
+                    text: 'Documentation Site',
+                    link: withBase('/en/docs/contributing/docs'),
+                  },
                 ],
               },
               {
                 text: 'Games & Social Platforms',
                 items: [
-                  { text: 'Satori Bot', link: withBase('/en/docs/contributing/services/satori') },
-                  { text: 'Telegram Bot', link: withBase('/en/docs/contributing/services/telegram') },
-                  { text: 'Discord Bot', link: withBase('/en/docs/contributing/services/discord') },
+                  {
+                    text: 'Satori Bot',
+                    link: withBase('/en/docs/contributing/services/satori'),
+                  },
+                  {
+                    text: 'Telegram Bot',
+                    link: withBase('/en/docs/contributing/services/telegram'),
+                  },
+                  {
+                    text: 'Discord Bot',
+                    link: withBase('/en/docs/contributing/services/discord'),
+                  },
                 ],
               },
               {
                 text: 'Design Guidelines',
                 items: [
-                  { text: 'Introduction', link: withBase('/en/docs/contributing/design-guidelines/') },
-                  { text: 'Artists & Developers (Resources)', link: withBase('/en/docs/contributing/design-guidelines/resources') },
-                  { text: 'Tools', link: withBase('/en/docs/contributing/design-guidelines/tools') },
+                  {
+                    text: 'Introduction',
+                    link: withBase('/en/docs/contributing/design-guidelines/'),
+                  },
+                  {
+                    text: 'Artists & Developers (Resources)',
+                    link: withBase('/en/docs/contributing/design-guidelines/resources'),
+                  },
+                  {
+                    text: 'Tools',
+                    link: withBase('/en/docs/contributing/design-guidelines/tools'),
+                  },
                 ],
               },
             ],
@@ -235,8 +350,14 @@ export default defineConfig({
       themeConfig: {
         // https://vitepress.dev/reference/default-theme-config
         nav: [
-          { text: '文档', link: withBase('/zh-Hans/docs/overview/') },
-          { text: '博客 / 开发日志', link: withBase('/zh-Hans/blog/') },
+          {
+            text: '文档',
+            link: withBase('/zh-Hans/docs/overview/'),
+          },
+          {
+            text: '博客 / 开发日志',
+            link: withBase('/zh-Hans/blog/'),
+          },
           {
             text: `v${version}`,
             items: [
@@ -246,8 +367,14 @@ export default defineConfig({
           {
             text: '关于',
             items: [
-              { text: '隐私政策', link: withBase('/zh-Hans/about/privacy') },
-              { text: '使用条款', link: withBase('/zh-Hans/about/terms') },
+              {
+                text: '隐私政策',
+                link: withBase('/zh-Hans/about/privacy'),
+              },
+              {
+                text: '使用条款',
+                link: withBase('/zh-Hans/about/terms'),
+              },
             ],
           },
         ],
@@ -277,11 +404,26 @@ export default defineConfig({
             text: '概览',
             icon: 'lucide:rocket',
             items: [
-              { text: '这是什么项目？', link: withBase('/zh-Hans/docs/overview/') },
-              { text: '版本与下载', link: withBase('/zh-Hans/docs/overview/versions') },
-              { text: '有关 AI VTuber', link: withBase('/zh-Hans/docs/overview/about-ai-vtuber') },
-              { text: '有关 Neuro-sama', link: withBase('/zh-Hans/docs/overview/about-neuro-sama') },
-              { text: '其他类似项目', link: withBase('/zh-Hans/docs/overview/other-similar-projects') },
+              {
+                text: '这是什么项目？',
+                link: withBase('/zh-Hans/docs/overview/'),
+              },
+              {
+                text: '版本与下载',
+                link: withBase('/zh-Hans/docs/overview/versions'),
+              },
+              {
+                text: '有关 AI VTuber',
+                link: withBase('/zh-Hans/docs/overview/about-ai-vtuber'),
+              },
+              {
+                text: '有关 Neuro-sama',
+                link: withBase('/zh-Hans/docs/overview/about-neuro-sama'),
+              },
+              {
+                text: '其他类似项目',
+                link: withBase('/zh-Hans/docs/overview/other-similar-projects'),
+              },
             ],
           },
           {
@@ -291,24 +433,48 @@ export default defineConfig({
               {
                 text: '快速开始',
                 items: [
-                  { text: '桌面版', link: withBase('/zh-Hans/docs/manual/tamagotchi/') },
-                  { text: '网页版', link: withBase('/zh-Hans/docs/manual/web/') },
+                  {
+                    text: '桌面版',
+                    link: withBase('/zh-Hans/docs/manual/tamagotchi/'),
+                  },
+                  {
+                    text: '网页版',
+                    link: withBase('/zh-Hans/docs/manual/web/'),
+                  },
                 ],
               },
               {
                 text: '配置',
                 items: [
-                  { text: '配置指南', link: withBase('/zh-Hans/docs/manual/config/') },
+                  {
+                    text: '配置指南',
+                    link: withBase('/zh-Hans/docs/manual/config/'),
+                  },
                 ],
               },
               {
                 text: '架构与设计',
                 items: [
-                  { text: '交互流水线', link: withBase('/zh-Hans/docs/contributing/architecture/arch-chat-stt-proactivity-pipelines') },
-                  { text: 'ComfyUI 原生引擎', link: withBase('/zh-Hans/docs/contributing/architecture/arch-comfyui-native-api-engine') },
-                  { text: '网关安全性', link: withBase('/zh-Hans/docs/contributing/architecture/arch-gateway-security-hardening') },
-                  { text: '内存系统', link: withBase('/zh-Hans/docs/contributing/architecture/arch-memory-system-overview') },
-                  { text: 'Live2D 优化', link: withBase('/zh-Hans/docs/contributing/architecture/arch-live2d-wasm-optimization') },
+                  {
+                    text: '交互流水线',
+                    link: withBase('/zh-Hans/docs/contributing/architecture/arch-chat-stt-proactivity-pipelines'),
+                  },
+                  {
+                    text: 'ComfyUI 原生引擎',
+                    link: withBase('/zh-Hans/docs/contributing/architecture/arch-comfyui-native-api-engine'),
+                  },
+                  {
+                    text: '网关安全性',
+                    link: withBase('/zh-Hans/docs/contributing/architecture/arch-gateway-security-hardening'),
+                  },
+                  {
+                    text: '内存系统',
+                    link: withBase('/zh-Hans/docs/contributing/architecture/arch-memory-system-overview'),
+                  },
+                  {
+                    text: 'Live2D 优化',
+                    link: withBase('/zh-Hans/docs/contributing/architecture/arch-live2d-wasm-optimization'),
+                  },
                 ],
               },
             ],
@@ -320,26 +486,56 @@ export default defineConfig({
               {
                 text: '基础配置与开发',
                 items: [
-                  { text: '环境配置与基础准备', link: withBase('/zh-Hans/docs/contributing/') },
-                  { text: '桌面端', link: withBase('/zh-Hans/docs/contributing/tamagotchi') },
-                  { text: '网页端', link: withBase('/zh-Hans/docs/contributing/webui') },
-                  { text: '文档站', link: withBase('/zh-Hans/docs/contributing/docs') },
+                  {
+                    text: '环境配置与基础准备',
+                    link: withBase('/zh-Hans/docs/contributing/'),
+                  },
+                  {
+                    text: '桌面端',
+                    link: withBase('/zh-Hans/docs/contributing/tamagotchi'),
+                  },
+                  {
+                    text: '网页端',
+                    link: withBase('/zh-Hans/docs/contributing/webui'),
+                  },
+                  {
+                    text: '文档站',
+                    link: withBase('/zh-Hans/docs/contributing/docs'),
+                  },
                 ],
               },
               {
                 text: '游戏与社交平台',
                 items: [
-                  { text: 'Satori Bot', link: withBase('/zh-Hans/docs/contributing/services/satori') },
-                  { text: 'Telegram Bot', link: withBase('/zh-Hans/docs/contributing/services/telegram') },
-                  { text: 'Discord Bot', link: withBase('/zh-Hans/docs/contributing/services/discord') },
+                  {
+                    text: 'Satori Bot',
+                    link: withBase('/zh-Hans/docs/contributing/services/satori'),
+                  },
+                  {
+                    text: 'Telegram Bot',
+                    link: withBase('/zh-Hans/docs/contributing/services/telegram'),
+                  },
+                  {
+                    text: 'Discord Bot',
+                    link: withBase('/zh-Hans/docs/contributing/services/discord'),
+                  },
                 ],
               },
               {
                 text: '设计指南',
                 items: [
-                  { text: '介绍', link: withBase('/zh-Hans/docs/contributing/design-guidelines/') },
-                  { text: '艺术家与开发者 (参考资源)', link: withBase('/zh-Hans/docs/contributing/design-guidelines/resources') },
-                  { text: '工具', link: withBase('/zh-Hans/docs/contributing/design-guidelines/tools') },
+                  {
+                    text: '介绍',
+                    link: withBase('/zh-Hans/docs/contributing/design-guidelines/'),
+                  },
+                  {
+                    text: '艺术家与开发者 (参考资源)',
+                    link: withBase('/zh-Hans/docs/contributing/design-guidelines/resources'),
+                  },
+                  {
+                    text: '工具',
+                    link: withBase('/zh-Hans/docs/contributing/design-guidelines/tools'),
+                  },
                 ],
               },
             ],
@@ -351,21 +547,36 @@ export default defineConfig({
               {
                 text: '集成状态',
                 items: [
-                  { text: '集成清单', link: withBase('/zh-Hans/docs/chronicles/integration-checklist') },
+                  {
+                    text: '集成清单',
+                    link: withBase('/zh-Hans/docs/chronicles/integration-checklist'),
+                  },
                 ],
               },
               {
                 text: '项目演进',
                 items: [
-                  { text: '项目路线图', link: withBase('/zh-Hans/docs/chronicles/roadmap') },
-                  { text: '功能报告', link: withBase('/zh-Hans/docs/chronicles/feature-report') },
+                  {
+                    text: '项目路线图',
+                    link: withBase('/zh-Hans/docs/chronicles/roadmap'),
+                  },
+                  {
+                    text: '功能报告',
+                    link: withBase('/zh-Hans/docs/chronicles/feature-report'),
+                  },
                 ],
               },
               {
                 text: '版本历史',
                 items: [
-                  { text: '首次公开 v0.1.0', link: withBase('/zh-Hans/docs/chronicles/version-v0.1.0/') },
-                  { text: '先前的故事 v0.0.1', link: withBase('/zh-Hans/docs/chronicles/version-v0.0.1/') },
+                  {
+                    text: '首次公开 v0.1.0',
+                    link: withBase('/zh-Hans/docs/chronicles/version-v0.1.0/'),
+                  },
+                  {
+                    text: '先前的故事 v0.0.1',
+                    link: withBase('/zh-Hans/docs/chronicles/version-v0.0.1/'),
+                  },
                 ],
               },
             ],
@@ -384,8 +595,14 @@ export default defineConfig({
       themeConfig: {
         // https://vitepress.dev/reference/default-theme-config
         nav: [
-          { text: 'ドキュメント', link: withBase('/ja/docs/overview/') },
-          { text: 'ブログ', link: withBase('/ja/blog/') },
+          {
+            text: 'ドキュメント',
+            link: withBase('/ja/docs/overview/'),
+          },
+          {
+            text: 'ブログ',
+            link: withBase('/ja/blog/'),
+          },
           {
             text: `v${version}`,
             items: [
@@ -395,8 +612,14 @@ export default defineConfig({
           {
             text: '概要',
             items: [
-              { text: 'プライバシーポリシー', link: withBase('/ja/about/privacy') },
-              { text: '利用規約', link: withBase('/ja/about/terms') },
+              {
+                text: 'プライバシーポリシー',
+                link: withBase('/ja/about/privacy'),
+              },
+              {
+                text: '利用規約',
+                link: withBase('/ja/about/terms'),
+              },
             ],
           },
         ],
@@ -426,11 +649,26 @@ export default defineConfig({
             text: '概要',
             icon: 'lucide:rocket',
             items: [
-              { text: 'はじめに', link: withBase('/ja/docs/overview/') },
-              { text: 'バージョンとダウンロード', link: withBase('/ja/docs/overview/versions') },
-              { text: 'AI VTuberについて', link: withBase('/ja/docs/overview/about-ai-vtuber') },
-              { text: 'Neuro-samaについて', link: withBase('/ja/docs/overview/about-neuro-sama') },
-              { text: 'その他の類似プロジェクト', link: withBase('/ja/docs/overview/other-similar-projects') },
+              {
+                text: 'はじめに',
+                link: withBase('/ja/docs/overview/'),
+              },
+              {
+                text: 'バージョンとダウンロード',
+                link: withBase('/ja/docs/overview/versions'),
+              },
+              {
+                text: 'AI VTuberについて',
+                link: withBase('/ja/docs/overview/about-ai-vtuber'),
+              },
+              {
+                text: 'Neuro-samaについて',
+                link: withBase('/ja/docs/overview/about-neuro-sama'),
+              },
+              {
+                text: 'その他の類似プロジェクト',
+                link: withBase('/ja/docs/overview/other-similar-projects'),
+              },
             ],
           },
           {
@@ -440,24 +678,48 @@ export default defineConfig({
               {
                 text: 'クイックスタート',
                 items: [
-                  { text: 'デスクトップ版', link: withBase('/ja/docs/manual/tamagotchi/') },
-                  { text: 'Web版', link: withBase('/ja/docs/manual/web/') },
+                  {
+                    text: 'デスクトップ版',
+                    link: withBase('/ja/docs/manual/tamagotchi/'),
+                  },
+                  {
+                    text: 'Web版',
+                    link: withBase('/ja/docs/manual/web/'),
+                  },
                 ],
               },
               {
                 text: '設定',
                 items: [
-                  { text: '設定ガイド', link: withBase('/ja/docs/manual/config/') },
+                  {
+                    text: '設定ガイド',
+                    link: withBase('/ja/docs/manual/config/'),
+                  },
                 ],
               },
               {
                 text: 'アーキテクチャとデザイン',
                 items: [
-                  { text: 'インタラクションパイプライン', link: withBase('/ja/docs/contributing/architecture/arch-chat-stt-proactivity-pipelines') },
-                  { text: 'ComfyUI ネイティブエンジン', link: withBase('/ja/docs/contributing/architecture/arch-comfyui-native-api-engine') },
-                  { text: 'ゲートウェイのセキュリティ', link: withBase('/ja/docs/contributing/architecture/arch-gateway-security-hardening') },
-                  { text: 'メモリシステム', link: withBase('/ja/docs/contributing/architecture/arch-memory-system-overview') },
-                  { text: 'Live2D の最適化', link: withBase('/ja/docs/contributing/architecture/arch-live2d-wasm-optimization') },
+                  {
+                    text: 'インタラクションパイプライン',
+                    link: withBase('/ja/docs/contributing/architecture/arch-chat-stt-proactivity-pipelines'),
+                  },
+                  {
+                    text: 'ComfyUI ネイティブエンジン',
+                    link: withBase('/ja/docs/contributing/architecture/arch-comfyui-native-api-engine'),
+                  },
+                  {
+                    text: 'ゲートウェイのセキュリティ',
+                    link: withBase('/ja/docs/contributing/architecture/arch-gateway-security-hardening'),
+                  },
+                  {
+                    text: 'メモリシステム',
+                    link: withBase('/ja/docs/contributing/architecture/arch-memory-system-overview'),
+                  },
+                  {
+                    text: 'Live2D の最適化',
+                    link: withBase('/ja/docs/contributing/architecture/arch-live2d-wasm-optimization'),
+                  },
                 ],
               },
             ],
@@ -469,26 +731,56 @@ export default defineConfig({
               {
                 text: '基本設定と開発',
                 items: [
-                  { text: '環境構築と事前準備', link: withBase('/ja/docs/contributing/') },
-                  { text: 'デスクトップアプリ', link: withBase('/ja/docs/contributing/tamagotchi') },
-                  { text: 'Web UI', link: withBase('/ja/docs/contributing/webui') },
-                  { text: 'ドキュメントサイト', link: withBase('/ja/docs/contributing/docs') },
+                  {
+                    text: '環境構築と事前準備',
+                    link: withBase('/ja/docs/contributing/'),
+                  },
+                  {
+                    text: 'デスクトップアプリ',
+                    link: withBase('/ja/docs/contributing/tamagotchi'),
+                  },
+                  {
+                    text: 'Web UI',
+                    link: withBase('/ja/docs/contributing/webui'),
+                  },
+                  {
+                    text: 'ドキュメントサイト',
+                    link: withBase('/ja/docs/contributing/docs'),
+                  },
                 ],
               },
               {
                 text: 'ゲーム＆ソーシャルプラットフォーム',
                 items: [
-                  { text: 'Satori Bot', link: withBase('/ja/docs/contributing/services/satori') },
-                  { text: 'Telegram Bot', link: withBase('/ja/docs/contributing/services/telegram') },
-                  { text: 'Discord Bot', link: withBase('/ja/docs/contributing/services/discord') },
+                  {
+                    text: 'Satori Bot',
+                    link: withBase('/ja/docs/contributing/services/satori'),
+                  },
+                  {
+                    text: 'Telegram Bot',
+                    link: withBase('/ja/docs/contributing/services/telegram'),
+                  },
+                  {
+                    text: 'Discord Bot',
+                    link: withBase('/ja/docs/contributing/services/discord'),
+                  },
                 ],
               },
               {
                 text: 'デザインガイドライン',
                 items: [
-                  { text: 'はじめに', link: withBase('/ja/docs/contributing/design-guidelines/') },
-                  { text: 'アーティストと開発者 (参考リソース)', link: withBase('/ja/docs/contributing/design-guidelines/resources') },
-                  { text: 'ツール', link: withBase('/ja/docs/contributing/design-guidelines/tools') },
+                  {
+                    text: 'はじめに',
+                    link: withBase('/ja/docs/contributing/design-guidelines/'),
+                  },
+                  {
+                    text: 'アーティストと開発者 (参考リソース)',
+                    link: withBase('/ja/docs/contributing/design-guidelines/resources'),
+                  },
+                  {
+                    text: 'ツール',
+                    link: withBase('/ja/docs/contributing/design-guidelines/tools'),
+                  },
                 ],
               },
             ],
@@ -500,21 +792,36 @@ export default defineConfig({
               {
                 text: '統合ステータス',
                 items: [
-                  { text: '統合チェックリスト', link: withBase('/ja/docs/chronicles/integration-checklist') },
+                  {
+                    text: '統合チェックリスト',
+                    link: withBase('/ja/docs/chronicles/integration-checklist'),
+                  },
                 ],
               },
               {
                 text: 'プロジェクトの進化',
                 items: [
-                  { text: 'プロジェクトロードマップ', link: withBase('/ja/docs/chronicles/roadmap') },
-                  { text: '機能レポート', link: withBase('/ja/docs/chronicles/feature-report') },
+                  {
+                    text: 'プロジェクトロードマップ',
+                    link: withBase('/ja/docs/chronicles/roadmap'),
+                  },
+                  {
+                    text: '機能レポート',
+                    link: withBase('/ja/docs/chronicles/feature-report'),
+                  },
                 ],
               },
               {
                 text: 'バージョン履歴',
                 items: [
-                  { text: '初公開 v0.1.0', link: withBase('/ja/docs/chronicles/version-v0.1.0/') },
-                  { text: '前日譚 v0.0.1', link: withBase('/ja/docs/chronicles/version-v0.0.1/') },
+                  {
+                    text: '初公開 v0.1.0',
+                    link: withBase('/ja/docs/chronicles/version-v0.1.0/'),
+                  },
+                  {
+                    text: '前日譚 v0.0.1',
+                    link: withBase('/ja/docs/chronicles/version-v0.0.1/'),
+                  },
                 ],
               },
             ],
@@ -553,11 +860,14 @@ export default defineConfig({
       level: [2, 3, 4, 5, 6],
     },
     config(md) {
-      md.use(tasklist)
-      md.use(footnote)
+      // NOTICE: vitepress 2 bundles markdown-it 15 (self-typed), while the plugin
+      // ecosystem still types against @types/markdown-it 14; the runtime `.use`
+      // contract is unchanged, so bridge the two type copies at the boundary.
+      md.use(tasklist as unknown as Parameters<typeof md.use>[0])
+      md.use(footnote as unknown as Parameters<typeof md.use>[0])
     },
     anchor: {
-      callback(token) {
+      callback(token: Token) {
         // set tw `group` modifier to heading element
         token.attrSet(
           'class',
@@ -583,7 +893,10 @@ export default defineConfig({
           }
         },
       }),
-    },
+      // NOTICE: vitepress 2 bundles markdown-it 15 (self-typed) while markdown-it-anchor
+      // is still typed against @types/markdown-it 14; the plugin contract is unchanged
+      // at runtime, so bridge the two type copies at the config boundary.
+    } as unknown as VitepressAnchorOptions,
   },
   transformPageData(pageData) {
     if (pageData.frontmatter.sidebar != null)
@@ -601,7 +914,12 @@ export default defineConfig({
     },
     plugins: [
       // Thanks https://github.com/intlify/vue-i18n/issues/1205#issuecomment-2707075660
-      i18n({ runtimeOnly: true, compositionOnly: true, fullInstall: true, ssr: true }),
+      i18n({
+        runtimeOnly: true,
+        compositionOnly: true,
+        fullInstall: true,
+        ssr: true,
+      }),
       unocss(),
       yaml(),
       fallbackMediaPlugin(),
@@ -610,7 +928,9 @@ export default defineConfig({
     css: {
       postcss: {
         plugins: [
-          postcssIsolateStyles({ includeFiles: [/vp-doc\.css/] }),
+          postcssIsolateStyles({
+            includeFiles: [/vp-doc\.css/],
+          }),
         ],
       },
     },

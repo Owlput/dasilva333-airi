@@ -1,5 +1,54 @@
 catalogMode: prefer
+
+minimumReleaseAgeExclude:
+  - '@anthropic-ai/claude-code-darwin-arm64@2.1.347'
+  - '@anthropic-ai/claude-code-darwin-x64@2.1.347'
+  - '@anthropic-ai/claude-code-linux-arm64-musl@2.1.347'
+  - '@anthropic-ai/claude-code-linux-arm64@2.1.347'
+  - '@anthropic-ai/claude-code-linux-x64-musl@2.1.347'
+  - '@anthropic-ai/claude-code-linux-x64@2.1.347'
+  - '@anthropic-ai/claude-code-win32-arm64@2.1.347'
+  - '@anthropic-ai/claude-code-win32-x64@2.1.347'
+  - '@anthropic-ai/claude-code@2.1.347'
+  - '@esotericsoftware/spine-core@4.3.14'
+  - '@esotericsoftware/spine-webgl@4.3.14'
+  - '@hono/node-server@2.1.13'
+  - '@intlify/core-base@11.5.1'
+  - '@intlify/core@11.5.1'
+  - '@intlify/devtools-types@11.5.1'
+  - '@intlify/message-compiler@11.5.1'
+  - '@intlify/shared@11.5.1'
+  - '@puppeteer/browsers@3.3.3'
+  - '@rive-app/canvas-lite@2.60.0'
+  - '@typescript-eslint/eslint-plugin@8.76.0'
+  - '@typescript-eslint/parser@8.76.0'
+  - '@typescript-eslint/project-service@8.76.0'
+  - '@typescript-eslint/scope-manager@8.76.0'
+  - '@typescript-eslint/tsconfig-utils@8.76.0'
+  - '@typescript-eslint/type-utils@8.76.0'
+  - '@typescript-eslint/types@8.76.0'
+  - '@typescript-eslint/typescript-estree@8.76.0'
+  - '@typescript-eslint/utils@8.76.0'
+  - '@typescript-eslint/visitor-keys@8.76.0'
+  - linkify-it@6.1.2
+  - magic-string@1.5.0
+  - markdown-it@15.1.0
+  - puppeteer-core@26.2.0
+  - typescript-eslint@8.76.0
+  - vite@8.4.4
+  - vue-i18n@11.5.1
+
+publicHoistPattern:
+  - '*three*'
+  - '@tresjs/*'
+
+# NOTICE: pnpm 12 reads `node_modules`-layout settings only from this file
+# (.npmrc is reduced to auth/registry/TLS/proxy). These hoist settings are the
+# Three.js/TresJS resolution fix that lived in .npmrc; pnpm <12 ignores them
+# here, so keep .npmrc in sync until the repo fully retires pnpm 10.
+shamefullyHoist: true
 shellEmulator: true
+
 packages:
   - packages/**
   - plugins/**
@@ -9,6 +58,7 @@ packages:
   - apps/**
   - '!**/dist/**'
   - '!apps/stage-mate/mate-engine/**'
+
 overrides:
   # NOTICE: @electron/rebuild resolves a native module's ABI from node-abi, and
   # node-abi 4.24.0 (the version the lockfile pinned) only knows up to Electron
@@ -21,182 +71,29 @@ overrides:
   axios: npm:feaxios@^0.0.23
   is-core-module: npm:@nolyfill/is-core-module@^1.0.39
   isarray: npm:@nolyfill/isarray@^1.0.44
-  onnxruntime-web: npm:onnxruntime-web@^1.24.2
-  safe-buffer: npm:@nolyfill/safe-buffer@^1.0.44
-  safer-buffer: npm:@nolyfill/safer-buffer@^1.0.44
-  side-channel: npm:@nolyfill/side-channel@^1.0.44
-  string.prototype.matchall: npm:@nolyfill/string.prototype.matchall@^1.0.44
-  vite: ~6.2.5
   # NOTICE: @ungap/structured-clone@1.3.0 is deprecated for CWE-502 and
   # mdast-util-to-hast allows the fixed ^1.x line.
   # https://www.npmjs.com/package/@ungap/structured-clone
   'mdast-util-to-hast>@ungap/structured-clone': ^1.4.0
-  # NOTICE: @xmldom/xmldom@0.8.11 is deprecated for critical issues and
-  # plist allows the fixed ^0.8.x line.
-  # https://www.npmjs.com/package/@xmldom/xmldom
-  'plist>@xmldom/xmldom': ^0.8.15
   # NOTICE: node-notifier@10 (via wxt/web-ext-run) uses uuid@8. The uuid
   # deprecation explicitly recommends uuid@11 for CommonJS consumers.
   # https://www.npmjs.com/package/uuid
   'node-notifier>uuid': ^11.0.0
-# NOTICE: get-windows keeps the Windows-only install/binding guard from
-# active-win; Linux and macOS use its JavaScript implementation.
-# https://www.npmjs.com/package/get-windows
-patchedDependencies:
-  '@huggingface/transformers': patches/@huggingface__transformers.patch
-  '@moeru/eventa@1.0.0-beta.10': patches/@moeru__eventa.patch
-  '@moeru/eventa@1.0.4': patches/@moeru__eventa@1.0.4.patch
-  get-windows@10.0.0: patches/get-windows@10.0.0.patch
-  node-gyp@11.5.0: patches/node-gyp@11.5.0.patch
-  pixi-live2d-display: patches/pixi-live2d-display.patch
-  srvx: patches/srvx.patch
-catalog:
-  '@capacitor/android': ^8.4.0
-  '@capacitor/cli': ^8.1.0
-  '@capacitor/core': ^8.1.0
-  '@capacitor/ios': ^8.1.0
-  '@capacitor/local-notifications': ^8.0.1
-  '@cryscan/web-rwkv-wasm': ^0.10.20
-  '@electric-sql/pglite': ^0.3.15
-  '@electron-toolkit/preload': ^3.0.2
-  '@electron/notarize': ^3.1.1
-  '@google/genai': ^1.47.0
-  '@guiiai/logg': ^1.2.11
-  '@histoire/plugin-vue': 1.0.0-beta.1
-  '@iconify-json/logos': ^1.2.10
-  '@iconify-json/tabler': ^1.2.27
-  '@intlify/core': ^11.2.8
-  '@modelcontextprotocol/sdk': ^1.27.1
-  '@moeru/eslint-config': 0.1.0-beta.20
-  '@moeru/eventa': ^1.0.0-beta.8
-  '@moeru/std': 0.1.0-beta.17
-  '@nekopaw/tempora': 0.4.0-alpha.1
-  '@pinia/testing': ^1.0.3
-  '@proj-airi/iconify-meteocons': ^0.1.4
-  '@proj-airi/unplugin-fetch': ^0.2.2
-  '@types/audioworklet': ^0.0.96
-  '@types/d3-force': ^3.0.10
-  '@types/d3-selection': ^3.0.11
-  '@types/d3-zoom': ^3.0.8
-  '@types/hast': ^3.0.4
-  '@types/three': ^0.183.1
-  '@types/unist': ^3.0.3
-  '@types/ws': ^8.18.1
-  '@vueuse/core': ^14.2.1
-  '@vueuse/shared': ^14.2.1
-  '@xsai-ext/providers': ^0.4.3
-  '@xsai/embed': ^0.4.3
-  '@xsai/generate-speech': 0.4.0-beta.13
-  '@xsai/generate-text': ^0.4.3
-  '@xsai/generate-transcription': ^0.4.3
-  '@xsai/model': ^0.4.3
-  '@xsai/shared': 0.4.0-beta.13
-  '@xsai/shared-chat': 0.4.0-beta.13
-  '@xsai/stream-text': ^0.4.3
-  '@xsai/tool': ^0.4.3
-  '@xsai/utils-chat': 0.4.0-beta.13
-  alien-signals: ^3.1.2
-  ammojs-typed: ^1.0.6
-  async-mutex: 0.5.0
-  aws4fetch: ^1.0.20
-  better-auth: ^1.4.19
-  builder-util-runtime: ^9.5.1
-  capacitor-native-settings: ^8.0.0
-  crossws: ^0.4.4
-  d3-force: ^3.0.0
-  d3-selection: ^3.0.0
-  d3-zoom: ^3.0.0
-  drizzle-valibot: ^0.4.2
-  electron: 45.5.0
-  electron-builder: ^26.8.1
-  electron-updater: ^6.8.3
-  electron-vite: 5.0.0
-  embla-carousel-vue: ^9.0.0-rc01
-  es-toolkit: 1.43.0
-  histoire: 1.0.0-beta.1
-  hono: 4.11.3
-  idb-keyval: ^6.2.2
-  injeca: ^0.1.8
-  is-network-error: ^1.3.0
-  jsdom: ^30.0.1
-  jszip: ^3.10.1
-  knip: ^5.85.0
-  loudness: ^0.4.2
-  mkcert: ^3.2.0
-  nano-staged: ^0.9.0
-  nanoid: 5.1.6
-  ofetch: ^1.5.1
-  pinia: ^3.0.4
-  posthog-js: 1.306.1
-  puppeteer-core: ^25.5.0
-  rehype-stringify: ^10.0.1
-  reka-ui: ^2.8.2
-  remark-breaks: ^4.0.0
-  remark-parse: ^11.0.0
-  remark-rehype: ^11.1.2
-  splitpanes: ^4.0.4
-  standard-version: ^9.5.0
-  std-env: ^4.0.0-rc.1
-  superjson: ^2.2.6
-  three: ^0.183.1
-  three-stdlib: ^2.36.1
-  tsdown: ^0.20.3
-  tsx: ^4.21.0
-  uncrypto: ^0.1.3
-  undici: 6.21.3
-  unified: ^11.0.5
-  unplugin-info: ^1.2.4
-  unstorage: ^1.17.4
-  valibot: 1.2.0
-  vite: 6.2.7
-  vite-plugin-mkcert: ^1.17.10
-  vue: ^3.5.25
-  vue-i18n: ^11.2.8
-  vue-router: ^4.6.4
-  vue-sonner: 2.0.9
-  wlipsync: ^1.3.0
-  ws: ^8.19.0
-  xsschema: 0.4.0-beta.13
-  yaml: ^2.8.2
-  zod: ^4.3.6
-catalogs:
-  vitest:
-    '@vitest/browser-playwright': ^4.0.18
-    '@vitest/coverage-v8': ^4.0.18
-    vitest: ^4.0.18
-  xsai:
-    unspeech: ^0.1.11
+  onnxruntime-web: npm:onnxruntime-web@^1.31.1
+  # NOTICE: @xmldom/xmldom@0.8.11 is deprecated for critical issues and
+  # plist allows the fixed ^0.8.x line.
+  # https://www.npmjs.com/package/@xmldom/xmldom
+  'plist>@xmldom/xmldom': ^0.8.15
 
-ignoredBuiltDependencies:
-  - '@prisma/client'
-  - better-sqlite3
-  - onnxruntime-node
+  safe-buffer: npm:@nolyfill/safe-buffer@^1.0.44
+  safer-buffer: npm:@nolyfill/safer-buffer@^1.0.44
+  side-channel: npm:@nolyfill/side-channel@^1.0.44
+  string.prototype.matchall: npm:@nolyfill/string.prototype.matchall@^1.0.44
+  # NOTICE: vite 8 requires electron-vite ^6 (bumped in catalog) and vitest ^5
+  # (catalog); both peer vite ^6||^7||^8. plugin-vue 6.1, vite-plugin-pwa 2,
+  # vite-plugin-mkcert 2.1 and @intlify/unplugin-vue-i18n 11.2 all allow ^8.
+  vite: ~8.4.4
 
-onlyBuiltDependencies:
-  - '@discordjs/opus'
-  - '@ffmpeg-installer/darwin-arm64'
-  - '@ffmpeg-installer/linux-x64'
-  - '@napi-rs/image'
-  - '@parcel/watcher'
-  - bufferutil
-  - canvas
-  - core-js
-  - electron
-  - electron-click-drag-plugin
-  - electron-winstaller
-  - es5-ext
-  - esbuild
-  - ffmpeg-static
-  - get-windows
-  - koffi
-  - less
-  - msw
-  - protobufjs
-  - sharp
-  - simple-git-hooks
-  - spawn-sync
-  - utf-8-validate
-  - vue-demi
 packageExtensions:
   '@formkit/auto-animate':
     peerDependencies:
@@ -216,3 +113,166 @@ packageExtensions:
   'vue-sonner':
     peerDependencies:
       vue: '^3.2.0'
+# NOTICE: get-windows keeps the Windows-only install/binding guard from
+# active-win; Linux and macOS use its JavaScript implementation.
+# https://www.npmjs.com/package/get-windows
+patchedDependencies:
+  '@huggingface/transformers@4.3.2': patches/@huggingface__transformers.patch
+  '@masknet/eslint-plugin@0.4.1': patches/@masknet__eslint-plugin@0.4.1.patch
+  '@moeru/eventa@1.0.4': patches/@moeru__eventa@1.0.4.patch
+  get-windows@10.0.0: patches/get-windows@10.0.0.patch
+  pixi-live2d-display: patches/pixi-live2d-display.patch
+  vue-tsc@3.4.1: patches/vue-tsc@3.4.1.patch
+# NOTICE: pnpm >=11 replaced onlyBuiltDependencies/ignoredBuiltDependencies
+# with allowBuilds (strictDepBuilds: true is the default, so unlisted
+# build scripts FAIL the install). `true` = approved build, `false` = denied.
+allowBuilds:
+  '@discordjs/opus': true
+  '@ffmpeg-installer/darwin-arm64': true
+  '@ffmpeg-installer/linux-x64': true
+  '@napi-rs/image': true
+  '@parcel/watcher': true
+  '@prisma/client': false
+  better-sqlite3: false
+  bufferutil: true
+  canvas: true
+  core-js: true
+  electron: true
+  electron-click-drag-plugin: true
+  electron-winstaller: true
+  es5-ext: true
+  esbuild: true
+  ffmpeg-static: true
+  get-windows: true
+  koffi: true
+  less: true
+  msw: true
+  onnxruntime-node: false
+  protobufjs: true
+  sharp: true
+  simple-git-hooks: true
+  spawn-sync: true
+  utf-8-validate: true
+  vue-demi: true
+
+catalog:
+  '@capacitor/android': ^9.2.0
+  '@capacitor/cli': ^9.2.0
+  '@capacitor/core': ^9.2.0
+  '@capacitor/ios': ^9.2.0
+  '@capacitor/local-notifications': ^9.0.0
+  '@cryscan/web-rwkv-wasm': ^0.10.20
+  '@electric-sql/pglite': ^0.6.3
+  '@electron-toolkit/preload': ^3.0.2
+  '@electron/notarize': ^3.1.2
+  '@google/genai': ^3.9.0
+  '@guiiai/logg': ^1.2.12
+  '@histoire/plugin-vue': 1.0.0-beta.1
+  '@iconify-json/logos': ^1.2.21
+  '@iconify-json/tabler': ^1.2.51
+  '@intlify/core': ^11.5.1
+  '@modelcontextprotocol/sdk': ^1.32.2
+  '@moeru/eslint-config': 0.1.0-beta.20
+  '@moeru/eventa': ^1.0.4
+  '@moeru/std': 0.1.0-beta.17
+  '@nekopaw/tempora': 0.4.0-alpha.1
+  '@pinia/testing': ^2.0.2
+  '@proj-airi/iconify-meteocons': ^0.1.5
+  '@proj-airi/unplugin-fetch': ^0.2.6
+  '@types/audioworklet': ^0.0.103
+  '@types/d3-force': ^3.0.10
+  '@types/d3-selection': ^3.0.14
+  '@types/d3-zoom': ^3.0.9
+  '@types/hast': ^3.0.5
+  '@types/three': ^0.187.0
+  '@types/unist': ^3.0.3
+  '@types/ws': ^8.18.2
+  '@typescript/typescript6': 6.0.2
+  '@vueuse/core': ^15.1.0
+  '@vueuse/shared': ^15.1.0
+  '@xsai-ext/providers': ^0.5.1
+  '@xsai/generate-speech': ^0.5.1
+  '@xsai/generate-text': ^0.5.1
+  '@xsai/generate-transcription': ^0.5.1
+  '@xsai/model': ^0.5.1
+  '@xsai/shared': ^0.5.1
+  '@xsai/shared-chat': ^0.5.1
+  '@xsai/stream-text': ^0.5.1
+  '@xsai/tool': ^0.5.1
+  '@xsai/utils-chat': ^0.5.1
+  alien-signals: ^3.2.1
+  ammojs-typed: ^1.1.0
+  async-mutex: 0.5.0
+  aws4fetch: ^1.0.20
+  better-auth: ^1.7.30
+  builder-util-runtime: ^9.7.0
+  capacitor-native-settings: ^8.2.0
+  crossws: ^0.4.17
+  d3-force: ^3.0.1
+  d3-selection: ^3.0.1
+  d3-zoom: ^3.0.1
+  drizzle-valibot: ^0.4.2
+  es-toolkit: 1.43.0
+  histoire: 1.0.0-beta.1
+  hono: 4.11.3
+  idb-keyval: ^6.3.0
+  injeca: ^0.5.2
+  is-network-error: ^1.3.2
+  jszip: ^3.10.2
+  knip: ^6.56.0
+  loudness: ^0.4.2
+  mkcert: ^3.2.0
+  nano-staged: ^1.0.2
+  nanoid: 5.1.6
+  ofetch: ^1.5.1
+  pinia: ^4.1.0
+  posthog-js: 1.306.1
+  puppeteer-core: ^26.2.0
+  rehype-stringify: ^10.0.1
+  remark-breaks: ^4.0.0
+  remark-parse: ^11.0.0
+  remark-rehype: ^11.1.2
+  splitpanes: ^4.1.2
+  std-env: ^4.3.0
+  superjson: ^2.2.7
+  three: ^0.187.0
+  three-stdlib: ^2.36.1
+  tsdown: ^0.23.10
+  tsx: ^4.23.16
+  uncrypto: ^0.1.3
+  undici: 6.21.3
+  unified: ^11.0.5
+  unplugin-info: ^1.4.0
+  unstorage: ^2.0.0-beta.0
+  valibot: 1.2.0
+  vite: ^8.4.4
+  vite-plugin-mkcert: ^2.1.0
+  vue: ^3.5.47
+  vue-i18n: ^11.5.1
+  vue-router: ^5.7.1
+  vue-sonner: 2.0.9
+  wlipsync: ^1.3.1
+  ws: ^8.23.2
+  xsschema: ^0.5.1
+  yaml: ^2.9.1
+  zod: ^4.6.7
+
+catalogs:
+  vitest:
+    '@vitest/browser-playwright': ^5.1.2
+    '@vitest/coverage-v8': ^5.1.2
+    vitest: ^5.1.2
+  xsai:
+    unspeech: ^0.1.20
+
+permissions:
+  '@anthropic-ai/claude-code':
+    build: true
+  taze:
+    skills: true
+  tesseract.js:
+    build: true
+  tsdown:
+    skills: true
+  workerd:
+    build: true

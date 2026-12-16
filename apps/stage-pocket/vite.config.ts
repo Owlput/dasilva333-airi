@@ -5,9 +5,11 @@ import type { PluginOption } from 'vite'
 import process from 'node:process'
 
 import { execSync } from 'node:child_process'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import VueI18n from '@intlify/unplugin-vue-i18n/vite'
+import ts6 from '@typescript/typescript6'
 import Vue from '@vitejs/plugin-vue'
 import Unocss from 'unocss/vite'
 import Info from 'unplugin-info/vite'
@@ -20,7 +22,14 @@ import VueMacros from 'vue-macros/vite'
 
 import { Download } from '@proj-airi/unplugin-fetch/vite'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
+import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'vite'
+
+// NOTICE: the `vue` package registers compiler-sfc's TS loader as `require('typescript')`,
+// but TypeScript 7 no longer ships the JS compiler API that SFC imported-type resolution
+// needs (`ts.findConfigFile` crashes under vite 8 builds). Re-register the loader with the
+// full-API TypeScript 6 copy (the same one vue-tsc routes through internally).
+registerTS(() => ts6 as unknown as typeof import('typescript'))
 
 /**
  * Helper to retry an async function multiple times with optional backoff.
@@ -328,16 +337,22 @@ export default defineConfig({
 
   plugins: [
     cloudflareOAuthBridgePlugin(),
-    ...isEnvTruthy(process.env.VITE_USE_MKCERT ?? '') ? [mkcert((() => {
-      // Workaround: plugin's bundled downloader has a feaxios bug, prefer system mkcert
-      const command = process.platform === 'win32' ? 'where' : 'which'
-      try {
-        const out = execSync(`${command} mkcert`, { stdio: 'pipe' }).toString().trim().split(/\r?\n/)[0]
-        execSync(`"${out}" -CAROOT`, { stdio: 'pipe' })
-        return { mkcertPath: out }
-      }
-      catch { return {} }
-    })())] : [],
+    ...isEnvTruthy(process.env.VITE_USE_MKCERT ?? '')
+      ? [
+          mkcert((() => {
+            // Workaround: plugin's bundled downloader has a feaxios bug, prefer system mkcert
+            const command = process.platform === 'win32'
+              ? 'where'
+              : 'which'
+            try {
+              const out = execSync(`${command} mkcert`, { stdio: 'pipe' }).toString().trim().split(/\r?\n/)[0]
+              execSync(`"${out}" -CAROOT`, { stdio: 'pipe' })
+              return { mkcertPath: out }
+            }
+            catch { return {} }
+          })()),
+        ]
+      : [],
 
     Info(),
 
@@ -347,6 +362,16 @@ export default defineConfig({
       plugins: {
         vue: Vue({
           include: [/\.vue$/, /\.md$/],
+          // NOTICE: @vue/compiler-sfc falls back to `typescript`'s ts.sys for resolving
+          // imported SFC types; that path no longer works under TypeScript 7, so hand it
+          // an explicit fs adapter.
+          script: {
+            fs: {
+              fileExists: (file: string) => existsSync(file),
+              readFile: (file: string) => readFileSync(file, 'utf-8'),
+              realpath: (file: string) => realpathSync(file),
+            },
+          },
         }),
         vueJsx: false,
       },
@@ -405,7 +430,11 @@ export default defineConfig({
     }),
 
     // https://github.com/webfansplz/vite-plugin-vue-devtools
-    ...(process.env.NODE_ENV === 'development' ? [VueDevTools()] : []),
+    ...(process.env.NODE_ENV === 'development'
+      ? [
+          VueDevTools(),
+        ]
+      : []),
 
     ...(!process.env.SKIP_DOWNLOADS
       ? [
@@ -418,17 +447,19 @@ export default defineConfig({
       : []),
 
     ...isEnvTruthy(process.env.VITE_CAP_SYNC_IOS_AFTER_BUILD ?? '')
-      ? [{
-          name: 'proj-airi:capacitor-sync',
-          closeBundle: {
-            sequential: true,
-            handler() {
-              if (this.meta.watchMode) {
-                execSync('cap sync ios', { stdio: 'inherit' })
-              }
+      ? [
+          {
+            name: 'proj-airi:capacitor-sync',
+            closeBundle: {
+              sequential: true,
+              handler() {
+                if (this.meta.watchMode) {
+                  execSync('cap sync ios', { stdio: 'inherit' })
+                }
+              },
             },
-          },
-        } as PluginOption]
+          } as PluginOption,
+        ]
       : [],
 
     {

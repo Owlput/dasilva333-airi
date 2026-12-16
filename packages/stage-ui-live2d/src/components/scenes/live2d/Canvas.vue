@@ -78,16 +78,17 @@ async function initLive2DPixiStage(parent: HTMLDivElement) {
   installRenderGuard(pixiApp.value)
   pixiApp.value.stage.scale.set(props.resolution)
 
-  pixiAppCanvas.value = pixiApp.value.view
+  const canvas = pixiApp.value.view as unknown as HTMLCanvasElement
+  pixiAppCanvas.value = canvas
 
   // Set CSS styles to make canvas responsive to container
-  pixiAppCanvas.value.style.width = '100%'
-  pixiAppCanvas.value.style.height = '100%'
-  pixiAppCanvas.value.style.objectFit = 'cover'
-  pixiAppCanvas.value.style.display = 'block'
-  pixiAppCanvas.value.setAttribute('data-html2canvas-ignore', 'true')
+  canvas.style.width = '100%'
+  canvas.style.height = '100%'
+  canvas.style.objectFit = 'cover'
+  canvas.style.display = 'block'
+  canvas.setAttribute('data-html2canvas-ignore', 'true')
 
-  parent.appendChild(pixiApp.value.view)
+  parent.appendChild(canvas)
 
   isPixiCanvasReady.value = true
   componentState.value = 'mounted'
@@ -110,7 +111,11 @@ function handleResize() {
 
 // The model reads the same size change through its own watcher, and a child flushes after
 // its parent. Running after the flush draws it where the new size puts it.
-watch([() => props.width, () => props.height, () => props.resolution], handleResize, { flush: 'post' })
+watch([
+  () => props.width,
+  () => props.height,
+  () => props.resolution,
+], handleResize, { flush: 'post' })
 watch(() => props.maxFps, (limit) => {
   if (pixiApp.value)
     pixiApp.value.ticker.maxFPS = resolveMaxFps(limit)

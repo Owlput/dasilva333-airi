@@ -25,7 +25,9 @@ export {
   toSerializableDesktopCapturerSource,
 }
 
-export const defaultSourcesOptions: SourcesOptions = { types: ['screen'] }
+export const defaultSourcesOptions: SourcesOptions = {
+  types: ['screen'],
+}
 
 export const featureSwitchKey = 'enable-features' as const
 
@@ -60,7 +62,10 @@ export function buildFeatureFlags({
   otherEnabledFeatures?: string[]
   forceCoreAudioTap?: boolean
 }): string {
-  const featureFlags = [...Object.values(DefaultFeatureFlags), ...(otherEnabledFeatures ?? [])]
+  const featureFlags = [
+    ...Object.values(DefaultFeatureFlags),
+    ...(otherEnabledFeatures ?? []),
+  ]
 
   if (forceCoreAudioTap) {
     featureFlags.push(CoreAudioTapFeatureFlags.MacCoreAudioTapSystemAudioLoopbackOverride)
@@ -177,14 +182,20 @@ export function initScreenCaptureForWindow(window: BrowserWindow, options?: Init
   const windowId = window.id
   const windowTitle = tryWindowTitle(window)
 
-  log.withFields({ windowId, windowTitle: tryWindowTitle(window, windowTitle) }).debug(`init for window`)
+  log.withFields({
+    windowId,
+    windowTitle: tryWindowTitle(window, windowTitle),
+  }).debug(`init for window`)
 
   if (!initMainCalled) {
     // Throwing an error because this is unlikely to be recoverable.
     throw new Error('initScreenCaptureForMain must be called before calling initScreenCaptureForWindow')
   }
   if (initializedWindows.has(window)) {
-    log.withFields({ windowId, windowTitle: tryWindowTitle(window, windowTitle) }).warn('initScreenCaptureForWindow should only be called once per window')
+    log.withFields({
+      windowId,
+      windowTitle: tryWindowTitle(window, windowTitle),
+    }).warn('initScreenCaptureForWindow should only be called once per window')
     return
   }
 
@@ -208,7 +219,7 @@ export function initScreenCaptureForWindow(window: BrowserWindow, options?: Init
 
   defineInvokeHandler(context, screenCapture.setSource, async (request, eventaOptions) => {
     // FIXME: Would be better if `onlySameWindow` in `createContext` also filters out invocations here.
-    if (window.webContents.id !== eventaOptions?.raw.ipcMainEvent.sender.id)
+    if (window.webContents.id !== eventaOptions?.raw?.ipcMainEvent?.sender.id)
       return
 
     const { timeout } = request
@@ -217,7 +228,10 @@ export function initScreenCaptureForWindow(window: BrowserWindow, options?: Init
     }
 
     await setSourceMutex.acquire()
-    log.withFields({ windowId, windowTitle: tryWindowTitle(window, windowTitle) }).debug('setSourceMutex acquired')
+    log.withFields({
+      windowId,
+      windowTitle: tryWindowTitle(window, windowTitle),
+    }).debug('setSourceMutex acquired')
 
     clearTimeout(setSourceMutexTimeoutHandle)
     const handle = nanoid()
@@ -246,7 +260,10 @@ export function initScreenCaptureForWindow(window: BrowserWindow, options?: Init
         setSourceMutex.release()
 
         log
-          .withFields({ windowId, windowTitle: tryWindowTitle(window, windowTitle) })
+          .withFields({
+            windowId,
+            windowTitle: tryWindowTitle(window, windowTitle),
+          })
           .warn(
             `setSourceMutex released for window due to timeout. `
             + 'Please make sure to invoke screenCaptureResetSource when getDisplayMedia is completed.',
@@ -257,7 +274,10 @@ export function initScreenCaptureForWindow(window: BrowserWindow, options?: Init
     }
     catch (e) {
       log
-        .withFields({ windowId, windowTitle: tryWindowTitle(window, windowTitle) })
+        .withFields({
+          windowId,
+          windowTitle: tryWindowTitle(window, windowTitle),
+        })
         .withError(e)
         .error('screenCaptureSetSourceEx failed for window')
 
@@ -274,6 +294,9 @@ export function initScreenCaptureForWindow(window: BrowserWindow, options?: Init
     resetScreenCaptureSource()
     setSourceMutex.release()
 
-    log.withFields({ windowId, windowTitle: tryWindowTitle(window, windowTitle) }).debug('setSourceMutex released by window')
+    log.withFields({
+      windowId,
+      windowTitle: tryWindowTitle(window, windowTitle),
+    }).debug('setSourceMutex released by window')
   })
 }

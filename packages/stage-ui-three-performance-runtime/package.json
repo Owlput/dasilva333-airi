@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "pinia": "^3.0.4",
+    "pinia": "^4.1.0",
     "vue": "catalog:"
   }
 }

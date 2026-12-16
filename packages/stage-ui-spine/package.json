@@ -34,21 +34,21 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@esotericsoftware/spine-webgl": "^4.2.0",
+    "@esotericsoftware/spine-webgl": "~4.2.121",
     "@esotericsoftware/spine-webgl-4-0": "npm:@esotericsoftware/spine-webgl@~4.0.31",
     "@esotericsoftware/spine-webgl-4-1": "npm:@esotericsoftware/spine-webgl@~4.1.56",
     "@moeru/std": "catalog:",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/ui": "workspace:^",
-    "@vueuse/core": "^14.2.1",
+    "@vueuse/core": "^15.1.0",
     "@xsai/tool": "catalog:",
     "es-toolkit": "catalog:",
-    "jszip": "^3.10.1",
-    "pinia": "^3.0.4",
+    "jszip": "^3.10.2",
+    "pinia": "^4.1.0",
     "vue": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "vue-tsc": "^3.2.6"
+    "vue-tsc": "^3.4.1"
   }
 }

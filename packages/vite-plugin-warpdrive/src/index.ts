@@ -105,7 +105,9 @@ export function WarpDrivePlugin(options: WarpDrivePluginOptions): Plugin {
     if (!options.provider)
       return
 
-    const key = prefix ? `${prefix}/${filename}` : filename
+    const key = prefix
+      ? `${prefix}/${filename}`
+      : filename
     const url = options.provider.getPublicUrl(key)
 
     tracked.set(filename, {
@@ -168,7 +170,12 @@ export function WarpDrivePlugin(options: WarpDrivePluginOptions): Plugin {
           size,
         })
 
-        pendingUploads.push({ fileName, key, localPath, contentType })
+        pendingUploads.push({
+          fileName,
+          key,
+          localPath,
+          contentType,
+        })
         resolvedConfig.logger.info(`[${pluginName}] scheduled uploading: ${fileName} -> ${key} (${size} bytes)`)
       }
 
@@ -249,7 +256,11 @@ export function WarpDrivePlugin(options: WarpDrivePluginOptions): Plugin {
             await options.provider.upload(localPath, key, contentType)
           }
           catch (error) {
-            resolvedConfig.logger.error(`[${pluginName}] upload failed, file: ${fileName} -> ${key}: ${error}`, { error })
+            resolvedConfig.logger.error(`[${pluginName}] upload failed, file: ${fileName} -> ${key}: ${error}`, {
+              error: error instanceof Error
+                ? error
+                : new Error(String(error)),
+            })
             throw error
           }
 
@@ -275,7 +286,9 @@ function normalizePrefix(prefix: string) {
   return prefix.replace(/^\/*/, '').replace(/\/*$/, '')
 }
 
-function getAssetSize(asset: OutputAsset) {
+// NOTICE: rollup 8 requires `needsCodeReference` on OutputAsset while the bundle map
+// yields `Mutable<OutputAsset>` variants without it; only `source` is read here.
+function getAssetSize(asset: { source?: OutputAsset['source'] }) {
   if (typeof asset.source === 'string')
     return Buffer.byteLength(asset.source)
 

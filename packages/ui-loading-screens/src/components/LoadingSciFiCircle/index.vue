@@ -270,7 +270,7 @@ function handleUpdateDone(value: boolean) {
 // Method to update typing speed for a specific message
 function setMessageTypingSpeed(index: number, speed: number) {
   if (index >= 0 && index < bootMessages.value.length && speed > 0) {
-    bootMessages[index].typingSpeed = speed
+    bootMessages.value[index].typingSpeed = speed
   }
 }
 
@@ -317,10 +317,14 @@ async function writeLine<T extends any[]>(
 
   // Format the message with args
   const formattedArgs = args.map(arg =>
-    typeof arg === 'object' ? JSON.stringify(arg) : String(arg),
+    typeof arg === 'object'
+      ? JSON.stringify(arg)
+      : String(arg),
   )
   const message = format.replace(/%[sdjo]/g, () => formattedArgs.shift() || '')
-  const timestampStr = withoutTimestamp ? '' : `[${formatTimestamp(timestamp)}] `
+  const timestampStr = withoutTimestamp
+    ? ''
+    : `[${formatTimestamp(timestamp)}] `
   const fullLine = timestampStr + message
 
   // Create initial entry
@@ -360,7 +364,9 @@ async function writeLine<T extends any[]>(
       }
       catch (error) {
         currentEntry.status = 'error'
-        currentEntry.error = error instanceof Error ? error.message : String(error)
+        currentEntry.error = error instanceof Error
+          ? error.message
+          : String(error)
         currentEntry.content = `${fullLine} [ ERROR ]`
       }
     }
@@ -374,12 +380,12 @@ async function writeLine<T extends any[]>(
 }
 
 onMounted(async () => {
-  riveCanvas.value.width = Math.max(window.innerWidth, 500) * 2
-  riveCanvas.value.height = Math.max(window.innerWidth, 500) * 2
+  riveCanvas.value!.width = Math.max(window.innerWidth, 500) * 2
+  riveCanvas.value!.height = Math.max(window.innerWidth, 500) * 2
 
   rive.value = new Rive({
     src: CircleFadeInAnimation,
-    canvas: riveCanvas.value,
+    canvas: riveCanvas.value!,
     autoplay: true,
     artboard: isDark.value ? 'Bold' : 'Bold (Light)',
   })
@@ -399,7 +405,7 @@ watch(isDark, () => {
   rive.value?.cleanup()
   rive.value = new Rive({
     src: CircleFadeInAnimation,
-    canvas: riveCanvas.value,
+    canvas: riveCanvas.value!,
     autoplay: true,
     artboard: isDark.value ? 'Bold' : 'Bold (Light)',
   })

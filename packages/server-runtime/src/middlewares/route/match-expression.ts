@@ -40,7 +40,7 @@ function getPeerLabels(peer: AuthenticatedPeer) {
   }
 }
 
-export function matchesRouteExpression(expression: RouteTargetExpression, peer: AuthenticatedPeer) {
+export function matchesRouteExpression(expression: RouteTargetExpression, peer: AuthenticatedPeer): boolean {
   switch (expression.type) {
     case 'and':
       return expression.all.every(expr => matchesRouteExpression(expr, peer))
@@ -52,31 +52,45 @@ export function matchesRouteExpression(expression: RouteTargetExpression, peer: 
         || matchesGlob(expression.glob, pluginId)
         || matchesGlob(expression.glob, peer.identity?.id)
 
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     case 'ids': {
       const matched = expression.ids.includes(peer.peer.id)
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     case 'plugin': {
       const matched = expression.plugins.includes(peer.identity?.plugin?.id ?? '')
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     case 'instance': {
       const matched = expression.instances.includes(peer.identity?.id ?? '')
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     case 'label': {
       const matched = matchesLabelSelectors(expression.selectors, getPeerLabels(peer))
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     case 'module': {
       const matched = expression.modules.includes(peer.name)
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     case 'source': {
       const matched = expression.sources.includes(peer.name)
-      return expression.inverted ? !matched : matched
+      return expression.inverted
+        ? !matched
+        : matched
     }
     default:
       return false

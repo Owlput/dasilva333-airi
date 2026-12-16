@@ -55,14 +55,18 @@ const capabilityComponentCalling = ''
 \`\`\`</component▁call>\n`
 
 const capabilities = [
-  { name: 'Component Calling', description: capabilityComponentCalling, inject: async () => `<components>
+  {
+    name: 'Component Calling',
+    description: capabilityComponentCalling,
+    inject: async () => `<components>
   ${(await Promise.all(widgets.components.map(async c => `<component_name>
     ${c.name}
   </component_name>
   <component_props>
     ${JSON.stringify(await c.schema)}
   </component_props>`))).join('\n')}
-</component>` },
+</component>`,
+  },
 ]
 
 const messages = ref<Array<Message>>([
@@ -365,18 +369,18 @@ async function handleChatSendMessage() {
 
     waiting.value = false
 
-    for await (const chunk of response.fullStream) {
-      if (chunk.type === 'text-delta') {
-        streamingMessage.value.content += chunk.text
+    for await (const chunk of response.eventStream) {
+      if (chunk.type === 'text.delta') {
+        streamingMessage.value.content += chunk.delta
 
         try {
-          if (chunk.text.length > 1) {
-            for (const char of chunk.text) {
+          if (chunk.delta.length > 1) {
+            for (const char of chunk.delta) {
               parser.consume(char)
             }
           }
           else {
-            parser.consume(chunk.text)
+            parser.consume(chunk.delta)
           }
         }
         catch {

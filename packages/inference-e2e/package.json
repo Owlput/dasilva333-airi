@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.8.1",
+    "@huggingface/transformers": "^4.3.2",
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/inference-transformers": "workspace:^",
     "@proj-airi/onnx-runner": "workspace:^",
@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:vitest",
-    "playwright": "^1.58.2",
+    "playwright": "^1.66.0",
     "vite": "catalog:",
     "vitest": "catalog:vitest"
   }

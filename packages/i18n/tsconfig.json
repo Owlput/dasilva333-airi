@@ -10,6 +10,7 @@
       "unplugin-yaml/types",
       "node"
     ],
+    "strict": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,

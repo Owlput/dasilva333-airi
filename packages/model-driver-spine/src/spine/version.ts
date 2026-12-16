@@ -10,8 +10,8 @@
 
 export type SpineVersion = string
 
-/** The runtimes this driver ships: the three alias-installed spine-webgl majors.minors. */
-export const SUPPORTED_SPINE_VERSIONS = ['4.0', '4.1', '4.2'] as const
+/** The runtimes this driver ships: the four alias-installed spine-webgl majors.minors. */
+export const SUPPORTED_SPINE_VERSIONS = ['4.0', '4.1', '4.2', '4.3'] as const
 
 /** What the loader falls back to when a skeleton reports nothing parseable (the legacy rule). */
 export const DEFAULT_SPINE_VERSION: SpineVersion = '4.2'

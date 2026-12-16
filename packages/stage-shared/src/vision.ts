@@ -24,7 +24,7 @@ export interface PrimaryDisplaySize {
 
 export const visionCaptureScreen = defineInvokeEventa<ScreenCaptureResult | null, ScreenCaptureOptions | undefined>('eventa:invoke:electron:vision:capture-screen')
 
-export const visionGetPrimaryDisplaySize = defineInvokeEventa<PrimaryDisplaySize | null, never>('eventa:invoke:electron:vision:get-primary-display-size')
+export const visionGetPrimaryDisplaySize = defineInvokeEventa<PrimaryDisplaySize | null>('eventa:invoke:electron:vision:get-primary-display-size')
 
-export const visionCheckPermission = defineInvokeEventa<'granted' | 'denied' | 'restricted' | 'unknown', never>('eventa:invoke:electron:vision:check-permission')
-export const visionRequestPermission = defineInvokeEventa<void, never>('eventa:invoke:electron:vision:request-permission')
+export const visionCheckPermission = defineInvokeEventa<'granted' | 'denied' | 'restricted' | 'unknown'>('eventa:invoke:electron:vision:check-permission')
+export const visionRequestPermission = defineInvokeEventa<void>('eventa:invoke:electron:vision:request-permission')

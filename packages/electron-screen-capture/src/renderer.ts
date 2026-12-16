@@ -20,7 +20,12 @@ export function setupElectronScreenCapture(context: ReturnType<typeof createCont
   const checkMacOSPermission = defineInvoke(context, screenCaptureCheckMacOSPermission)
   const requestMacOSPermission = defineInvoke(context, screenCaptureRequestMacOSPermission)
 
-  async function getSources(sourcesOptions: SourcesOptions) {
+  // NOTICE: Electron's `SourcesOptions.types` is required and an empty filter lists nothing,
+  // so the permissive default asks for both source kinds; an omitted bag used to be a runtime
+  // TypeError inside `desktopCapturer.getSources` — no real caller relies on that.
+  async function getSources(sourcesOptions: SourcesOptions = {
+    types: ['screen', 'window'],
+  }) {
     return invokeGetSources(sourcesOptions)
   }
 
@@ -35,7 +40,9 @@ export function setupElectronScreenCapture(context: ReturnType<typeof createCont
     let handle: string | undefined
     try {
       handle = await setSource({
-        options: options?.sourcesOptions,
+        options: options?.sourcesOptions ?? {
+          types: ['screen', 'window'],
+        },
         sourceId,
         timeout: options?.request?.timeout,
       })

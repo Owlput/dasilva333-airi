@@ -24,19 +24,32 @@ function bin(text: string): Uint8Array {
 describe('detectSpineVersionFromBinary', () => {
   it('reads the 4.0+ header: 8-byte hash then a varint-prefixed version', () => {
     const version = bin('4.2.18')
-    const data = new Uint8Array([...Array.from({ length: 8 }, (_, i) => i), ...encodeVarint(version.length + 1), ...version])
+    const data = new Uint8Array([
+      ...Array.from({ length: 8 }, (_, i) => i),
+      ...encodeVarint(version.length + 1),
+      ...version,
+    ])
     expect(detectSpineVersionFromBinary(data)).toBe('4.2')
   })
 
   it('reads the ≤3.8 header: varint-prefixed hash, then varint-prefixed version', () => {
     const hash = bin('deadbeefcafebabe')
     const version = bin('3.8.99')
-    const data = new Uint8Array([...encodeVarint(hash.length + 1), ...hash, ...encodeVarint(version.length + 1), ...version])
+    const data = new Uint8Array([
+      ...encodeVarint(hash.length + 1),
+      ...hash,
+      ...encodeVarint(version.length + 1),
+      ...version,
+    ])
     expect(detectSpineVersionFromBinary(data)).toBe('3.8')
   })
 
   it('regex-sweeps the first 200 bytes when both headers miss', () => {
-    const junk = new Uint8Array([...Array.from({ length: 40 }, () => 0), ...bin('xx4.1.05yy'), ...new Array(200).fill(0)])
+    const junk = new Uint8Array([
+      ...Array.from({ length: 40 }).fill(0),
+      ...bin('xx4.1.05yy'),
+      ...new Array(200).fill(0),
+    ])
     expect(detectSpineVersionFromBinary(junk)).toBe('4.1')
   })
 
@@ -45,14 +58,17 @@ describe('detectSpineVersionFromBinary', () => {
   })
 
   it('buckets patch versions and keeps the supported list ordered', () => {
-    expect(SUPPORTED_SPINE_VERSIONS).toEqual(['4.0', '4.1', '4.2'])
+    expect(SUPPORTED_SPINE_VERSIONS).toEqual(['4.0', '4.1', '4.2', '4.3'])
     expect(DEFAULT_SPINE_VERSION).toBe('4.2')
   })
 })
 
 describe('detectSpineVersionFromJson', () => {
   it('reads skeleton.spine', () => {
-    expect(detectSpineVersionFromJson(JSON.stringify({ skeleton: { spine: '4.0.64' }, bones: [] }))).toBe('4.0')
+    expect(detectSpineVersionFromJson(JSON.stringify({
+      skeleton: { spine: '4.0.64' },
+      bones: [],
+    }))).toBe('4.0')
   })
 
   it('undefined on a missing field or broken JSON', () => {

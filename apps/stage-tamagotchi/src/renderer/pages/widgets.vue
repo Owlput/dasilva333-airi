@@ -94,7 +94,7 @@ function applySnapshot(snapshot: WidgetSnapshot) {
   }
 
   if (snapshot.ttlMs && snapshot.ttlMs > 0) {
-    ttlTimer = setTimeout(() => requestRemoval(snapshot.id), snapshot.ttlMs)
+    ttlTimer = setTimeout(requestRemoval, snapshot.ttlMs, snapshot.id)
   }
 }
 
@@ -129,7 +129,7 @@ watch(widgetId, (id) => {
 
 onMounted(() => {
   try {
-    context.value.on(widgetsRenderEvent, (evt) => {
+    context.value?.on(widgetsRenderEvent, (evt) => {
       const body = evt?.body
       if (!body || body.id !== widgetId.value)
         return
@@ -139,7 +139,7 @@ onMounted(() => {
   catch {}
 
   try {
-    context.value.on(widgetsUpdateEvent, (evt) => {
+    context.value?.on(widgetsUpdateEvent, (evt) => {
       const body = evt?.body
       if (!body || body.id !== widgetId.value)
         return
@@ -156,7 +156,10 @@ onMounted(() => {
         return
       }
 
-      const merged = { ...widget.value.componentProps, ...body.componentProps }
+      const merged = {
+        ...widget.value.componentProps,
+        ...body.componentProps,
+      }
       console.log(`[Widgets] 🌓 Props Merged. New State:`, merged)
 
       widget.value = {
@@ -168,7 +171,7 @@ onMounted(() => {
   catch {}
 
   try {
-    context.value.on(widgetsRemoveEvent, (evt) => {
+    context.value?.on(widgetsRemoveEvent, (evt) => {
       const body = evt?.body
       if (!body || body.id !== widgetId.value)
         return
@@ -180,7 +183,7 @@ onMounted(() => {
   catch {}
 
   try {
-    context.value.on(widgetsClearEvent, () => {
+    context.value?.on(widgetsClearEvent, () => {
       clearTtl()
       widget.value = null
       loading.value = false
@@ -206,7 +209,13 @@ const Registry: Record<string, any> = {
 
 const GenericWidget = defineComponent({
   name: 'GenericWidget',
-  props: { title: { type: String, required: true }, modelValue: { type: Object, default: () => ({}) } },
+  props: {
+    title: { type: String, required: true },
+    modelValue: {
+      type: Object,
+      default: () => ({}),
+    },
+  },
   setup(props) {
     return () => h('div', { class: 'h-full w-full flex flex-col gap-2 rounded-xl border border-neutral-200/30 bg-[rgba(28,28,28,0.72)] p-3 text-neutral-100 shadow-[0_8px_20px_rgba(0,0,0,0.35)] backdrop-blur-md dark:border-neutral-700/30' }, [
       h('div', { class: 'flex items-center justify-between' }, [

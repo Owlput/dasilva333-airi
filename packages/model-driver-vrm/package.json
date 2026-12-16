@@ -39,9 +39,9 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@pixiv/three-vrm": "^3.5.1",
-    "@pixiv/three-vrm-animation": "^3.5.1",
-    "@pixiv/three-vrm-core": "^3.5.1",
+    "@pixiv/three-vrm": "^3.6.1",
+    "@pixiv/three-vrm-animation": "^3.6.1",
+    "@pixiv/three-vrm-core": "^3.6.1",
     "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "three": "catalog:",
@@ -51,6 +51,6 @@
   "devDependencies": {
     "@types/three": "catalog:",
     "vitest": "catalog:vitest",
-    "vue-tsc": "^3.1.8"
+    "vue-tsc": "^3.4.1"
   }
 }

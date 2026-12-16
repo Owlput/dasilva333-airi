@@ -45,6 +45,6 @@
   },
   "devDependencies": {
     "@types/three": "catalog:",
-    "vue-tsc": "^3.2.6"
+    "vue-tsc": "^3.4.1"
   }
 }

@@ -15,14 +15,14 @@
   "dependencies": {
     "@guiiai/logg": "catalog:",
     "@proj-airi/server-sdk": "workspace:*",
-    "cac": "^6.7.14",
+    "cac": "^7.1.1",
     "debug": "^4.4.3",
     "destr": "^2.0.5",
     "vue": "catalog:"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "^2.1.59",
-    "tsx": "^4.21.0",
-    "vue-tsc": "^3.1.8"
+    "@anthropic-ai/claude-code": "^2.1.347",
+    "tsx": "^4.23.16",
+    "vue-tsc": "^3.4.1"
   }
 }

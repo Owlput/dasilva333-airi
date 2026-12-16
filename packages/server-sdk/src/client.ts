@@ -69,7 +69,7 @@ export class Client<C = undefined> {
   private consecutiveAuthFailures = 0
   private readonly identity: MetadataEventSource
 
-  private readonly opts: Required<Omit<ClientOptions<C>, 'token' | 'manifest'>> & Pick<ClientOptions<C>, 'token' | 'manifest'>
+  private readonly opts: Required<Omit<ClientOptions<C>, 'token' | 'manifest' | 'configSchema' | 'caller' | 'purpose'>> & Pick<ClientOptions<C>, 'token' | 'manifest' | 'configSchema' | 'caller' | 'purpose'>
   private readonly eventListeners = new Map<
     keyof WebSocketEvents<C>,
     Set<(data: WebSocketBaseEvent<any, any>) => void | Promise<void>>
@@ -391,7 +391,9 @@ export class Client<C = undefined> {
     }
   }
 
-  sendRaw(data: string | ArrayBufferLike | ArrayBufferView): void {
+  // NOTICE: `ArrayBufferLike`/default `ArrayBufferView` admit SharedArrayBuffer, which
+  // the tightened `WebSocket.send` (`string | Blob | BufferSource`) rejects; mirror it.
+  sendRaw(data: string | BufferSource): void {
     if (this.websocket && this.connected) {
       this.websocket.send(data)
     }

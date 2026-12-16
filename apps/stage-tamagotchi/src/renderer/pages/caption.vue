@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import CaptionPanel from '@proj-airi/stage-ui/components/scenes/CaptionPanel.vue'
 
-import { defineInvoke } from '@moeru/eventa'
 import { useElectronEventaContext, useElectronEventaInvoke, useElectronMouseAroundWindowBorder, useElectronMouseInElement, useElectronMouseInWindow } from '@proj-airi/electron-vueuse'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { refDebounced } from '@vueuse/core'
@@ -52,7 +51,10 @@ function applyIgnore(interactive: boolean) {
       clearTimeout(reEnableIgnoreTimer)
       reEnableIgnoreTimer = null
     }
-    setIgnoreMouseEvents([false, { forward: true }])
+    setIgnoreMouseEvents([
+      false,
+      { forward: true },
+    ])
   }
   else {
     // Cursor left interactive area — wait 600ms before re-enabling click-through
@@ -61,7 +63,10 @@ function applyIgnore(interactive: boolean) {
       return
     reEnableIgnoreTimer = setTimeout(() => {
       reEnableIgnoreTimer = null
-      setIgnoreMouseEvents([true, { forward: true }])
+      setIgnoreMouseEvents([
+        true,
+        { forward: true },
+      ])
     }, 600)
   }
 }
@@ -69,8 +74,8 @@ function applyIgnore(interactive: boolean) {
 watch(isInteractiveArea, applyIgnore, { immediate: true })
 
 const context = useElectronEventaContext()
-const getFollowPosition = defineInvoke(context.value, captionGetFollowStagePosition)
-const getFollowVisibility = defineInvoke(context.value, captionGetFollowStageVisibility)
+const getFollowPosition = useElectronEventaInvoke(captionGetFollowStagePosition)
+const getFollowVisibility = useElectronEventaInvoke(captionGetFollowStageVisibility)
 
 onMounted(async () => {
   try {
@@ -80,10 +85,11 @@ onMounted(async () => {
   catch {}
 
   try {
-    context.value.on(captionFollowStagePositionChanged, (event) => {
+    // NOTICE: the invoke context may be absent outside Electron; chain-guard below.
+    context.value?.on(captionFollowStagePositionChanged, (event) => {
       followsStagePosition.value = Boolean(event?.body)
     })
-    context.value.on(captionFollowStageVisibilityChanged, (event) => {
+    context.value?.on(captionFollowStageVisibilityChanged, (event) => {
       followsStageVisibility.value = Boolean(event?.body)
     })
   }

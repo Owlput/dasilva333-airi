@@ -1,7 +1,9 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
 import VueI18n from '@intlify/unplugin-vue-i18n/vite'
+import ts6 from '@typescript/typescript6'
 import Vue from '@vitejs/plugin-vue'
 import UnoCss from 'unocss/vite'
 import Info from 'unplugin-info/vite'
@@ -12,7 +14,14 @@ import VueMacros from 'vue-macros/vite'
 
 import { Download } from '@proj-airi/unplugin-fetch'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk'
+import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'electron-vite'
+
+// NOTICE: the `vue` package registers compiler-sfc's TS loader as `require('typescript')`,
+// but TypeScript 7 no longer ships the JS compiler API that SFC imported-type resolution
+// needs (`ts.findConfigFile` crashes under vite 8 builds). Re-register the loader with the
+// full-API TypeScript 6 copy (the same one vue-tsc routes through internally).
+registerTS(() => ts6 as unknown as typeof import('typescript'))
 
 /**
  * Helper to retry an async function multiple times with optional backoff.
@@ -80,7 +89,15 @@ export default defineConfig({
         ],
       },
       rollupOptions: {
-        external: ['electron'],
+        // NOTICE: optional native acceleration modules for the WebSocket stacks; every
+        // importer guards the lazy import with `.catch(() => null)`, so keeping them
+        // external (and absent) just falls back to the unaccelerated path.
+        external: [
+          'electron',
+          'zlib-sync',
+          'bufferutil',
+          'utf-8-validate',
+        ],
       },
     },
     plugins: [
@@ -235,40 +252,133 @@ export default defineConfig({
       alias: [
         // Source-only workspace packages, same reason as in `main`. The `/testing/components`, `/testing` and
         // `/host` entries are matched before the package root.
-        { find: '@proj-airi/stage-renderer-sdk/testing/components', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'testing', 'stub-modules.ts')) },
-        { find: '@proj-airi/stage-renderer-sdk/testing', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'testing', 'index.ts')) },
-        { find: '@proj-airi/stage-renderer-sdk/host', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'index.ts')) },
-        { find: '@proj-airi/stage-renderer-sdk', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'index.ts')) },
-        { find: '@proj-airi/server-sdk', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'server-sdk', 'src')) },
+        {
+          find: '@proj-airi/stage-renderer-sdk/testing/components',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'testing', 'stub-modules.ts')),
+        },
+        {
+          find: '@proj-airi/stage-renderer-sdk/testing',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'testing', 'index.ts')),
+        },
+        {
+          find: '@proj-airi/stage-renderer-sdk/host',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'host', 'index.ts')),
+        },
+        {
+          find: '@proj-airi/stage-renderer-sdk',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-renderer-sdk', 'src', 'index.ts')),
+        },
+        {
+          find: '@proj-airi/server-sdk',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'server-sdk', 'src')),
+        },
         // Headless DSL runtime ships TS source only (no build step); alias to source for dev HMR.
-        { find: '@proj-airi/live2d-runtime', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'live2d-runtime', 'src')) },
-        { find: '@proj-airi/i18n', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'i18n', 'src')) },
-        { find: '@proj-airi/stage-ui', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui', 'src')) },
-        { find: '@proj-airi/stage-ui-three', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui-three', 'src')) },
-        { find: '@proj-airi/stage-pages', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')) },
-        { find: '@proj-airi/stage-shared', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')) },
-        { find: '@proj-airi/inference-sdk', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')) },
-        { find: '@proj-airi/provider-local', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-local', 'src')) },
-        { find: '@proj-airi/provider-online', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-online', 'src')) },
+        {
+          find: '@proj-airi/live2d-runtime',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'live2d-runtime', 'src')),
+        },
+        {
+          find: '@proj-airi/i18n',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'i18n', 'src')),
+        },
+        {
+          find: '@proj-airi/stage-ui',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui', 'src')),
+        },
+        {
+          find: '@proj-airi/stage-ui-three',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui-three', 'src')),
+        },
+        {
+          find: '@proj-airi/stage-pages',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-pages', 'src')),
+        },
+        {
+          find: '@proj-airi/stage-shared',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-shared', 'src')),
+        },
+        {
+          find: '@proj-airi/inference-sdk',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'inference-sdk', 'src')),
+        },
+        {
+          find: '@proj-airi/provider-local',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-local', 'src')),
+        },
+        {
+          find: '@proj-airi/provider-online',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'provider-online', 'src')),
+        },
         // NOTICE: the prefix alias below rewrites `…/models` to `src/models`; the file is
         // `src/kokoro/models.ts`, so the subpath has to be named first.
-        { find: '@proj-airi/inference-kokoro/models', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src', 'kokoro', 'models.ts')) },
-        { find: '@proj-airi/inference-kokoro', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')) },
-        { find: '@proj-airi/inference-needle', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')) },
-        { find: '@proj-airi/inference-onnxruntime', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')) },
-        { find: '@proj-airi/inference-transformers', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-transformers', 'src')) },
-        { find: '@proj-airi/inference-web-llm', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-llm', 'src')) },
-        { find: '@proj-airi/inference-web-rwkv', replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-rwkv', 'src')) },
-        { find: '@proj-airi/vad', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'vad', 'src')) },
-        { find: '@proj-airi/electron-vueuse', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'electron-vueuse', 'src')) },
-        { find: '@proj-airi/stage-layouts', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src')) },
-        { find: '@proj-airi/model-driver-magic-live2d', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-magic-live2d', 'src')) },
-        { find: '@proj-airi/motion-driver-magic', replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'motion-driver-magic', 'src')) },
-        { find: 'node:crypto', replacement: resolve(join(import.meta.dirname, 'src', 'renderer', 'shims', 'node-crypto.ts')) },
-        { find: 'crypto', replacement: resolve(join(import.meta.dirname, 'src', 'renderer', 'shims', 'node-crypto.ts')) },
-        { find: 'tslib', replacement: require.resolve('tslib/tslib.es6.js') },
-        { find: 'three/addons', replacement: resolve(join(import.meta.dirname, 'node_modules', 'three', 'examples', 'jsm')) },
-        { find: 'three', replacement: resolve(join(import.meta.dirname, 'node_modules', 'three')) },
+        {
+          find: '@proj-airi/inference-kokoro/models',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src', 'kokoro', 'models.ts')),
+        },
+        {
+          find: '@proj-airi/inference-kokoro',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-kokoro', 'src')),
+        },
+        {
+          find: '@proj-airi/inference-needle',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-needle', 'src')),
+        },
+        {
+          find: '@proj-airi/inference-onnxruntime',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-onnxruntime', 'src')),
+        },
+        {
+          find: '@proj-airi/inference-transformers',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-transformers', 'src')),
+        },
+        {
+          find: '@proj-airi/inference-web-llm',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-llm', 'src')),
+        },
+        {
+          find: '@proj-airi/inference-web-rwkv',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'inference-web-rwkv', 'src')),
+        },
+        {
+          find: '@proj-airi/vad',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'vad', 'src')),
+        },
+        {
+          find: '@proj-airi/electron-vueuse',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'electron-vueuse', 'src')),
+        },
+        {
+          find: '@proj-airi/stage-layouts',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src')),
+        },
+        {
+          find: '@proj-airi/model-driver-magic-live2d',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'model-driver-magic-live2d', 'src')),
+        },
+        {
+          find: '@proj-airi/motion-driver-magic',
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'motion-driver-magic', 'src')),
+        },
+        {
+          find: 'node:crypto',
+          replacement: resolve(join(import.meta.dirname, 'src', 'renderer', 'shims', 'node-crypto.ts')),
+        },
+        {
+          find: 'crypto',
+          replacement: resolve(join(import.meta.dirname, 'src', 'renderer', 'shims', 'node-crypto.ts')),
+        },
+        {
+          find: 'tslib',
+          replacement: require.resolve('tslib/tslib.es6.js'),
+        },
+        {
+          find: 'three/addons',
+          replacement: resolve(join(import.meta.dirname, 'node_modules', 'three', 'examples', 'jsm')),
+        },
+        {
+          find: 'three',
+          replacement: resolve(join(import.meta.dirname, 'node_modules', 'three')),
+        },
       ],
     },
     ssr: {
@@ -389,6 +499,16 @@ export default defineConfig({
         plugins: {
           vue: Vue({
             include: [/\.vue$/, /\.md$/],
+            // NOTICE: @vue/compiler-sfc falls back to `typescript`'s ts.sys for resolving
+            // imported SFC types; that path no longer works under TypeScript 7, so hand it
+            // an explicit fs adapter.
+            script: {
+              fs: {
+                fileExists: (file: string) => existsSync(file),
+                readFile: (file: string) => readFileSync(file, 'utf-8'),
+                realpath: (file: string) => realpathSync(file),
+              },
+            },
             template: {
               compilerOptions: {
                 isCustomElement: (tag: string) => tag.startsWith('Tres') && tag !== 'TresCanvas',
@@ -427,7 +547,9 @@ export default defineConfig({
           resolve(import.meta.dirname, 'src', 'renderer', 'layouts'),
           resolve(import.meta.dirname, '..', '..', 'packages', 'stage-layouts', 'src', 'layouts'),
         ],
-        pagesDirs: [resolve(import.meta.dirname, 'src', 'renderer', 'pages')],
+        pagesDirs: [
+          resolve(import.meta.dirname, 'src', 'renderer', 'pages'),
+        ],
       }),
 
       UnoCss(),

@@ -81,7 +81,7 @@ export function capVitePlugin(options: CapVitePluginOptions): Plugin {
         start()
       }
 
-      const onWatcherEvent = (_event, file) => {
+      const onWatcherEvent = (_event: string, file: string) => {
         if (!shouldRestartForNativeChange(file, platform, cwd)) {
           return
         }
@@ -112,7 +112,9 @@ export function capVitePlugin(options: CapVitePluginOptions): Plugin {
           start()
         }
         catch (error) {
-          logger.error(`[cap-vite] ${error instanceof Error ? error.message : String(error)}`)
+          logger.error(`[cap-vite] ${error instanceof Error
+            ? error.message
+            : String(error)}`)
           shutdown()
         }
       })

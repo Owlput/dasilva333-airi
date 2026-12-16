@@ -15,17 +15,17 @@
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
-    "@iconify-json/solar": "^1.2.5",
+    "@iconify-json/solar": "^1.2.18",
     "@iconify-json/svg-spinners": "^1.2.4",
     "@moeru/eventa": "catalog:",
     "@proj-airi/server-sdk": "workspace:^",
     "@proj-airi/ui": "workspace:^",
-    "@unocss/reset": "^66.6.2",
+    "@unocss/reset": "^66.14.0",
     "@vueuse/core": "catalog:",
     "@wxt-dev/module-vue": "^1.0.3",
     "nanoid": "catalog:",
     "vue": "catalog:",
-    "vue-tsc": "^3.1.8",
-    "wxt": "^0.20.18"
+    "vue-tsc": "^3.4.1",
+    "wxt": "^0.21.5"
   }
 }

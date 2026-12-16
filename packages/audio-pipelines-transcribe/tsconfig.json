@@ -12,6 +12,7 @@
       "vitest",
       "vite/client"
     ],
+    "strict": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,

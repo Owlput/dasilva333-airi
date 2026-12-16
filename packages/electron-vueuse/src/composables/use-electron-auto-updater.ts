@@ -1,4 +1,5 @@
 import type { AutoUpdaterState } from '@proj-airi/electron-eventa/electron-updater'
+import type { ComputedRef, Ref } from 'vue'
 
 import {
   autoUpdater,
@@ -8,7 +9,17 @@ import { computed, onMounted, ref } from 'vue'
 
 import { useElectronEventaContext, useElectronEventaInvoke } from './use-electron-eventa-context'
 
-export function useElectronAutoUpdater() {
+export interface ElectronAutoUpdaterResult {
+  state: Ref<AutoUpdaterState>
+  isBusy: ComputedRef<boolean>
+  canDownload: ComputedRef<boolean>
+  canRestartToUpdate: ComputedRef<boolean>
+  checkForUpdates: () => Promise<AutoUpdaterState>
+  downloadUpdate: () => Promise<AutoUpdaterState>
+  quitAndInstall: () => Promise<void>
+}
+
+export function useElectronAutoUpdater(): ElectronAutoUpdaterResult {
   const context = useElectronEventaContext()
 
   const state = ref<AutoUpdaterState>({ status: 'idle' })

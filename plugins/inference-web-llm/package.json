@@ -26,7 +26,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@mlc-ai/web-llm": "^0.2.84",
+    "@mlc-ai/web-llm": "^0.2.89",
     "@moeru/eventa": "catalog:",
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",

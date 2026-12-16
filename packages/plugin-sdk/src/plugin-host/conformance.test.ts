@@ -107,11 +107,15 @@ function createMemorySource(id: string, category: 'bundled' | 'user', plugins: M
 }
 
 function memoryPolicyStore(seed?: Partial<PolicyState>) {
-  let saved: Partial<PolicyState> | null = seed ? structuredClone(seed) : null
+  let saved: Partial<PolicyState> | null = seed
+    ? structuredClone(seed)
+    : null
   let saves = 0
   const store: PolicyStore = {
     async load() {
-      return saved ? structuredClone(saved) : null
+      return saved
+        ? structuredClone(saved)
+        : null
     },
     async save(data) {
       saved = structuredClone(data)
@@ -141,7 +145,7 @@ function createChatSdk(options: { handoffTimeoutMs?: number } = {}): ChatSdk {
 
   const hook = {
     handoffTimeoutMs: options.handoffTimeoutMs,
-    async onHandoffInProcess(namespace: Record<string, unknown>, info: { address: string, name: string, reason: string | null }) {
+    async onHandoffInProcess(namespace: unknown, info: { address: string, name: string, reason: string | null }) {
       activity.push(`handoff ${info.address} ${info.reason ?? 'fresh'}`)
       if (info.name === 'hanger') {
         // A plugin whose handshake hangs: the SDK-declared guard, not the
@@ -179,7 +183,13 @@ function createChatSdk(options: { handoffTimeoutMs?: number } = {}): ChatSdk {
     return namespace.registerChat().send(text)
   }
 
-  return { ...hook, activity, handoffs, workers, send }
+  return {
+    ...hook,
+    activity,
+    handoffs,
+    workers,
+    send,
+  }
 }
 
 async function scenario({
@@ -203,15 +213,32 @@ async function scenario({
   platform.addSource(bundledSource)
   const chat = createChatSdk(chatOptions)
   await platform.registerSdkHook('chat', chat)
-  return { platform, store: policyStore, userSource, bundledSource, chat }
+  return {
+    platform,
+    store: policyStore,
+    userSource,
+    bundledSource,
+    chat,
+  }
 }
 
 describe('§4.5 address and identity', () => {
   it('address is the manifest id; the source path is the fallback identity', async () => {
     const { platform } = await scenario({
       user: [
-        { path: 'mem://with-id', manifest: manifest({ id: 'com.example.greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hi ${t}` }) }) },
-        { path: 'mem://no-id', manifest: manifest({ name: 'unnamed-ish' }) },
+        {
+          path: 'mem://with-id',
+          manifest: manifest({ id: 'com.example.greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hi ${t}`,
+            }),
+          }),
+        },
+        {
+          path: 'mem://no-id',
+          manifest: manifest({ name: 'unnamed-ish' }),
+        },
       ],
     })
     await platform.start()
@@ -224,8 +251,24 @@ describe('§4.5 address and identity', () => {
   it('display names may repeat: both records list and load independently', async () => {
     const { platform, chat } = await scenario({
       user: [
-        { path: 'mem://a/dup', manifest: manifest({ id: 'dup-a', name: 'same-name' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `A:${t}` }) }) },
-        { path: 'mem://b/dup', manifest: manifest({ id: 'dup-b', name: 'same-name' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `B:${t}` }) }) },
+        {
+          path: 'mem://a/dup',
+          manifest: manifest({ id: 'dup-a', name: 'same-name' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `A:${t}`,
+            }),
+          }),
+        },
+        {
+          path: 'mem://b/dup',
+          manifest: manifest({ id: 'dup-b', name: 'same-name' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `B:${t}`,
+            }),
+          }),
+        },
       ],
     })
     await platform.start()
@@ -242,8 +285,18 @@ describe('§4.5 address and identity', () => {
 
   it('address collision: all colliding records invalid, listing-only — no policy entry, no load, no override, no enable', async () => {
     const { platform, userSource, bundledSource, chat } = await scenario({
-      user: [{ path: 'mem://dup-one', manifest: manifest({ id: 'dup', name: 'dup-one' }) }],
-      bundled: [{ path: 'mem://dup-two', manifest: manifest({ id: 'dup', name: 'dup-two' }) }],
+      user: [
+        {
+          path: 'mem://dup-one',
+          manifest: manifest({ id: 'dup', name: 'dup-one' }),
+        },
+      ],
+      bundled: [
+        {
+          path: 'mem://dup-two',
+          manifest: manifest({ id: 'dup', name: 'dup-two' }),
+        },
+      ],
     })
     await platform.start()
 
@@ -269,8 +322,24 @@ describe('§4.5 address and identity', () => {
 
   it('collision clears only when the user fixes the sources and rescans', async () => {
     const plugins: MockPlugin[] = [
-      { path: 'mem://dup-one', manifest: manifest({ id: 'dup', name: 'dup-one' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `one:${t}` }) }) },
-      { path: 'mem://dup-two', manifest: manifest({ id: 'dup', name: 'dup-two' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `two:${t}` }) }) },
+      {
+        path: 'mem://dup-one',
+        manifest: manifest({ id: 'dup', name: 'dup-one' }),
+        factory: () => ({
+          registerChat: () => ({
+            send: (t: string) => `one:${t}`,
+          }),
+        }),
+      },
+      {
+        path: 'mem://dup-two',
+        manifest: manifest({ id: 'dup', name: 'dup-two' }),
+        factory: () => ({
+          registerChat: () => ({
+            send: (t: string) => `two:${t}`,
+          }),
+        }),
+      },
     ]
     const { platform, chat, userSource } = await scenario({ user: plugins })
     await platform.start()
@@ -293,8 +362,18 @@ describe('§4.5 address and identity', () => {
 describe('§5/§7 in-process core', () => {
   it('discovery does not execute plugin code (§5.2)', async () => {
     const { platform, userSource, bundledSource } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ name: 'greeter' }) }],
-      bundled: [{ path: 'mem://kit', manifest: manifest({ name: 'kit', id: 'kit' }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ name: 'greeter' }),
+        },
+      ],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({ name: 'kit', id: 'kit' }),
+        },
+      ],
     })
     await platform.start()
     expect(userSource.imports() + bundledSource.imports()).toBe(0)
@@ -302,7 +381,17 @@ describe('§5/§7 in-process core', () => {
 
   it('policy sits ahead of the bytes: disabled never loads (§5.2, §7.1)', async () => {
     const { platform, userSource, chat } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     await expect(() => platform.load('greeter')).rejects.toThrow(/disabled/)
@@ -317,10 +406,21 @@ describe('§5/§7 in-process core', () => {
   it('zero module bytes at boot by default; boot opt-in excepted (§5.4)', async () => {
     const { platform, userSource } = await scenario({
       user: [
-        { path: 'mem://boot-oneshot', manifest: manifest({ id: 'boot-oneshot', name: 'boot-oneshot' }) },
-        { path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }) },
+        {
+          path: 'mem://boot-oneshot',
+          manifest: manifest({ id: 'boot-oneshot', name: 'boot-oneshot' }),
+        },
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+        },
       ],
-      policy: { enabled: ['boot-oneshot', 'greeter'], boot: ['boot-oneshot'], disabled: [], known: [] },
+      policy: {
+        enabled: ['boot-oneshot', 'greeter'],
+        boot: ['boot-oneshot'],
+        disabled: [],
+        known: [],
+      },
     })
     const boot = await platform.start()
     expect(boot.loadedAtBoot).toEqual(['boot-oneshot'])
@@ -331,8 +431,18 @@ describe('§5/§7 in-process core', () => {
 
   it('bundled ships enabled, user plugins disabled by default (§7.1)', async () => {
     const { platform } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }) }],
-      bundled: [{ path: 'mem://kit', manifest: manifest({ id: 'kit', name: 'kit' }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+        },
+      ],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({ id: 'kit', name: 'kit' }),
+        },
+      ],
     })
     await platform.start()
     expect(platform.view().find(entry => entry.address === 'kit')?.state).toBe(RegistryState.Enabled)
@@ -341,7 +451,12 @@ describe('§5/§7 in-process core', () => {
 
   it('explicit opt-out beats the bundled default and persists across restart (§7.1)', async () => {
     const { platform, store } = await scenario({
-      bundled: [{ path: 'mem://kit', manifest: manifest({ id: 'kit', name: 'kit' }) }],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({ id: 'kit', name: 'kit' }),
+        },
+      ],
     })
     await platform.start()
     await platform.disable('kit')
@@ -350,14 +465,33 @@ describe('§5/§7 in-process core', () => {
 
     // A fresh platform over the same persisted state hydrates the decision.
     const again = createPlatform({ store: memoryPolicyStore(store.raw() ?? undefined).store })
-    again.addSource(createMemorySource('bundled-src', 'bundled', [{ path: 'mem://kit', manifest: manifest({ id: 'kit', name: 'kit' }) }]))
+    again.addSource(createMemorySource('bundled-src', 'bundled', [
+      {
+        path: 'mem://kit',
+        manifest: manifest({ id: 'kit', name: 'kit' }),
+      },
+    ]))
     await again.start()
     expect(again.view().find(entry => entry.address === 'kit')?.state).toBe(RegistryState.Disabled)
   })
 
   it('hand-off reaches every declared, registered SDK with the raw namespace (§5.2)', async () => {
     const { platform, chat } = await scenario({
-      bundled: [{ path: 'mem://kit', manifest: manifest({ id: 'kit', name: 'kit', sdkKeys: ['chat', 'telemetry'] }), factory: () => ({ registerChat: () => ({ send: (t: string) => `kit ${t}` }) }) }],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({
+            id: 'kit',
+            name: 'kit',
+            sdkKeys: ['chat', 'telemetry'],
+          }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `kit ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     const telemetrySeen: unknown[] = []
     await platform.registerSdkHook('telemetry', {
@@ -377,7 +511,21 @@ describe('§5/§7 in-process core', () => {
 
   it('declared key with no registered hook: per-SDK unfulfilled, partial hand-off proceeds (§4.2, §5.2)', async () => {
     const { platform, chat } = await scenario({
-      user: [{ path: 'mem://partial', manifest: manifest({ id: 'partial-keys', name: 'partial', sdkKeys: ['chat', 'unobtainium'] }), factory: () => ({ registerChat: () => ({ send: (t: string) => t }) }) }],
+      user: [
+        {
+          path: 'mem://partial',
+          manifest: manifest({
+            id: 'partial-keys',
+            name: 'partial',
+            sdkKeys: ['chat', 'unobtainium'],
+          }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => t,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     await platform.enable('partial-keys')
@@ -392,14 +540,28 @@ describe('§5/§7 in-process core', () => {
   it('invalid manifest is listed, never dropped, never loadable — enablement and override never revive it (§4.2)', async () => {
     const { platform, userSource } = await scenario({
       user: [
-        { path: 'mem://empty-keys', manifest: manifest({ name: 'empty-keys', sdkKeys: [] }) },
-        { path: 'mem://bad-name', manifest: manifest({ name: 'Bad Name' }) },
-        { path: 'mem://future', manifest: manifest({ apiVersion: 'v2', name: 'future' }) },
+        {
+          path: 'mem://empty-keys',
+          manifest: manifest({ name: 'empty-keys', sdkKeys: [] }),
+        },
+        {
+          path: 'mem://bad-name',
+          manifest: manifest({ name: 'Bad Name' }),
+        },
+        {
+          path: 'mem://future',
+          manifest: manifest({ apiVersion: 'v2', name: 'future' }),
+        },
         { path: 'mem://unreadable', manifest: null },
       ],
     })
     await platform.start()
-    for (const address of ['mem://empty-keys', 'mem://bad-name', 'mem://future', 'mem://unreadable']) {
+    for (const address of [
+      'mem://empty-keys',
+      'mem://bad-name',
+      'mem://future',
+      'mem://unreadable',
+    ]) {
       const record = platform.view().find(entry => entry.address === address)
       expect(record, `${address} must be LISTED`).toBeDefined()
       expect(record?.state).toBe(RegistryState.Invalid)
@@ -416,9 +578,15 @@ describe('§5/§7 in-process core', () => {
 
   it('crash faults the record (runtime), enablement untouched, no crash-loop retry (§7.5)', async () => {
     const { platform, store } = await scenario({
-      user: [{ path: 'mem://boomer', manifest: manifest({ id: 'boomer', name: 'boomer' }), factory: () => {
-        throw new Error('exploded during import')
-      } }],
+      user: [
+        {
+          path: 'mem://boomer',
+          manifest: manifest({ id: 'boomer', name: 'boomer' }),
+          factory: () => {
+            throw new Error('exploded during import')
+          },
+        },
+      ],
     })
     await platform.start()
     await platform.enable('boomer')
@@ -433,8 +601,20 @@ describe('§5/§7 in-process core', () => {
   it('byte-acquisition timeout is a platform fault: the record faults, the host lives (§5.2, §7.5)', async () => {
     const { platform } = await scenario({
       user: [
-        { path: 'mem://slowpoke', manifest: manifest({ id: 'slowpoke', name: 'slowpoke' }), hangBytes: true },
-        { path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }) },
+        {
+          path: 'mem://slowpoke',
+          manifest: manifest({ id: 'slowpoke', name: 'slowpoke' }),
+          hangBytes: true,
+        },
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
       ],
       byteTimeoutMs: 40,
     })
@@ -453,8 +633,19 @@ describe('§5/§7 in-process core', () => {
   it('sDK hook-guard timeout is per-SDK status only: plugin loads, host stays alive (§7.5, §5.2)', async () => {
     const { platform, chat } = await scenario({
       user: [
-        { path: 'mem://hanger', manifest: manifest({ id: 'hanger', name: 'hanger' }) },
-        { path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }) },
+        {
+          path: 'mem://hanger',
+          manifest: manifest({ id: 'hanger', name: 'hanger' }),
+        },
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
       ],
       chatOptions: { handoffTimeoutMs: 40 },
     })
@@ -472,14 +663,26 @@ describe('§5/§7 in-process core', () => {
 
   it('duplicate SDK-hook key: declaring plugins fault (wiring), persisted enablement untouched, fixing the wiring clears (§5.2, §7.5)', async () => {
     const { platform, store, chat } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     await platform.enable('greeter')
     await platform.load('greeter')
     expect(platform.view().find(entry => entry.address === 'greeter')?.state).toBe(RegistryState.Loaded)
 
-    const collision: SdkHook = { onHandoffInProcess: () => {} }
+    const collision: SdkHook = {
+      onHandoffInProcess: () => {},
+    }
     const result = await platform.registerSdkHook('chat', collision)
     expect(result.collided).toBe(true)
 
@@ -499,14 +702,20 @@ describe('§5/§7 in-process core', () => {
   it('live toggle: disable notifies SDKs; re-enable re-hands the SAME cached namespace (§7.2)', async () => {
     let executions = 0
     const { platform, chat } = await scenario({
-      user: [{
-        path: 'mem://greeter',
-        manifest: manifest({ id: 'greeter', name: 'greeter' }),
-        factory: () => {
-          executions += 1
-          return { registerChat: () => ({ send: (t: string) => `hello ${t}` }) }
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => {
+            executions += 1
+            return {
+              registerChat: () => ({
+                send: (t: string) => `hello ${t}`,
+              }),
+            }
+          },
         },
-      }],
+      ],
     })
     await platform.start()
     await platform.enable('greeter')
@@ -529,7 +738,17 @@ describe('§5/§7 in-process core', () => {
 
   it('no heavy setup happens at hand-off; activation is the SDK\'s boundary (§6 law 4)', async () => {
     const { platform, chat } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     expect(chat.workers.get('greeter') ?? 0).toBe(0)
@@ -546,8 +765,18 @@ describe('§5/§7 in-process core', () => {
   })
 
   it('terminal removal fault: entry discarded, SDK notified; reappearance is fresh discovery with category defaults (§7.2)', async () => {
-    const plugin: MockPlugin = { path: 'mem://vanishing', manifest: manifest({ id: 'vanishing', name: 'vanishing' }), factory: () => ({ registerChat: () => ({ send: (t: string) => t }) }) }
-    const { platform, store, userSource, chat } = await scenario({ user: [plugin] })
+    const plugin: MockPlugin = {
+      path: 'mem://vanishing',
+      manifest: manifest({ id: 'vanishing', name: 'vanishing' }),
+      factory: () => ({
+        registerChat: () => ({
+          send: (t: string) => t,
+        }),
+      }),
+    }
+    const { platform, store, userSource, chat } = await scenario({
+      user: [plugin],
+    })
     await platform.start()
     await platform.enable('vanishing')
     await platform.load('vanishing')
@@ -575,7 +804,17 @@ describe('§5/§7 in-process core', () => {
 
   it('registry transitions are observable and one published model (§5.6)', async () => {
     const { platform } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }), factory: () => ({ registerChat: () => ({ send: (t: string) => t }) }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => t,
+            }),
+          }),
+        },
+      ],
     })
     const events: string[] = []
     platform.subscribe((event) => {
@@ -587,7 +826,12 @@ describe('§5/§7 in-process core', () => {
     await platform.enable('greeter')
     await platform.load('greeter')
     await platform.disable('greeter')
-    expect(events).toEqual(['discovered->disabled', 'disabled->enabled', 'enabled->loaded', 'loaded->disabled'])
+    expect(events).toEqual([
+      'discovered->disabled',
+      'disabled->enabled',
+      'enabled->loaded',
+      'loaded->disabled',
+    ])
     const transitions = platform.transitions('greeter')
     expect(transitions.length).toBe(4)
     expect(transitions.every(event => event.type === 'transition' && 'address' in event && 'category' in event)).toBe(true)
@@ -597,7 +841,17 @@ describe('§5/§7 in-process core', () => {
 describe('§8.3 reload', () => {
   it('hot reload: platform half re-runs, bytes stay put, SDKs see reason=reload, policy untouched', async () => {
     const { platform, store, bundledSource, chat } = await scenario({
-      bundled: [{ path: 'mem://kit', manifest: manifest({ id: 'kit', name: 'kit' }), factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }) }],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({ id: 'kit', name: 'kit' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     await platform.load('kit')
@@ -631,11 +885,17 @@ describe('§8.3 reload', () => {
 
   it('reimport reload: bytes re-acquired with the cache busted; the entry re-executes', async () => {
     const { platform, store, bundledSource, chat } = await scenario({
-      bundled: [{
-        path: 'mem://kit',
-        manifest: manifest({ id: 'kit', name: 'kit' }),
-        factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }),
-      }],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({ id: 'kit', name: 'kit' }),
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     await platform.load('kit')
@@ -655,12 +915,18 @@ describe('§8.3 reload', () => {
 
   it('reimport is destructive: failure faults the record and the previous session is gone (§8.3, §7.5)', async () => {
     const { platform, store, chat } = await scenario({
-      bundled: [{
-        path: 'mem://kit',
-        manifest: manifest({ id: 'kit', name: 'kit' }),
-        throwOnFresh: true,
-        factory: () => ({ registerChat: () => ({ send: (t: string) => `hello ${t}` }) }),
-      }],
+      bundled: [
+        {
+          path: 'mem://kit',
+          manifest: manifest({ id: 'kit', name: 'kit' }),
+          throwOnFresh: true,
+          factory: () => ({
+            registerChat: () => ({
+              send: (t: string) => `hello ${t}`,
+            }),
+          }),
+        },
+      ],
     })
     await platform.start()
     await platform.load('kit')
@@ -678,8 +944,18 @@ describe('§8.3 reload', () => {
 describe('§7.1 policy persistence rules', () => {
   it('no silent GC: orphaned entries are inert and survive every scan (§7.1)', async () => {
     const { platform, store } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'greeter', name: 'greeter' }) }],
-      policy: { enabled: ['ghost-id'], disabled: [], boot: ['ghost-id'], known: ['ghost-id'] },
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'greeter', name: 'greeter' }),
+        },
+      ],
+      policy: {
+        enabled: ['ghost-id'],
+        disabled: [],
+        boot: ['ghost-id'],
+        known: ['ghost-id'],
+      },
     })
     await platform.start()
     await platform.discover()
@@ -693,7 +969,12 @@ describe('§7.1 policy persistence rules', () => {
 
   it('enable/disable persist immediately, keyed by address (§7.1, §4.5)', async () => {
     const { platform, store } = await scenario({
-      user: [{ path: 'mem://greeter', manifest: manifest({ id: 'com.greeter', name: 'greeter' }) }],
+      user: [
+        {
+          path: 'mem://greeter',
+          manifest: manifest({ id: 'com.greeter', name: 'greeter' }),
+        },
+      ],
     })
     await platform.start()
     await platform.enable('com.greeter')

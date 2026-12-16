@@ -1,0 +1,24 @@
+diff --git a/index.js b/index.js
+index 955f92f0bf861d016a3dca68f373971ae6007200..a556e82620b38573b767eab4e90bd51911756902 100644
+--- a/index.js
++++ b/index.js
+@@ -97,7 +97,18 @@ function getLanguagePluginsVersion(ts, options) {
+     });
+     return `${version}:${(0, node_crypto_1.createHash)('sha256').update(json).digest('hex').slice(0, 16)}`;
+ }
+-function resolveTscPath(tscPath = require.resolve('typescript/lib/tsc')) {
++// PATCH (AIRI): typescript@7 native ships no `./lib/tsc` export, so the default
++// resolution throws before the @typescript/typescript6 branch below can run.
++// Fall back to the TS6 compat package (whose own name-check then routes to
++// `@typescript/old/lib/tsc`, the real JS compiler).
++function resolveTscPath(tscPath = (() => {
++    try {
++        return require.resolve('typescript/lib/tsc');
++    }
++    catch {
++        return require.resolve('@typescript/typescript6/lib/tsc');
++    }
++})()) {
+     try {
+         const { name } = require(path.join(tscPath, '..', '..', 'package.json'));
+         if (name === '@typescript/typescript6') {

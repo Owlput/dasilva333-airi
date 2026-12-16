@@ -6,6 +6,9 @@
     ],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    // NOTICE: tsgo/TS7 no longer auto-includes the hoisted root @types/node; bind it explicitly.
+    "types": ["node"],
+    "strict": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,

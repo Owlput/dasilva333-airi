@@ -60,16 +60,22 @@ const RESPONSES = {
   }),
   heartbeat: (kind: MessageHeartbeatKind, message: MessageHeartbeat | string, serverInstanceId: string, parentId?: string) => ({
     type: 'transport:connection:heartbeat',
-    data: { kind, message, at: Date.now() },
+    data: {
+      kind,
+      message,
+      at: Date.now(),
+    },
     metadata: createServerEventMetadata(serverInstanceId, parentId),
   }),
-} satisfies Record<string, (...args: unknown[]) => WebSocketEvent<Record<string, unknown>>>
+} satisfies Record<string, (...args: never[]) => WebSocketEvent<Record<string, unknown>>>
 
 const DEFAULT_HEARTBEAT_TTL_MS = 60_000
 
 // helper send function
 function send(peer: Peer, event: WebSocketEvent<Record<string, unknown>> | string) {
-  peer.send(typeof event === 'string' ? event : stringify(event))
+  peer.send(typeof event === 'string'
+    ? event
+    : stringify(event))
 }
 
 /**
@@ -131,8 +137,12 @@ export type { RouteContext, RouteDecision, RouteMiddleware, RoutingPolicy } from
 export type { Peer as HubPeer, HubPeerConn } from './types'
 
 export function normalizeLoggerConfig(options?: AppOptions) {
-  const appLogLevel = optionOrEnv(options?.logger?.app?.level, 'LOG_LEVEL', LogLevelString.Log, { validator: (value): value is LogLevelString => availableLogLevelStrings.includes(value as LogLevelString) })
-  const appLogFormat = optionOrEnv(options?.logger?.app?.format, 'LOG_FORMAT', Format.Pretty, { validator: (value): value is Format => Object.values(Format).includes(value as Format) })
+  const appLogLevel = optionOrEnv(options?.logger?.app?.level, 'LOG_LEVEL', LogLevelString.Log, {
+    validator: (value): value is LogLevelString => availableLogLevelStrings.includes(value as LogLevelString),
+  })
+  const appLogFormat = optionOrEnv(options?.logger?.app?.format, 'LOG_FORMAT', Format.Pretty, {
+    validator: (value): value is Format => Object.values(Format).includes(value as Format),
+  })
   const websocketLogLevel = options?.logger?.websocket?.level || appLogLevel || LogLevelString.Log
   const websocketLogFormat = options?.logger?.websocket?.format || appLogFormat || Format.Pretty
 
@@ -213,7 +223,11 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
   const heartbeatTtlMs = options?.heartbeat?.readTimeout ?? DEFAULT_HEARTBEAT_TTL_MS
   const heartbeatMessage = options?.heartbeat?.message ?? MessageHeartbeat.Pong
   const routingMiddleware = [
-    ...(options?.routing?.policy ? [createPolicyMiddleware(options.routing.policy)] : []),
+    ...(options?.routing?.policy
+      ? [
+          createPolicyMiddleware(options.routing.policy),
+        ]
+      : []),
     ...(options?.routing?.middleware ?? []),
   ]
 
@@ -255,7 +269,12 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         logger.withFields({ peer: id, peerName: peerInfo.name, missedHeartbeats: peerInfo.missedHeartbeats }).debug('heartbeat late, marking unhealthy')
         broadcastToAuthenticated({
           type: 'registry:modules:health:unhealthy',
-          data: { name: peerInfo.name, index: peerInfo.index, identity: peerInfo.identity, reason: 'heartbeat late' },
+          data: {
+            name: peerInfo.name,
+            index: peerInfo.index,
+            identity: peerInfo.identity,
+            reason: 'heartbeat late',
+          },
           metadata: createServerEventMetadata(instanceId),
         })
       }
@@ -295,7 +314,12 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
     if (p.identity) {
       broadcastToAuthenticated({
         type: 'module:de-announced',
-        data: { name: p.name, index: p.index, identity: p.identity, reason },
+        data: {
+          name: p.name,
+          index: p.index,
+          identity: p.identity,
+          reason,
+        },
         metadata: createServerEventMetadata(instanceId),
       })
     }
@@ -316,7 +340,9 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
   function sendRegistrySync(peer: Peer, parentId?: string) {
     send(peer, {
       type: 'registry:modules:sync',
-      data: { modules: listKnownModules() },
+      data: {
+        modules: listKnownModules(),
+      },
       metadata: createServerEventMetadata(instanceId, parentId),
     })
   }
@@ -360,13 +386,23 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         return
       }
 
-      peers.set(peer.id, { peer, authenticated: false, name: '', origin, lastHeartbeatAt: Date.now() })
+      peers.set(peer.id, {
+        peer,
+        authenticated: false,
+        name: '',
+        origin,
+        lastHeartbeatAt: Date.now(),
+      })
 
       if (!authToken && !tokenValidator) {
         logger.warn('No AUTHENTICATION_TOKEN provided. Gateway will only accept empty tokens for authentication. This is INSECURE.')
       }
 
-      const obs: ConnObs = { listeners: new Set(), authListeners: new Set(), closeListeners: new Set() }
+      const obs: ConnObs = {
+        listeners: new Set(),
+        authListeners: new Set(),
+        closeListeners: new Set(),
+      }
       conns.set(peer.id, obs)
       const conn: HubPeerConn = {
         id: peer.id,
@@ -437,7 +473,9 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         event = potentialEvent as WebSocketEvent
       }
       catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err)
+        const errorMessage = err instanceof Error
+          ? err.message
+          : String(err)
         send(peer, RESPONSES.error(`invalid JSON, error: ${errorMessage}`, instanceId))
 
         return
@@ -653,7 +691,7 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
           if (target) {
             send(target.peer, {
               type: 'module:configure',
-              data: { config },
+              data: { config: config ?? {} },
               // NOTICE: this will forward the original event metadata as-is
               metadata: event.metadata,
             })
@@ -669,7 +707,12 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
       // default case
       const p = peers.get(peer.id)
       if (!p?.authenticated) {
-        logger.withFields({ peer: peer.id, peerName: p?.name, peerRemote: peer.remoteAddress, peerRequest: peer.request.url }).debug('not authenticated')
+        logger.withFields({
+          peer: peer.id,
+          peerName: p?.name,
+          peerRemote: peer.remoteAddress,
+          peerRequest: peer.request.url,
+        }).debug('not authenticated')
         send(peer, RESPONSES.notAuthenticated(instanceId, event.metadata?.event.id))
 
         return
@@ -678,7 +721,9 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
       const payload = stringify(event)
       const allowBypass = options?.routing?.allowBypass !== false
       const shouldBypass = Boolean(event.route?.bypass && allowBypass && isDevtoolsPeer(p))
-      const destinations = shouldBypass ? undefined : collectDestinations(event)
+      const destinations = shouldBypass
+        ? undefined
+        : collectDestinations(event)
       const routingContext: RouteContext = {
         event,
         fromPeer: p,
@@ -700,7 +745,9 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         return
       }
 
-      const targetIds = decision?.type === 'targets' ? decision.targetIds : undefined
+      const targetIds = decision?.type === 'targets'
+        ? decision.targetIds
+        : undefined
       const shouldBroadcast = decision?.type === 'broadcast' || !targetIds
 
       /*
@@ -732,11 +779,23 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         }
 
         try {
-          logger.withFields({ fromPeer: peer.id, fromPeerName: p.name, toPeer: other.peer.id, toPeerName: other.name, event }).debug('sending event to peer')
+          logger.withFields({
+            fromPeer: peer.id,
+            fromPeerName: p.name,
+            toPeer: other.peer.id,
+            toPeerName: other.name,
+            event,
+          }).debug('sending event to peer')
           other.peer.send(payload)
         }
         catch (err) {
-          logger.withFields({ fromPeer: peer.id, fromPeerName: p.name, toPeer: other.peer.id, toPeerName: other.name, event }).withError(err as Error).error('failed to send event to peer, removing peer')
+          logger.withFields({
+            fromPeer: peer.id,
+            fromPeerName: p.name,
+            toPeer: other.peer.id,
+            toPeerName: other.name,
+            event,
+          }).withError(err as Error).error('failed to send event to peer, removing peer')
           logger.withFields({ peer: peer.id, peerName: other.name }).debug('removing closed peer')
           peers.delete(id)
 
@@ -757,7 +816,12 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
       notifyConn(peer.id, 'close')
       conns.delete(peer.id)
 
-      logger.withFields({ peer: peer.id, peerRemote: peer.remoteAddress, details, activePeers: peers.size }).debug('[TESTING] closed')
+      logger.withFields({
+        peer: peer.id,
+        peerRemote: peer.remoteAddress,
+        details,
+        activePeers: peers.size,
+      }).debug('[TESTING] closed')
       peers.delete(peer.id)
     },
   }))

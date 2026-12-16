@@ -12,6 +12,7 @@
       "vite/client",
       "unplugin-vue-router/client"
     ],
+    "strict": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,

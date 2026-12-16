@@ -26,10 +26,11 @@
     "build": "pkgroll"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.10.1"
+    "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
-    "pkgroll": "^2.26.3"
+    "@typescript/typescript6": "catalog:",
+    "pkgroll": "^2.29.1"
   },
   "publishConfig": {
     "exports": {

@@ -1,3 +1,4 @@
+import type { Container } from '@pixi/display'
 /**
  * One Live2D viewport, owned by one mount.
  *
@@ -66,6 +67,30 @@ function registerPixiRuntime(): void {
   // Order matters exactly once: registration reaches renderers constructed AFTER it, and
   // `start()` constructs the Application below, per mount.
   extensions.add(BatchRenderer)
+}
+
+/**
+ * Bridge the two Pixi v6 renderer members `pixi-live2d-display@0.4.0` dereferences inside
+ * `Live2DModel._render` to their v7 shapes.
+ *
+ * The library targets v6 and reads `renderer.plugins.interaction` and `renderer.textureGC.count`
+ * EVERY frame: v7 dropped the `plugins` bag entirely (reading `.interaction` off `undefined`
+ * throws the first render) and renamed the garbage collector to `renderer.gc` — same `.count`.
+ * Without the bridge the mount never paints and readiness never walks past `LOADING_MODEL`
+ * (the handover-e2e live2d lane fails exactly there on Chromium).
+ *
+ * The `interaction` slot stays empty on purpose: `registerInteraction` null-guards its argument,
+ * and this driver owns its gaze and hit-testing (`focus.ts`, `hit()`) rather than the v6
+ * InteractionManager, so a live manager was never part of the contract.
+ */
+function bridgePixiV6RendererSurface(app: Application): void {
+  const renderer = app.renderer as unknown as {
+    plugins?: Record<string, unknown>
+    textureGC?: { count: number }
+    gc?: { count: number }
+  }
+  renderer.plugins = renderer.plugins ?? {}
+  renderer.textureGC = renderer.textureGC ?? renderer.gc
 }
 
 /**
@@ -311,6 +336,7 @@ export class Live2DView {
       resolution: 1,
     })
     this.app = app
+    bridgePixiV6RendererSurface(app)
     app.stage.scale.set(this.resolution)
 
     const canvas = app.view as unknown as HTMLCanvasElement
@@ -332,7 +358,9 @@ export class Live2DView {
     this.resizeObserver.observe(this.container)
 
     // A cap stored from a previous run applies before the first frame, so a mount never starts uncapped and then slows.
-    app.ticker.maxFPS = this.settings.maxFps > 0 ? this.settings.maxFps : 0
+    app.ticker.maxFPS = this.settings.maxFps > 0
+      ? this.settings.maxFps
+      : 0
 
     app.render()
     this.callbacks.onFirstFrame?.()
@@ -354,7 +382,10 @@ export class Live2DView {
     if (this.model) {
       this.releasePipeline()
       this.releaseDrawableHook?.()
-      this.app.stage.removeChild(this.model)
+      // NOTICE: the fork's shipped types extend @pixi/display@6 (its untouched peer), while the host
+      // Application is pixi 7; runtime adoption works (the patched fork uses only the 6/7-stable display
+      // surface), so the crossing is typed away at the adopt/dispose boundary.
+      this.app.stage.removeChild(this.model as unknown as Container)
       this.model.destroy()
       this.model = undefined
     }
@@ -362,7 +393,11 @@ export class Live2DView {
     this.hiddenDrawables.clear()
 
     // A `File` (not a blob URL) is what routes the library to its ZipLoader; the zip name is what it keys on.
-    const archive = new File([arrayBufferView(bytes)], name.endsWith('.zip') ? name : `${name}.zip`, { type: 'application/zip' })
+    const archive = new File([
+      arrayBufferView(bytes),
+    ], name.endsWith('.zip')
+      ? name
+      : `${name}.zip`, { type: 'application/zip' })
     const model = await Live2DModel.from([archive], { autoInteract: false, autoUpdate: false })
 
     // The mount may have been disposed while the model was parsing; destroying here is the only leak-free exit.
@@ -372,7 +407,7 @@ export class Live2DView {
     }
 
     this.model = model
-    this.app.stage.addChild(model)
+    this.app.stage.addChild(model as unknown as Container)
     model.anchor.set(0.5, 0.5)
     model.update(0)
     this.fit()
@@ -433,8 +468,11 @@ export class Live2DView {
    */
   applyViewSettings(settings: Live2DViewSettings): void {
     this.settings = settings
-    if (this.app)
-      this.app.ticker.maxFPS = settings.maxFps > 0 ? settings.maxFps : 0
+    if (this.app) {
+      this.app.ticker.maxFPS = settings.maxFps > 0
+        ? settings.maxFps
+        : 0
+    }
     this.applyShadow()
   }
 
@@ -497,7 +535,12 @@ export class Live2DView {
     }
 
     const filter = this.shadowFilter
-      ?? (this.shadowFilter = new DropShadowFilter({ alpha: 0.2, blur: 0, distance: 20, rotation: 45 }))
+      ?? (this.shadowFilter = new DropShadowFilter({
+        alpha: 0.2,
+        blur: 0,
+        distance: 20,
+        rotation: 45,
+      }))
     filter.color = shadowColor(this.theme)
     model.filters = [filter]
     model.filterArea = app.renderer.screen
@@ -546,7 +589,9 @@ export class Live2DView {
 
     const policy = () => this.motionPolicy
     manager.getSoundFile = function patchedGetSoundFile(definition: unknown) {
-      return policy().sound ? original.call(manager, definition) : undefined
+      return policy().sound
+        ? original.call(manager, definition)
+        : undefined
     }
     this.releaseMotionAudio = () => {
       manager.getSoundFile = original
@@ -611,7 +656,12 @@ export class Live2DView {
     if (repeat !== undefined && repeat !== 1)
       throw new Error('This driver does not support repeating a motion yet')
 
-    const [group, indexText] = key.includes('#') ? [key.slice(0, key.lastIndexOf('#')), key.slice(key.lastIndexOf('#') + 1)] : [key, '0']
+    const [group, indexText] = key.includes('#')
+      ? [
+          key.slice(0, key.lastIndexOf('#')),
+          key.slice(key.lastIndexOf('#') + 1),
+        ]
+      : [key, '0']
     const index = Number.parseInt(indexText, 10)
     if (!group || Number.isNaN(index))
       throw new Error(`\`${key}\` is not a motion key`)
@@ -776,7 +826,13 @@ export class Live2DView {
     const counts = this.drawablesPerTexture()
     return model.textures.map((texture, index) => {
       const url = textureUrl(texture)
-      return { index, ...(url ? { url } : {}), drawables: counts.get(index) ?? 0 }
+      return {
+        index,
+        ...(url
+          ? { url }
+          : {}),
+        drawables: counts.get(index) ?? 0,
+      }
     })
   }
 
@@ -847,14 +903,18 @@ export class Live2DView {
     const drawables = core.drawables as CoreDrawables
     return ids.map((id, index) => {
       const atlas = drawables.textureIndices?.[index] ?? -1
-      const uv = atlas >= 0 ? uvBounds(drawables.vertexUvs?.[index]) : undefined
+      const uv = atlas >= 0
+        ? uvBounds(drawables.vertexUvs?.[index])
+        : undefined
       const flags = drawables.constantFlags?.[index] ?? 0
       return {
         id,
         index,
         hidden: this.hiddenDrawables.has(id),
         atlas,
-        ...(uv ? { uv } : {}),
+        ...(uv
+          ? { uv }
+          : {}),
         part: drawables.parentPartIndices?.[index] ?? -1,
         renderOrder: drawables.renderOrders?.[index] ?? index,
         drawOrder: drawables.drawOrders?.[index] ?? index,
@@ -894,13 +954,17 @@ export class Live2DView {
     }
 
     return ids.map((id, index) => {
-      const members = parents ? subtreeOf(index, parents) : [index]
+      const members = parents
+        ? subtreeOf(index, parents)
+        : [index]
       const owned = members.flatMap(member => ownedBy.get(member) ?? [])
       const parent = parents?.[index] ?? -1
       return {
         id,
         index,
-        ...(parent >= 0 ? { parent } : {}),
+        ...(parent >= 0
+          ? { parent }
+          : {}),
         drawables: owned.length,
         hiddenDrawables: owned.filter(drawable => this.hiddenDrawables.has(drawableIds[drawable])).length,
       }
@@ -921,7 +985,9 @@ export class Live2DView {
 
     const read = (values: Float32Array | undefined, index: number, fallback: number): number => {
       const value = values?.[index]
-      return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+      return typeof value === 'number' && Number.isFinite(value)
+        ? value
+        : fallback
     }
 
     return ids.map((id, index) => ({
@@ -974,7 +1040,9 @@ export class Live2DView {
       return false
 
     const parents = core.parts?.parentIndices
-    const members = new Set(parents ? subtreeOf(partIndex, parents) : [partIndex])
+    const members = new Set(parents
+      ? subtreeOf(partIndex, parents)
+      : [partIndex])
     const drawableIds = core.drawables?.ids
     const drawableParts = core.drawables?.parentPartIndices
     if (!drawableIds || !drawableParts)

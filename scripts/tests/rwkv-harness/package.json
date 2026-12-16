@@ -12,11 +12,11 @@
   },
   "dependencies": {
     "@cryscan/web-rwkv-wasm": "^0.10.20",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
     "valibot": "1.2.0"
   },
   "devDependencies": {
-    "puppeteer-core": "^25.5.0"
+    "puppeteer-core": "^26.2.0"
   }
 }

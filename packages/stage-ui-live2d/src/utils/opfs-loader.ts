@@ -5,12 +5,6 @@ interface OPFSContext extends Live2DFactoryContext {
   opfsUrl?: string
 }
 
-declare global {
-  interface FileSystemDirectoryHandle {
-    values: () => FileSystemDirectoryHandleAsyncIterator<FileSystemHandle>
-  }
-}
-
 export class OPFSCacheV2 {
   static async clearAll(): Promise<void> {
     try {
@@ -214,7 +208,9 @@ export class OPFSCacheV2 {
 
       const blob = await res.blob()
       const fileName = `${key}.zip`
-      context.source = [new File([blob], fileName)]
+      context.source = [
+        new File([blob], fileName),
+      ]
     }
     catch (e) {
       console.error(`[OPFS] Failed to fetch source for ${key}`, e)

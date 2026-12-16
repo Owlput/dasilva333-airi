@@ -94,10 +94,12 @@ export function createWindowService(params: { context: ReturnType<typeof createC
 
   defineInvokeHandler(params.context, startLoopGetBounds, () => start())
 
+  // NOTICE: eventa 1.0.4 types the invoke-context `raw` bag as optional; the sender
+  // check below chains accordingly (raw is always populated for real IPC calls).
   defineInvokeHandler(params.context, electronGetWindowLifecycleState, (_, options) => {
     if (params.window.isDestroyed())
       return
-    if (params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       return getWindowLifecycleState('snapshot')
     }
   })
@@ -106,7 +108,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       return params.window.getBounds()
     }
 
@@ -122,7 +124,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (newBounds && params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (newBounds && params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       params.window.setBounds(newBounds[0])
     }
   })
@@ -131,7 +133,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (opts && params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (opts && params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       params.window.setIgnoreMouseEvents(...opts)
     }
   })
@@ -140,7 +142,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       if (flag) {
         const level = (params.window as any).__is_main_window ? 2 : 1
         params.window.setAlwaysOnTop(true, 'screen-saver', level)
@@ -155,7 +157,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (vibrancy && params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (vibrancy && params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       params.window.setVibrancy(vibrancy[0])
     }
   })
@@ -164,7 +166,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (backgroundMaterial && params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (backgroundMaterial && params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       params.window.setBackgroundMaterial(backgroundMaterial[0])
     }
   })
@@ -173,7 +175,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (!payload || params.window.webContents.id !== options?.raw.ipcMainEvent.sender.id) {
+    if (!payload || params.window.webContents.id !== options?.raw?.ipcMainEvent?.sender.id) {
       return
     }
 
@@ -189,7 +191,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       params.window.close()
     }
   })
@@ -198,7 +200,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
     if (params.window.isDestroyed())
       return
 
-    if (params.window.webContents.id === options?.raw.ipcMainEvent.sender.id) {
+    if (params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       params.window.hide()
     }
   })

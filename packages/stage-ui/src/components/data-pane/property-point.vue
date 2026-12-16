@@ -18,9 +18,9 @@ const props = defineProps<{
   zConfig?: AxisConfig
 }>()
 
-const x = defineModel('x', { required: false, default: 0 })
-const y = defineModel('y', { required: false, default: 0 })
-const z = defineModel('z', { required: false, default: 0 })
+const x = defineModel<number>('x', { required: false, default: 0 })
+const y = defineModel<number>('y', { required: false, default: 0 })
+const z = defineModel<number>('z', { required: false, default: 0 })
 
 // Dragging state
 const isDragging = ref<'x' | 'y' | 'z' | undefined>()
@@ -61,7 +61,11 @@ function handleChange(axis: 'x' | 'y' | 'z', event: Event) {
 }
 
 function updateValue(axis: 'x' | 'y' | 'z', value: number) {
-  const config = axis === 'x' ? props.xConfig : axis === 'y' ? props.yConfig : props.zConfig
+  const config = axis === 'x'
+    ? props.xConfig
+    : axis === 'y'
+      ? props.yConfig
+      : props.zConfig
 
   // Apply min/max constraints
   if (config?.min !== undefined)
@@ -112,7 +116,9 @@ function onDrag(event: MouseEvent) {
   const deltaX = event.clientX - dragStartX.value
   const config = isDragging.value === 'x'
     ? props.xConfig
-    : isDragging.value === 'y' ? props.yConfig : props.zConfig
+    : isDragging.value === 'y'
+      ? props.yConfig
+      : props.zConfig
 
   const sensitivity = config?.step || 0.01
   const newValue = dragStartValue.value + (deltaX * sensitivity)

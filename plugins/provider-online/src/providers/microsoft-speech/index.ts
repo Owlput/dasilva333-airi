@@ -1,6 +1,6 @@
 import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
-import type { UnMicrosoftOptions, VoiceProviderWithExtraOptions } from 'unspeech'
+import type { ListVoicesOptions, UnMicrosoftOptions, VoiceProviderWithExtraOptions } from 'unspeech'
 
 import type { ModelInfo, VoiceInfo } from '../../types'
 
@@ -29,11 +29,15 @@ const microsoftFields = {
 } satisfies ProviderFormFields<MicrosoftConfig>
 
 function resolveApiKey(config: MicrosoftConfig): string {
-  return typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+  return typeof config.apiKey === 'string'
+    ? config.apiKey.trim()
+    : ''
 }
 
 function resolveBaseUrl(config: MicrosoftConfig): string {
-  return typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+  return typeof config.baseUrl === 'string'
+    ? config.baseUrl.trim()
+    : ''
 }
 
 export const providerMicrosoftSpeech = defineProvider<MicrosoftConfig>({
@@ -68,9 +72,10 @@ export const providerMicrosoftSpeech = defineProvider<MicrosoftConfig>({
     listVoices: async (config): Promise<VoiceInfo[]> => {
       const provider = createUnMicrosoft(resolveApiKey(config), resolveBaseUrl(config)) as VoiceProviderWithExtraOptions<UnMicrosoftOptions>
 
-      const voices = await listVoices({
-        ...provider.voice({ region: config.region as string }),
-      })
+      const voice = provider.voice({ region: config.region as string })
+      // NOTICE: `listVoices` narrowed its `fetch` option to a string-first signature while VoiceProvider
+      // still exposes the broad Fetch union; the runtime function is identical, so bridge at the boundary.
+      const voices = await listVoices({ ...voice, fetch: voice.fetch as ListVoicesOptions['fetch'] })
 
       return voices.map(voice => ({
         id: voice.id,

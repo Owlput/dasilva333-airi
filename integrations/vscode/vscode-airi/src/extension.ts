@@ -1,9 +1,9 @@
-import type { Lifecycle, ProvidedBy } from 'injeca'
+import type { ProvidedBy } from 'injeca'
 import type * as vscode from 'vscode'
 
 import { initLogger, LoggerFormat, LoggerLevel, useLogger } from '@guiiai/logg'
 import { noop } from 'es-toolkit'
-import { injeca, lifecycle } from 'injeca'
+import { injeca } from 'injeca'
 import { commands, window, workspace } from 'vscode'
 
 import { Client } from './airi'
@@ -51,7 +51,13 @@ export async function activate(context: vscode.ExtensionContext) {
   })
 
   const extension = injeca.provide('extension', {
-    dependsOn: { client, vscodeContext, contextCollector, eventListeners, lifecycle, controlLoopInterval },
+    dependsOn: {
+      client,
+      vscodeContext,
+      contextCollector,
+      eventListeners,
+      controlLoopInterval,
+    },
     build: ({ dependsOn }) => setup({ ...dependsOn, isEnabled, sendInterval }),
   })
 
@@ -68,7 +74,6 @@ async function setup(params: {
   vscodeContext: vscode.ExtensionContext
   contextCollector: ContextCollector
   eventListeners: vscode.Disposable[]
-  lifecycle: Lifecycle
   controlLoopInterval: IntervalHandle
   isEnabled: boolean
   sendInterval: number
@@ -119,7 +124,9 @@ async function setup(params: {
     }),
 
     commands.registerCommand('airi-vscode.status', () => {
-      const status = params.isEnabled && params.client ? 'Connected' : 'Disconnected'
+      const status = params.isEnabled && params.client
+        ? 'Connected'
+        : 'Disconnected'
       window.showInformationMessage(`AIRI Server Channel status: ${status}.`)
     }),
   )
@@ -137,7 +144,6 @@ async function setup(params: {
  */
 async function registerListeners(params: {
   contextCollector: ContextCollector
-  lifecycle: Lifecycle
   eventListeners: vscode.Disposable[]
   client: Client
   controlLoopInterval: IntervalHandle
@@ -208,7 +214,6 @@ function unregisterListeners(params: { eventListeners: vscode.Disposable[], cont
  */
 function startMonitoring(params: {
   contextCollector: ContextCollector
-  lifecycle: Lifecycle
   client: Client
   controlLoopInterval: IntervalHandle
   isEnabled: boolean
@@ -251,9 +256,15 @@ function stopMonitoring(params: { controlLoopInterval: IntervalHandle }) {
  * Deactivate the plugin
  */
 export async function deactivate() {
-  const { client } = await injeca.resolve({ client: { key: 'proj-airi:client' } as unknown as ProvidedBy<Client> })
-  const { eventListeners } = await injeca.resolve({ eventListeners: { key: 'self:event-listeners' } as unknown as ProvidedBy<vscode.Disposable[]> })
-  const { controlLoopInterval } = await injeca.resolve({ controlLoopInterval: { key: 'self:control-loop:interval:send' } as unknown as ProvidedBy<IntervalHandle> })
+  const { client } = await injeca.resolve({
+    client: { key: 'proj-airi:client' } as unknown as ProvidedBy<Client>,
+  })
+  const { eventListeners } = await injeca.resolve({
+    eventListeners: { key: 'self:event-listeners' } as unknown as ProvidedBy<vscode.Disposable[]>,
+  })
+  const { controlLoopInterval } = await injeca.resolve({
+    controlLoopInterval: { key: 'self:control-loop:interval:send' } as unknown as ProvidedBy<IntervalHandle>,
+  })
 
   unregisterListeners({ eventListeners, controlLoopInterval })
   client?.disconnect()

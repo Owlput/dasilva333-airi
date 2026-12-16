@@ -8,7 +8,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { logger as honoLogger } from 'hono/logger'
-import { createLoggLogger, injeca, lifecycle } from 'injeca'
+import { createLoggLogger, injeca } from 'injeca'
 
 import { createAuth } from './libs/auth'
 import { createDrizzle, migrateDatabase } from './libs/db'
@@ -132,27 +132,29 @@ async function createApp() {
   const logger = useLogger('app').useGlobalConfig()
 
   const otel = injeca.provide('otel', {
-    dependsOn: { env: parsedEnv, lifecycle },
-    build: ({ dependsOn }) => {
+    dependsOn: { env: parsedEnv },
+    // NOTICE: injeca 0.5 dropped the global `lifecycle` object; per-unit `on('stop')`
+    // hooks (fired by injeca.stop() at shutdown) replace the old appHooks.onStop.
+    build: ({ dependsOn, on }) => {
       const o = initOtel(dependsOn.env)
       if (!o)
         return null
 
-      dependsOn.lifecycle.appHooks.onStop(() => o.shutdown())
+      on('stop', () => o.shutdown())
       return o
     },
   })
 
   const db = injeca.provide('services:db', {
-    dependsOn: { env: parsedEnv, lifecycle },
-    build: async ({ dependsOn }) => {
+    dependsOn: { env: parsedEnv },
+    build: async ({ dependsOn, on }) => {
       const { db: dbInstance, pool } = createDrizzle(dependsOn.env.DATABASE_URL)
       await dbInstance.execute('SELECT 1')
       logger.log('Connected to database')
       await migrateDatabase(dbInstance)
       logger.log('Applied schema')
 
-      dependsOn.lifecycle.appHooks.onStop(() => pool.end())
+      on('stop', () => pool.end())
       return dbInstance
     },
   })
@@ -188,7 +190,15 @@ async function createApp() {
   })
 
   await injeca.start()
-  const resolved = await injeca.resolve({ auth, characterService, chatService, providerService, gdriveService, pluginService, otel })
+  const resolved = await injeca.resolve({
+    auth,
+    characterService,
+    chatService,
+    providerService,
+    gdriveService,
+    pluginService,
+    otel,
+  })
   const app = buildApp({
     auth: resolved.auth,
     characterService: resolved.characterService,
