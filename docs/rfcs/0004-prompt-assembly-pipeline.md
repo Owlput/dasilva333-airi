@@ -118,6 +118,23 @@ The alternative is one owner of order, stability and admission, and callers that
 smaller change than the current code implies, because most of the text already exists; it is the placement
 that moves.
 
+### 2.9 Re-verification against the current tree (2026-12-17)
+
+Every §2 claim re-checked post-merge; all hold, and §2.6 is worse than described. The pruning pass is
+`refreshActiveSystemMessage` ([session-store.ts:904,943-944](../../packages/stage-ui/src/stores/chat/session-store.ts))
+and the two literal prefixes it matches are **copy-pasted classification predicates in five separate files**:
+session-store.ts:943-944, chat.ts:1300-1301 *and* 1453-1454 (two more copies), llm.ts:195-196 (the dispatch
+gateway keeps its own copy), and session-message-merge.ts:70-75 — where the predicate has already **drifted**
+(`content.includes('contextual information')` instead of `startsWith('These are the contextual information retrieved')`),
+proving the load-bearing-literal failure mode empirically: two merge paths now classify the same message
+differently. Emission sites multiply the literals again (chat.ts:1414/1420, proactivity.ts:644,
+proactivity-telemetry.ts:247, use-producer.ts:206, memory-text-journal.ts:675, screen-watcher.ts:231,
+grounding-assembler.ts:72). The suites named in §2.7 exist and pass as described
+([prompt-contracts.test.ts](../../packages/stage-ui/src/stores/chat/prompt-contracts.test.ts),
+[prompt-hierarchy-invariants.test.ts](../../packages/stage-ui/src/stores/chat/prompt-hierarchy-invariants.test.ts)).
+Consequence for §6.2: the shared classifier (one `isContextBlock()` in the pipeline) is a P1 fix, and the
+merge-path drift is a standing bug worth an issue regardless of this RFC's fate.
+
 ## 3. Goals and non-goals
 
 **Goals**
