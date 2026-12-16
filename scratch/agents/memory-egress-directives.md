@@ -26,6 +26,6 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 ## Task state when this line is read (keep updated)
 
 - Ledger file: `scratch/agents/memory-egress-directives.md` (this file) — **tracked** (checked: not ignored; `scratch/agents/` already holds the two committed plan docs), so it is committed with checkpoint A and survives any local loss.
-- Done: research/bookkeeping doc `docs/research-memory-archetypes.md`; data-catalog fixes (F1 entity-ledger §1.18, F3 stale AiriSystemEvent block).
-- Next: commit A (research doc + catalog); then RFC `docs/rfcs/0007-memory-egress.md` (four planes per D1–D4: event/mem0, relational/Zep, structural/OpenViking, conversation/DSH; egress spine typed events; findings F2/F4/F5 get rules; DevLog F7 gets its answer); commit B; rosetta-stone pointer lines for the new docs; final status report.
+- Done: commit A `65d5608a4` (research doc + data-catalog F1/F3 fixes + this ledger). RFC `docs/rfcs/0007-memory-egress.md` drafted (four planes per D1–D4; spine envelope §4; kind routing §5 closed set; F2/F4/F5 rules; DevLog F7 answered in §2; phases P0–P4 §10). Rosetta pointer lines added for RFCs 0004/0005/0007 + the research doc.
+- Next: commit B (RFC + rosetta + ledger update). Exploration then pauses at: owner review of RFC 0007 (esp. §12 open questions 1/4/5 and the P0–P4 order). No code is authorized.
 - Not authorized / not started: any code change, any push, any RFC-0004 implementation phase.

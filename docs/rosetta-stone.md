@@ -647,6 +647,10 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | `docs/design-text-to-motion.md` | Supersedes `proposal-text-to-vrma-system.md` as canonical motion design |
 | `docs/project-testing-parity.md` | Canonical test suite catalog, assertion boundaries, runner matrix, and regression protection blueprint |
 | `docs/design-plugin-sdk-handover.md` | PLAN (not contract): how `providers` and `model-drivers` SDK hooks turn plugin hand-offs into live contributions — artifact model (runtime plugins must be prebuilt JS), paired-host topology, Live2D pilot, e2e program |
+| `docs/rfcs/0004-prompt-assembly-pipeline.md` | Prompt assembly contract (draft): sections declare band + stability, per-consumer profiles, admission (reuse/append/replace), single persona node — the input side of the memory/context pair |
+| `docs/rfcs/0005-basic-element.md` | The party model (draft): identity/capability/state/rule/clock, closed privilege matrix (content/instruction/authorship/lifecycle) — normative vocabulary for write governance in RFCs 0004/0007 |
+| `docs/rfcs/0007-memory-egress.md` | Memory egress contract (draft): one typed spine routes events to four planes — event (mem0-shaped), relational (Zep-shaped bitemporal graph), structural (OpenViking-shaped tiered tree, a projection), conversation (DSH-shaped append-only transcript + sealed checkpoints) |
+| `docs/research-memory-archetypes.md` | Bookkeeping for RFC 0007: cited archetype research, verified AIRI memory inventory, findings F1–F7, decision records D1–D4 |
 
 ---
 
