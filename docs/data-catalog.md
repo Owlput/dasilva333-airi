@@ -19,7 +19,9 @@ AIRI uses **three** persistence backends, each suited to different data profiles
 The core abstraction is `unstorage` with an in-memory base driver and two IndexedDB mounts:
 
 ```typescript
-const storage = createStorage({ driver: memoryDriver() })
+const storage = createStorage({
+  driver: memoryDriver()
+})
 storage.mount('local', indexedDbDriver({ base: 'airi-local' })) // main data
 storage.mount('outbox', indexedDbDriver({ base: 'airi-sync-queue' })) // sync queue
 ```
@@ -496,19 +498,23 @@ interface DirectorNote {
 | **Size** | Small-to-medium |
 
 ```typescript
-// packages/stage-ui/src/stores/event-log.ts:8
+// packages/stage-ui/src/stores/event-log.ts:6
+type EventCategory = 'vision' | 'tools' | 'chat' | 'proactivity' | 'memory' | 'stage' | 'discord'
 
 interface AiriSystemEvent<T = Record<string, unknown>> {
   id: string
   timestamp: number
+  isoTime: string
+  category: EventCategory
   type: string
-  source: 'user' | 'system' | 'agent'
+  source: string
+  textSummary: string
   payload?: T
   inspectable?: boolean
 }
 ```
 
-The event log is the read-mostly audit trail for chat-related state events. Entries are written by the chat store and consumed by the Event Ledger workspace view inside the chat window.
+The event log is the read-mostly audit trail for system activity (vision, tools, chat, proactivity, memory, stage, Discord). Writers are spread across `chat.ts`, `proactivity.ts`, `memory-text-journal.ts`, `modules/screen-watcher.ts` and `background.ts` (15+ `appendEvent` call sites); it holds the most recent 500 entries (`DEFAULT_MAX_CAPACITY`). `getRecentEventsText()` feeds the proactive heartbeat tail envelope, and the Event Ledger view surfaces it in the chat window. Egress shape is being formalized — see `docs/research-memory-archetypes.md`.
 
 ### 1.13 Sync Metadata — Timestamps
 
@@ -570,6 +576,32 @@ interface SyncConflict {
 | **Description** | Selected localStorage keys are mirrored into IndexedDB so they can be synced across devices. Written by `dumpLocalStorageToIndexedDb()`, restored by `restoreLocalStorageFromIndexedDb()`. |
 | **Exclusions** | `airi-cards`, `scene/backgrounds`, `airi_cc_*`, `settings/sync/*`, `settings/cloudflare/*` |
 | **Sync** | Full LWW |
+
+### 1.18 Entity Ledger (Knowledge Graph)
+
+| Attribute | Value |
+| :--- | :--- |
+| **Key** | `local:entity-ledger/{characterId}` |
+| **Repo** | `packages/stage-ui/src/database/repos/entity-ledger.repo.ts` |
+| **Store** | `packages/stage-ui/src/stores/entity-ledger.ts` — `useEntityLedgerStore` |
+| **Model** | `packages/stage-ui/src/libs/search/entity-ledger.ts` — `EntityLedger` (per `docs/blueprint-semantic-search-integration.md`) |
+| **Type** | `EntityLedgerJSON` |
+| **Sync** | **Not synced** — no merge rule exists in `sync-engine-merge.ts`; logged as finding F2 in `docs/research-memory-archetypes.md` |
+| **Size** | Medium-to-large (grows with priming and dream passes) |
+
+```typescript
+// packages/stage-ui/src/libs/search/entity-ledger.ts:60
+interface EntityLedgerJSON {
+  sources: SourceRecord[] // verbatim turn text + speaker + session (episode provenance)
+  entities: Array<Omit<EntityRecord, 'mentions'> & { mentions: string[] }>
+  mentions: MentionRecord[]
+  events: Array<Omit<EventRecord, 'claimIds'> & { claimIds: string[] }>
+  claims: ClaimRecord[] // subject/predicate/object + qualifiers + evidence[] + dateInfo
+  ingestion: [string, any][]
+}
+```
+
+One ledger per character, written by the Universe RAG priming pass (`ledger-priming.ts`) and by dream consolidation (PCL claims from echo chips). It is AIRI's relational store: entities and triple claims linked back to `SourceRecord` turns by id.
 
 ---
 
