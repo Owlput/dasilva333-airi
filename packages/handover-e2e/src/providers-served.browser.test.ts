@@ -30,6 +30,7 @@ import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plu
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 
+import { captureState } from './support/capture'
 import { FIXTURE_ADDRESSES, FIXTURE_PROVIDER_ID as PROVIDER_ID } from './support/fixtures'
 
 const STORE_KEY = 'airi:handover-e2e:providers:v1'
@@ -91,12 +92,22 @@ function buildLane(): { platform: PluginPlatform, registry: ProviderPluginRegist
   platformOf.registerSdkHook('providers', createProvidersSdkHook(laneHost(registryOf), silentLog(collector)))
   platformOf.addSource(createPluginsApiSource({ listUrl: `${baseUrl}/api/plugins` }))
   warnings = collector
-  return { platform: platformOf, registry: registryOf, bumps: () => bumps }
+  return {
+    platform: platformOf,
+    registry: registryOf,
+    bumps: () => bumps,
+  }
 }
 
 function recordOf(platformOf: PluginPlatform, address: string) {
   return platformOf.view().find(record => record.address === address)
 }
+
+async function countArtifactHits(): Promise<number> {
+  return countHits(await requestHits(), '/dist/index.js')
+}
+
+let artifactHitsBeforeStart = 0
 
 beforeAll(async () => {
   resetProviderPluginServices()
@@ -112,12 +123,6 @@ beforeAll(async () => {
   artifactHitsBeforeStart = await countArtifactHits()
   await platform.start()
 })
-
-async function countArtifactHits(): Promise<number> {
-  return countHits(await requestHits(), '/dist/index.js')
-}
-
-let artifactHitsBeforeStart = 0
 
 afterAll(async () => {
   // No platform teardown exists to call: the lane ends with the page. The store is the
@@ -246,6 +251,51 @@ describe('policy is user consent, and disable withdraws everything', () => {
     // And the catalogue re-adopted the address's own row, with no collision against its past self.
     expect(registry.ownerOf(PROVIDER_ID)).toBe(FIXTURE_ADDRESSES.served)
     expect(registry.collisions().filter(collision => collision.rejected === FIXTURE_ADDRESSES.served)).toHaveLength(0)
+
+    await captureState('providers-served', 'the served lane after enable, disable, re-enable and a real reimport', [
+      {
+        heading: 'record ledger (§4.2, §5.2)',
+        columns: ['address', 'record state', 'providers key'],
+        rows: [FIXTURE_ADDRESSES.served, FIXTURE_ADDRESSES.duplicate, FIXTURE_ADDRESSES.webless].map(address => [
+          address,
+          (() => {
+            const state = recordOf(platform, address)?.state ?? 'missing'
+            return {
+              text: state,
+              tone: state === 'faulted'
+                ? 'bad' as const
+                : 'good' as const,
+            }
+          })(),
+          String(recordOf(platform, address)?.sdkStatuses.providers ?? '—'),
+        ]),
+      },
+      {
+        heading: 'reimport really re-ran the bytes (§8.3)',
+        columns: ['module evaluations', 'artifact HTTP hits'],
+        rows: [
+          [
+            String(loadsBefore),
+            String(hitsBefore),
+          ],
+          [
+            String(loadsAfter),
+            String(hitsAfter),
+          ],
+        ],
+        note: 'the pair is the before/after of one platform.reload({ reimport: true })',
+      },
+      {
+        heading: 'catalogue history is first-wins, not a queue',
+        columns: ['owner of the provider id', 'collisions'],
+        rows: [
+          [
+            String(registry.ownerOf(PROVIDER_ID)),
+            JSON.stringify(registry.collisions()),
+          ],
+        ],
+      },
+    ])
   })
 })
 

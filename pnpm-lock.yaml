@@ -2404,6 +2404,9 @@ importers:
       '@pixi/ticker':
         specifier: ^7.4.3
         version: 7.4.3
+      '@typescript/typescript6':
+        specifier: 'catalog:'
+        version: 6.0.2
       '@vitejs/plugin-vue':
         specifier: ^6.1.1
         version: 6.1.1(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.47(typescript@7.0.2))
@@ -2414,8 +2417,8 @@ importers:
         specifier: ^3.10.2
         version: 3.10.2
       pixi-filters:
-        specifier: '4'
-        version: 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
+        specifier: ^5.3.0
+        version: 5.3.0(@pixi/core@7.4.3)(@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3))(@pixi/filter-blur@7.4.3(@pixi/core@7.4.3))
       pixi-live2d-display:
         specifier: ^0.4.0
         version: 0.4.0(patch_hash=fe957d02ee79f8ff3f2b8eaa4b3f2b4586a8182f002f1bf12d6a70df58cd4af4)(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/loaders@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))))(@pixi/math@6.5.10)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
@@ -2582,8 +2585,8 @@ importers:
         specifier: ^3.10.2
         version: 3.10.2
       pixi-filters:
-        specifier: '4'
-        version: 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
+        specifier: ^5.3.0
+        version: 5.3.0(@pixi/core@7.4.3)(@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3))(@pixi/filter-blur@7.4.3(@pixi/core@7.4.3))
       pixi-live2d-display:
         specifier: ^0.4.0
         version: 0.4.0(patch_hash=fe957d02ee79f8ff3f2b8eaa4b3f2b4586a8182f002f1bf12d6a70df58cd4af4)(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/loaders@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))))(@pixi/math@6.5.10)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
@@ -3641,8 +3644,8 @@ importers:
         specifier: ^4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@7.0.2)(vue@3.5.47(typescript@7.0.2))
       pixi-filters:
-        specifier: '4'
-        version: 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/settings@7.4.3))(@pixi/math@7.4.3)(@pixi/settings@7.4.3)(@pixi/utils@7.4.3)
+        specifier: ^5.3.0
+        version: 5.3.0(@pixi/core@7.4.3)(@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3))(@pixi/filter-blur@7.4.3(@pixi/core@7.4.3))
       pixi-live2d-display:
         specifier: ^0.4.0
         version: 0.4.0(patch_hash=fe957d02ee79f8ff3f2b8eaa4b3f2b4586a8182f002f1bf12d6a70df58cd4af4)(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/loaders@6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/utils@7.4.3))(@pixi/math@7.4.3)(@pixi/sprite@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3)))(@pixi/utils@7.4.3)
@@ -8675,223 +8678,192 @@ packages:
   '@pixi/extensions@7.4.3':
     resolution: {integrity: sha512-FhoiYkHQEDYHUE7wXhqfsTRz6KxLXjuMbSiAwnLb9uG1vAgp6q6qd6HEsf4X30YaZbLFY8a4KY6hFZWjF+4Fdw==}
 
-  '@pixi/filter-adjustment@4.2.0':
-    resolution: {integrity: sha512-3Pvo5WyUb8X5GQ69X3/Tj6rHl0q7gArvcIYKeV2+/PzHaMypVF4Lsr3I3zYSyWWokxOQ0bFCAtNWm1WwDRA41g==}
+  '@pixi/filter-adjustment@5.1.1':
+    resolution: {integrity: sha512-AUHe03rmqXwV1ylAHq62t19AolPWOOYomCcL+Qycb1tf+LbM8FWpGXC6wmU1PkUrhgNc958uM9TrA9nRpplViA==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-advanced-bloom@4.2.0':
-    resolution: {integrity: sha512-c/mF9twWhpLUOhr205Vup9EnXl0FMX6ClUnoSgCYJnE3hTWsJ5ewo5HSQfcv/VwFGIyLOFOx+Nz7KVEuFfNPow==}
+  '@pixi/filter-advanced-bloom@5.1.1':
+    resolution: {integrity: sha512-C5AWmkWKvoYvJ+600qS7rC81E1X1clvrQLw4QE4IiFec5j1b07KhKE78w/BSRYMrBVa0cQ/ju0J1f7XoQYJfdQ==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/settings': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-alpha@6.5.10':
-    resolution: {integrity: sha512-GWHLJvY0QOIDRjVx0hdUff6nl/PePQg84i8XXPmANrvA+gJ/eSRTQRmQcdgInQfawENADB/oRqpcCct6IAcKpQ==}
+  '@pixi/filter-alpha@7.4.3':
+    resolution: {integrity: sha512-YFdUB1I53USQb+9TEhS849dV2KZhbnNGIoBbOSThUJfXQc4pDguIFWMagVToAQYgmZ4C4AtYfVjaSEELrMcCdA==}
     peerDependencies:
-      '@pixi/core': 6.5.10
+      '@pixi/core': 7.4.3
 
-  '@pixi/filter-ascii@4.2.0':
-    resolution: {integrity: sha512-rZ5buM3Jeg65vtCPlqNg9p+Np2SZ9uEX1CpwMLtAV0BYHPsSx801ul5qGFtFu/XxssFR3ovfKdGszFLuebSqQQ==}
+  '@pixi/filter-ascii@5.1.1':
+    resolution: {integrity: sha512-uGfpd7aYZuiEzkBH8asL/2j7L/7k/jCZRURjAU9c0unWlkagwIjvUwoPMsdzPNMh2DNQzCG1FPWseSbRFjUNow==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-bevel@4.2.0':
-    resolution: {integrity: sha512-8AxBZlyfrCnm3PK4CSp0QmWcm07Aq/RDcmOAxOjzCIOo+ecE0LWlXG4SVQOovlFiolB6ZLPjXVdt7JoAxaxOUg==}
+  '@pixi/filter-bevel@5.1.1':
+    resolution: {integrity: sha512-UGik6YEW+fnzVu1DV8ctbxS7eClJQzqaM2sPYI0MopaEE2mW35yjAcg9py9Kwx27BX8FniVRqtJOyKEw1A3mBA==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-bloom@4.2.0':
-    resolution: {integrity: sha512-bz5OZQLgztZosnK0YvTZnwSEytHtRnC8HFGIYw8fZ1TPNP2EBH72DPgV8A3GI28JAgxGSi4FDOQelEmQIdBHvQ==}
+  '@pixi/filter-bloom@5.1.1':
+    resolution: {integrity: sha512-4/i+tMxAQdgezahxsVCqzkAyBAH4TxtuY/zo1wuCJybEqkKFIzOJ76Y4R/lJevEHS9CGpCTrvjRpup0Hze8k0Q==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/filter-alpha': ^6.0.0
-      '@pixi/filter-blur': ^6.0.0
-      '@pixi/math': ^6.0.0
-      '@pixi/settings': ^6.0.0
+      '@pixi/core': ^7.0.0-X
+      '@pixi/filter-alpha': ^7.0.0-X
+      '@pixi/filter-blur': ^7.0.0-X
 
-  '@pixi/filter-blur@6.5.10':
-    resolution: {integrity: sha512-LJsRocVOdM9hTzZKjP+jmkfoL1nrJi5XpR0ItgRN8fflOC7A7Ln4iPe7nukbbq3H7QhZSunbygMubbO6xhThZw==}
+  '@pixi/filter-blur@7.4.3':
+    resolution: {integrity: sha512-ZFzS9L/whdRbs5A/EUgF3yQaBcxNarmbuwaMgrfnpQ84mRczkGByqDLGToadiufyals07ufTrXBGRle9lbtEDA==}
     peerDependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 6.5.10
-      '@pixi/settings': 6.5.10
+      '@pixi/core': 7.4.3
 
-  '@pixi/filter-bulge-pinch@4.2.0':
-    resolution: {integrity: sha512-7e2MHpHuBCWKCbuwLxgbVOXpcl24Ljoa0JvcsgC7lAeQZwWVvRhSU8X4kT8Ita4zlI7g4ly6ieqC98ChsGrqBA==}
+  '@pixi/filter-bulge-pinch@5.1.1':
+    resolution: {integrity: sha512-80I3g813td7Fnzi7IJSiR3z8gZlKblk6WN+5z6WnscQROcNEpck6lgWS/Lf/IdeHB/FtUKJCbx7RzxkUhiRTvA==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-color-map@4.2.0':
-    resolution: {integrity: sha512-IxabGTBt9qGCqc/q0s/DWOzi+E07fK4ujUjTEFLphe6SKymxInVMQDJyTAiK4iNRxd/RV4NeTxl2z59Dv6qdgQ==}
+  '@pixi/filter-color-gradient@5.3.0':
+    resolution: {integrity: sha512-dMgBVkSsHOcmTs7HCmlO2hURsk7sT5sOUfnDw46iGqzGgQ+10gCZNaa/oybrDiyEkj+ijyVQVHwapHS3KUgAUQ==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-color-overlay@4.2.0':
-    resolution: {integrity: sha512-+xqUIyaRLf35ZRZAybO3tTW0eXMeWTpvPH9nFxucpo7pOeJNc/Z59jPgbtu1N3nTLCEBDtwwq3rGdVSWnSVuVw==}
+  '@pixi/filter-color-map@5.1.1':
+    resolution: {integrity: sha512-WvDKvweXkg/t9t40thFlN1d/kUrWXGsxpRpFPNmkrZF6hNxdRjqgfg4wxUOev7uZwHIjcZtTfoLRKhJjF+1uqw==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-color-replace@4.2.0':
-    resolution: {integrity: sha512-gRZFaI6o9u0Lb44+NXwln/vyyrJNXZUjMHicrfY1jDlbfBDwAiQrhpvaF7Faf/ph8zWviRvhh90G6dGTUsb1yg==}
+  '@pixi/filter-color-overlay@5.1.1':
+    resolution: {integrity: sha512-u8xuWsUePQ1NFBqpxDAFEujW4kImFIIvlp4D2xbRZqJ0RRbeeKEW31Sk4cxl1yFJKWIq0XLyT/TAepT9iIlEXg==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-convolution@4.2.0':
-    resolution: {integrity: sha512-zGmHN925aNz2c6PAaGATzS4xAvMT7aP0hz8M4auADXAHAkU/WqK+nIG+goQsszdGmit7ArAzcd6gIyJKeFxNug==}
+  '@pixi/filter-color-replace@5.1.1':
+    resolution: {integrity: sha512-t+FEEnuqvlU1cKMSe8939tIGCNJsqpyc7o5BzIunMxsZsHjMQWzZtWQKls+FSdSlFyk2TWYSXWAxtj2VBzBZBg==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-cross-hatch@4.2.0':
-    resolution: {integrity: sha512-1fo28Y3CtaRIU+U6jm2V462S6Whzvu+0IjepeOMRlvgT+28wVMYneEJFmBF3BK8FLMRXfgg/5wR0lnGbE9TN4g==}
+  '@pixi/filter-convolution@5.1.1':
+    resolution: {integrity: sha512-68NNa7lXBFlRgP/ac/L/0bKk/9QvU8urh7CEeOnR9WJxjymglbAa0nM69TBlhg++Fus3t7Mz/jc/GIfPJ/VL6Q==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-crt@4.2.0':
-    resolution: {integrity: sha512-27o5orTxXRPLmQZAo+8nsCMqtOG1lF2bZQJGsC68bi2m90/LQARFWkB1+AvBuwczCB0+MuHu0/txAbEX0h53Cg==}
+  '@pixi/filter-cross-hatch@5.1.1':
+    resolution: {integrity: sha512-g1hPHZYmGBpZtGojOtUOBWH6tqhtQGDo5xAp3o3gwmn2QnY087ZiYWFHF5ml+nTL62fEJ78uIpODscz4Y04e8w==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-dot@4.2.0':
-    resolution: {integrity: sha512-El+bBlUEK0Sj5yT/h8C+H83F1vV7Zh4jCt5zrouDDFs8I7ALPeZJ9QaRPjOcPVBJGBHIhHUiA05dj3rEzQef9w==}
+  '@pixi/filter-crt@5.1.1':
+    resolution: {integrity: sha512-w+rRbR7eTsPf18QPB68Wiyx8laC+v7fYb3hRVhnq/j6yRUJKQgg4HK5KLP9jfUJ9FJvxy4bzLSDQulvxbOMJZg==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-drop-shadow@4.2.0':
-    resolution: {integrity: sha512-VJr5OsPBwm2+k3RCyHK5CPv0GD2qNVc30VzYMhpm17OpLp3BJ4UBK5hTorWbhRqS1Q38zf6e5pG/LBnkX69E6Q==}
+  '@pixi/filter-dot@5.1.1':
+    resolution: {integrity: sha512-w3g6bumHzZgv9ktzegEWQS7OWuHH0QG76sbg/hZBy5K01dyuGAe1uUUnzVN5hZuFTD6q77T2UPlifhNI5j4ixg==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
-      '@pixi/settings': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-emboss@4.2.0':
-    resolution: {integrity: sha512-tJOx4asPhMIPHWE8SpuC7NWyU3FKQjetDK1PBRwO2FN6p+A7jmKpgmAe94sWnRLbs+NR+a1LTPsn/UoR4yU/Jw==}
+  '@pixi/filter-drop-shadow@5.2.0':
+    resolution: {integrity: sha512-cYS2KDER7cwCu0V4VNSxTHGvzmNcEXdC9j3031YBOkUAE3+p17LMS/TAt6XeMfJV7KaPuusvXy2NFgGkv3RDbw==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-glitch@4.2.0':
-    resolution: {integrity: sha512-aDyk1zFIchxQfl1aWAa7vxOGKUjicO2+aSysyR5TZWtO8p5u7P9EAoJ4YfzoEEcbcJ4LjLaJgmVy68jVj524vQ==}
+  '@pixi/filter-emboss@5.1.1':
+    resolution: {integrity: sha512-AoAFVzrMcCXldU+27hvJ95tcKNOVLnanlq1z838l2SzYGgso+ICbLauUz+o2PL/znudUJE6oky+I6WJzeavDsQ==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-glow@4.2.0':
-    resolution: {integrity: sha512-HVyursUy3artw/tDjbLOdXzSufz/i6bYQwavjkiN2Yswzqs0GwD8hscwbHMqMO4ny+D3q6DfsmlwiQe/kY5ymQ==}
+  '@pixi/filter-glitch@5.1.1':
+    resolution: {integrity: sha512-pl6jOQlzQGg6NwqCwlgioYhlwue2OSRBGByDzh6Y6Y/qxMBuzQi7W56GunhQW79Kpvj9ynDLAGxomvZsrX88qg==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-godray@4.2.0':
-    resolution: {integrity: sha512-U+eifhkwzo9PhgMRbH68YADaqTnWmyulCDM8IUhjxmGs2CKRE4t7X4rwAY4M1Qom5AcOdebO0fhDh8G02lBjfg==}
+  '@pixi/filter-glow@5.2.1':
+    resolution: {integrity: sha512-94I4XePDF9yqqA6KQuhPSphEHPJ2lXfqJLn0Bes8VVdwft0Ianj1wALqjoSUeBWqiJbhjBEXGDNkRZhPHvY3Xg==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-kawase-blur@4.2.0':
-    resolution: {integrity: sha512-1QeZqdUD3vh6HtiH930scI9mN/lDvfKW8rmwoE295tj5kbX6OeyRqXDr6KnEaRh/Jzm1hPB6ryRjHDS54x0QpQ==}
+  '@pixi/filter-godray@5.1.1':
+    resolution: {integrity: sha512-JCvNiKBF/01VyaBYzeusULg+h6kmBaYg0NruHwe/FaJMWCRIPOUBHMQIUavJR0JGE5s6bEIR8kRtdpf3RHiwqw==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-motion-blur@4.2.0':
-    resolution: {integrity: sha512-hbJR1cDXimkqUsnzwKWsqIJyqj8dvG3bGMrkKG8ZPRb/bMu+C5BDEvoDt5Jia6cTMpxLb32J49eHehnL1GYQug==}
+  '@pixi/filter-grayscale@5.1.1':
+    resolution: {integrity: sha512-tRyggOhTdAQlQpgH/IzjCbORICua/Gm0JkKGOcdDQOHqt4bTVvAehQ59e2+A6A1yA8pevu2L/C25qQhsPgNW9w==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-multi-color-replace@4.2.0':
-    resolution: {integrity: sha512-frlOKlBdQhDcYMTWyiXCyoiPi8CFkRRxyCPNKmW/P67wnOhahVuQCvBkdZ4X3f0wTL1JXRIE8mlWr0TQIzCdfA==}
+  '@pixi/filter-hsl-adjustment@5.3.0':
+    resolution: {integrity: sha512-F7gNLrPADGHkToX5toAp0yYs7FenVtHvbC6oC8fydu7/cuDmH0noobI6ShqTcdWJpJbBk1i9LMS93ifiz/13Aw==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-old-film@4.2.0':
-    resolution: {integrity: sha512-bHZgID3pUgAQXgg6ZJHardZYRcWchTIE5oc6I5KSqpXoOOaS2HRk89XMCgF2LG1Y+4UPbYkKOy1Twds+I3dNng==}
+  '@pixi/filter-kawase-blur@5.1.1':
+    resolution: {integrity: sha512-nPnJ1ChBFP+4pgFCwC0RJgHAJCetiHcQU3INH7zCdq88cFABmVmhN+wCKRNg4H7lF1EJjaXgFDkTrTreOD/bnw==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-outline@4.2.0':
-    resolution: {integrity: sha512-aaO60rlycAZtvcxLYxBYizPE05LykXcUs6goK4AH009RDOILZ/KQBLiAwLcaE5hKmg0xC6BmjmxI9kViBIwKTw==}
+  '@pixi/filter-motion-blur@5.1.1':
+    resolution: {integrity: sha512-I94s3pW2GutjCyXiKQ/dI4Vl9JKne+Q8QgGRn1mrk0Uwg6DDO/OQI3jqv01S+SCTU3LZqhR/p8AQyxeDmOhr2w==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-pixelate@4.2.0':
-    resolution: {integrity: sha512-QNcPf5+64lMOCb7jQnlcLzMbVelS/fRZNQRusQ3uxy8bcG9WwixW2Ykes4mv9yDN/HhGlC1XQqzsUXsYFQWqZQ==}
+  '@pixi/filter-multi-color-replace@5.1.1':
+    resolution: {integrity: sha512-P1shsJXEOpJGe9FdCUgCMi/nius86lBfb6cDIFM4oXdZfzuBUfWjZfUm7uofOvK7IWSrlXYrYoqp75H0XrLZ8A==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-radial-blur@4.2.0':
-    resolution: {integrity: sha512-PfeI22QhO+MMRbvMc/NNKWr2cqff/H7puVbveDCxUTiKzMETgWD2BTYJCDoFhVe4+RkjD8OtW0ZNyCDzHNz9Xg==}
+  '@pixi/filter-old-film@5.1.1':
+    resolution: {integrity: sha512-Jgq3eLbcQW48o+YxLe8+T4vsQrvBnKrZAHS3cu3yc2aBLaiVIj8EfYP3vpOPjkQlZ7JVRZNdELpYA6KCR+abXw==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-reflection@4.2.0':
-    resolution: {integrity: sha512-AW9mEBdO5BIx8C1wOZ/SZxO1YTQMYiqfMbl9R/geWNlcuUpSoaTA5XahzV07oc6MW0ry+/f19QmmqbT1J2a9MQ==}
+  '@pixi/filter-outline@5.2.0':
+    resolution: {integrity: sha512-xKfAouhZNKl6A0RvxT5i+2/ean7r16dE/QswwIkbWvr2hhHlp4p9U6XsqdgUERCDxK+IZibMAumbWs4DGxOUeQ==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-rgb-split@4.2.0':
-    resolution: {integrity: sha512-E72MwQglNu91rkD6uKG6i5RRrigZK8u1uvq/85UgIEr8hs1Rn3NAPPDeDPcOCv/gD2iVzLd0RrgiVPGyAjFdpA==}
+  '@pixi/filter-pixelate@5.1.1':
+    resolution: {integrity: sha512-qTs0Sv10aIbMFW//BPlhcFh1ByyKiVmvXfytYTTXNLrlK5DU3H3x8Pgy5Vy4lacS9VtOO69/CQ1QObBFCHnEBQ==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-shockwave@4.2.0':
-    resolution: {integrity: sha512-A5vdOUZCNBa5M3TtBzVevq460YhCWcb37EEHquPmIAE5FrMdO1OL0VJqj06d7XoO9q0sNJ+oyfwLY7ZwJkYgkg==}
+  '@pixi/filter-radial-blur@5.1.1':
+    resolution: {integrity: sha512-q6RreUM+RO25HZaxc6ceEOSi6chadv8vrCOvupNLSY+1lvXue0KyFK6vxMcMInNdqRGYWSyJ+ql3RyHMTr93aw==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-simple-lightmap@4.2.0':
-    resolution: {integrity: sha512-mUziYtzyINB9xuVX1lKziuQkMq+hsoJyBjozPgodjHvinzKw3RbUW1RjpYXaWu56yct4OKsmFPRF7W1+sHndTA==}
+  '@pixi/filter-reflection@5.1.1':
+    resolution: {integrity: sha512-ksmfrRfBqXZ+rEFuA0l2tf4k+yzTU8VcNMuhW7U+ggkWOP2OEHga+oOlJg6TnHjOEbxudCpag5Us6e9aCeKpEw==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/utils': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-tilt-shift@4.2.0':
-    resolution: {integrity: sha512-8c8avkzqW+RLSkgNYbdrSsRGBN9A7f4y2Ig4yrqXLldsNn8/iSHtrsM+W4o5cO/P98c8tKhru6HGudd3rpb2cA==}
+  '@pixi/filter-rgb-split@5.1.1':
+    resolution: {integrity: sha512-DEeAYoPU2lbUTeNYK8e6q89jqtLeUYSkEdFK/a9IyxYkvJP2CPk+nVXIe48v3wORUf5DdP20k6yQzqoPZyP3ww==}
     peerDependencies:
-      '@pixi/constants': ^6.0.0
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-twist@4.2.0':
-    resolution: {integrity: sha512-jtLu5tyYWHsow8LKX5qg5Y17RvVHAY0hKKsQluMoymBweR1sFncXCouVqZFxCuaQx3bT38YYuYF1m4FxHmqRbg==}
+  '@pixi/filter-shockwave@5.1.1':
+    resolution: {integrity: sha512-ovzOdAC2LCyWdxJC5PW97wSzHTNfjmKq4c/61cIO4sZp+9DB6n3b/6Rrad2jU346UATtM6K2XkmPY5p7SrRRXA==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
 
-  '@pixi/filter-zoom-blur@4.2.0':
-    resolution: {integrity: sha512-mt/hD8LcvgJUjMNINhQVETEkrZvqvix+KyjXJCOnaHhbUHjfthtgx+N0jvs80miiShBIXSWjWNJgr1kY1rC0OA==}
+  '@pixi/filter-simple-lightmap@5.1.1':
+    resolution: {integrity: sha512-S3cHUgbVvUgeef93f3trdL50+162Nyqa7DBYufkGw0dPjPecXyjTH47GJzxDqQPooRwHWWUG9W5EYC+XEwlV9w==}
     peerDependencies:
-      '@pixi/core': ^6.0.0
-      '@pixi/math': ^6.0.0
+      '@pixi/core': ^7.0.0-X
+
+  '@pixi/filter-tilt-shift@5.2.0':
+    resolution: {integrity: sha512-bCQE/BTGsqu8EhRMyiGg+9/FXsPBYxjfODbGTWWQNsXtbFVqZXvg1vEjUZQXvuso1v/Fh/BtZ3u+t2kFfWpBXA==}
+    peerDependencies:
+      '@pixi/core': ^7.0.0-X
+
+  '@pixi/filter-twist@5.1.1':
+    resolution: {integrity: sha512-ZUxLmSHu7ZcP1OYmO9EsKgWDV/Ophf622N7YVei4opBrj/gBMuQZNvFIfnsm4l8yhqAwwzndSTVLNehq1A2ONw==}
+    peerDependencies:
+      '@pixi/core': ^7.0.0-X
+
+  '@pixi/filter-zoom-blur@5.1.1':
+    resolution: {integrity: sha512-0n10xOqACC2vm9Lpsq37Y/edDvp/B7xsBdkuWxeCI7Ta7J22fsJ8IHG1iUyxgdZGa+SCPcKiFoTrYEUu5PLCpA==}
+    peerDependencies:
+      '@pixi/core': ^7.0.0-X
 
   '@pixi/graphics@7.4.3':
     resolution: {integrity: sha512-wWLivD8/URb8A7X4TqCZGG39C91IE+aOuWY/z9NCz5Z6WvA/VWnsc5fLTlO+ggjGHgKF0cSucCXZfUe1wm0AOQ==}
@@ -14892,8 +14864,8 @@ packages:
     resolution: {integrity: sha512-J8B6xqiO37sU/gkcMglv6h5Jbd9xNER7aHzpfRdNmV4IbQBzBpe4l9XmbG+xPF/znacgu2jfEw+wHffaq/YkXA==}
     hasBin: true
 
-  pixi-filters@4.2.0:
-    resolution: {integrity: sha512-1ImDMPblvy/nafKbl+kACXqWcQY8jixq6ZID1jwcQW5wAEhuKmTtsLv4KU1Ui2qxj8Gor6/WUe3UaqfSR0OYpw==}
+  pixi-filters@5.3.0:
+    resolution: {integrity: sha512-Dyop7gqgHl5Jc/Bm0QH0CQIDogdICp3hf2CihvgI4AvQebIotPY3yX2MZ/YUcE/7b2aIQQQ2CCt/uc2bBnLRAg==}
 
   pixi-live2d-display@0.4.0:
     resolution: {integrity: sha512-xeYC6y4Y0Bxe9ksWNlGFZC1rII/MPrzPQK7t1c3ubA8RhkOISIqHJl38fNumXqhGEs+yItmgDOkFT+9dsyGDjA==}
@@ -21233,357 +21205,157 @@ snapshots:
 
   '@pixi/extensions@7.4.3': {}
 
-  '@pixi/filter-adjustment@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-
-  '@pixi/filter-adjustment@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-
-  '@pixi/filter-advanced-bloom@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/filter-kawase-blur': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/settings': 6.5.10(@pixi/constants@6.5.10)
-    transitivePeerDependencies:
-      - '@pixi/math'
-
-  '@pixi/filter-advanced-bloom@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)(@pixi/settings@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/filter-kawase-blur': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/settings': 7.4.3
-    transitivePeerDependencies:
-      - '@pixi/math'
-
-  '@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3)':
+  '@pixi/filter-adjustment@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-ascii@4.2.0(@pixi/core@7.4.3)':
+  '@pixi/filter-advanced-bloom@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+      '@pixi/filter-kawase-blur': 5.1.1(@pixi/core@7.4.3)
+
+  '@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-bevel@4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-bevel@4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-bloom@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/filter-alpha': 6.5.10(@pixi/core@7.4.3)
-      '@pixi/filter-blur': 6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-      '@pixi/math': 6.5.10
-      '@pixi/settings': 6.5.10(@pixi/constants@6.5.10)
-
-  '@pixi/filter-bloom@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/settings@7.4.3))(@pixi/math@7.4.3)(@pixi/settings@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/filter-alpha': 6.5.10(@pixi/core@7.4.3)
-      '@pixi/filter-blur': 6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/settings@7.4.3)
-      '@pixi/math': 7.4.3
-      '@pixi/settings': 7.4.3
-
-  '@pixi/filter-blur@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/settings': 6.5.10(@pixi/constants@6.5.10)
-
-  '@pixi/filter-blur@6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/settings@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/settings': 7.4.3
-
-  '@pixi/filter-bulge-pinch@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-bulge-pinch@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-color-map@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-
-  '@pixi/filter-color-map@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-
-  '@pixi/filter-color-overlay@4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-color-overlay@4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-color-replace@4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-color-replace@4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-convolution@4.2.0(@pixi/core@7.4.3)':
+  '@pixi/filter-ascii@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-cross-hatch@4.2.0(@pixi/core@7.4.3)':
+  '@pixi/filter-bevel@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-crt@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-bloom@5.1.1(@pixi/core@7.4.3)(@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3))(@pixi/filter-blur@7.4.3(@pixi/core@7.4.3))':
     dependencies:
-      '@pixi/constants': 6.5.10
       '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
+      '@pixi/filter-alpha': 7.4.3(@pixi/core@7.4.3)
+      '@pixi/filter-blur': 7.4.3(@pixi/core@7.4.3)
 
-  '@pixi/filter-crt@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-dot@4.2.0(@pixi/core@7.4.3)':
+  '@pixi/filter-blur@7.4.3(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-drop-shadow@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/filter-kawase-blur': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/math': 6.5.10
-      '@pixi/settings': 6.5.10(@pixi/constants@6.5.10)
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-drop-shadow@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)(@pixi/settings@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/filter-kawase-blur': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/math': 7.4.3
-      '@pixi/settings': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-emboss@4.2.0(@pixi/core@7.4.3)':
+  '@pixi/filter-bulge-pinch@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-glitch@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-color-gradient@5.3.0(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-glitch@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-glow@4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-glow@4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-godray@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-godray@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-kawase-blur@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-kawase-blur@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-motion-blur@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
-    dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-motion-blur@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-multi-color-replace@4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-multi-color-replace@4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-old-film@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)':
-    dependencies:
-      '@pixi/constants': 6.5.10
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-old-film@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)':
+  '@pixi/filter-color-map@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 7.4.3
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-outline@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
+  '@pixi/filter-color-overlay@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 6.5.10
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-
-  '@pixi/filter-outline@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/utils@7.4.3)':
-    dependencies:
-      '@pixi/constants': 7.4.3
-      '@pixi/core': 7.4.3
-      '@pixi/utils': 7.4.3
-
-  '@pixi/filter-pixelate@4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-pixelate@4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-radial-blur@4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
-
-  '@pixi/filter-radial-blur@4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
-    dependencies:
-      '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
-
-  '@pixi/filter-reflection@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)':
-    dependencies:
-      '@pixi/constants': 6.5.10
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-reflection@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)':
+  '@pixi/filter-color-replace@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 7.4.3
       '@pixi/core': 7.4.3
 
-  '@pixi/filter-rgb-split@4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-convolution@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
 
-  '@pixi/filter-rgb-split@4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
+  '@pixi/filter-cross-hatch@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
 
-  '@pixi/filter-shockwave@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-crt@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 6.5.10
       '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
 
-  '@pixi/filter-shockwave@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
+  '@pixi/filter-dot@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 7.4.3
       '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
 
-  '@pixi/filter-simple-lightmap@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))':
+  '@pixi/filter-drop-shadow@5.2.0(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 6.5.10
       '@pixi/core': 7.4.3
-      '@pixi/utils': 6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
+      '@pixi/filter-kawase-blur': 5.1.1(@pixi/core@7.4.3)
 
-  '@pixi/filter-simple-lightmap@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/utils@7.4.3)':
+  '@pixi/filter-emboss@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 7.4.3
       '@pixi/core': 7.4.3
-      '@pixi/utils': 7.4.3
 
-  '@pixi/filter-tilt-shift@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-glitch@5.1.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 6.5.10
       '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
 
-  '@pixi/filter-tilt-shift@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
+  '@pixi/filter-glow@5.2.1(@pixi/core@7.4.3)':
     dependencies:
-      '@pixi/constants': 7.4.3
       '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
 
-  '@pixi/filter-twist@4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-godray@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
 
-  '@pixi/filter-twist@4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
+  '@pixi/filter-grayscale@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
 
-  '@pixi/filter-zoom-blur@4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)':
+  '@pixi/filter-hsl-adjustment@5.3.0(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
-      '@pixi/math': 6.5.10
 
-  '@pixi/filter-zoom-blur@4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)':
+  '@pixi/filter-kawase-blur@5.1.1(@pixi/core@7.4.3)':
     dependencies:
       '@pixi/core': 7.4.3
-      '@pixi/math': 7.4.3
+
+  '@pixi/filter-motion-blur@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-multi-color-replace@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-old-film@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-outline@5.2.0(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-pixelate@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-radial-blur@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-reflection@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-rgb-split@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-shockwave@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-simple-lightmap@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-tilt-shift@5.2.0(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-twist@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
+
+  '@pixi/filter-zoom-blur@5.1.1(@pixi/core@7.4.3)':
+    dependencies:
+      '@pixi/core': 7.4.3
 
   '@pixi/graphics@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/sprite@7.4.3(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3)))':
     dependencies:
@@ -28597,91 +28369,47 @@ snapshots:
     dependencies:
       pngjs: 3.4.0
 
-  pixi-filters@4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))):
+  pixi-filters@5.3.0(@pixi/core@7.4.3)(@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3))(@pixi/filter-blur@7.4.3(@pixi/core@7.4.3)):
     dependencies:
-      '@pixi/filter-adjustment': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)
-      '@pixi/filter-advanced-bloom': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-      '@pixi/filter-ascii': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-bevel': 4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-bloom': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))
-      '@pixi/filter-bulge-pinch': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-color-map': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)
-      '@pixi/filter-color-overlay': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-color-replace': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-convolution': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-cross-hatch': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-crt': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-dot': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-drop-shadow': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-emboss': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-glitch': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-glow': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-godray': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-kawase-blur': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-motion-blur': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-multi-color-replace': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-old-film': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)
-      '@pixi/filter-outline': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-pixelate': 4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-radial-blur': 4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-reflection': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)
-      '@pixi/filter-rgb-split': 4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-shockwave': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-simple-lightmap': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10)))
-      '@pixi/filter-tilt-shift': 4.2.0(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-twist': 4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)
-      '@pixi/filter-zoom-blur': 4.2.0(@pixi/core@7.4.3)(@pixi/math@6.5.10)
+      '@pixi/filter-adjustment': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-advanced-bloom': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-ascii': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-bevel': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-bloom': 5.1.1(@pixi/core@7.4.3)(@pixi/filter-alpha@7.4.3(@pixi/core@7.4.3))(@pixi/filter-blur@7.4.3(@pixi/core@7.4.3))
+      '@pixi/filter-bulge-pinch': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-color-gradient': 5.3.0(@pixi/core@7.4.3)
+      '@pixi/filter-color-map': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-color-overlay': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-color-replace': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-convolution': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-cross-hatch': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-crt': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-dot': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-drop-shadow': 5.2.0(@pixi/core@7.4.3)
+      '@pixi/filter-emboss': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-glitch': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-glow': 5.2.1(@pixi/core@7.4.3)
+      '@pixi/filter-godray': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-grayscale': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-hsl-adjustment': 5.3.0(@pixi/core@7.4.3)
+      '@pixi/filter-kawase-blur': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-motion-blur': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-multi-color-replace': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-old-film': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-outline': 5.2.0(@pixi/core@7.4.3)
+      '@pixi/filter-pixelate': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-radial-blur': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-reflection': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-rgb-split': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-shockwave': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-simple-lightmap': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-tilt-shift': 5.2.0(@pixi/core@7.4.3)
+      '@pixi/filter-twist': 5.1.1(@pixi/core@7.4.3)
+      '@pixi/filter-zoom-blur': 5.1.1(@pixi/core@7.4.3)
     transitivePeerDependencies:
-      - '@pixi/constants'
       - '@pixi/core'
       - '@pixi/filter-alpha'
       - '@pixi/filter-blur'
-      - '@pixi/math'
-      - '@pixi/settings'
-      - '@pixi/utils'
-
-  pixi-filters@4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/settings@7.4.3))(@pixi/math@7.4.3)(@pixi/settings@7.4.3)(@pixi/utils@7.4.3):
-    dependencies:
-      '@pixi/filter-adjustment': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)
-      '@pixi/filter-advanced-bloom': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)(@pixi/settings@7.4.3)
-      '@pixi/filter-ascii': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-bevel': 4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-bloom': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/filter-alpha@6.5.10(@pixi/core@7.4.3))(@pixi/filter-blur@6.5.10(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/settings@7.4.3))(@pixi/math@7.4.3)(@pixi/settings@7.4.3)
-      '@pixi/filter-bulge-pinch': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-color-map': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)
-      '@pixi/filter-color-overlay': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-color-replace': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-convolution': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-cross-hatch': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-crt': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-dot': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-drop-shadow': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)(@pixi/settings@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-emboss': 4.2.0(@pixi/core@7.4.3)
-      '@pixi/filter-glitch': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-glow': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-godray': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-kawase-blur': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-motion-blur': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-multi-color-replace': 4.2.0(@pixi/core@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-old-film': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)
-      '@pixi/filter-outline': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-pixelate': 4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-radial-blur': 4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-reflection': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)
-      '@pixi/filter-rgb-split': 4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-shockwave': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-simple-lightmap': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/utils@7.4.3)
-      '@pixi/filter-tilt-shift': 4.2.0(@pixi/constants@7.4.3)(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-twist': 4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-      '@pixi/filter-zoom-blur': 4.2.0(@pixi/core@7.4.3)(@pixi/math@7.4.3)
-    transitivePeerDependencies:
-      - '@pixi/constants'
-      - '@pixi/core'
-      - '@pixi/filter-alpha'
-      - '@pixi/filter-blur'
-      - '@pixi/math'
-      - '@pixi/settings'
-      - '@pixi/utils'
 
   pixi-live2d-display@0.4.0(patch_hash=fe957d02ee79f8ff3f2b8eaa4b3f2b4586a8182f002f1bf12d6a70df58cd4af4)(@pixi/core@7.4.3)(@pixi/display@7.4.3(@pixi/core@7.4.3))(@pixi/loaders@6.5.10(@pixi/constants@6.5.10)(@pixi/core@7.4.3)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))))(@pixi/math@6.5.10)(@pixi/utils@6.5.10(@pixi/constants@6.5.10)(@pixi/settings@6.5.10(@pixi/constants@6.5.10))):
     dependencies:

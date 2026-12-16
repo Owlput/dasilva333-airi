@@ -10,13 +10,15 @@
  *   `plugins: [{slug, manifest}]`, `text/javascript; charset=utf-8`, `nosniff`, `no-cache`), so the
  *   real `createPluginsApiSource` runs its real transport against a real HTTP peer.
  * - the Live2D lane needs two large gitignored dev assets — the Cubism 4 core script and Hiyori.
- *   They are found on disk where the app's own cache puts them, downloaded once otherwise, and
- *   served from here; the browser then loads the core exactly like the app's `<script>` tag does.
+ *   They are staged by `pnpm -F @proj-airi/handover-e2e assets` (workspace copies preferred,
+ *   download once otherwise) and loaded from disk here; the browser then loads the core exactly
+ *   like the app's `<script>` tag does.
  */
 
+import { Buffer } from 'node:buffer'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
 export { FIXTURE_ADDRESSES } from './fixtures'
 
@@ -69,36 +71,67 @@ const ASSETS: AssetSource[] = [
 
 const assetBuffers = new Map<string, Buffer>()
 
-export async function ensureLive2DFixtures(): Promise<void> {
-  await mkdir(FIXTURES_DIR, { recursive: true })
+/** Where a staged asset lives: workspace copies first, then the gitignored download cache. */
+function stagedPaths(asset: AssetSource): string[] {
+  return [
+    ...asset.locals.map(local => join(repo, local)),
+    join(FIXTURES_DIR, asset.file),
+  ]
+}
+
+/**
+ * Stage-only load for the test run: read the assets into the server's memory, never touch the
+ * network. A miss is a loud, immediate, actionable failure — downloading belongs to the
+ * `assets` script (see global-setup.ts), and the suite accepts an un-staged asset as a hard
+ * stop rather than a slow surprise.
+ */
+export async function loadFixtureAssets(): Promise<void> {
+  const missing: string[] = []
   for (const asset of ASSETS) {
-    let bytes: Buffer | undefined
-    for (const local of asset.locals) {
+    let loaded = false
+    for (const path of stagedPaths(asset)) {
       try {
-        bytes = await readFile(join(repo, local))
-        console.info(`[handover-e2e] ${asset.file}: reused ${local}`)
+        assetBuffers.set(asset.file, await readFile(path))
+        loaded = true
         break
       }
       catch {
         // Next candidate.
       }
     }
+    if (!loaded)
+      missing.push(asset.file)
+  }
+  if (missing.length > 0)
+    throw new Error(`[handover-e2e] fixture assets are not staged: ${missing.join(', ')} — run \`pnpm -F @proj-airi/handover-e2e assets\` first`)
+}
+
+/** The `assets` script's job: stage everything, downloading whatever the workspace lacks. */
+export async function ensureLive2DFixtures(): Promise<void> {
+  await mkdir(FIXTURES_DIR, { recursive: true })
+  for (const asset of ASSETS) {
+    const [first, ...rest] = stagedPaths(asset)
+    let bytes: Buffer | undefined = await readFile(first).catch(() => undefined)
+    let from = bytes ? first : undefined
+    for (const path of rest) {
+      if (bytes)
+        break
+      bytes = await readFile(path).catch(() => undefined)
+      if (bytes)
+        from = path
+    }
     if (!bytes) {
       const target = join(FIXTURES_DIR, asset.file)
-      try {
-        bytes = await readFile(target)
-        console.info(`[handover-e2e] ${asset.file}: reused ${target}`)
-      }
-      catch {
-        const response = await fetch(asset.url)
-        if (!response.ok)
-          throw new Error(`[handover-e2e] could not download ${asset.url}: HTTP ${response.status}`)
-        bytes = Buffer.from(await response.arrayBuffer())
-        await writeFile(target, bytes)
-        console.info(`[handover-e2e] ${asset.file}: downloaded ${(bytes.length / 1024).toFixed(0)} KB into .fixtures`)
-      }
+      const response = await fetch(asset.url)
+      if (!response.ok)
+        throw new Error(`[handover-e2e] could not download ${asset.url}: HTTP ${response.status}`)
+      bytes = Buffer.from(await response.arrayBuffer())
+      await writeFile(target, bytes)
+      console.info(`[handover-e2e] ${asset.file}: downloaded ${(bytes.length / 1024).toFixed(0)} KB into .fixtures`)
     }
-    assetBuffers.set(asset.file, bytes)
+    else {
+      console.info(`[handover-e2e] ${asset.file}: reused ${relative(repo, from!)}`)
+    }
   }
 }
 
@@ -396,7 +429,10 @@ function send(response: import('node:http').ServerResponse, status: number, body
 function servePlugin(response: import('node:http').ServerResponse, pathname: string): void {
   const rest = decodeURIComponent(pathname.slice('/api/plugins/'.length))
   const [slug, ...tail] = rest.split('/')
-  const plugin = [...PLUGINS, ...EXTENDED].find(item => item.slug === slug)
+  const plugin = [
+    ...PLUGINS,
+    ...EXTENDED,
+  ].find(item => item.slug === slug)
   const rel = tail.join('/')
   if (!plugin || !rel || !(rel in plugin.files)) {
     // The real host answers every refusal uniformly (apps/server `c.notFound()`).
@@ -418,12 +454,17 @@ function servePlugin(response: import('node:http').ServerResponse, pathname: str
   // NOTICE: the hit is logged at request time, the answer rides a timer — the byte
   // timeout fixture needs a stalled response, not a queued one, so `setTimeout`
   // (not awaited work) is the whole delay.
-  setTimeout(() => send(response, 200, body, headers), plugin.delayMs)
+  setTimeout(send, plugin.delayMs, response, 200, body, headers)
 }
 
 function listing(url: URL): ServedPlugin[] {
   const full = url.searchParams.has('full')
-  const pool = full ? [...PLUGINS, ...EXTENDED] : [...PLUGINS]
+  const pool = full
+    ? [
+        ...PLUGINS,
+        ...EXTENDED,
+      ]
+    : [...PLUGINS]
   return pool.filter(plugin => !hidden.has(plugin.slug))
 }
 
@@ -454,8 +495,16 @@ function completionBody(model: unknown, stream: boolean, auth = '') {
       id: 'chatcmpl-e2e',
       object: 'chat.completion',
       created: 1,
-      model: typeof model === 'string' ? model : 'e2e-model',
-      choices: [{ index: 0, message: { role: 'assistant', content: COMPLETION_TEXT }, finish_reason: 'stop' }],
+      model: typeof model === 'string'
+        ? model
+        : 'e2e-model',
+      choices: [
+        {
+          index: 0,
+          message: { role: 'assistant', content: COMPLETION_TEXT },
+          finish_reason: 'stop',
+        },
+      ],
       usage: { prompt_tokens: 4, completion_tokens: 6, total_tokens: 10 },
       // The header the plugin carried — proof the config's key reached the wire.
       e2e_auth: auth,
@@ -465,9 +514,25 @@ function completionBody(model: unknown, stream: boolean, auth = '') {
   const events = wordChunks.map((word, index) => JSON.stringify({
     id: 'chatcmpl-e2e',
     object: 'chat.completion.chunk',
-    choices: [{ index: 0, delta: { content: index === 0 ? word : ` ${word}` }, finish_reason: null }],
+    choices: [
+      {
+        index: 0,
+        delta: {
+          content: index === 0
+            ? word
+            : ` ${word}`,
+        },
+        finish_reason: null,
+      },
+    ],
   }))
-  events.push(JSON.stringify({ id: 'chatcmpl-e2e', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }))
+  events.push(JSON.stringify({
+    id: 'chatcmpl-e2e',
+    object: 'chat.completion.chunk',
+    choices: [
+      { index: 0, delta: {}, finish_reason: 'stop' },
+    ],
+  }))
   return `${events.map(event => `data: ${event}\n\n`).join('')}data: [DONE]\n\n`
 }
 
@@ -516,7 +581,9 @@ export async function startFixtureServer(): Promise<void> {
         hidden.add(slug)
       else
         hidden.delete(slug)
-      json(response, { hidden: [...hidden] })
+      json(response, {
+        hidden: [...hidden],
+      })
       return
     }
     if (url.pathname === '/v1/models') {
@@ -568,14 +635,18 @@ export async function startFixtureServer(): Promise<void> {
       send(response, 200, `echo:${url.searchParams.get('text') ?? ''}`, { 'content-type': 'text/plain', 'cache-control': 'no-store' })
       return
     }
-    const asset = url.pathname.startsWith('/live2d/') ? assetBuffers.get(url.pathname.slice('/live2d/'.length)) : undefined
+    const asset = url.pathname.startsWith('/live2d/')
+      ? assetBuffers.get(url.pathname.slice('/live2d/'.length))
+      : undefined
     if (asset) {
       send(response, 200, asset, url.pathname.endsWith('.zip')
         ? { 'content-type': 'application/zip', 'cache-control': 'no-store' }
         : { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
       return
     }
-    const vrmAsset = url.pathname.startsWith('/vrm/') ? assetBuffers.get(url.pathname.slice('/vrm/'.length)) : undefined
+    const vrmAsset = url.pathname.startsWith('/vrm/')
+      ? assetBuffers.get(url.pathname.slice('/vrm/'.length))
+      : undefined
     if (vrmAsset) {
       send(response, 200, vrmAsset, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
       return

@@ -61,7 +61,12 @@ import { buildMmdArchive, buildRenderableVrmGlb, buildSpineArchive, buildVrmGlb,
 
 const STORE_KEY = 'airi:handover-e2e:drivers-platform:v1'
 
-const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const quiet = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 interface DriverRow {
   id: string
@@ -176,7 +181,10 @@ beforeAll(async () => {
   for (const driver of DRIVERS)
     await platform.ensureLoaded(driver.id)
 
-  host = await createInProcessHost({ table: hook.tableEntries(), extraLoaders: loaderTable })
+  host = await createInProcessHost({
+    table: hook.tableEntries(),
+    extraLoaders: loaderTable,
+  })
   hook.bind(host.service.registry)
   stageWindow = await host.openWindow('w-drivers')
 })
@@ -242,7 +250,9 @@ describe('the production import contract runs for every driver', () => {
     if (!built.value)
       throw new Error(`${id} ships an import entry; its manifest says so`)
 
-    const probed = await built.value.probe({ files: [file] })
+    const probed = await built.value.probe({
+      files: [file],
+    })
     expect(probed.ok, `${id} probe`).toBe(true)
     if (!probed.ok)
       throw new Error(probed.error.message)
@@ -254,8 +264,12 @@ describe('the production import contract runs for every driver', () => {
     // The live2d shape: `confirmImport` rides the probe result — the commit answer
     // belongs to the listing the probe produced, not to the entry.
     const committed = await probed.value.confirmImport({
-      selections: [{ partIndex: 0, modelId, profileId }],
-      input: { files: [file] },
+      selections: [
+        { partIndex: 0, modelId, profileId },
+      ],
+      input: {
+        files: [file],
+      },
     })
     expect(committed.ok, `${id} commit`).toBe(true)
     if (!committed.ok)
@@ -288,7 +302,9 @@ describe('the production import contract runs for every driver', () => {
   it('a cue with no mount is a protocol ANSWER for every driver (NO_TARGET)', async () => {
     for (const id of CHANNEL_DRIVERS) {
       const receipt = await stageWindow.adapter.cues.send({
-        cues: [{ kind: CueKind.CAPTION, text: 'nobody is mounted', utteranceId: `e2e-no-target-${id}` }],
+        cues: [
+          { kind: CueKind.CAPTION, text: 'nobody is mounted', utteranceId: `e2e-no-target-${id}` },
+        ],
         source: CueSource.HOST,
         override: true,
         target: { modelDriverId: id, surface: RendererMountSurfaceKind.ACTING, purpose: RendererMountPurpose.ACTING },
@@ -332,7 +348,9 @@ describe('the driver reload key (§8.3, §10.6)', () => {
 
     // And a cue still round-trips on the new manager instance.
     const receipt = await stageWindow.adapter.cues.send({
-      cues: [{ kind: CueKind.CAPTION, text: 'after reload', utteranceId: 'e2e-after-reload' }],
+      cues: [
+        { kind: CueKind.CAPTION, text: 'after reload', utteranceId: 'e2e-after-reload' },
+      ],
       source: CueSource.HOST,
       override: true,
       target: { modelDriverId: vrm.id, surface: RendererMountSurfaceKind.ACTING, purpose: RendererMountPurpose.ACTING },
@@ -347,11 +365,21 @@ describe('the driver reload key (§8.3, §10.6)', () => {
     await captureState('drivers-platform overview', 'one `model-drivers` hook, four shipped drivers, byte-built models in harness storage', [
       {
         heading: 'Platform records (real manifests, real hand-off)',
-        columns: ['driver id', 'manifest sdkKeys', 'state', 'model-drivers hook'],
+        columns: [
+          'driver id',
+          'manifest sdkKeys',
+          'state',
+          'model-drivers hook',
+        ],
         rows: DRIVERS.map(driver => [
           driver.id,
           (driver.manifest.sdkKeys ?? []).join(', '),
-          { text: record(driver.id)?.state ?? '?', tone: record(driver.id)?.state === 'loaded' ? 'good' : 'warn' },
+          {
+            text: record(driver.id)?.state ?? '?',
+            tone: record(driver.id)?.state === 'loaded'
+              ? 'good'
+              : 'warn',
+          },
           { text: record(driver.id)?.sdkStatuses['model-drivers'] ?? '-', tone: 'good' },
         ]),
         note: 'live2d shows loaded because its manifest handed off in THIS file too — its provider/mount session belongs to the live2d golden file (page-global singleton law).',
@@ -363,7 +391,12 @@ describe('the driver reload key (§8.3, §10.6)', () => {
           const rows = host.service.registry.getRows(driver.id)
           return [
             driver.id,
-            { text: host.service.registry.isEnabled(driver.id) ? 'yes' : 'no', tone: 'good' },
+            {
+              text: host.service.registry.isEnabled(driver.id)
+                ? 'yes'
+                : 'no',
+              tone: 'good',
+            },
             rows.length
               ? rows.map(row => `${row.name ?? row.modelId} · ${Math.max(1, Math.round((row.byteSize ?? 0) / 1024))} KB`).join(', ')
               : '— (entry traffic lives in the live2d file)',
@@ -410,7 +443,9 @@ describe('the VRM driver mounts and renders (sibling of the live2d golden)', () 
     expect(built.ok).toBe(true)
     if (!built.ok || !built.value)
       throw new Error('the VRM driver ships an import entry')
-    const probed = await built.value.probe({ files: [file] })
+    const probed = await built.value.probe({
+      files: [file],
+    })
     expect(probed.ok).toBe(true)
     if (!probed.ok)
       throw new Error(probed.error.message)
@@ -418,8 +453,12 @@ describe('the VRM driver mounts and renders (sibling of the live2d golden)', () 
     vrmModelId = stageWindow.adapter.mintModelId()
     vrmProfileId = stageWindow.adapter.mintProfileId()
     const committed = await probed.value.confirmImport({
-      selections: [{ partIndex: 0, modelId: vrmModelId, profileId: vrmProfileId }],
-      input: { files: [file] },
+      selections: [
+        { partIndex: 0, modelId: vrmModelId, profileId: vrmProfileId },
+      ],
+      input: {
+        files: [file],
+      },
     })
     expect(committed.ok).toBe(true)
     await vi.waitFor(
@@ -434,7 +473,12 @@ describe('the VRM driver mounts and renders (sibling of the live2d golden)', () 
     // Surface the driver's own failure payloads in the assertion text: a rejected parse
     // answers with a ContractFailure, and the message is what tells us why.
     const mountErrors: unknown[] = []
-    const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en: {} } })
+    const i18n = createI18n({
+      legacy: false,
+      locale: 'en',
+      fallbackLocale: 'en',
+      messages: { en: {} },
+    })
     app = createApp(() => h(MountHost, {
       adapter: stageWindow.adapter,
       driverId: VRM_DRIVER_ID,
@@ -451,7 +495,8 @@ describe('the VRM driver mounts and renders (sibling of the live2d golden)', () 
 
     // The SAME readiness ladder the live2d golden asserts — driven by the driver's own
     // mount module, resolved through the loader table like the app's dev-host table.
-    await vi.waitFor(() => expect(`${states.join(',')} :: ${mountErrors.join('; ')}`).toContain('model-loaded'), { timeout: 180_000 })
+    // Budget: measured ~1.4s warm (SwiftShader included); 30s is cold-run headroom only.
+    await vi.waitFor(() => expect(`${states.join(',')} :: ${mountErrors.join('; ')}`).toContain('model-loaded'), { timeout: 30_000 })
     expect(states).toContain(Readiness.READY_FOR_MODEL)
     expect(states).not.toContain(Readiness.MOUNT_ERROR)
     expect(states).not.toContain(Readiness.MODEL_ERROR)

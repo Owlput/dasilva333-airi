@@ -56,7 +56,12 @@ function ensureBatchRendererOnLiveRenderer(app: Application) {
   const renderer = app?.renderer as any
   if (!renderer)
     return
-  renderer.plugins = renderer.plugins || {}
+  // NOTICE: pixi 7's `renderer.plugins` is a getter-only accessor over the PluginSystem bag,
+  // so `renderer.plugins = ...` throws (strict-mode TypeError) — fill the bag or shadow the
+  // getter with an own instance property, never assign the accessor itself.
+  if (!renderer.plugins) {
+    Object.defineProperty(renderer, 'plugins', { value: {}, configurable: true, writable: true })
+  }
   if (renderer.plugins.batch)
     return
   try {
@@ -90,9 +95,30 @@ export interface Live2DHeadTetheredCaptionAttachOptions {
 // Cubism versions. List most-common aliases in priority order; first match
 // wins at resolution time.
 const PARAM_ID_ALIASES = {
-  yaw: ['ParamAngleX', 'PARAM_ANGLE_X', 'ParamHeadAngleX', 'HeadAngleX', 'FaceAngleX', 'AngleX'],
-  pitch: ['ParamAngleY', 'PARAM_ANGLE_Y', 'ParamHeadAngleY', 'HeadAngleY', 'FaceAngleY', 'AngleY'],
-  roll: ['ParamAngleZ', 'PARAM_ANGLE_Z', 'ParamHeadAngleZ', 'HeadAngleZ', 'FaceAngleZ', 'AngleZ'],
+  yaw: [
+    'ParamAngleX',
+    'PARAM_ANGLE_X',
+    'ParamHeadAngleX',
+    'HeadAngleX',
+    'FaceAngleX',
+    'AngleX',
+  ],
+  pitch: [
+    'ParamAngleY',
+    'PARAM_ANGLE_Y',
+    'ParamHeadAngleY',
+    'HeadAngleY',
+    'FaceAngleY',
+    'AngleY',
+  ],
+  roll: [
+    'ParamAngleZ',
+    'PARAM_ANGLE_Z',
+    'ParamHeadAngleZ',
+    'HeadAngleZ',
+    'FaceAngleZ',
+    'AngleZ',
+  ],
 } as const
 
 // The natural range of Live2D angle parameters is roughly ±30. We clamp the
@@ -167,7 +193,9 @@ function readCoreModelParamValue(coreModel: any, aliases: readonly string[]): nu
 // Helps when a model uses non-standard IDs and the alias list needs to grow.
 function dumpModelParameterIds(coreModel: any, model: any): void {
   try {
-    const directIds = (Array.isArray(coreModel?._parameterIds) ? coreModel._parameterIds : []) as string[]
+    const directIds = (Array.isArray(coreModel?._parameterIds)
+      ? coreModel._parameterIds
+      : []) as string[]
 
     const yawVal = readCoreModelParamValue(coreModel, PARAM_ID_ALIASES.yaw)
     const pitchVal = readCoreModelParamValue(coreModel, PARAM_ID_ALIASES.pitch)
@@ -177,8 +205,12 @@ function dumpModelParameterIds(coreModel: any, model: any): void {
       count: directIds.length,
       sampleIds: directIds.slice(0, 40),
       resolvedPoseSample: { yawVal, pitchVal, rollVal },
-      internalModelProto: model?.internalModel ? Object.getPrototypeOf(model.internalModel)?.constructor?.name : null,
-      coreModelProto: coreModel ? Object.getPrototypeOf(coreModel)?.constructor?.name : null,
+      internalModelProto: model?.internalModel
+        ? Object.getPrototypeOf(model.internalModel)?.constructor?.name
+        : null,
+      coreModelProto: coreModel
+        ? Object.getPrototypeOf(coreModel)?.constructor?.name
+        : null,
     })
   }
   catch (err) {
@@ -211,7 +243,9 @@ function findHeadAnchorPoint(model: any, frameCount = 0): { x: number, y: number
   }
   catch { /* best-effort */ }
 
-  const headCenterX = globalHeadOrigin ? globalHeadOrigin.x : (bounds.x + bounds.width * 0.5)
+  const headCenterX = globalHeadOrigin
+    ? globalHeadOrigin.x
+    : (bounds.x + bounds.width * 0.5)
 
   const anchor = {
     x: headCenterX,
@@ -287,12 +321,36 @@ function hslToHex(h: number, s: number, l: number): number {
   let r = 0
   let g = 0
   let b = 0
-  if (h >= 0 && h < 60) { r = c; g = x; b = 0 }
-  else if (h >= 60 && h < 120) { r = x; g = c; b = 0 }
-  else if (h >= 120 && h < 180) { r = 0; g = c; b = x }
-  else if (h >= 180 && h < 240) { r = 0; g = x; b = c }
-  else if (h >= 240 && h < 300) { r = x; g = 0; b = c }
-  else if (h >= 300 && h < 360) { r = c; g = 0; b = x }
+  if (h >= 0 && h < 60) {
+    r = c
+    g = x
+    b = 0
+  }
+  else if (h >= 60 && h < 120) {
+    r = x
+    g = c
+    b = 0
+  }
+  else if (h >= 120 && h < 180) {
+    r = 0
+    g = c
+    b = x
+  }
+  else if (h >= 180 && h < 240) {
+    r = 0
+    g = x
+    b = c
+  }
+  else if (h >= 240 && h < 300) {
+    r = x
+    g = 0
+    b = c
+  }
+  else if (h >= 300 && h < 360) {
+    r = c
+    g = 0
+    b = x
+  }
 
   const rInt = Math.round((r + m) * 255)
   const gInt = Math.round((g + m) * 255)
@@ -355,7 +413,9 @@ function drawVector6PointStar(g: Graphics, size: number, color: number, alpha: n
   const innerR = size * 0.4
   for (let i = 0; i < 12; i++) {
     const angle = (i * Math.PI) / 6 - Math.PI / 2
-    const r = i % 2 === 0 ? outerR : innerR
+    const r = i % 2 === 0
+      ? outerR
+      : innerR
     const x = Math.cos(angle) * r
     const y = Math.sin(angle) * r
     if (i === 0)
@@ -389,7 +449,9 @@ export const vectorBubblePathBuilder: VectorBubbleGeometry = {
       for (let i = 0; i <= spikes; i++) {
         const step = i / spikes
         const x = -halfW + step * width
-        const spikeY = (i % 2 === 0) ? topY - 4 : topY + 4
+        const spikeY = (i % 2 === 0)
+          ? topY - 4
+          : topY + 4
         g.lineTo(x, spikeY)
       }
       g.lineTo(halfW + 4, -height / 2)
@@ -540,7 +602,9 @@ export function buildCaptionBubblePlank(opts: {
   const fontSize = Math.max(12, Math.round(widthPx * 0.07))
 
   let hasExplicitColor = Boolean(opts.color)
-  let currentOutlineColor = opts.color ? parseHexColor(opts.color) : getBreathingPinkPurpleColorHex(Date.now())
+  let currentOutlineColor = opts.color
+    ? parseHexColor(opts.color)
+    : getBreathingPinkPurpleColorHex(Date.now())
 
   // Text Node (Always top layer for crisp legibility)
   const textNode = new Text(opts.text, {
@@ -859,7 +923,9 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
   }
 
   const modelHeightPx = measureModelHeightPx(model)
-  const stageWidthPx = app.screen?.width || app.renderer?.width || (typeof window !== 'undefined' ? window.innerWidth : 400)
+  const stageWidthPx = app.screen?.width || app.renderer?.width || (typeof window !== 'undefined'
+    ? window.innerWidth
+    : 400)
   const maxViewportWidth = Math.min(stageWidthPx * 0.65, 300)
   const plankWidth = Math.max(140, Math.min(modelHeightPx * 0.35, maxViewportWidth))
   const plank = buildCaptionBubblePlank({ text, widthPx: plankWidth })
@@ -893,8 +959,12 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
     const focusX = Number(model?.internalModel?.focusController?.x) || 0
     const focusY = Number(model?.internalModel?.focusController?.y) || 0
 
-    const yawRaw = yawParam !== null && yawParam !== 0 ? yawParam : (focusX * 30)
-    const pitchRaw = pitchParam !== null && pitchParam !== 0 ? pitchParam : (-focusY * 30)
+    const yawRaw = yawParam !== null && yawParam !== 0
+      ? yawParam
+      : (focusX * 30)
+    const pitchRaw = pitchParam !== null && pitchParam !== 0
+      ? pitchParam
+      : (-focusY * 30)
     const rollRaw = rollParam || 0
 
     const anchor = findHeadAnchorPoint(model, frameCount)
@@ -920,7 +990,9 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
     )
 
     // Viewport Boundary Clamping: prevent bubble body from clipping off-screen.
-    const stageWidth = app.screen?.width || app.renderer?.width || (typeof window !== 'undefined' ? window.innerWidth : 400)
+    const stageWidth = app.screen?.width || app.renderer?.width || (typeof window !== 'undefined'
+      ? window.innerWidth
+      : 400)
     const bubbleHalfWidth = plankWidth / 2
     const minX = bubbleHalfWidth + 12
     const maxX = Math.max(minX, stageWidth - bubbleHalfWidth - 12)
@@ -950,12 +1022,20 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
           },
           directArrayParam: {
             idxX,
-            valX: idxX >= 0 ? coreModel._parameterValues?.[idxX] : null,
-            valY: idxY >= 0 ? coreModel._parameterValues?.[idxY] : null,
-            valZ: idxZ >= 0 ? coreModel._parameterValues?.[idxZ] : null,
+            valX: idxX >= 0
+              ? coreModel._parameterValues?.[idxX]
+              : null,
+            valY: idxY >= 0
+              ? coreModel._parameterValues?.[idxY]
+              : null,
+            valZ: idxZ >= 0
+              ? coreModel._parameterValues?.[idxZ]
+              : null,
           },
         },
-        windowSize: typeof window !== 'undefined' ? { width: window.innerWidth, height: window.innerHeight } : null,
+        windowSize: typeof window !== 'undefined'
+          ? { width: window.innerWidth, height: window.innerHeight }
+          : null,
         stageScreen: { width: app.screen?.width, height: app.screen?.height },
         stageScale: { x: app.stage?.scale?.x, y: app.stage?.scale?.y },
         modelMetrics: {
@@ -965,7 +1045,13 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
           bounds: model?.getBounds?.(),
         },
         anchor,
-        transformRaw: { x: transform.x, y: transform.y, skewX: transform.skewX, scaleX: transform.scaleX, rotation: transform.rotation },
+        transformRaw: {
+          x: transform.x,
+          y: transform.y,
+          skewX: transform.skewX,
+          scaleX: transform.scaleX,
+          rotation: transform.rotation,
+        },
         transformClamped: { x: clampedX, y: clampedY },
         plankBBox: plank.getBounds?.(),
       })

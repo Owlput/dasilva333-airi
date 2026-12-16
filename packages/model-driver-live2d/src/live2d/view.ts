@@ -70,14 +70,17 @@ function registerPixiRuntime(): void {
 }
 
 /**
- * Bridge the two Pixi v6 renderer members `pixi-live2d-display@0.4.0` dereferences inside
- * `Live2DModel._render` to their v7 shapes.
+ * Make sure the v6-era renderer members `pixi-live2d-display@0.4.0` reads still resolve on the
+ * v7 renderer, without ever assigning over a v7 accessor.
  *
- * The library targets v6 and reads `renderer.plugins.interaction` and `renderer.textureGC.count`
- * EVERY frame: v7 dropped the `plugins` bag entirely (reading `.interaction` off `undefined`
- * throws the first render) and renamed the garbage collector to `renderer.gc` — same `.count`.
- * Without the bridge the mount never paints and readiness never walks past `LOADING_MODEL`
- * (the handover-e2e live2d lane fails exactly there on Chromium).
+ * NOTICE: pixi 7's `renderer.plugins` is a GETTER-ONLY accessor over the PluginSystem bag
+ * (`this._plugin.plugins`). The first cut of this bridge did `renderer.plugins ??= {}`, which
+ * threw `TypeError: Cannot set property plugins ... which has only a getter` in strict mode —
+ * inside `start()`, turning every mount into `mount-error` before the model was even fetched.
+ * On 7.4.3 both getters return live objects (empirically: `plugins` is the bag, `textureGC` is
+ * the GC system, there is no `renderer.gc`), so the fills below are a guard for builds where a
+ * getter is absent, not a per-frame requirement. `defineProperty` (own-property shadow) is the
+ * only legal way to install a fallback; a plain assignment onto the accessor always throws.
  *
  * The `interaction` slot stays empty on purpose: `registerInteraction` null-guards its argument,
  * and this driver owns its gaze and hit-testing (`focus.ts`, `hit()`) rather than the v6
@@ -89,8 +92,12 @@ function bridgePixiV6RendererSurface(app: Application): void {
     textureGC?: { count: number }
     gc?: { count: number }
   }
-  renderer.plugins = renderer.plugins ?? {}
-  renderer.textureGC = renderer.textureGC ?? renderer.gc
+  if (!renderer.plugins) {
+    Object.defineProperty(renderer, 'plugins', { value: {}, configurable: true, writable: true })
+  }
+  if (!renderer.textureGC && renderer.gc) {
+    renderer.textureGC = renderer.gc
+  }
 }
 
 /**
@@ -535,6 +542,10 @@ export class Live2DView {
     }
 
     const filter = this.shadowFilter
+      // NOTICE: keep `pixi-filters` on the 5.x line (its peers pin pixi ^7): 4.x is
+      // ES5-transpiled, and subclassing pixi 7's native `Filter` from it throws
+      // "Class constructor _Filter2 cannot be invoked without 'new'" the moment a shadow is
+      // constructed — which failed the handover-e2e live2d lane at `applyShadow`.
       ?? (this.shadowFilter = new DropShadowFilter({
         alpha: 0.2,
         blur: 0,

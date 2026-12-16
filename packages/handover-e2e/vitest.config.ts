@@ -21,14 +21,26 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import ts6 from '@typescript/typescript6'
 import UnoCSS from '@unocss/vite'
 import vue from '@vitejs/plugin-vue'
 
 import { playwright } from '@vitest/browser-playwright'
 import { presetIcons, presetWind3 } from 'unocss'
 import { defineConfig } from 'vitest/config'
+// NOTICE: must be `vue/compiler-sfc` — that is the specifier plugin-vue transforms with; the
+// standalone `@vue/compiler-sfc` copy is a separate module instance whose loader a register
+// there would not reach.
+import { registerTS } from 'vue/compiler-sfc'
 
-import { getFixtures } from './src/support/commands'
+import { getFixtures, saveArtifact } from './src/support/commands'
+
+// NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the JS
+// compiler API that compiler-sfc needs for imported-type resolution, so register the
+// full-API TypeScript 6 copy. Without it, any @proj-airi/ui SFC (`interface ButtonProps
+// extends PrimitiveProps`) fails the dev transform with
+// "[@vue/compiler-sfc] Failed to resolve extends base type".
+registerTS(() => ts6 as unknown as typeof import('typescript'))
 
 const repo = resolve(import.meta.dirname, '..', '..')
 const at = (...parts: string[]) => resolve(repo, 'packages', ...parts)
@@ -38,16 +50,46 @@ const at = (...parts: string[]) => resolve(repo, 'packages', ...parts)
 const alias = [
   // The manager is the built artifact (the pilot's whole claim); everything else in the
   // driver resolves as source, exactly like the app's renderer half does after bundling.
-  { find: '@proj-airi/model-driver-live2d/manager', replacement: at('model-driver-live2d', 'dist', 'manager.js') },
-  { find: '@proj-airi/plugin-sdk/plugin-host/web', replacement: at('plugin-sdk', 'src', 'plugin-host', 'runtimes', 'web', 'index.ts') },
-  { find: '@proj-airi/plugin-sdk/plugin-host', replacement: at('plugin-sdk', 'src', 'plugin-host', 'index.ts') },
-  { find: '@proj-airi/stage-renderer-sdk/testing', replacement: at('stage-renderer-sdk', 'src', 'host', 'testing') },
-  { find: '@proj-airi/inference-sdk', replacement: at('inference-sdk', 'src') },
-  { find: '@proj-airi/model-driver-live2d', replacement: at('model-driver-live2d', 'src') },
-  { find: '@proj-airi/plugin-protocol', replacement: at('plugin-protocol', 'src') },
-  { find: '@proj-airi/plugin-sdk', replacement: at('plugin-sdk', 'src') },
-  { find: '@proj-airi/stage-renderer-sdk', replacement: at('stage-renderer-sdk', 'src') },
-  { find: '@proj-airi/stage-ui', replacement: at('stage-ui', 'src') },
+  {
+    find: '@proj-airi/model-driver-live2d/manager',
+    replacement: at('model-driver-live2d', 'dist', 'manager.js'),
+  },
+  {
+    find: '@proj-airi/plugin-sdk/plugin-host/web',
+    replacement: at('plugin-sdk', 'src', 'plugin-host', 'runtimes', 'web', 'index.ts'),
+  },
+  {
+    find: '@proj-airi/plugin-sdk/plugin-host',
+    replacement: at('plugin-sdk', 'src', 'plugin-host', 'index.ts'),
+  },
+  {
+    find: '@proj-airi/stage-renderer-sdk/testing',
+    replacement: at('stage-renderer-sdk', 'src', 'host', 'testing'),
+  },
+  {
+    find: '@proj-airi/inference-sdk',
+    replacement: at('inference-sdk', 'src'),
+  },
+  {
+    find: '@proj-airi/model-driver-live2d',
+    replacement: at('model-driver-live2d', 'src'),
+  },
+  {
+    find: '@proj-airi/plugin-protocol',
+    replacement: at('plugin-protocol', 'src'),
+  },
+  {
+    find: '@proj-airi/plugin-sdk',
+    replacement: at('plugin-sdk', 'src'),
+  },
+  {
+    find: '@proj-airi/stage-renderer-sdk',
+    replacement: at('stage-renderer-sdk', 'src'),
+  },
+  {
+    find: '@proj-airi/stage-ui',
+    replacement: at('stage-ui', 'src'),
+  },
   // The bundled provider lane (stage-web's `plugin-bundled-records.ts`, imported as the
   // production file it is) evaluates the real inference plugin graph; these aliases are
   // the inference-e2e list carried over verbatim — source resolution, optimizer kept
@@ -57,14 +99,38 @@ const alias = [
   // prefix alias reproduces, and `provider-local` imports that subpath by name. Left
   // bare, pnpm's workspace link resolves it through the real exports map — to the same
   // `src/*.ts` files (dev-server-served, optimizer-excluded via `workspaceIds`).
-  { find: '@proj-airi/inference-needle', replacement: resolve(repo, 'plugins', 'inference-needle', 'src') },
-  { find: '@proj-airi/inference-onnxruntime', replacement: resolve(repo, 'plugins', 'inference-onnxruntime', 'src') },
-  { find: '@proj-airi/inference-transformers', replacement: resolve(repo, 'plugins', 'inference-transformers', 'src') },
-  { find: '@proj-airi/inference-web-llm', replacement: resolve(repo, 'plugins', 'inference-web-llm', 'src') },
-  { find: '@proj-airi/inference-web-rwkv', replacement: resolve(repo, 'plugins', 'inference-web-rwkv', 'src') },
-  { find: '@proj-airi/vad', replacement: at('vad', 'src') },
-  { find: '@proj-airi/worker-sdk', replacement: at('worker-sdk', 'src') },
-  { find: '@proj-airi/stage-shared', replacement: at('stage-shared', 'src') },
+  {
+    find: '@proj-airi/inference-needle',
+    replacement: resolve(repo, 'plugins', 'inference-needle', 'src'),
+  },
+  {
+    find: '@proj-airi/inference-onnxruntime',
+    replacement: resolve(repo, 'plugins', 'inference-onnxruntime', 'src'),
+  },
+  {
+    find: '@proj-airi/inference-transformers',
+    replacement: resolve(repo, 'plugins', 'inference-transformers', 'src'),
+  },
+  {
+    find: '@proj-airi/inference-web-llm',
+    replacement: resolve(repo, 'plugins', 'inference-web-llm', 'src'),
+  },
+  {
+    find: '@proj-airi/inference-web-rwkv',
+    replacement: resolve(repo, 'plugins', 'inference-web-rwkv', 'src'),
+  },
+  {
+    find: '@proj-airi/vad',
+    replacement: at('vad', 'src'),
+  },
+  {
+    find: '@proj-airi/worker-sdk',
+    replacement: at('worker-sdk', 'src'),
+  },
+  {
+    find: '@proj-airi/stage-shared',
+    replacement: at('stage-shared', 'src'),
+  },
 ]
 
 const workspaceIds = [
@@ -100,7 +166,9 @@ export default defineConfig({
       // `post`, after plugin-vue, to win the final module text.
       name: 'handover-stub-route-blocks',
       enforce: 'post',
-      transform: (code: string, id: string) => (id.includes('type=route') ? 'export default {}' : undefined),
+      transform: (code: string, id: string) => (id.includes('type=route')
+        ? 'export default {}'
+        : undefined),
     },
     vue(),
     // The devtools plugin-host page is the SHIPPED SFC — shipping its look requires the
@@ -108,14 +176,23 @@ export default defineConfig({
     // web fonts at load), with the solar icon collection pointed at the workspace copy so
     // `i-solar:*` classes render instead of collapsing to nothing.
     UnoCSS({
-      presets: [presetWind3(), presetIcons({ collections: { solar: () => JSON.parse(readFileSync(resolve(repo, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')) } })],
+      presets: [
+        presetWind3(),
+        presetIcons({
+          collections: {
+            solar: () => JSON.parse(readFileSync(resolve(repo, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')),
+          },
+        }),
+      ],
       configFile: false,
     }),
   ],
   resolve: { alias },
   server: {
     // The suites import workspace sources outside this package's root.
-    fs: { allow: [repo] },
+    fs: {
+      allow: [repo],
+    },
   },
   optimizeDeps: {
     noDiscovery: true,
@@ -181,10 +258,13 @@ export default defineConfig({
   test: {
     include: ['src/**/*.browser.test.ts'],
     globalSetup: ['./global-setup.ts'],
-    // A cold run downloads ~3 MB of fixtures; a warm run is seconds. The load of a real
-    // Cubism model on SwiftShader is the slowest legitimate step, and it still fits here.
-    testTimeout: 300_000,
-    hookTimeout: 300_000,
+    // The suite clock, now that the network clock lives elsewhere (`assets` script stages
+    // fixture downloads outside this run entirely, globalSetup only reads local bytes).
+    // Measured warm: slowest test is the VRoid-VRM render at ~1.4s, the live2d mount walk at
+    // ~0.4s; a cold run adds the first Vite transform of the driver graphs, still minutes
+    // away from these caps. An un-staged asset fails the boot instantly instead.
+    testTimeout: 60_000,
+    hookTimeout: 30_000,
     // One page at a time: the Live2D suite relies on the process-wide session singleton,
     // and the providers suite on page-global module-map semantics.
     fileParallelism: false,
@@ -201,8 +281,10 @@ export default defineConfig({
         },
       }),
       headless: true,
-      instances: [{ browser: 'chromium' }],
-      commands: { getFixtures },
+      instances: [
+        { browser: 'chromium' },
+      ],
+      commands: { getFixtures, saveArtifact },
     },
   },
 })

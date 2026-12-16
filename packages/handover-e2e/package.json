@@ -16,6 +16,7 @@
     "directory": "packages/handover-e2e"
   },
   "scripts": {
+    "assets": "tsx scripts/prepare-assets.ts",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit"
   },
@@ -33,10 +34,11 @@
     "@pixi/extensions": "^7.4.3",
     "@pixi/text": "^7.4.3",
     "@pixi/ticker": "^7.4.3",
+    "@typescript/typescript6": "catalog:",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/browser-playwright": "catalog:vitest",
     "jszip": "^3.10.2",
-    "pixi-filters": "4",
+    "pixi-filters": "^5.3.0",
     "pixi-live2d-display": "^0.4.0",
     "playwright": "^1.66.0",
     "valibot": "catalog:",

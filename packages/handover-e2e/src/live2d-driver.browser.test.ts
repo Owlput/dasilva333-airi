@@ -21,11 +21,21 @@
  * manager modules are too.
  */
 
-import type { DriverLoaderTable, ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
-import type { RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { DriverLoaderTable, ModelDriverAdapter, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import type { InProcessHost, InProcessWindow } from '@proj-airi/stage-renderer-sdk/testing'
 
+import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
+import {
+  LIVE2D_DRIVER_ID,
+  LIVE2D_IMPORT_SPECIFIER,
+  LIVE2D_MANAGER_SPECIFIER,
+  LIVE2D_MOUNT_SPECIFIER,
+  LIVE2D_PROVIDER_SPECIFIER,
+} from '@proj-airi/model-driver-live2d'
+import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import {
   CueKind,
   CueRejection,
@@ -37,20 +47,10 @@ import {
 } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
-import {
-  LIVE2D_DRIVER_ID,
-  LIVE2D_IMPORT_SPECIFIER,
-  LIVE2D_MANAGER_SPECIFIER,
-  LIVE2D_MOUNT_SPECIFIER,
-  LIVE2D_PROVIDER_SPECIFIER,
-} from '@proj-airi/model-driver-live2d'
-import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
-import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
-import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { createApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // The manifest the SHIP carries — not a test re-typing of it. Grammar validation below
 // reads the same bytes §8.2 promises the pilot would publish.
@@ -74,6 +74,12 @@ let modelId = ''
 let profileId = ''
 let app: ReturnType<typeof createApp> | undefined
 let element: HTMLElement | undefined
+
+// NOTICE: the readiness walk alone cannot tell a broken mount from a slow one: MOUNT_ERROR
+// is reported by MountHost as a generic failure while the SPECIFIC cause travels on the
+// separate `error` event (Live2DMount wraps the real throw into its message). Collect it so
+// a timed-out walk prints the driver's own words instead of an empty 240s wait.
+const mountFailures: Array<{ code: string, message: string }> = []
 
 /** The app's renderer-side table rows for this driver, pointed at the driver's modules. */
 const live2dLoaders: DriverLoaderTable = {
@@ -106,13 +112,19 @@ function stageCss(): void {
 }
 
 function mountStage(adapter: ModelDriverAdapter, states: RendererMountReadinessState[]): void {
+  mountFailures.length = 0
   element = document.createElement('div')
   element.className = 'handover-stage'
   element.style.position = 'fixed'
   element.style.left = '0'
   element.style.top = '0'
   document.body.append(element)
-  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en: {} } })
+  const i18n = createI18n({
+    legacy: false,
+    locale: 'en',
+    fallbackLocale: 'en',
+    messages: { en: {} },
+  })
   app = createApp(() => h(MountHost, {
     adapter,
     driverId: LIVE2D_DRIVER_ID,
@@ -120,6 +132,15 @@ function mountStage(adapter: ModelDriverAdapter, states: RendererMountReadinessS
     purpose: RendererMountPurpose.ACTING,
     model: { modelId, profileId },
     onStateChange: (state: RendererMountReadinessState) => states.push(state),
+    onError: (failure: { code: string, message: string }) => mountFailures.push(failure),
+    onLoadFailed: (message: string) => mountFailures.push({
+      code: 'load-failed',
+      message: String(message),
+    }),
+    onCueRejected: (payload: { index: number, kind: string, reason: string }) => mountFailures.push({
+      code: `cue-rejected:${payload.kind}`,
+      message: payload.reason,
+    }),
   }))
   app.use(i18n)
   app.mount(element)
@@ -147,16 +168,21 @@ beforeAll(async () => {
     log: quiet,
     byteTimeoutMs: 30_000,
   })
-  platform.addSource(createBundledSource('bundled', [{
-    manifest: live2dPluginManifest as never,
-    load: async () => await import('@proj-airi/model-driver-live2d/manager'),
-  }]))
+  platform.addSource(createBundledSource('bundled', [
+    {
+      manifest: live2dPluginManifest as never,
+      load: async () => await import('@proj-airi/model-driver-live2d/manager'),
+    },
+  ]))
   hook = createDriversSdkHook(quiet)
   platform.registerSdkHook('model-drivers', hook.hook)
   await platform.start()
   await platform.ensureLoaded(LIVE2D_DRIVER_ID)
 
-  host = await createInProcessHost({ table: hook.tableEntries(), extraLoaders: live2dLoaders })
+  host = await createInProcessHost({
+    table: hook.tableEntries(),
+    extraLoaders: live2dLoaders,
+  })
   hook.bind(host.service.registry)
 })
 
@@ -218,7 +244,9 @@ describe('a real archive runs through the real chain', () => {
     const zip = await response.blob()
     const file = new File([zip], 'hiyori_free_zh.zip', { type: 'application/zip' })
 
-    const probed = await built.value.probe({ files: [file] })
+    const probed = await built.value.probe({
+      files: [file],
+    })
     expect(probed.ok).toBe(true)
     if (!probed.ok)
       throw new Error(probed.error.message)
@@ -229,8 +257,12 @@ describe('a real archive runs through the real chain', () => {
     modelId = stageWindow.adapter.mintModelId()
     profileId = stageWindow.adapter.mintProfileId()
     const committed = await probed.value.confirmImport({
-      selections: [{ partIndex: 0, modelId, profileId }],
-      input: { files: [file] },
+      selections: [
+        { partIndex: 0, modelId, profileId },
+      ],
+      input: {
+        files: [file],
+      },
     })
     expect(committed.ok).toBe(true)
     if (!committed.ok)
@@ -256,7 +288,9 @@ describe('a real archive runs through the real chain', () => {
     // Nothing is mounted yet at this point in the file, and this is the production call
     // shape: the adapter mints the envelope, the manager routes, the provider answers.
     const receipt = await stageWindow.adapter.cues.send({
-      cues: [{ kind: CueKind.CAPTION, text: 'nobody is mounted', utteranceId: 'e2e-no-target' }],
+      cues: [
+        { kind: CueKind.CAPTION, text: 'nobody is mounted', utteranceId: 'e2e-no-target' },
+      ],
       source: CueSource.HOST,
       override: true,
       target: { modelDriverId: LIVE2D_DRIVER_ID, surface: RendererMountSurfaceKind.ACTING, purpose: RendererMountPurpose.ACTING },
@@ -284,7 +318,21 @@ describe('the real mount renders and answers cues', () => {
 
     // The exact readiness walk the §10.7 matrix checks by eye, now asserted:
     // mounting -> ready-for-model -> loading-model -> model-loaded.
-    await vi.waitFor(() => expect(states).toContain(Readiness.MODEL_LOADED), { timeout: 240_000 })
+    // NOTICE: hand-rolled polling because a reported mount failure is terminal — the driver
+    // emits `error` moments after MOUNT_ERROR, and a blind wait would only hide its message.
+    // The 30s ceiling is backstop-only: the walk measures ~370ms warm (assets are staged
+    // before the run, so no download can land inside this wait), so this budget exists for
+    // cold-transform first runs and slow CI hardware, not for the normal path.
+    const t0 = Date.now()
+    while (!states.includes(Readiness.MODEL_LOADED)) {
+      if (mountFailures.length > 0) {
+        await new Promise(r => setTimeout(r, 400))
+        throw new Error(`mount reported: ${mountFailures.map(f => `${f.code}: ${f.message}`).join(' | ')}`)
+      }
+      if (Date.now() - t0 > 30_000)
+        throw new Error(`timed out; states=${states.join('>')} no failure reported`)
+      await new Promise(r => setTimeout(r, 250))
+    }
     expect(states).toContain(Readiness.READY_FOR_MODEL)
     expect(states.indexOf(Readiness.MOUNTING)).toBeLessThan(states.indexOf(Readiness.MODEL_LOADED))
     expect(states).not.toContain(Readiness.MOUNT_ERROR)
@@ -299,7 +347,7 @@ describe('the real mount renders and answers cues', () => {
     // buffer legal at any moment rather than only inside the render callback — the same
     // property the capture cue exists on, but asserted below the driver, so a broken cue can
     // never mask a broken picture or invent one.
-    const pixels = await new Promise<{ colored: number, total: number }>(resolve => {
+    const pixels = await new Promise<{ colored: number, total: number }>((resolve) => {
       const off = document.createElement('canvas')
       off.width = canvas!.width
       off.height = canvas!.height
@@ -308,7 +356,7 @@ describe('the real mount renders and answers cues', () => {
       const { data } = ctx.getImageData(0, 0, off.width, off.height)
       let colored = 0
       for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] > 8 && !(data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245))
+        if (data[i + 3] > 8 && (!(data[i] > 245) || !(data[i + 1] > 245) || !(data[i + 2] > 245)))
           colored++
       }
       resolve({ colored, total: data.length / 4 })
@@ -318,7 +366,7 @@ describe('the real mount renders and answers cues', () => {
     expect(pixels.colored / pixels.total).toBeGreaterThan(0.02)
 
     // The shot itself, for a human to look at: Playwright's own capture of the live page,
-    // saved on the node side under packages/handover-e2e/artifacts/.
+    // resolved against the worker cwd, i.e. under packages/handover-e2e/src/artifacts/.
     await page.screenshot({ path: 'artifacts/live2d-model-loaded.png' })
   })
 
@@ -348,7 +396,18 @@ describe('the real mount renders and answers cues', () => {
     expect(capture?.width ?? 0).toBeGreaterThan(0)
     // PNG magic, because `mime` alone could lie.
     const head = new Uint8Array(capture?.data ?? new ArrayBuffer(8))
-    expect([head[0], head[1], head[2]]).toEqual([0x89, 0x50, 0x4e])
+    expect([head[0], head[1], head[2]]).toEqual([0x89, 0x50, 0x4E])
+
+    // The artifact that IS the claim: the driver's own capture bytes, saved untouched
+    // (transparent background, model only) next to the page shots via the node-side command.
+    const pngBytes = new Uint8Array(capture?.data ?? new ArrayBuffer(0))
+    let binary = ''
+    for (let i = 0; i < pngBytes.length; i += 0x8000)
+      binary += String.fromCharCode(...Array.from(pngBytes.subarray(i, i + 0x8000)))
+    await commands.saveArtifact({
+      name: 'live2d-cue-capture.png',
+      base64: btoa(binary),
+    })
 
     // The caption is on stage at this moment (the bundled cue above): this shot is the human
     // view of the pixi-native `Text` rendering, which is precisely what the missing
@@ -361,7 +420,11 @@ describe('the real mount renders and answers cues', () => {
     const record = await readLive2DModel(modelId)
     const known = record?.expressions[0]?.key
     const cues = [
-      ...(known ? [{ kind: CueKind.EXPRESSION, key: known } as const] : []),
+      ...(known
+        ? [
+            { kind: CueKind.EXPRESSION, key: known } as const,
+          ]
+        : []),
       { kind: CueKind.EXPRESSION, key: 'no-such-expression-9000' } as const,
     ]
     const receipt = await stageWindow.adapter.cues.send({
@@ -418,6 +481,9 @@ describe('the platform mirrors into the registry and back', () => {
     element?.remove()
     const states: RendererMountReadinessState[] = []
     mountStage(stageWindow.adapter, states)
-    await vi.waitFor(() => expect(states).toContain(Readiness.MODEL_LOADED), { timeout: 240_000 })
+    await vi.waitFor(() => expect(states).toContain(Readiness.MODEL_LOADED), { timeout: 30_000 })
+    // The same picture a second time, from stored bytes only: the remount artifact is what
+    // proves persistence reproduced the render, not the first mount's luck.
+    await page.screenshot({ path: 'artifacts/live2d-remount.png' })
   })
 })
