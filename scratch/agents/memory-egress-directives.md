@@ -25,6 +25,11 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 12. "continue your research"
 13. "you may setup a goal to keep things going in case you stopped for some reason. also you may make use of LLM and other neural networks in any part of the memory system. to do that you have to design explicit interfaces between components, like the model driver sdk do."
 14. "don't name specific backends or providers. only name the behavior and the interfaces"
+15. "be brief about current status in the docs" + "your motivation section is too long" *(two messages, 2026-12-17; applied to RFC 0007/0008 §2, then 0004)*
+16. "same for 0004"
+17. "commit" *(the owner's own one-line edit to RFC 0004's tokenizer non-goal)*
+18. "let's start by prototyping something simple. first, I need a context manager that only pushes as messages come. text only. one entrypoint to append message, under only three roles: \"assistant\"|\"system\"|\"user\"."
+19. "be as simple as possible, don't reuse existing code, start fresh"
 
 *(14 recorded 2026-12-17 evening. Applied as: normative text of RFCs 0004/0005/0007/0008 + rosetta lines describing them must speak only in behaviors/interfaces — no vendor, model, or runtime names. The research doc keeps external system names only as citation/attribution, since it is a survey of named sources, not a contract; owner may overrule that boundary. Sweep + commit F this turn.)*
 
@@ -34,5 +39,11 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 
 - Ledger file: `scratch/agents/memory-egress-directives.md` (this file) — **tracked** (checked: not ignored; `scratch/agents/` already holds the two committed plan docs), so it is committed with checkpoint A and survives any local loss.
 - Done: this F checkpoint — directive 14 applied. Swept RFCs 0004/0007/0008 + rosetta clean of vendor/model/runtime names (verified by grep; only RFC 0003's WebGPU *spec* citation kept, flagged to owner). Planes are now law-named (append-only event / bitemporal relational / tiered structural / transcript-canonical conversation); ports name lanes behaviorally (worker / local-model / remote-completion / fast-classifier). Rosetta §16 records the durable lesson incl. the research-doc-as-citation-only boundary.
-- Remaining: owner review of RFCs 0004 (re-verified), 0007, 0008 + the 0003 WebGPU-spec question + whether the research doc's attribution names are acceptable. No code authorized.
-- Not authorized / not started: any code change, any push, any RFC-0004 implementation phase.
+- Remaining: owner review of RFCs 0004 (re-verified), 0007, 0008 + the 0003 WebGPU-spec question + whether the research doc's attribution names are acceptable.
+- Docs phase CLOSED at `eef52e564` (tree was clean; 0004/0005/0007/0008 + research doc + rosetta + catalog all committed).
+
+## Phase shift (2026-12-18): prototyping authorized
+
+- Directives 18–19 open the prototype phase: the first prototype is a **push-only context manager** — text only, one append entrypoint, roles `assistant|system|user` only; built from scratch, explicitly **not** reusing `context-store.ts` / `ContextMessage` envelopes.
+- Shape: prototype-skill LOGIC branch — one self-contained HTML file with the liftable pure module in a single `<script>` block; committed to the throwaway branch as primary source, decision later folded into real code.
+- Standing: never push; commit unsigned at agent checkpoints remains owner's habit here but ask before committing code-phase artifacts unless directed.
