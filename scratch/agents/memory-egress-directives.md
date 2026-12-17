@@ -36,6 +36,7 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 23. "I can't click on the button if you make the list grow indefinitely. cap the height"
 24. "now a setting: context cap at n messages or n characters\n\nautomatically drop messages that exceed the cap, oldest first"
 25. "what rules are worth setting up, record them as you go"
+26. "don't forecast. for example, if n messages and n characters are both set, apply the most relaxed one or the most strict one." *(standing style condition: record and build what the model obeys now; no deferred-candidate lists, no future-system rationale. The both-caps example = settle current questions explicitly → answered: strictest binds, R6.)*
 
 *(14 recorded 2026-12-17 evening. Applied as: normative text of RFCs 0004/0005/0007/0008 + rosetta lines describing them must speak only in behaviors/interfaces — no vendor, model, or runtime names. The research doc keeps external system names only as citation/attribution, since it is a survey of named sources, not a contract; owner may overrule that boundary. Sweep + commit F this turn.)*
 
