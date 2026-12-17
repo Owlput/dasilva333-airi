@@ -27,14 +27,6 @@ stability. Composition turns the active sections plus a context snapshot into a 
 monotonic history, and a tail of volatile blocks. **Admission** decides, per step, whether the tail is
 reused, appended to, or replaced. Consumers stop owning layout and keep owning facts.
 
-The shape is not novel: an ordered section registry with per-step admission is already proven in shipped
-agent harnesses (the running one behind these very docs — surveyed in the research doc). What this RFC does
-not take from that pattern is the append-only session log and projection layer that accompany it there,
-because AIRI's prompt does not need durable history to be recomputed correctly.
-
-This RFC supersedes §3 and §4 of the prefix-cache proposal (its settings store and its builder) and adopts
-its §1 geometry as normative here. It supersedes nothing in the implementation, because none of it shipped.
-
 The participants this RFC names — consumers, the driver, and the parties that supply sections — are defined by
 the element in [RFC 0005](./0005-basic-element.md). This RFC uses that vocabulary and does not restate it.
 
@@ -42,99 +34,39 @@ the element in [RFC 0005](./0005-basic-element.md). This RFC uses that vocabular
 
 ### 2.1 The persona is a concatenation function
 
-The persona prompt is produced by one function that builds a list of strings and joins them. Order is the
-order of statements in that function; gating is inline, by tool permission, by a configured artistry
-provider, and by whether a Dating Sim storyline is active. Adding a block means editing the function, and the
-only record of the resulting layout is the function's current shape.
-
-The same function is called from four places: the card store's computed prompt, the chat turn as a fallback,
-the journal worker, and indirectly every consumer that reads the card store's prompt.
+`buildSystemPrompt` ([airi-card.ts:1518](../../packages/stage-ui/src/stores/modules/airi-card.ts)) joins blocks in statement order with inline gating (tool permission, art backend, active storyline) and is called from four-plus sites: chat fallback ([chat.ts:1296](../../packages/stage-ui/src/stores/chat.ts)), journal worker ([memory-text-journal.ts:657](../../packages/stage-ui/src/stores/memory-text-journal.ts)), the card-store computed, and every consumer reading it (ChatArea, InteractiveArea, CardDetailDialog, CharacterContextView, MessagingDiscord). The only record of the layout is the function's current shape.
 
 ### 2.2 The volatile block sits in the frozen position
 
-A send composes one combined context block — module contexts, environmental telemetry, Dating Sim climax,
-dream, journal and artistry intrusions — and inserts it immediately behind the persona. That insertion is
-inside the outer tool-round loop, and the block is recomputed on every round.
-
-The consequence is positional, not stylistic: the first message after the persona differs on every round of
-a tool loop, and it carries a live clock. A provider reuses a prefix only up to the first differing byte, so
-a five-round turn re-tokenizes the entire conversation five times. The grounding blocks in the same request
-are, by contrast, computed once per turn and are cache-stable.
-
-Two channels in one request therefore have opposite cache properties, and the volatile one is in front.
+One combined context block (module contexts, telemetry, storyline, dream/journal/artistry intrusions) is inserted immediately behind the persona and **recomputed inside every tool round** — so byte-position-two changes mid-turn and the whole conversation re-tokenizes per round, while the grounding blocks in the same request ([chat.ts:753-867](../../packages/stage-ui/src/stores/chat.ts)) are stable. Two channels, opposite cache properties, the volatile one in front.
 
 ### 2.3 One fact is emitted twice
 
-Environmental telemetry appears twice in one request: as a grounding block before the user turn, and as an
-`[ENVIRONMENTAL AWARENESS]` block inside the combined context block behind the persona. Both are gated on the
-same flag and read the same sensor payload.
-
-No code intends this. It is what two independent assembly sites do when neither owns the fact.
+Telemetry appears both as a grounding block and as `[ENVIRONMENTAL AWARENESS]` inside the combined block — same flag, same payload, two assembly sites, no owner.
 
 ### 2.4 Four copies of the same block, already disagreeing
 
-The module-context and environmental block exists in the chat turn, the proactivity heartbeat, the journal
-worker and the producer. The producer's copy is introduced by a comment that says it replicates the chat
-turn's injections, which is an accurate description of how it got there.
-
-They have already diverged. The heartbeat keeps the whole session history when its prefix-cache option is on
-and slices the last six messages otherwise, and adds its own framing. The journal worker builds its own
-system prompt and appends its own context. The producer appends a JSON-schema instruction suffix that nothing
-else has. A fifth consumer — an event loop, a Director pass, a new job — would copy the block a fifth time,
-because that is the only pattern the tree offers.
+The combined block exists in the chat turn, the heartbeat ([proactivity.ts:624-703](../../packages/stage-ui/src/stores/proactivity.ts)), the journal worker, and the producer ([use-producer.ts:206](../../packages/stage-ui/src/composables/use-producer.ts) — whose comment says it *replicates* the chat turn's injections). They diverge: the heartbeat slices history differently by cache setting; the producer appends a JSON suffix nothing else has. A fifth consumer copies it again — the only pattern the tree offers.
 
 ### 2.5 Budgets and limits exist for one channel only
 
-The grounding blocks are capped at a total and per block, and truncation is marked. Nothing caps the combined
-context block, the persona, or any consumer's private block. The channel that is bounded is the one that was
-easy to bound; the channel in the frozen position is unbounded.
+Grounding is capped and truncation-marked (`budgetGroundingMessages(7000, 2500)`); the combined block, the persona, and every consumer's private block are unbounded.
 
 ### 2.6 The persona is refreshed by rewriting history
 
-The refresh routine keeps the first and last persona blocks, prunes the intermediate ones, preserves blocks
-it recognizes by literal prefix (`These are the contextual information retrieved`,
-`[ENVIRONMENTAL AWARENESS]`, `[CONTEXT_AWARENESS]`), and writes the result back into the session.
-
-So the stored history is not an append-only record of what the model saw; it is edited to keep the prompt
-current. Two consequences are already visible. The literal prefixes are load-bearing: renaming a heading
-causes context to be pruned as stale persona. And because multi-system prompts can accumulate, the dispatch
-gateway needs a combination step to flatten them for single-system routes.
+`refreshActiveSystemMessage` ([session-store.ts:904](../../packages/stage-ui/src/stores/chat/session-store.ts)) prunes intermediate persona blocks by **literal prefix** (`These are the contextual information retrieved`, `[ENVIRONMENTAL AWARENESS]`, `[CONTEXT_AWARENESS]`) and writes the result back into stored history — renaming a heading silently prunes live context, and the dispatcher must flatten accumulated system strings (llm.ts:195).
 
 ### 2.7 Determinism is asserted by tests, not enforced by the code
 
-The prompt contract suite pins the order of the seven grounding blocks. The hierarchy suite pins the persona
-at the first message across cold start, imported sessions, mid-session card mutation, every tool hop, and a
-twelve-subsystem stress case. Those suites are the only statement of the layout.
-
-They describe today's behavior accurately. They cannot prevent the next block from being inserted somewhere
-that breaks the geometry, because the production code has no concept of geometry to violate.
+The contract suite pins the seven grounding blocks' order; the hierarchy suite pins persona-first across cold start, imports, mid-session mutation, tool hops, and a twelve-subsystem stress. The suites describe today's layout; the production code has no concept of geometry to violate.
 
 ### 2.8 Why a pipeline rather than a fifth patch
 
-Each defect above is individually patchable: delete one duplicate, move one block, add one budget. That
-leaves the shape untouched, and the shape is the defect — seven owners of one layout, one of them inside a
-retry loop, none of them able to say what is stable.
+Each defect above is individually patchable — and leaves the shape untouched, which *is* the defect: seven owners of one layout, one inside a retry loop, none able to say what is stable. One owner of order/stability/admission, with callers supplying only facts, is a smaller change than it looks: the text exists; only placement moves.
 
-The alternative is one owner of order, stability and admission, and callers that only supply facts. That is a
-smaller change than the current code implies, because most of the text already exists; it is the placement
-that moves.
+### 2.9 Re-verification (2026-12-17)
 
-### 2.9 Re-verification against the current tree (2026-12-17)
-
-Every §2 claim re-checked post-merge; all hold, and §2.6 is worse than described. The pruning pass is
-`refreshActiveSystemMessage` ([session-store.ts:904,943-944](../../packages/stage-ui/src/stores/chat/session-store.ts))
-and the two literal prefixes it matches are **copy-pasted classification predicates in five separate files**:
-session-store.ts:943-944, chat.ts:1300-1301 *and* 1453-1454 (two more copies), llm.ts:195-196 (the dispatch
-gateway keeps its own copy), and session-message-merge.ts:70-75 — where the predicate has already **drifted**
-(`content.includes('contextual information')` instead of `startsWith('These are the contextual information retrieved')`),
-proving the load-bearing-literal failure mode empirically: two merge paths now classify the same message
-differently. Emission sites multiply the literals again (chat.ts:1414/1420, proactivity.ts:644,
-proactivity-telemetry.ts:247, use-producer.ts:206, memory-text-journal.ts:675, screen-watcher.ts:231,
-grounding-assembler.ts:72). The suites named in §2.7 exist and pass as described
-([prompt-contracts.test.ts](../../packages/stage-ui/src/stores/chat/prompt-contracts.test.ts),
-[prompt-hierarchy-invariants.test.ts](../../packages/stage-ui/src/stores/chat/prompt-hierarchy-invariants.test.ts)).
-Consequence for §6.2: the shared classifier (one `isContextBlock()` in the pipeline) is a P1 fix, and the
-merge-path drift is a standing bug worth an issue regardless of this RFC's fate.
+All §2 claims re-checked against the current tree and hold; §2.6 is worse than described — the two literal prefixes are copy-pasted classification predicates in **five** files ([session-store.ts:943](../../packages/stage-ui/src/stores/chat/session-store.ts), [chat.ts:1300+1453](../../packages/stage-ui/src/stores/chat.ts), [llm.ts:195](../../packages/stage-ui/src/stores/llm.ts), [session-message-merge.ts:70-75](../../packages/stage-ui/src/stores/chat/session-message-merge.ts)), and the merge copy has already drifted to `includes('contextual information')` — two paths classify the same message differently today (research doc F8). The §2.7 suites exist and pass ([prompt-contracts.test.ts](../../packages/stage-ui/src/stores/chat/prompt-contracts.test.ts), [prompt-hierarchy-invariants.test.ts](../../packages/stage-ui/src/stores/chat/prompt-hierarchy-invariants.test.ts)). Consequence: one shared `isContextBlock()` in P1; the drift is a standing bug regardless of this RFC's fate.
 
 ## 3. Goals and non-goals
 
