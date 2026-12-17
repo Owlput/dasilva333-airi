@@ -649,7 +649,7 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | `docs/design-plugin-sdk-handover.md` | PLAN (not contract): how `providers` and `model-drivers` SDK hooks turn plugin hand-offs into live contributions — artifact model (runtime plugins must be prebuilt JS), paired-host topology, Live2D pilot, e2e program |
 | `docs/rfcs/0004-prompt-assembly-pipeline.md` | Prompt assembly contract (draft): sections declare band + stability, per-consumer profiles, admission (reuse/append/replace), single persona node — the input side of the memory/context pair |
 | `docs/rfcs/0005-basic-element.md` | The party model (draft): identity/capability/state/rule/clock, closed privilege matrix (content/instruction/authorship/lifecycle) — normative vocabulary for write governance in RFCs 0004/0007 |
-| `docs/rfcs/0007-memory-egress.md` | Memory egress contract (draft): one typed spine routes events to four planes — event (mem0-shaped), relational (Zep-shaped bitemporal graph), structural (OpenViking-shaped tiered tree, a projection), conversation (DSH-shaped append-only transcript + sealed checkpoints) |
+| `docs/rfcs/0007-memory-egress.md` | Memory egress contract (draft): one typed spine routes events to four law-governed planes — event (append-only, accretion-forgetting), relational (bitemporal claim edges), structural (tiered browsable tree, a rebuildable projection), conversation (canonical transcript + sealed checkpoints); external reference systems are cited only in the research doc |
 | `docs/rfcs/0008-cognition-ports.md` | Cognition ports contract (draft): every neural call the memory system makes goes through a named role (typed schemas, tiers, privacy, mandatory floors, provenance) — generalizes the `libs/inference/engines.ts` capability pull and kills the six bespoke `useLLM()` lanes |
 | `docs/research-memory-archetypes.md` | Bookkeeping for RFC 0007: cited archetype research, verified AIRI memory inventory, findings F1–F7, decision records D1–D4 |
 
@@ -678,6 +678,10 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 ---
 
 ## 16. Lessons Learned
+
+### Contracts name behavior, not backends (owner directive, 2026-12-17)
+
+Design documents (RFCs, rosetta entries, interface text) name **behaviors and interfaces only** — no specific model, vendor, or runtime. "Remote completion service", "fast classifier lane", "on-device embedding engine", not product names; provider differences are stated as route capabilities ("some routes accept only one system message"). External systems may appear **only as citations** in survey/research documents (`docs/research-memory-archetypes.md`, memory_lab archive), never as load-bearing terms in a contract — an RFC must stay valid if every outside name vanished. In-repo identifiers (`useLLM`, `embeddingSearchWorker`, `system-one`) are interfaces of this codebase and stay. Applied across RFCs 0004/0007/0008 this date; RFC 0003 cites the WebGPU *specification* as an authoritative standard, which is a spec reference, not a backend commitment.
 
 ### Ingestion & Input Pipeline
 

@@ -4,21 +4,21 @@
 | :--- | :--- |
 | Status     | Draft, for review |
 | Package    | `@proj-airi/stage-ui` (`src/libs/cognition/`); adapters live in the `plugins/inference-*` packages beside today's engines |
-| Vocabulary | a **port** is a named cognitive role with typed input and output schemas; an **engine** is one adapter answering a port; a **tier** is a quality/cost/latency class a call demands; a **floor** is what a port returns when every engine failed; a **lane** is a transport an engine wraps (worker, ONNX, chat-completion provider, System-1) |
+| Vocabulary | a **port** is a named cognitive role with typed input and output schemas; an **engine** is one adapter answering a port; a **tier** is a quality/cost/latency class a call demands; a **floor** is what a port returns when every engine failed; a **lane** is a transport an engine wraps (in-process worker, on-device model, remote completion service, fast classifier) |
 | Area       | every neural-network call the memory system makes — extraction, summarization, ranking, embedding, entity resolution, scene perception |
 | Companions | RFC 0007 (egress events are the outputs these ports produce), RFC 0005 (ports are parties: they need identity, rule, clock), RFC 0004 (the input side; its budget/admission machinery is reused), [`docs/research-memory-archetypes.md`](../research-memory-archetypes.md) |
 | Owner condition | recorded verbatim in the directive ledger (2026-12-17): LLMs and other neural networks **may be used in any part of the memory system**, on the condition of **explicit interfaces between components, "like the model driver sdk do"** — this RFC is that interface |
 
 ## 1. Summary
 
-Memory already runs on models — embedding, dreaming extraction, daily summaries, lifetime distillation, triage/rerank, scene perception — but each call site owns its own contract with the model: its own prompt construction, provider pick, JSON parser, timeout, and fallback (or none). One corner of the system already does it right: `libs/inference/engines.ts` names four engine capabilities, pulls their plugins lazily, and fails honestly — the same two-halves recipe as RFC 0002. This RFC generalizes that corner into **cognition ports**: a registry of named cognitive roles with typed schemas, quality tiers, privacy classes, and mandatory heuristic floors, so any component may use any model — and swapping bge-small for another embedder, local RWKV for remote ChatGPT on day summaries, or a bigger model for contradiction resolution is a binding change, not a code change.
+Memory already runs on models — embedding, dreaming extraction, daily summaries, lifetime distillation, triage/rerank, scene perception — but each call site owns its own contract with the model: its own prompt construction, provider pick, JSON parser, timeout, and fallback (or none). One corner of the system already does it right: `libs/inference/engines.ts` names four engine capabilities, pulls their plugins lazily, and fails honestly — the same two-halves recipe as RFC 0002. This RFC generalizes that corner into **cognition ports**: a registry of named cognitive roles with typed schemas, quality tiers, privacy classes, and mandatory heuristic floors, so any component may use any model — and swapping one embedding engine for another, moving day summaries from an on-device engine to a remote completion service, or choosing a stronger engine for contradiction resolution is a binding change, not a code change.
 
 ## 2. Motivation — evidence from the tree
 
 - **The good seam exists.** [engines.ts:24-28](../../packages/stage-ui/src/libs/inference/engines.ts) defines `EngineCapability = Extract<ProviderPluginService, 'streamInputTranscription' | 'configureEmbeddingStatusSink' | 'embeddingSearchWorker' | 'exportMotionToVRMA'>`; features `await ensureEnginesLoaded()` then `requireEngineCapability(name)` ([layered-memory.ts:35-39](../../packages/stage-ui/src/libs/search/layered-memory.ts): *"This module imports no engine package"*). Boot carries no engine; the first touch pays; a failed module is reported, and the capability says so. Exactly the driver contract's shape — but only four names, and nothing else uses it.
 - **The bad lanes are everywhere.** `useLLM()` is instantiated inside six memory-family stores — [echo-chips.ts:128](../../packages/stage-ui/src/stores/echo-chips.ts), [memory-lifetime.ts:411](../../packages/stage-ui/src/stores/memory-lifetime.ts), [memory-short-term.ts:161](../../packages/stage-ui/src/stores/memory-short-term.ts), [memory-text-journal.ts:639](../../packages/stage-ui/src/stores/memory-text-journal.ts), [proactivity.ts:62](../../packages/stage-ui/src/stores/proactivity.ts), [screen-watcher.ts:65](../../packages/stage-ui/src/stores/modules/screen-watcher.ts) — plus the vision orchestrator, artistry Director and nan0 module. Each hand-rolls the ask: lifetime wrote its own `callJsonMode(prompt, schema, provider, modelId, …)`; each picks provider+model from different settings paths; each invents its own abort behaviour. There is no answer to "which model produced this memory" except by luck of what was configured at that hour.
 - **System-1 is an anonymous shape.** [layered-memory.ts:66-79](../../packages/stage-ui/src/libs/search/layered-memory.ts) takes `systemOneStore?: { configured, runTriage, runRerank }` — a structural typing of a capability, with timeouts as constants (`TRIAGE_TIMEOUT_MS = 2500`) and a hand-written fallback floor (`heuristicTriage`) living in the *caller*. The floor is the most valuable part and the least reusable.
-- **Resource discipline is per-site folklore.** Memory-pressure stand-downs are `// NOTICE:` comments at individual call sites ([memory-text-journal.ts:162-168,209-214,299-304](../../packages/stage-ui/src/stores/memory-text-journal.ts)); nan0 dedupes embedding storms with its own rule (nan0.ts:535). WebGPU arbitration (GpuResourceCoordinator), batch caps, and worker-RAM ceilings must be re-remembered by every new author instead of enforced by the seam.
+- **Resource discipline is per-site folklore.** Memory-pressure stand-downs are `// NOTICE:` comments at individual call sites ([memory-text-journal.ts:162-168,209-214,299-304](../../packages/stage-ui/src/stores/memory-text-journal.ts)); nan0 dedupes embedding storms with its own rule (nan0.ts:535). GPU-resource arbitration (the coordinator store), batch caps, and worker-memory ceilings must be re-remembered by every new author instead of enforced by the seam.
 
 ## 3. The rules
 
@@ -30,7 +30,7 @@ Memory already runs on models — embedding, dreaming extraction, daily summarie
 
 **Engines are plugin-visible.** A port binding is registered at the composition root today (mirroring `registerEngineCatalogueLoaders`), and the `ProviderPluginService` lane is where a served/bundled plugin adds an engine later — the interface already has a manifest, a pull, and a capability bag; it grows the role names.
 
-**One in-flight budget per lane.** Admission (which calls run concurrently, who stands down under memory pressure, WebGPU ordering) belongs to the registry, not the caller — `shouldDegradeBackgroundWork()` moves from per-site comment to port-scheduler input, and batch caps (600 docs, 250 turns) become per-port policy values.
+**One in-flight budget per lane.** Admission (which calls run concurrently, who stands down under memory pressure, device-compute ordering) belongs to the registry, not the caller — `shouldDegradeBackgroundWork()` moves from per-site comment to port-scheduler input, and batch caps (600 docs, 250 turns) become per-port policy values.
 
 ## 4. The contract
 
@@ -45,7 +45,7 @@ interface CognitionPort<TInput, TOutput> {
   defaults: { tier: Tier, budgetTokens?: number, deadlineMs?: number, privacy: Privacy }
 }
 
-type Tier = 'fast' | 'standard' | 'heavy' // System-1 / local model / remote chat
+type Tier = 'fast' | 'standard' | 'heavy' // non-autoregressive classifier / general model on-device / remote completion service
 type Privacy = 'local-only' | 'network-allowed'
 
 interface PortCall<TInput, TOutput> {
@@ -64,7 +64,7 @@ interface PortResult<TOutput> {
 }
 ```
 
-The registry: `bind(portId, engine)` at the composition root; `engine = { id, minTier, lanes: ('worker' | 'onnx' | 'chat-completion' | 'system1')[], answer(input, ctx) }`; `call(PortCall): Promise<PortResult>` routes by tier preference → privacy filter → lane admission → schema-validate (a schema-miss is an engine fault: retry next engine, else floor) → record usage. Settings keep existing per-purpose overrides (provider/model pickers survive as *bindings UI* over `bind`), and the devtools inspector gets one port table — engine, floor-reason, usage — the memory analogue of the driver inspector.
+The registry: `bind(portId, engine)` at the composition root; `engine = { id, minTier, lanes: ('worker' | 'local-model' | 'remote-completion' | 'fast-classifier')[], answer(input, ctx) }`; `call(PortCall): Promise<PortResult>` routes by tier preference → privacy filter → lane admission → schema-validate (a schema-miss is an engine fault: retry next engine, else floor) → record usage. Settings keep existing per-purpose overrides (provider/model pickers survive as *bindings UI* over `bind`), and the devtools inspector gets one port table — engine, floor-reason, usage — the memory analogue of the driver inspector.
 
 ## 5. Port inventory v1 (each verified against a current call site)
 
@@ -76,15 +76,15 @@ The registry: `bind(portId, engine)` at the composition root; `engine = { id, mi
 | `rank.triage` | `runTriage` via inline shape | **fast** (in the search hot path) | `heuristicTriage` — already written, relocate |
 | `rank.rerank` | `runRerank` | fast/standard | score-order (skip rerank) — already the timeout behaviour |
 | `resolve.entities` | regex canonicalization + dream-time contradiction calls | fast for aliasing, heavy for supersede verdicts | label-exact match (today's regex floor) |
-| `perceive.scene` | screen-watcher VLM forward, vision orchestrator, chat image analysis | heavy; `local-only` variant via moondream | pass-through-no-description marker (never block ingestion on vision) |
+| `perceive.scene` | screen-watcher VLM forward, vision orchestrator, chat image analysis | heavy; the `local-only` class binds a compact on-device vision engine | pass-through-no-description marker (never block ingestion on vision) |
 
-`affect.classify` (RWKV gates, salience, NO_REPLY decisions) stays System-1-native — it is a *classifier lane*, already behind `system-one.ts`'s own contract; the port layer wraps it only where memory consumes it (triage/rerank today).
+`affect.classify` (gates, salience, NO_REPLY decisions) stays native to the fast-classifier lane — it is a *classifier*, already behind the system-one store's own contract; the port layer wraps it only where memory consumes it (triage/rerank today).
 
 ## 6. Boundary decisions
 
 - **Not a third provider registry.** `defineProvider` owns *models and credentials*; this owns *roles and dispatch*. A chat-completion engine binds a port by saying "for `summarize.span` at heavy tier, use the currently-selected chat provider with this system-prompt template and output schema" — resolving models through providersStore exactly as stores do today, but in one place.
 - **Chat turns are not a port.** The user-facing reply (useLLM's `stream`) is a conversational act, not a cognitive service; RFC 0004 governs its assembly. Ports serve the *background mind*: extraction, consolidation, ranking, perception.
-- **Training/finetune and generation (FlowMDM, Kokoro, RWKV prefab) stay engines-of-one.** They have their own worker lanes; portability of role-shape is what memory needs, and `exportMotionToVRMA` shows the engines.ts list can hold them without pretending they are cognitive roles.
+- **Training/finetune and content generation (motion, speech, and prefab-model pipelines) stay engines-of-one.** They have their own worker lanes; portability of role-shape is what memory needs, and `exportMotionToVRMA` shows the engines.ts list can hold them without pretending they are cognitive roles.
 - **RFC 0007 linkage.** Every `affect.shifted`, `claim.asserted`, `observation.recorded`, `checkpoint.sealed` event's `provenance` gains `producedBy: { port, engineId, modelId, tier } | { floor: reason }`. "Which model wrote this memory" becomes answerable — the accountability half of the DevLog's emotional-AI law: her feelings must be attributable, not just appended.
 
 ## 7. Migration (freeze-and-guard, four phases)
@@ -93,7 +93,7 @@ The registry: `bind(portId, engine)` at the composition root; `engine = { id, mi
 | :--- | :--- | :--- |
 | P0 | `libs/cognition/` types + registry + in-memory harness (`testing/`, mirroring the driver SDK harness); `embed.text`, `rank.triage`, `rank.rerank` bound over existing code, zero behaviour change; fixture battery records today's outputs per port | ports answer byte-identically to the inline paths on fixtures |
 | P1 | The six `useLLM()` memory stores call ports; per-store prompt builders move into port templates verbatim (no prompt edits — prompt drift is out of scope); lifetime's `callJsonMode` becomes a port template example | guard script: `useLLM(` inside memory-family stores is allowlisted-empty; devtools port table live |
-| P2 | Scheduler: batch caps, memory-pressure stand-down, WebGPU lane admission move into the registry; per-site NOTICEs replaced by registry policy references | journal/index behaviour under simulated pressure equals today's, measured by the pressure fixtures |
+| P2 | Scheduler: batch caps, memory-pressure stand-down, device-compute lane admission move into the registry; per-site NOTICEs replaced by registry policy references | journal/index behaviour under simulated pressure equals today's, measured by the pressure fixtures |
 | P3 | Bindings UI: memory settings pages drive `bind()`; served/bundled plugin lane may add engines (§3 rule 4) | a third-party plugin engine answers one port in an e2e (handover-style browser test, same harness family as `packages/handover-e2e`) |
 
 Deletion of the inline lanes happens only at Phase-8-style cleanup, per the standing freeze law.

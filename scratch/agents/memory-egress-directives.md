@@ -24,12 +24,15 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 11. "you probably need to keep my words as-is in your scratchpad in case you forget it"
 12. "continue your research"
 13. "you may setup a goal to keep things going in case you stopped for some reason. also you may make use of LLM and other neural networks in any part of the memory system. to do that you have to design explicit interfaces between components, like the model driver sdk do."
+14. "don't name specific backends or providers. only name the behavior and the interfaces"
+
+*(14 recorded 2026-12-17 evening. Applied as: normative text of RFCs 0004/0005/0007/0008 + rosetta lines describing them must speak only in behaviors/interfaces — no vendor, model, or runtime names. The research doc keeps external system names only as citation/attribution, since it is a survey of named sources, not a contract; owner may overrule that boundary. Sweep + commit F this turn.)*
 
 *(13 recorded 2026-12-17; goal `goal-5ac90bfe` created the same turn: keep the exploration going; the LLM-usage permission is conditional on explicit driver-style interfaces — that is the research frontier now: inventory every neural call site in the memory system, then draft RFC 0008 — cognition ports.)*
 
 ## Task state when this line is read (keep updated)
 
 - Ledger file: `scratch/agents/memory-egress-directives.md` (this file) — **tracked** (checked: not ignored; `scratch/agents/` already holds the two committed plan docs), so it is committed with checkpoint A and survives any local loss.
-- Done: this E checkpoint — Zep field-level facts verified from the live [Key Concepts](https://help.getzep.com/concepts) page (edge-stamped fact invalidation, six context types, app-side assembly, provenance-by-episode, custom ontology) → research §1.2 + source ledger; **RFC 0004 re-verification pass complete** (§2.9 added to the RFC): all §2 claims hold, and the load-bearing prefix predicate turns out duplicated across five files with `session-message-merge.ts:75` already drifted to `includes('contextual information')` — standing bug, flagged.
-- Remaining: OpenViking deep-dive URL guesses keep 404'ing (§1.3 stands on its cited pages); owner review of RFCs 0004 (re-verified), 0007, 0008. No code authorized; goal `goal-5ac90bfe` active.
+- Done: this F checkpoint — directive 14 applied. Swept RFCs 0004/0007/0008 + rosetta clean of vendor/model/runtime names (verified by grep; only RFC 0003's WebGPU *spec* citation kept, flagged to owner). Planes are now law-named (append-only event / bitemporal relational / tiered structural / transcript-canonical conversation); ports name lanes behaviorally (worker / local-model / remote-completion / fast-classifier). Rosetta §16 records the durable lesson incl. the research-doc-as-citation-only boundary.
+- Remaining: owner review of RFCs 0004 (re-verified), 0007, 0008 + the 0003 WebGPU-spec question + whether the research doc's attribution names are acceptable. No code authorized.
 - Not authorized / not started: any code change, any push, any RFC-0004 implementation phase.

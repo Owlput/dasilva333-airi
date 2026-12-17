@@ -27,9 +27,10 @@ stability. Composition turns the active sections plus a context snapshot into a 
 monotonic history, and a tail of volatile blocks. **Admission** decides, per step, whether the tail is
 reused, appended to, or replaced. Consumers stop owning layout and keep owning facts.
 
-The shape is not novel: an ordered section registry with per-step admission is how DeepSeek Harness composes
-its system prompt. What this RFC does not take from it is the append-only session log and projection layer
-that accompany it there, because AIRI's prompt does not need durable history to be recomputed correctly.
+The shape is not novel: an ordered section registry with per-step admission is already proven in shipped
+agent harnesses (the running one behind these very docs — surveyed in the research doc). What this RFC does
+not take from that pattern is the append-only session log and projection layer that accompany it there,
+because AIRI's prompt does not need durable history to be recomputed correctly.
 
 This RFC supersedes §3 and §4 of the prefix-cache proposal (its settings store and its builder) and adopts
 its §1 geometry as normative here. It supersedes nothing in the implementation, because none of it shipped.
@@ -309,7 +310,8 @@ placements this RFC exists to prevent, and both are what the current code does.
 
 ### 6.4 Multi-system and single-system routes
 
-DeepSeek, OpenAI and OpenRouter accept several system messages; Gemini and WebLLM accept one. Composition
+Routes differ in how many system messages they accept: several take many, some single-model local routes
+take exactly one. Composition
 always produces the multi-system shape. The dispatch gateway keeps its combination step as the only
 adaptation, with one change: it classifies blocks by the routing category composition assigns them, not by
 matching heading text.
@@ -518,7 +520,7 @@ persona and the history.
   processes; unjustified for a desktop companion whose prompt is cheap to recompute and whose session history
   already lives in local storage.
 - **One merged system string for every provider.** Simple, and it throws away the multi-system shape that
-  DeepSeek, OpenAI and OpenRouter reuse today.
+  the routes AIRI uses most already accept natively.
 - **Everything in the tail.** Removes the cache problem and the persona's priority with it; several providers
   weight the system prefix, and the persona is not telemetry.
 - **A template language for prompts.** Unvalidated templates turn a typo into a silent behavior change. The
