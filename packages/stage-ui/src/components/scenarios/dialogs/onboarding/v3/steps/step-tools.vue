@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { DisplayModelFormat, useDisplayModelsStore } from '../../../../../../stores/display-models'
-import { useTextToMotionStore } from '../../../../../../stores/modules/text-to-motion'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
 const props = defineProps<{
@@ -15,7 +14,6 @@ const { t } = useI18n()
 
 const draftStore = useOnboardingV3Draft()
 const displayModelsStore = useDisplayModelsStore()
-const textToMotionStore = useTextToMotionStore()
 
 const activeModelId = computed(() => draftStore.state.vesselDisplayModelId || 'preset-live2d-2')
 const currentModel = computed(() => {
@@ -39,6 +37,8 @@ const isVrmModel = computed(() => {
 
 const isPrewarming = ref(false)
 const prewarmDone = ref(false)
+// Provider-reported prewarm progress: FlowMDM reports its own download/denoise events.
+const motionDownloadProgress = ref({ percentage: 0, status: '' })
 
 onMounted(async () => {
   if (displayModelsStore.displayModels.length === 0) {
@@ -71,8 +71,17 @@ async function triggerPrewarmMotion() {
     return
 
   isPrewarming.value = true
+  motionDownloadProgress.value = { percentage: 0, status: '' }
   try {
-    await textToMotionStore.generateMotion('wave hello')
+    const { generateFlowmdmMotion } = await import('@proj-airi/model-driver-vrm/motion')
+    await generateFlowmdmMotion('wave hello', {
+      onProgress: (progress) => {
+        motionDownloadProgress.value = {
+          percentage: Math.max(0, progress.percent),
+          status: progress.message ?? '',
+        }
+      },
+    })
     prewarmDone.value = true
   }
   catch (err) {
@@ -313,7 +322,7 @@ const activeToolCount = computed(() => {
               <span>
                 {{
                   isPrewarming
-                    ? `Downloading Shards (${textToMotionStore.downloadProgress.percentage || 15}%)...`
+                    ? `Downloading Shards (${motionDownloadProgress.percentage || 15}%)...`
                     : prewarmDone
                       ? 'Pre-warmed & Cached'
                       : 'Pre-warm & Download Engine'
@@ -328,13 +337,13 @@ const activeToolCount = computed(() => {
             :class="['rounded-xl bg-rose-500/10 border border-rose-500/20 p-2.5 flex flex-col gap-1.5']"
           >
             <div :class="['flex items-center justify-between text-[11px] font-mono text-rose-700 dark:text-rose-300']">
-              <span>{{ textToMotionStore.downloadProgress.status || 'Loading CLIP Encoder & ONNX Denoiser...' }}</span>
-              <span>{{ textToMotionStore.downloadProgress.percentage || 15 }}%</span>
+              <span>{{ motionDownloadProgress.status || 'Loading CLIP Encoder & ONNX Denoiser...' }}</span>
+              <span>{{ motionDownloadProgress.percentage || 15 }}%</span>
             </div>
             <div :class="['w-full h-1.5 bg-rose-500/20 rounded-full overflow-hidden']">
               <div
                 :class="['h-full bg-rose-500 rounded-full transition-all duration-300']"
-                :style="{ width: `${textToMotionStore.downloadProgress.percentage || 15}%` }"
+                :style="{ width: `${motionDownloadProgress.percentage || 15}%` }"
               />
             </div>
           </div>

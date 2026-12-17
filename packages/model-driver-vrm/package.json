@@ -31,6 +31,8 @@
     "./panels": "./src/panels/index.ts",
     "./picker": "./src/picker/index.ts",
     "./import": "./src/import.ts",
+    "./motion": "./src/motion.ts",
+    "./vrma": "./src/vrma.ts",
     "./locales": "./src/locales/index.ts"
   },
   "scripts": {
@@ -42,9 +44,11 @@
     "@pixiv/three-vrm": "^3.6.1",
     "@pixiv/three-vrm-animation": "^3.6.1",
     "@pixiv/three-vrm-core": "^3.6.1",
+    "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "three": "catalog:",
+    "valibot": "catalog:",
     "vue": "catalog:",
     "vue-i18n": "catalog:"
   },

@@ -3,7 +3,6 @@ import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 import type { Plugin } from 'vue'
 import type { Router, RouteRecordRaw } from 'vue-router'
 
-import Tres from '@tresjs/core'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
@@ -81,17 +80,25 @@ void startServedPluginHost(inferenceHost)
       modelDriverHost.prompts.value = host.prompts
     }
   })
-  .catch((error: unknown) => console.warn('[plugins] served lane unavailable', { error: String(error) }))
+  .catch((error: unknown) => console.warn('[plugins] served lane unavailable', {
+    error: String(error),
+  }))
 
 // TODO: vite-plugin-vue-layouts is long deprecated, replace with another layout solution
 const routeRecords = setupLayouts(routes as RouteRecordRaw[])
 
 let router: Router
 if (isEnvTruthy(import.meta.env.VITE_APP_TARGET_HUGGINGFACE_SPACE)) {
-  router = createRouter({ routes: routeRecords, history: createWebHashHistory() })
+  router = createRouter({
+    routes: routeRecords,
+    history: createWebHashHistory(),
+  })
 }
 else {
-  router = createRouter({ routes: routeRecords, history: createWebHistory(import.meta.env.BASE_URL) })
+  router = createRouter({
+    routes: routeRecords,
+    history: createWebHistory(import.meta.env.BASE_URL),
+  })
 }
 
 // Handle GitHub Pages SPA redirect fallback
@@ -148,7 +155,6 @@ app
   .use(router)
   .use(pinia)
   .use(i18n)
-  .use(Tres)
   .mount('#app')
 
 if (import.meta.env.DEV && !import.meta.env.SSR) {

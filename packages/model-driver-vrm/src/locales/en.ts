@@ -82,6 +82,10 @@ export default {
         'read-only': 'This window shows the settings; editing happens where the character is bound.',
       },
       motion: {
+        'engine': 'Motion engine',
+        'engine-hint': 'Which engine writes generated motions. This driver decides; AIRI only sends the prompt.',
+        'engine-procedural': 'Procedural (keyframes from a text model)',
+        'engine-flowmdm': 'FlowMDM (local diffusion)',
         'clips': 'Animations ({count})',
         'no-clips': 'This file carries no glTF animations.',
         'vrmas': 'Custom VRMAs ({count})',

@@ -1,4 +1,2 @@
 export { getEventSourceKey } from './event-source'
 export { initMemorySentinel, logMemoryProbe } from './memory-sentinel'
-export { buildVRMA } from './vrmaBuilder'
-export { VRMA_SYSTEM_PROMPT, type VRMAMotionSpec, VRMAMotionSpecSchema } from './vrmaSchema'

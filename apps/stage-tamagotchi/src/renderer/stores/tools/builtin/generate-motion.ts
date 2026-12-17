@@ -1,10 +1,13 @@
 import type { Tool } from '@xsai/shared-chat'
 
+import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm/manifest'
+import { useDownload } from '@proj-airi/stage-ui/composables/download'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useTextToMotionStore } from '@proj-airi/stage-ui/stores/modules/text-to-motion'
 import { tool } from '@xsai/tool'
 import { z } from 'zod'
+
+import { modelDriverAdapter } from '../../../libs/model-drivers'
 
 const generateMotionParams = z.object({
   id: z.string().describe('A unique snake_case identifier for this motion (e.g. \'jumping_jacks\', \'happy_wave\').'),
@@ -73,38 +76,46 @@ async function executeGenerateMotion(params: { id: string, prompt: string, overw
     return `Error: Active character model format "${format}" is unsupported for motion generation.`
   }
 
-  // --- Delegate to central TextToMotionStore (FlowMDM or Procedural based on user settings) ---
+  // --- Ask the VRM driver: it reads its own engine choice and resolves the engine ---
   // Rewired (redesign v24): the custom-VRMA library was legacy renderer state. Motion catalogues are now
   // the driver's own (`model.{id}.vrma.*` in driver-VRM), and host code may not write driver storage, so
   // the tool generates the file and delivers it to disk instead of self-learning it; the user attaches it
   // through Settings → Model → the VRM Motion panel (its Import .vrma… control), which publishes it into
   // the acting vocabulary. The existence/overwrite check rode the dead library and is gone with it.
   try {
-    const textToMotionStore = useTextToMotionStore()
-    const result = await textToMotionStore.generateMotion(cleanPrompt, {
-      format: 'vrma',
-    })
+    const adapter = modelDriverAdapter()
+    if (!adapter)
+      return 'Error: This window has no model-driver host, so the VRM driver cannot generate motion.'
 
-    // Override filename to match requested tool ID
-    result.fileName = `${cleanId}.vrma`
+    // The driver reads its own `settings.motion` through the host services this
+    // window's adapter carries for it; the host only hands the services over.
+    const entry = await adapter.ensureEntry(VRM_DRIVER_ID)
+    if (!entry.ok)
+      return `Error: The VRM model driver is not available: ${entry.error.message}`
+    const services = adapter.servicesFor(VRM_DRIVER_ID)
+    if (!services)
+      return 'Error: The VRM model driver has no running entry in this window.'
 
-    textToMotionStore.downloadResultToDisk(result)
+    const { generateMotion } = await import('@proj-airi/model-driver-vrm/motion')
+    const motion = await generateMotion(cleanPrompt, { store: services })
 
-    return `Success: Motion '${cleanId}' was generated and downloaded as ${result.fileName}. It is NOT on stage yet — the user must import the file in Settings → Model → Motion panel for the active VRM; until then '<|ACT:motion="${cleanId}"|>' names nothing.`
+    useDownload(new Blob([motion.buffer.buffer as ArrayBuffer], { type: 'model/gltf-binary' }), `${cleanId}.vrma`).download()
+
+    return `Success: Motion '${cleanId}' was generated and downloaded as ${cleanId}.vrma. It is NOT on stage yet — the user must import the file in Settings → Model → Motion panel for the active VRM; until then '<|ACT:motion="${cleanId}"|>' names nothing.`
   }
   catch (err: any) {
     console.error('generate_motion failed:', err)
-    return `Error: Failed to generate motion spec from prompt: ${err instanceof Error ? err.message : String(err)}`
+    return `Error: Failed to generate motion spec from prompt: ${err instanceof Error
+      ? err.message
+      : String(err)}`
   }
 }
 
 export async function generateMotionTools(): Promise<Tool[]> {
-  return Promise.all([
-    tool({
-      name: 'generate_motion',
-      description: 'Generates a custom character animation dynamically from a natural language motion description. Automatically detects the active character\'s model format (VRM, Live2D, MMD) and routes to the correct builder. Currently supports VRM humanoid models.',
-      parameters: generateMotionParams,
-      execute: params => executeGenerateMotion(params as { id: string, prompt: string, overwrite?: boolean }),
-    }),
-  ])
+  return [await tool({
+    name: 'generate_motion',
+    description: 'Generates a custom character animation dynamically from a natural language motion description. Automatically detects the active character\'s model format (VRM, Live2D, MMD) and routes to the correct builder. Currently supports VRM humanoid models.',
+    parameters: generateMotionParams,
+    execute: params => executeGenerateMotion(params as { id: string, prompt: string, overwrite?: boolean }),
+  })]
 }

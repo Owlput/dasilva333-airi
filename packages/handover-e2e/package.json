@@ -23,6 +23,7 @@
   "dependencies": {
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/model-driver-live2d": "workspace:^",
+    "@proj-airi/model-driver-vrm": "workspace:^",
     "@proj-airi/plugin-protocol": "workspace:^",
     "@proj-airi/plugin-sdk": "workspace:^",
     "@proj-airi/stage-renderer-sdk": "workspace:^",

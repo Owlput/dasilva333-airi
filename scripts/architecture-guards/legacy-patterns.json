@@ -176,6 +176,23 @@
         "apps/stage-tamagotchi/src/renderer/modules/i18n.ts",
         "packages/stage-ui/stories/modules/i18n.ts"
       ]
+    },
+    {
+      "id": "root-tres-registration",
+      "pattern": "\\.use\\(Tres\\)",
+      "why": "A root-level Tres registration re-pins @tresjs/core — and through it ~730 KB of three.js — into a boot chunk. Since the driver redesign every renderer imports TresCanvas locally and no app template carries a <Tres*> tag; the registration removed from stage-web's main.ts (startup slice, 2026-12) must not return. The two allowlisted apps still hold the same dead registration — no source there was verified against it, so the entry freezes debt, and removing each line must delete its entry.",
+      "landedInPhase": 3,
+      "allow": [
+        "apps/stage-pocket/src/main.ts",
+        "apps/stage-tamagotchi/src/renderer/main.ts"
+      ]
+    },
+    {
+      "id": "stage-ui-vrma-import",
+      "pattern": "vrmaBuilder|vrmaSchema",
+      "why": "The VRMA builder and schema moved to the VRM driver (packages/model-driver-vrm/src/vrma-builder.ts, vrma-schema.ts) behind the `@proj-airi/model-driver-vrm/vrma` door, pulled dynamically by the host's generation surfaces. Re-introducing an import of the old stage-ui/utils paths (or recreating them) re-pins three.js onto a boot-reachable edge through the stores barrel.",
+      "landedInPhase": 3,
+      "allow": []
     }
   ]
 }

@@ -16,14 +16,16 @@
  */
 import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
+import type { VRMMotionEngine } from '../settings'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, Section, SelectTab } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { publishVRMPrompt } from '../prompt'
+import { DEFAULT_MOTION_SETTINGS, readMotionSettings, writeMotionSettings } from '../settings'
 import { listVrmaRecords, readVrmaRecord, removeVrma, writeVrmaBytes, writeVrmaRecord } from '../storage'
 import { loadPanelData } from './model-data'
 
@@ -41,9 +43,41 @@ const fileInput = ref<HTMLInputElement>()
 const clips = computed(() => record.value?.animations ?? [])
 const hasModel = computed(() => record.value !== undefined)
 
+// The engine choice is this driver's own record (`settings.motion`): the host never picks one.
+const chosenEngine = ref<VRMMotionEngine>(DEFAULT_MOTION_SETTINGS.engine)
+const engine = computed<VRMMotionEngine>({
+  get: () => chosenEngine.value,
+  set: (value) => {
+    chosenEngine.value = value
+    void persistEngine(value)
+  },
+})
+const engineOptions = computed(() => [
+  {
+    value: 'procedural',
+    label: t('model-drivers.vrm.motion.engine-procedural'),
+  },
+  {
+    value: 'flowmdm',
+    label: t('model-drivers.vrm.motion.engine-flowmdm'),
+  },
+])
+
+async function persistEngine(value: VRMMotionEngine) {
+  try {
+    await writeMotionSettings(props.services, { engine: value }, { engine: value })
+  }
+  catch (cause) {
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
+  }
+}
+
 async function load() {
   error.value = undefined
   try {
+    chosenEngine.value = (await readMotionSettings(props.services)).engine
     const data = await loadPanelData(props.services, props.modelId, props.profileId)
     record.value = data.record
     custom.value = data.custom
@@ -51,14 +85,18 @@ async function load() {
       error.value = t('model-drivers.vrm.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
 async function play(label: string) {
   notice.value = undefined
   const sent = await props.services.cues.send({
-    cues: [{ kind: CueKind.MOTION, key: label }],
+    cues: [
+      { kind: CueKind.MOTION, key: label },
+    ],
     source: CueSource.USER,
     override: true,
     persistent: false,
@@ -92,7 +130,9 @@ function vrmaIdFor(name: string): string {
 
 async function onFiles(event: Event) {
   const input = event.target as HTMLInputElement
-  const files = [...(input.files ?? [])].filter(file => /\.vrma$/i.test(file.name))
+  const files = [
+    ...(input.files ?? []),
+  ].filter(file => /\.vrma$/i.test(file.name))
   input.value = ''
   if (files.length === 0 || !record.value || busy.value)
     return
@@ -127,7 +167,9 @@ async function onFiles(event: Event) {
     notice.value = t('model-drivers.vrm.motion.imported', { count: files.length })
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     busy.value = false
@@ -178,6 +220,16 @@ watch(() => [props.modelId, props.profileId], () => void load())
       <Callout v-if="error" theme="orange" :label="error" />
 
       <template v-else-if="hasModel">
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
+            {{ t('model-drivers.vrm.motion.engine') }}
+          </span>
+          <SelectTab v-model="engine" :options="engineOptions" size="sm" :disabled="props.readOnly" />
+          <span class="text-xs text-neutral-500 dark:text-neutral-400">
+            {{ t('model-drivers.vrm.motion.engine-hint') }}
+          </span>
+        </div>
+
         <div class="flex flex-col gap-1">
           <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
             {{ t('model-drivers.vrm.motion.clips', { count: clips.length }) }}

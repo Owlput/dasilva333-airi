@@ -12,6 +12,7 @@
  *
  * ```text
  * settings.view                        VRMViewSettings — frame cap, blink, pointer follow. One per driver.
+ * settings.motion                      VRMMotionSettings — which engine writes generated VRMAs for this driver.
  * ```
  *
  * There is no per-model settings record yet: a VRM model's look (placement, mesh visibility, resting face) is
@@ -53,15 +54,21 @@ export const VRM_FRAME_CAPS = [0, 24, 30, 60] as const
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function booleanOrUndefined(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
+  return typeof value === 'boolean'
+    ? value
+    : undefined
 }
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {}
 }
 
 /** Read a stored view record into the shape this driver draws with (NaN/hand-edited values fall back). */
@@ -69,7 +76,9 @@ export function normalizeViewSettings(value: unknown): VRMViewSettings {
   const raw = asRecord(value)
   const maxFps = numberOrUndefined(raw.maxFps)
   return {
-    maxFps: maxFps === undefined ? DEFAULT_VIEW_SETTINGS.maxFps : Math.round(clamp(maxFps, 0, 240)),
+    maxFps: maxFps === undefined
+      ? DEFAULT_VIEW_SETTINGS.maxFps
+      : Math.round(clamp(maxFps, 0, 240)),
     autoBlink: booleanOrUndefined(raw.autoBlink) ?? DEFAULT_VIEW_SETTINGS.autoBlink,
     mouseTracking: booleanOrUndefined(raw.mouseTracking) ?? DEFAULT_VIEW_SETTINGS.mouseTracking,
   }
@@ -80,7 +89,9 @@ export const VIEW_SETTINGS_KEY = 'settings.view'
 /** What every window currently holds for the view knobs, or `undefined` when no window has published one. */
 function liveViewSettings(store: VRMStore): VRMViewSettings | undefined {
   const value = store.sharedValue.get<unknown>(VIEW_SETTINGS_KEY)
-  return value === undefined ? undefined : normalizeViewSettings(value)
+  return value === undefined
+    ? undefined
+    : normalizeViewSettings(value)
 }
 
 /**
@@ -100,7 +111,10 @@ export function previewViewSettings(
   current: VRMViewSettings,
   patch: Partial<VRMViewSettings>,
 ): VRMViewSettings {
-  const next = normalizeViewSettings({ ...current, ...patch })
+  const next = normalizeViewSettings({
+    ...current,
+    ...patch,
+  })
   store.sharedValue.set(VIEW_SETTINGS_KEY, next)
   return next
 }
@@ -129,5 +143,71 @@ export function watchViewSettings(store: VRMStore, handler: (value: VRMViewSetti
   return store.sharedValue.watch<unknown>(VIEW_SETTINGS_KEY, (value) => {
     if (value !== undefined)
       handler(normalizeViewSettings(value))
+  })
+}
+
+/**
+ * Which engine writes generated motions for this driver.
+ *
+ * The pick is the driver's, not AIRI's: it decides what a VRM mount can be asked to do and lives in the
+ * driver's own record beside `settings.view`. Hosts only send prompts; they never choose an engine.
+ */
+export type VRMMotionEngine = 'procedural' | 'flowmdm'
+
+export interface VRMMotionSettings {
+  engine: VRMMotionEngine
+}
+
+export const DEFAULT_MOTION_SETTINGS: VRMMotionSettings = Object.freeze({ engine: 'procedural' })
+
+export const MOTION_SETTINGS_KEY = 'settings.motion'
+
+export function normalizeMotionSettings(value: unknown): VRMMotionSettings {
+  const raw = asRecord(value)
+  return {
+    engine: raw.engine === 'flowmdm'
+      ? 'flowmdm'
+      : 'procedural',
+  }
+}
+
+/** The engine this driver is set to; live value first, stored record second, default last. */
+export async function readMotionSettings(store: VRMStore): Promise<VRMMotionSettings> {
+  const live = store.sharedValue.get<unknown>(MOTION_SETTINGS_KEY)
+  if (live !== undefined)
+    return normalizeMotionSettings(live)
+  return normalizeMotionSettings(await store.storage.get<unknown>(MOTION_SETTINGS_KEY))
+}
+
+/** Publish the engine to every window now, without touching the backend. */
+export function previewMotionSettings(store: VRMStore, current: VRMMotionSettings, patch: Partial<VRMMotionSettings>): VRMMotionSettings {
+  const next = normalizeMotionSettings({
+    ...current,
+    ...patch,
+  })
+  store.sharedValue.set(MOTION_SETTINGS_KEY, next)
+  return next
+}
+
+/** Write whichever engine is live into the record; a no-op when nothing was previewed. */
+export async function commitMotionSettings(store: VRMStore): Promise<void> {
+  const live = store.sharedValue.get<unknown>(MOTION_SETTINGS_KEY)
+  if (live === undefined)
+    return
+  await store.storage.set(MOTION_SETTINGS_KEY, normalizeMotionSettings(live))
+}
+
+/** Publish and persist in one step, for a control that picks a discrete value. */
+export async function writeMotionSettings(store: VRMStore, current: VRMMotionSettings, patch: Partial<VRMMotionSettings>): Promise<VRMMotionSettings> {
+  const next = previewMotionSettings(store, current, patch)
+  await commitMotionSettings(store)
+  return next
+}
+
+/** Follow the live engine choice; a removal is not delivered (same rule as view settings). */
+export function watchMotionSettings(store: VRMStore, handler: (value: VRMMotionSettings) => void): Unsubscribe {
+  return store.sharedValue.watch<unknown>(MOTION_SETTINGS_KEY, (value) => {
+    if (value !== undefined)
+      handler(normalizeMotionSettings(value))
   })
 }

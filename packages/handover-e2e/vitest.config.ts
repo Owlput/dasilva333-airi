@@ -74,6 +74,13 @@ const alias = [
     find: '@proj-airi/model-driver-live2d',
     replacement: at('model-driver-live2d', 'src'),
   },
+  // The VRMA door (`@proj-airi/model-driver-vrm/vrma`) must resolve the way the app's
+  // alias does: into package source. The vrma-generation suite imports the bare
+  // specifier on purpose — that resolution IS part of what it pins.
+  {
+    find: '@proj-airi/model-driver-vrm',
+    replacement: at('model-driver-vrm', 'src'),
+  },
   {
     find: '@proj-airi/plugin-protocol',
     replacement: at('plugin-protocol', 'src'),
@@ -142,6 +149,7 @@ const workspaceIds = [
   '@proj-airi/inference-web-llm',
   '@proj-airi/inference-web-rwkv',
   '@proj-airi/model-driver-live2d',
+  '@proj-airi/model-driver-vrm',
   '@proj-airi/plugin-protocol',
   '@proj-airi/plugin-sdk',
   '@proj-airi/stage-renderer-sdk',
@@ -248,6 +256,8 @@ export default defineConfig({
       'es-toolkit',
       'es-toolkit/promise',
       'is-network-error',
+      // The store graph stays out of this lane: the VRM driver is isolated and its
+      // e2e calls the door directly, so no app-side store is ever evaluated here.
       'nanoid',
       'ofetch',
       'uncrypto',

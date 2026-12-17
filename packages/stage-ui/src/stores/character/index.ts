@@ -5,7 +5,7 @@ import { defineStore, storeToRefs } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 
 import { useLlmmarkerParser } from '../../composables/llm-marker-parser'
-import { useAiriCardStore } from '../modules'
+import { useAiriCardStore } from '../modules/airi-card'
 import { useSpeechRuntimeStore } from '../speech-runtime'
 
 export * from './notebook'

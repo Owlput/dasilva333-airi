@@ -1,6 +1,9 @@
+// VRMA motion-spec schema + LLM prompt contract: the vocabulary half of the
+// VRMA family (compiler beside it in ./vrma-builder, storage/import/playback
+// across this package).
 import * as v from 'valibot'
 
-import { BONE_NAMES } from './vrmaBuilder'
+import { BONE_NAMES } from './vrma-builder'
 
 export const VRMAMotionSpecSchema = v.object({
   name: v.pipe(v.string(), v.minLength(1)),

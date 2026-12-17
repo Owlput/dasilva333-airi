@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import RendererStage from '@proj-airi/stage-ui/components/scenes/RendererStage.vue'
 
+import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm/manifest'
 import {
   buildPersonaContext,
   createSentenceStrideBuffer,
@@ -8,6 +9,7 @@ import {
   resolveCueToken,
   splitSentences,
 } from '@proj-airi/stage-ui/composables'
+import { useDownload } from '@proj-airi/stage-ui/composables/download'
 import { useLlmmarkerParser } from '@proj-airi/stage-ui/composables/llm-marker-parser'
 import { getSpeechBusContext, speechSegmentPlaybackEvent } from '@proj-airi/stage-ui/libs/speech/playback-events'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
@@ -18,7 +20,6 @@ import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useAutonomousArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry-autonomous'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
-import { useTextToMotionStore } from '@proj-airi/stage-ui/stores/modules/text-to-motion'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSpeechRuntimeStore } from '@proj-airi/stage-ui/stores/speech-runtime'
 import { Checkbox } from '@proj-airi/ui'
@@ -28,6 +29,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import * as v from 'valibot'
+
+import { modelDriverAdapter } from '../../libs/model-drivers'
 
 const airiCardStore = useAiriCardStore()
 const displayModelsStore = useDisplayModelsStore()
@@ -122,7 +125,9 @@ const onSetModels = computed(() => {
     if (!avatarUrl) {
       const rawPrompt = mod.prompt || asset.prompt || ''
       const match = wizardStore.findCatalogCharacter(rawPrompt)
-      const canonicalTrigger = match ? match.trigger : rawPrompt.split(',')[0]?.trim()
+      const canonicalTrigger = match
+        ? match.trigger
+        : rawPrompt.split(',')[0]?.trim()
       avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
     }
 
@@ -145,7 +150,9 @@ const onSetModels = computed(() => {
       if (!avatarUrl) {
         const rawPrompt = activeCard.value.systemPrompt || ''
         const match = wizardStore.findCatalogCharacter(rawPrompt)
-        const canonicalTrigger = match ? match.trigger : rawPrompt.split(',')[0]?.trim()
+        const canonicalTrigger = match
+          ? match.trigger
+          : rawPrompt.split(',')[0]?.trim()
         avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
       }
 
@@ -159,7 +166,7 @@ const onSetModels = computed(() => {
     }
   }
 
-  console.log('[RehearsalRoom] onSetModels computed:', {
+  console.info('[RehearsalRoom] onSetModels computed:', {
     cardId: activeCardId.value,
     count: list.length,
     models: list.map(m => ({ key: m.key, modelId: m.modelId, isFallback: m.isFallback })),
@@ -261,24 +268,53 @@ const playedStrideNorms = ref<Set<string>>(new Set())
 function holdStrideCue(sentence: string, emotion: string, confidence: number, latencyMs: number) {
   const norm = normalizeStrideText(sentence)
   if (playedStrideNorms.value.has(norm)) {
-    systemOneRuns.value.push({ sentence, norm, skippedPrefixed: false, emotion, confidence, latencyMs, status: 'dropped' })
+    systemOneRuns.value.push({
+      sentence,
+      norm,
+      skippedPrefixed: false,
+      emotion,
+      confidence,
+      latencyMs,
+      status: 'dropped',
+    })
     return
   }
-  systemOneRuns.value.push({ sentence, norm, skippedPrefixed: false, emotion, confidence, latencyMs, status: 'held' })
-  console.info('[Rehearsal System1] held', { sentence: sentence.slice(0, 60), emotion, norm: norm.slice(0, 60) })
+  systemOneRuns.value.push({
+    sentence,
+    norm,
+    skippedPrefixed: false,
+    emotion,
+    confidence,
+    latencyMs,
+    status: 'held',
+  })
+  console.info('[Rehearsal System1] held', {
+    sentence: sentence.slice(0, 60),
+    emotion,
+    norm: norm.slice(0, 60),
+  })
 }
 
 function releaseStrideCues(itemText: string) {
   const norm = normalizeStrideText(itemText)
   playedStrideNorms.value.add(norm)
   const held = systemOneRuns.value.filter(r => r.status === 'held')
-  console.info('[Rehearsal System1] release attempt', { norm: norm.slice(0, 60), heldCount: held.length, heldNorms: held.map(r => r.norm.slice(0, 40)) })
+  console.info('[Rehearsal System1] release attempt', {
+    norm: norm.slice(0, 60),
+    heldCount: held.length,
+    heldNorms: held.map(r => r.norm.slice(0, 40)),
+  })
   const row = held.find(r => norm.includes(r.norm) || r.norm.includes(norm))
   if (!row) {
-    console.info('[Rehearsal System1] playback without held cue', { text: itemText.slice(0, 80) })
+    console.info('[Rehearsal System1] playback without held cue', {
+      text: itemText.slice(0, 80),
+    })
     return
   }
-  console.info('[Rehearsal System1] release match', { sentence: row.sentence.slice(0, 60), emotion: row.emotion })
+  console.info('[Rehearsal System1] release match', {
+    sentence: row.sentence.slice(0, 60),
+    emotion: row.emotion,
+  })
   void injectJevCue(row.sentence, row.emotion).then((fired) => {
     row.status = fired ? 'applied' : 'unmapped'
   })
@@ -316,24 +352,54 @@ async function resolveRehearsalEmotionOptions(modelId: string | null): Promise<{
   stashJevSnapshot({ whitelist, whitelisted, modelId })
   if (whitelisted.length > 0) {
     console.info('[Rehearsal System1] options', { source: 'whitelist', keys: whitelisted })
-    return { options: [...whitelisted, 'none'], fallback: false }
+    return {
+      options: [...whitelisted, 'none'],
+      fallback: false,
+    }
   }
   // Source 2: the display model's stored capabilities.
   if (modelId) {
     try {
       const model = await displayModelsStore.getDisplayModel(modelId)
-      const values = [...new Set((model?.expressionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey))]
+      const values = [
+        ...new Set((model?.expressionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey)),
+      ]
       if (values.length > 0) {
         console.info('[Rehearsal System1] options', { source: 'record', keys: values })
-        return { options: [...values, 'none'], fallback: false }
+        return {
+          options: [...values, 'none'],
+          fallback: false,
+        }
       }
     }
     catch (err) {
       console.warn('[Rehearsal System1] Failed to load model vocabulary:', err)
     }
   }
-  console.info('[Rehearsal System1] options', { source: 'canonical-fallback', keys: ['smile', 'blush', 'pout', 'surprise', 'wink', 'shy', 'none'] })
-  return { options: ['smile', 'blush', 'pout', 'surprise', 'wink', 'shy', 'none'], fallback: true }
+  console.info('[Rehearsal System1] options', {
+    source: 'canonical-fallback',
+    keys: [
+      'smile',
+      'blush',
+      'pout',
+      'surprise',
+      'wink',
+      'shy',
+      'none',
+    ],
+  })
+  return {
+    options: [
+      'smile',
+      'blush',
+      'pout',
+      'surprise',
+      'wink',
+      'shy',
+      'none',
+    ],
+    fallback: true,
+  }
 }
 
 // DIAG: DevTools dump hook. Call window.__jevDebug.snapshot() in the chat
@@ -385,12 +451,19 @@ async function getRigExpressions(modelId: string | null): Promise<string[]> {
 async function resolveActToken(token: string, modelId: string | null): Promise<string | null> {
   const allowlist = (activeCard.value as any)?.extensions?.airi?.acting?.cueAllowlist
     || (activeCard.value as any)?.extensions?.airi?.acting?.compiledWhitelist
-  const model = modelId ? await displayModelsStore.getDisplayModel(modelId) : null
+  const model = modelId
+    ? await displayModelsStore.getDisplayModel(modelId)
+    : null
   const caps = model?.expressionCapabilities || []
   const rig = await getRigExpressions(modelId).catch(() => [])
   const resolved = resolveCueToken(token, { allowlist, capabilities: caps, rigExpressions: rig })
   const rawKey = resolved?.rawKey || null
-  console.info('[Rehearsal System1] resolve', { token, resolved: rawKey, rigSize: rig.length, t: Math.round(performance.now()) })
+  console.info('[Rehearsal System1] resolve', {
+    token,
+    resolved: rawKey,
+    rigSize: rig.length,
+    t: Math.round(performance.now()),
+  })
   return rawKey
 }
 
@@ -402,15 +475,29 @@ async function resolveActToken(token: string, modelId: string | null): Promise<s
 async function injectJevCue(sentence: string, emotion: string): Promise<string | null> {
   const rawKey = await resolveActToken(emotion, activeModelId.value)
   if (!rawKey) {
-    console.warn('[Rehearsal System1] unmapped cue — not fired (provenance=system_one_jev)', { sentence, emotion, t: Math.round(performance.now()) })
+    console.warn('[Rehearsal System1] unmapped cue — not fired (provenance=system_one_jev)', {
+      sentence,
+      emotion,
+      t: Math.round(performance.now()),
+    })
     return null
   }
-  console.info('[Rehearsal System1] inject (provenance=system_one_jev)', { sentence, emotion, rawKey, t: Math.round(performance.now()) })
+  console.info('[Rehearsal System1] inject (provenance=system_one_jev)', {
+    sentence,
+    emotion,
+    rawKey,
+    t: Math.round(performance.now()),
+  })
   return rawKey
 }
 
 function buildEmotionCriteria(options: string[]) {
-  return Object.fromEntries(options.map(o => [o, o === 'none' ? 'No cue fits this line.' : `Emotion cue: ${o}.`]))
+  return Object.fromEntries(options.map(o => [
+    o,
+    o === 'none'
+      ? 'No cue fits this line.'
+      : `Emotion cue: ${o}.`,
+  ]))
 }
 
 // Dress-rehearsal path: one solo request per completed stride, each judged on
@@ -446,16 +533,35 @@ async function dispatchSoloStride(sentence: string) {
     systemOneRequestCount.value += 1
     const ans = (res.answers as any)?.emotion || {}
     const emotion: string = ans.choice || 'none'
-    const confidence: number = typeof ans.confidence === 'number' ? ans.confidence : 0
+    const confidence: number = typeof ans.confidence === 'number'
+      ? ans.confidence
+      : 0
     if (emotion === 'none') {
-      systemOneRuns.value.push({ sentence, norm: normalizeStrideText(sentence), skippedPrefixed: false, emotion, confidence, latencyMs, status: 'none' })
+      systemOneRuns.value.push({
+        sentence,
+        norm: normalizeStrideText(sentence),
+        skippedPrefixed: false,
+        emotion,
+        confidence,
+        latencyMs,
+        status: 'none',
+      })
       return
     }
     holdStrideCue(sentence, emotion, confidence, latencyMs)
   }
   catch (err: any) {
     console.error('[Rehearsal System1] Solo stride failed:', err)
-    systemOneRuns.value.push({ sentence, norm: normalizeStrideText(sentence), skippedPrefixed: false, emotion: '', confidence: 0, latencyMs: 0, status: 'error', error: err?.message || String(err) })
+    systemOneRuns.value.push({
+      sentence,
+      norm: normalizeStrideText(sentence),
+      skippedPrefixed: false,
+      emotion: '',
+      confidence: 0,
+      latencyMs: 0,
+      status: 'error',
+      error: err?.message || String(err),
+    })
   }
 }
 
@@ -485,7 +591,12 @@ async function runSystemOneSimulation(text: string) {
       questions[`s${i}_emotion`] = {
         type: 'choice',
         instructions: `Select the avatar emotion cue from ${personaName}'s allowed cues that best matches this line. Select none if no cue fits.`,
-        criteria: Object.fromEntries(emotionOptions.map(o => [o, o === 'none' ? 'No cue fits this line.' : `Emotion cue: ${o}.`])),
+        criteria: Object.fromEntries(emotionOptions.map(o => [
+          o,
+          o === 'none'
+            ? 'No cue fits this line.'
+            : `Emotion cue: ${o}.`,
+        ])),
       }
     })
 
@@ -501,14 +612,32 @@ async function runSystemOneSimulation(text: string) {
         return
       }
       if (ACT_TOKEN_RE.test(raw)) {
-        systemOneRuns.value.push({ sentence, norm: normalizeStrideText(sentence), skippedPrefixed: true, emotion: '', confidence: 0, latencyMs: 0, status: 'skipped-prefixed' })
+        systemOneRuns.value.push({
+          sentence,
+          norm: normalizeStrideText(sentence),
+          skippedPrefixed: true,
+          emotion: '',
+          confidence: 0,
+          latencyMs: 0,
+          status: 'skipped-prefixed',
+        })
         return
       }
       const ansEmotion = (res.answers as any)?.[`s${i}_emotion`] || {}
       const emotion: string = ansEmotion.choice || 'none'
-      const confidence: number = typeof ansEmotion.confidence === 'number' ? ansEmotion.confidence : 0
+      const confidence: number = typeof ansEmotion.confidence === 'number'
+        ? ansEmotion.confidence
+        : 0
       if (emotion === 'none') {
-        systemOneRuns.value.push({ sentence, norm: normalizeStrideText(sentence), skippedPrefixed: false, emotion, confidence, latencyMs, status: 'none' })
+        systemOneRuns.value.push({
+          sentence,
+          norm: normalizeStrideText(sentence),
+          skippedPrefixed: false,
+          emotion,
+          confidence,
+          latencyMs,
+          status: 'none',
+        })
         return
       }
       holdStrideCue(sentence, emotion, confidence, latencyMs)
@@ -517,7 +646,16 @@ async function runSystemOneSimulation(text: string) {
   }
   catch (err: any) {
     console.error('[Rehearsal System1] Simulation failed:', err)
-    systemOneRuns.value.push({ sentence: '', norm: '', skippedPrefixed: false, emotion: '', confidence: 0, latencyMs: 0, status: 'error', error: err?.message || String(err) })
+    systemOneRuns.value.push({
+      sentence: '',
+      norm: '',
+      skippedPrefixed: false,
+      emotion: '',
+      confidence: 0,
+      latencyMs: 0,
+      status: 'error',
+      error: err?.message || String(err),
+    })
     showSystemOneReadout.value = true
   }
   finally {
@@ -539,10 +677,9 @@ const aiSuggestions = ref<Array<{ title: string, dialogue: string }>>([])
 const visibleEmotions = ref<string[]>([])
 const visibleMotions = ref<string[]>([])
 
-const textToMotionStore = useTextToMotionStore()
-
 // The old flow saved into the legacy custom-vrm-animations store and staged the motion name for the legacy
-// scene, both detached (redesign v24). Generation itself is host code (`stores/modules/text-to-motion`), so
+// scene, both detached (redesign v24). Generation is the VRM driver's (`@proj-airi/model-driver-vrm/motion`),
+// which reads its own engine setting from the services this window's adapter carries, so
 // the button stays as generate → disk export; importing the .vrma into a driver is that driver's motion
 // panel's job (driver-vrm ships one).
 async function createMotion() {
@@ -556,11 +693,20 @@ async function createMotion() {
     isGeneratingMotion.value = true
     toast.info('Generating motion animation...')
 
-    const result = await textToMotionStore.generateMotion(prompt, {
-      format: 'vrma',
-    })
+    const adapter = modelDriverAdapter()
+    if (!adapter)
+      throw new Error('This window has no model-driver host.')
+    const entry = await adapter.ensureEntry(VRM_DRIVER_ID)
+    if (!entry.ok)
+      throw new Error(entry.error.message)
+    const services = adapter.servicesFor(VRM_DRIVER_ID)
+    if (!services)
+      throw new Error('The VRM model driver has no running entry in this window.')
 
-    textToMotionStore.downloadResultToDisk(result)
+    const { generateMotion } = await import('@proj-airi/model-driver-vrm/motion')
+    const motion = await generateMotion(prompt, { store: services })
+
+    useDownload(new Blob([motion.buffer.buffer as ArrayBuffer], { type: 'model/gltf-binary' }), `${motion.name}_${Date.now()}.vrma`).download()
     toast.success('Motion exported to disk — import it through the driver\'s motion panel to use it.')
   }
   catch (err: any) {
@@ -695,9 +841,13 @@ async function playRehearsal() {
   catch (err) {
     console.error('[Rehearsal Playback] Streaming failed:', err)
     if (intent) {
-      intent.cancel(err instanceof Error ? err.message : String(err))
+      intent.cancel(err instanceof Error
+        ? err.message
+        : String(err))
     }
-    toast.error(`Rehearsal playback failed: ${err instanceof Error ? err.message : String(err)}`)
+    toast.error(`Rehearsal playback failed: ${err instanceof Error
+      ? err.message
+      : String(err)}`)
     isRehearsing.value = false
   }
 }
@@ -771,7 +921,9 @@ Preset 2: Title: 'Fire Ignition', Dialogue: '<|ACT:vfx="fire"|> Stand back! <|AC
   }
   catch (err) {
     console.error('AI suggestion failed:', err)
-    toast.error(`AI Suggestion failed: ${err instanceof Error ? err.message : String(err)}`)
+    toast.error(`AI Suggestion failed: ${err instanceof Error
+      ? err.message
+      : String(err)}`)
   }
   finally {
     isGeneratingAI.value = false

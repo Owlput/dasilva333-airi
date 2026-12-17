@@ -1792,12 +1792,6 @@ importers:
       '@proj-airi/vad':
         specifier: workspace:^
         version: link:../../packages/vad
-      '@tresjs/cientos':
-        specifier: ^5.13.0
-        version: 5.13.0(@tresjs/core@5.12.0(three@0.187.0)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)))(three@0.187.0)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
-      '@tresjs/core':
-        specifier: ^5.12.0
-        version: 5.12.0(three@0.187.0)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       '@valibot/to-json-schema':
         specifier: 1.0.0-rc.0
         version: 1.0.0-rc.0(valibot@1.2.0(typescript@5.9.3))
@@ -2347,6 +2341,9 @@ importers:
       '@proj-airi/model-driver-live2d':
         specifier: workspace:^
         version: link:../model-driver-live2d
+      '@proj-airi/model-driver-vrm':
+        specifier: workspace:^
+        version: link:../model-driver-vrm
       '@proj-airi/plugin-protocol':
         specifier: workspace:^
         version: link:../plugin-protocol
@@ -2780,6 +2777,9 @@ importers:
       '@pixiv/three-vrm-core':
         specifier: ^3.6.1
         version: 3.6.1(three@0.187.0)
+      '@proj-airi/inference-sdk':
+        specifier: workspace:^
+        version: link:../inference-sdk
       '@proj-airi/stage-renderer-sdk':
         specifier: workspace:^
         version: link:../stage-renderer-sdk
@@ -2789,6 +2789,9 @@ importers:
       three:
         specifier: 'catalog:'
         version: 0.187.0
+      valibot:
+        specifier: 'catalog:'
+        version: 1.2.0(typescript@7.0.2)
       vue:
         specifier: 'catalog:'
         version: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
@@ -3061,6 +3064,9 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:*
         version: link:../inference-sdk
+      '@proj-airi/model-driver-vrm':
+        specifier: workspace:^
+        version: link:../model-driver-vrm
       '@proj-airi/server':
         specifier: workspace:*
         version: link:../../apps/server
@@ -3318,6 +3324,9 @@ importers:
       '@proj-airi/model-driver-magic-live2d':
         specifier: workspace:^
         version: link:../model-driver-magic-live2d
+      '@proj-airi/model-driver-vrm':
+        specifier: workspace:^
+        version: link:../model-driver-vrm
       '@proj-airi/motion-driver-magic':
         specifier: workspace:^
         version: link:../motion-driver-magic
@@ -30083,6 +30092,10 @@ snapshots:
   valibot@1.2.0(typescript@5.9.3):
     optionalDependencies:
       typescript: 5.9.3
+
+  valibot@1.2.0(typescript@7.0.2):
+    optionalDependencies:
+      typescript: 7.0.2
 
   valibot@1.6.0(typescript@7.0.2):
     optionalDependencies:
