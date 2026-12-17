@@ -30,6 +30,7 @@ Purpose: the owner's instructions **verbatim**, so a context checkpoint cannot p
 17. "commit" *(the owner's own one-line edit to RFC 0004's tokenizer non-goal)*
 18. "let's start by prototyping something simple. first, I need a context manager that only pushes as messages come. text only. one entrypoint to append message, under only three roles: \"assistant\"|\"system\"|\"user\"."
 19. "be as simple as possible, don't reuse existing code, start fresh"
+20. "oh no don't put it in production codebase" *(prototype lives only under `scratch/`; nothing prototype-related may be written inside `packages/` or `apps/`)*
 
 *(14 recorded 2026-12-17 evening. Applied as: normative text of RFCs 0004/0005/0007/0008 + rosetta lines describing them must speak only in behaviors/interfaces — no vendor, model, or runtime names. The research doc keeps external system names only as citation/attribution, since it is a survey of named sources, not a contract; owner may overrule that boundary. Sweep + commit F this turn.)*
 
