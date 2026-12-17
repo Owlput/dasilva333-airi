@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Not production code, not wired to anything.
+  Question being answered (owner, verbatim):
+    "I need a context manager that only pushes as messages come. text only.
+     one entrypoint to append message, under only three roles: assistant|system|user."
+    "be as simple as possible, don't reuse existing code, start fresh"
+    "now a setting: context cap at n messages or n characters. automatically drop
+     messages that exceed the cap, oldest first"
+  Drive the buttons and watch the state. The pure module inside the <script> block
+  is the liftable part; the page around it is disposable.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Push-only context manager — logic prototype</title>
+<style>
+  :root { --accent: #6d5ef0; --ink: #1d1d24; --muted: #6b6b76; --line: #e6e6ee; --bg: #fafafc; --reject: #c23b3b; --ok: #2e7d4f; --evict: #b07a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 20px 80px; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .banner { background: #fff3cd; border: 1px solid #e5d178; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .metrics { display: flex; gap: 24px; margin-bottom: 12px; }
+  .metric b { font-size: 20px; color: var(--accent); }
+  .metric b.warn { color: var(--evict); }
+  .metric span { display: block; font-size: 12px; color: var(--muted); }
+  .last { font-size: 13px; margin-bottom: 12px; min-height: 20px; }
+  .last.ok { color: var(--ok); } .last.bad { color: var(--reject); }
+  .capsrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+  .capsrow input { width: 92px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  ol.transcript { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px;
+                  height: 300px; overflow-y: auto; padding-right: 4px; }
+  /* bottom-anchor short lists without clipping the overflow: a first-child
+     auto-margin pushes content up as it grows; justify-content:flex-end would
+     make the oldest messages unreachable. */
+  ol.transcript li:first-child { margin-top: auto; }
+  li.msg { display: flex; gap: 10px; align-items: baseline; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; }
+  li.msg .idx { color: var(--muted); font-size: 12px; width: 30px; flex: none; }
+  li.msg .role { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eceafc; color: var(--accent); }
+  li.msg .role.system { background: #fdf3d7; color: #8a6d00; }
+  li.msg .role.assistant { background: #dcf3e4; color: #1f6a41; }
+  li.msg .text { overflow-wrap: anywhere; }
+  li.empty { color: var(--muted); font-style: italic; border: 1px dashed var(--line); border-radius: 8px; padding: 10px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type=text] { flex: 1 1 260px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  button { font: inherit; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.role { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.bad { color: var(--reject); border-style: dashed; }
+  button.caps { color: var(--evict); border-color: #e0c98a; }
+  button.ghost { color: var(--muted); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .scenario p.desc { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .step { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .step .call { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .step.done button { opacity: .45; }
+  .step.now button { outline: 2px solid var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Push-only context manager</h1>
+  <div class="banner"><b>PROTOTYPE — throwaway code answering one question.</b> The manager is GENERIC now: it sees incoming messages with a <i>size hint</i> and nothing else — no roles, no text, no notion of what a unit means. A chat facade (a helper derived from <code>messages</code>) layers the old discipline back on: three roles, text length as the unit. Does this split — generic cap rule below (exceed <i>n messages</i> or <i>n units</i>, one oldest-first sweep to a rest point, newest always survives), chat grammar above — feel right? Rules live in <code>context-manager-rules.md</code> next to this file.</div>
+
+  <section>
+    <h2>Current state</h2>
+    <div class="metrics">
+      <div class="metric"><b id="m-count">0</b><span>messages</span></div>
+      <div class="metric"><b id="m-chars">0</b><span>size units (here: characters)</span></div>
+      <div class="metric"><b id="m-evicted" class="warn">0</b><span>evicted by cap</span></div>
+      <div class="metric"><b id="m-rejected">0</b><span>rejected ops (appends & caps)</span></div>
+    </div>
+    <div class="capsrow">
+      cap at
+      <input type="number" id="cap-msgs" min="0" placeholder="∞" step="1"> messages, or
+      <input type="number" id="cap-chars" min="0" placeholder="∞" step="1"> characters —
+      <span>∞ = uncapped; applies live</span>
+    </div>
+    <div class="capsrow">
+      when a sweep fires, settle no higher than
+      <input type="number" id="evict-msgs" min="0" step="1"> messages /
+      <input type="number" id="evict-chars" min="0" step="1"> characters
+      <span>(blank = settle at the cap)</span>
+    </div>
+    <div class="last" id="last-action">Nothing pushed yet.</div>
+    <ol class="transcript" id="transcript"></ol>
+  </section>
+
+  <section>
+    <h2>Windowed view — a consumer with smaller limits</h2>
+    <div class="controls">
+      show at most
+      <input type="number" id="view-msgs" min="1" placeholder="∞" step="1"> messages /
+      <input type="number" id="view-chars" min="0" placeholder="∞" step="1"> characters
+    </div>
+    <ol class="transcript" id="view-out" style="height:130px"></ol>
+    <p class="hint" id="view-note"></p>
+  </section>
+
+  <section>
+    <h2>Free play — one entrypoint</h2>
+    <div class="controls">
+      <input type="text" id="free-text" placeholder="type a message text…" value="Just chatting freely.">
+      <button class="role" data-free="user">append as user</button>
+      <button class="role" data-free="assistant">append as assistant</button>
+      <button class="role" data-free="system">append as system</button>
+    </div>
+    <div class="controls" style="margin-top:10px">
+      <button class="bad" data-free="tool">try role "tool"</button>
+      <button class="bad" data-free="developer">try role "developer"</button>
+      <button class="bad" id="free-empty">try empty text</button>
+      <button class="ghost" id="free-batch">append a batch ×3</button>
+      <button class="bad" id="free-anything">bypass: feed the CORE a tool message</button>
+      <button class="ghost" id="free-new">new context (page reset)</button>
+    </div>
+    <p class="hint">The invalid buttons are part of the model too: watch how the entrypoint says no — and note that a rejected append evicts nothing.</p>
+  </section>
+
+  <section>
+    <h2>Guided walkthroughs</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="scenario" id="scenario"></div>
+  </section>
+</main>
+
+<script>
+// ===== PURE MODULE — no DOM, no repo imports. Lift this out verbatim. =====
+// The manager is GENERIC: an incoming entry is { message, size } — an opaque
+// payload plus a size hint in the caller's units. The manager never touches
+// the payload and never measures it: the hint is the only fact it knows.
+// Roles, text, emptiness, "what is a character" — none of that lives here;
+// that is the chat's grammar, and the shell guards it (AR6, B6).
+
+// Bus — synchronous, in-order announcements. The ONLY channel between
+// participants: nobody holds a reference to anybody else.
+// Fault model (AR12): local, total, loss-free. Caps' mirror correctness lives
+// on this assumption — one lost announcement = silently over-cap forever.
+// Listeners must never throw: an exception aborts delivery to the rest.
+function createBus() {
+  const handlers = new Map()
+  return {
+    on(type, fn) {
+      if (!handlers.has(type)) handlers.set(type, [])
+      handlers.get(type).push(fn)
+    },
+    emit(type, payload) {
+      for (const fn of handlers.get(type) ?? []) fn(payload)
+    },
+  }
+}
+
+// Buffer — storage + the entry shape. Announces every change it makes;
+// acts on rulings only. Knows no caps, no eviction, and no chat: an entry
+// is { message, size } — payload opaque, hint validated. Give it a
+// role 'tool' message with a number and it stores it gladly: refusing
+// that is the SHELL's job (it does — see the guard below the module).
+function createBuffer(bus) {
+  const entries = []
+  bus.on('release-requested', ({ count, reason }) => {
+    const evicted = entries.splice(0, count)
+    if (evicted.length) bus.emit('messages-released', { evicted, reason })
+  })
+  return {
+    // Takes a LIST of entries — one is just the length-one case.
+    // All-or-nothing: every hint passes before any entry is stored,
+    // then the whole arrival is announced as ONE fact.
+    push(list) {
+      if (!Array.isArray(list) || list.length === 0)
+        throw new Error('append needs at least one entry — empty batch refused')
+      const records = list.map(e => {
+        if (!e || typeof e !== 'object' || !('message' in e) || !('size' in e))
+          throw new Error('append entries must be { message, size }')
+        if (typeof e.size !== 'number' || !Number.isFinite(e.size) || e.size < 0)
+          throw new Error(`size hint must be a non-negative finite number — got ${e.size}`)
+        return { message: e.message, size: e.size }
+      })
+      entries.push(...records)
+      bus.emit('messages-added', { entries: records })
+    },
+    all() { return entries },
+  }
+}
+
+// Caps — a subscriber of material announcements and a publisher of rulings.
+// All its knowledge is derived from the stream (a size deque + running total):
+// it never queries the buffer, and it reads ONLY the size hint — the payload
+// is untouchable, which makes C2's role-blindness a special case of a total
+// payload-blindness. Two numbers per dimension: the CAP is when a sweep
+// fires, the REST POINT (optional, ≤ cap) is where it lands (C9); no rest
+// point set means the sweep lands on the cap.
+function createCaps(bus, { maxMessages = Infinity, maxSize = Infinity, evictToMessages, evictToSize } = {}) {
+  const check = (name, v) => {
+    if (v !== Infinity && (!Number.isInteger(v) || v < 0))
+      throw new Error(`${name} must be a non-negative integer or Infinity — got ${v}`)
+  }
+  const checkPair = (toName, to, capName, cap) => {
+    if (to !== undefined && to > cap)
+      throw new Error(`${toName} (${to}) must not exceed ${capName} (${cap})`)
+  }
+  check('maxMessages', maxMessages)
+  check('maxSize', maxSize)
+  if (evictToMessages !== undefined) check('evictToMessages', evictToMessages)
+  if (evictToSize !== undefined) check('evictToSize', evictToSize)
+  checkPair('evictToMessages', evictToMessages, 'maxMessages', maxMessages)
+  checkPair('evictToSize', evictToSize, 'maxSize', maxSize)
+  let messageCap = maxMessages, sizeCap = maxSize
+  let msgTo = evictToMessages, sizeTo = evictToSize
+  const sizes = []
+  let sizeTotal = 0
+  // Trigger and reason: every cap the WHOLE context currently exceeds (C8 —
+  // the cause, never the depth). Depth: grow the kept suffix from the back
+  // while it fits the REST POINTS (default: the caps themselves), and at the
+  // first break everything ahead is released in one sweep (C7). The floor of
+  // one entry still beats any rest point: the survivor may end up above the
+  // rest mark, or above the cap entirely (C4, B9). Announced as a ruling —
+  // never executed here.
+  function evaluate() {
+    const overMessages = sizes.length > messageCap
+    const overSize = sizeTotal > sizeCap
+    if (!overMessages && !overSize) return
+    const reason = overMessages && overSize ? 'message cap + size cap'
+      : overSize ? 'size cap' : 'message cap'
+    const toMsg = msgTo === undefined ? messageCap : msgTo
+    const toSize = sizeTo === undefined ? sizeCap : sizeTo
+    let units = 0
+    let kept = 0
+    for (let i = sizes.length - 1; i >= 0; i--) {
+      units += sizes[i]
+      kept++
+      if (units > toSize || kept > toMsg) {
+        const count = sizes.length - Math.max(kept - 1, 1)
+        if (count > 0) bus.emit('release-requested', { count, reason })
+        return
+      }
+    }
+  }
+  bus.on('messages-added', ({ entries: added }) => {
+    for (const e of added) {
+      sizes.push(e.size) // the hint, taken at face value — never re-measured
+      sizeTotal += e.size
+    }
+    evaluate() // one boundary, one judgment — regardless of how many arrived
+  })
+  bus.on('messages-released', ({ evicted }) => {
+    sizeTotal -= evicted.reduce((n, e) => n + e.size, 0)
+    sizes.splice(0, evicted.length) // rulings take from the front; the deque
+  })                            // tracks the buffer by construction
+  return {
+    sizeTotal: () => sizeTotal, // the measure, served from derived state
+    // Adopts new limits atomically (ALL validated before ANY applied), then
+    // re-judges: a cap change is a ruling trigger exactly like a push.
+    // Omitted fields keep their values — and a kept rest point must still not
+    // exceed a newly lowered cap (B10), checked against the resulting pairs.
+    set(next = {}) {
+      const nMsg = next.maxMessages !== undefined ? next.maxMessages : messageCap
+      const nSize = next.maxSize !== undefined ? next.maxSize : sizeCap
+      const nMsgTo = next.evictToMessages !== undefined ? next.evictToMessages : msgTo
+      const nSizeTo = next.evictToSize !== undefined ? next.evictToSize : sizeTo
+      if (next.maxMessages !== undefined) check('maxMessages', next.maxMessages)
+      if (next.maxSize !== undefined) check('maxSize', next.maxSize)
+      if (next.evictToMessages !== undefined) check('evictToMessages', next.evictToMessages)
+      if (next.evictToSize !== undefined) check('evictToSize', next.evictToSize)
+      checkPair('evictToMessages', nMsgTo, 'maxMessages', nMsg)
+      checkPair('evictToSize', nSizeTo, 'maxSize', nSize)
+      messageCap = nMsg; sizeCap = nSize; msgTo = nMsgTo; sizeTo = nSizeTo
+      evaluate()
+    },
+  }
+}
+
+// Composite — wires the bus and is the outside's only doorway. C5's "the
+// caused-it party receives it" survives because the bus is synchronous: by the
+// time append/setCaps return, the whole announce→rule→release cascade has
+// already run; the composite just reports what crossed the wire.
+function createContext(settings = {}) {
+  const bus = createBus()
+  const caps = createCaps(bus, settings)
+  const buffer = createBuffer(bus)
+  let released = null
+  bus.on('messages-released', p => { released = p })
+  const result = () => {
+    const r = released
+    released = null
+    return r ? { evicted: r.evicted, reason: r.reason } : { evicted: [], reason: null }
+  }
+  return {
+    // The one write doorway, generic: append(message, size) for a single
+    // entry, append([{ message, size }, …]) for a batch — a batch is ONE
+    // boundary, materialized and settled together (never a loop of settles).
+    // Both forms throw on bad hints (nothing pushed, nothing evicted) and
+    // return { evicted, reason }; evicted entries come back verbatim.
+    append(messageOrList, size) {
+      released = null
+      buffer.push(Array.isArray(messageOrList)
+        ? messageOrList
+        : [{ message: messageOrList, size }])
+      return result()
+    },
+    setCaps(next) {
+      released = null
+      caps.set(next)
+      return result()
+    },
+    messages() { return buffer.all().map(e => ({ ...e })) },
+    totalSize: caps.sizeTotal,
+  }
+}
+
+// The chat facade — a HELPER derived from the primitives, not a second
+// contract (same standing as windowView, D5): it owns the chat vocabulary
+// the generic core refuses to know — the three-role union, text, and the
+// definition of "character" (= text.length, this layer's unit choice). Every
+// read below is derived from the core's messages(); deleting this whole
+// factory leaves the manager intact and merely blind to chat. Refusing a
+// 'tool' role is this layer's act, not the core's — feed the core directly
+// and it stores 'tool' with a number, gladly (see the bypass button).
+function createChatContext(core) {
+  const ROLES = ['assistant', 'system', 'user']
+  const entry = (role, text) => {
+    if (!ROLES.includes(role))
+      throw new Error(`role must be ${ROLES.map(r => `"${r}"`).join(' | ')} — got "${role}"`)
+    if (typeof text !== 'string' || text.length === 0)
+      throw new Error('text must be a non-empty string')
+    return { message: { role, text }, size: text.length }
+  }
+  const toSize = next => next ? Object.fromEntries(Object.entries(next)
+    .map(([k, v]) => [k === 'maxChars' ? 'maxSize' : k === 'evictToChars' ? 'evictToSize' : k, v])) : next
+  // Vocabulary goes both ways: a refusal the core raises in size-words is
+  // restated in chat-words, so the facade speaks one language end to end.
+  const words = fn => {
+    try { return fn() }
+    catch (e) {
+      throw new Error(e.message
+        .replaceAll('maxSize', 'maxChars')
+        .replaceAll('evictToSize', 'evictToChars')
+        .replaceAll('size cap', 'character cap'))
+    }
+  }
+  const fromSize = res => ({
+    evicted: res.evicted.map(e => e.message),
+    reason: res.reason === 'size cap' ? 'character cap'
+      : res.reason === 'message cap + size cap' ? 'message cap + character cap' : res.reason,
+  })
+  return {
+    append(roleOrBatch, text) {
+      if (Array.isArray(roleOrBatch) && roleOrBatch.length === 0)
+        throw new Error('append needs at least one message — empty batch refused')
+      return fromSize(words(() => core.append(Array.isArray(roleOrBatch)
+        ? roleOrBatch.map(m => entry(m.role, m.text))
+        : [entry(roleOrBatch, text)])))
+    },
+    setCaps(next) { return fromSize(words(() => core.setCaps(toSize(next)))) },
+    messages() { return core.messages().map(e => e.message) },
+    charCount: core.totalSize,
+  }
+}
+
+// Helper, NOT a doorway (D5): a plain function OF the primitives' list read —
+// it holds no state, publishes nothing, and deleting it would change zero
+// behavior. Convenience may be wrong: it re-derives "fits" from the visible
+// material instead of consulting the ruling caps, and it shrugs at fields it
+// does not take instead of refusing them. Refusing is contract behavior.
+function windowView(msgs, limits = {}) {
+  if (!msgs.length) return []
+  const maxMessages = limits.maxMessages ?? Infinity
+  const maxChars = limits.maxChars ?? Infinity
+  let chars = 0
+  let kept = 0
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    chars += msgs[i].text.length
+    kept++
+    if (chars > maxChars || kept > maxMessages) return msgs.slice(msgs.length - Math.max(kept - 1, 1))
+  }
+  return msgs.slice()
+}
+// ===== END MODULE =====
+
+// ---- throwaway page shell below ----
+let core = createContext()
+let ctx = createChatContext(core) // the page speaks chat; the manager stays generic
+let rejected = 0, evictedTotal = 0, pushedTotal = 0
+let activeTab = 0, step = 0
+
+const $ = id => document.getElementById(id)
+const transcriptEl = $('transcript'), lastEl = $('last-action')
+
+function quote(s) { return JSON.stringify(s.length > 42 ? s.slice(0, 42) + '…' : s) }
+function evictNote(res) { return res.evicted.length ? ` → EVICTED (${res.reason}): ${res.evicted.map(g => g.role).join(', ')}` : '' }
+
+function tryAppend(label, count, op) {
+  let res
+  try { res = op() }
+  catch (e) {
+    rejected++
+    lastEl.className = 'last bad'; lastEl.textContent = `REJECTED — ${e.message}`
+    render(); return
+  }
+  evictedTotal += res.evicted.length
+  lastEl.className = 'last ok'
+  lastEl.textContent = `APPENDED ${count === 1 ? `#${pushedTotal + 1}` : `×${count} (#${pushedTotal + 1}–${pushedTotal + count})`}  ${label}${evictNote(res)}`
+  pushedTotal += count
+  render()
+}
+function tryCaps(label, caps) {
+  let res
+  try { res = ctx.setCaps(caps) }
+  catch (e) {
+    rejected++
+    lastEl.className = 'last bad'; lastEl.textContent = `REJECTED — ${e.message}`
+    render(); return
+  }
+  evictedTotal += res.evicted.length
+  lastEl.className = 'last ok'
+  lastEl.textContent = `CAP SET  ${label}${evictNote(res)}`
+  render()
+}
+function showView(label, limits) {
+  const msgs = ctx.messages()
+  const win = windowView(msgs, limits)
+  lastEl.className = 'last ok'
+  lastEl.textContent = `VIEWED (helper) ${label} → ${win.length} of ${msgs.length} shown; the context was never asked`
+  render()
+}
+function fresh() {
+  core = createContext()
+  ctx = createChatContext(core)
+  ctx.setCaps(capsFromInputs()) // keep the visible cap inputs honest on reset
+  rejected = 0; evictedTotal = 0; pushedTotal = 0; step = 0
+}
+function capsFromInputs() {
+  const parse = v => /^-?\d+$/.test(v.trim()) ? Number.parseInt(v, 10) : Infinity
+  const maxMessages = parse($('cap-msgs').value)
+  const maxChars = parse($('cap-chars').value)
+  const rest = (id, cap) => {
+    const v = $(id).value.trim()
+    return v === '' ? cap : parse(v)
+  }
+  return {
+    maxMessages, maxChars,
+    evictToMessages: rest('evict-msgs', maxMessages),
+    evictToChars: rest('evict-chars', maxChars),
+  }
+}
+
+function render() {
+  const msgs = ctx.messages()
+  $('m-count').textContent = msgs.length
+  $('m-chars').textContent = ctx.charCount()
+  $('m-evicted').textContent = evictedTotal
+  $('m-rejected').textContent = rejected
+  transcriptEl.innerHTML = ''
+  if (msgs.length === 0) {
+    const li = document.createElement('li')
+    li.className = 'empty'; li.textContent = 'empty context — nothing pushed yet (trim never empties a live context)'
+    transcriptEl.appendChild(li)
+  }
+  const firstSeq = pushedTotal - msgs.length
+  msgs.forEach((m, i) => {
+    const li = document.createElement('li'); li.className = 'msg'
+    const idx = document.createElement('span'); idx.className = 'idx'; idx.textContent = `#${firstSeq + i}`
+    const role = document.createElement('span'); role.className = 'role ' + m.role; role.textContent = m.role
+    const text = document.createElement('span'); text.className = 'text'; text.textContent = m.text
+    li.append(idx, role, text); transcriptEl.appendChild(li)
+  })
+  transcriptEl.scrollTop = transcriptEl.scrollHeight // newest visible; fixed height keeps buttons reachable
+  renderScenario()
+  renderView()
+}
+
+function renderView() {
+  const el = $('view-out'), note = $('view-note')
+  const parse = v => /^-?\d+$/.test(v.trim()) ? Number.parseInt(v, 10) : Infinity
+  const limits = { maxMessages: parse($('view-msgs').value), maxChars: parse($('view-chars').value) }
+  const msgs = ctx.messages()
+  const win = windowView(msgs, limits)
+  note.textContent = `${win.length} of ${msgs.length} shown — helper over the list read; the context was never asked`
+  el.innerHTML = ''
+  win.forEach(m => {
+    const li = document.createElement('li'); li.className = 'msg'
+    const role = document.createElement('span'); role.className = 'role ' + m.role; role.textContent = m.role
+    const text = document.createElement('span'); text.className = 'text'; text.textContent = m.text
+    li.append(role, text); el.appendChild(li)
+  })
+}
+
+// ---- free play ----
+document.querySelectorAll('[data-free]').forEach(btn => btn.addEventListener('click', () => {
+  const role = btn.dataset.free
+  tryAppend(`append("${role}", ${quote($('free-text').value)})`, 1, () => ctx.append(role, $('free-text').value))
+}))
+$('free-empty').addEventListener('click', () => tryAppend('append("user", "")', 1, () => ctx.append('user', '')))
+$('free-batch').addEventListener('click', () => {
+  const items = [1, 2, 3].map(i => ({ role: i === 2 ? 'assistant' : 'user', text: `batched ${i}` }))
+  tryAppend('append([user, assistant, user — three together])', 3, () => ctx.append(items))
+})
+$('free-anything').addEventListener('click', () => {
+  const m = { role: 'tool', text: 'telescope.focus = 1200' }
+  tryAppend('core.append([{ message: {role:"tool",…}, size: 24 }]) — around the facade', 1,
+    () => { const r = core.append([{ message: m, size: m.text.length }]); return { evicted: r.evicted.map(e => e.message), reason: r.reason } })
+})
+$('free-new').addEventListener('click', () => { fresh(); lastEl.className = 'last'; lastEl.textContent = 'Fresh context (current caps kept).'; render() })
+for (const id of ['cap-msgs', 'cap-chars', 'evict-msgs', 'evict-chars']) $(id).addEventListener('input', () => {
+  const c = capsFromInputs()
+  tryCaps(`caps { ${Object.entries(c).map(([k, v]) => `${k}: ${v}`).join(', ')} }`, c)
+})
+
+for (const id of ['view-msgs', 'view-chars']) $(id).addEventListener('input', renderView)
+
+// ---- scenarios ----
+const scenarios = [
+  {
+    name: '1 · Session opens',
+    desc: 'The happy path, uncapped. Watch how the transcript is just arrival order: system first only because it arrived first.',
+    steps: [
+      { role: 'system', text: 'You are a cheerful companion who loves astronomy.' },
+      { role: 'user', text: 'Hi! What should we look at tonight?' },
+      { role: 'assistant', text: 'Jupiter is high in the east — bring binoculars!' },
+      { role: 'user', text: 'Can you remember that for tomorrow?' },
+    ],
+  },
+  {
+    name: '2 · System arrives late',
+    desc: 'A system update shows up mid-conversation. There is no special slot — push-only means it lands wherever it arrives.',
+    steps: [
+      { role: 'user', text: 'Back from the observatory!' },
+      { role: 'assistant', text: 'How was it? Did you find Orion?' },
+      { role: 'system', text: 'The user\'s location changed: home.' },
+      { role: 'user', text: 'Yes, and I took photos.' },
+    ],
+  },
+  {
+    name: '3 · Disallowed roles',
+    desc: 'The generic core does not know roles AT ALL — the three-role union is enforced by the chat facade, one head earlier than the manager. Rejected appends change nothing — no push, no eviction. To see what the core itself thinks of role "tool": the bypass button in free play.',
+    steps: [
+      { role: 'tool', text: 'telescope.focus = 1200' },
+      { role: 'developer', text: 'Raise the temperature cap.' },
+      { role: 'user', text: 'telescope.focus = 1200 (relayed by me)' },
+    ],
+  },
+  {
+    name: '4 · Cap by messages',
+    desc: 'The cap bites: limit 4, push on — each step releases exactly one (the familiar queue). Then tighten to 1: the excess is two messages, and ONE settle sweeps both — the queue was only ever the special case where the excess is one. The system persona, being oldest, is what dies. The last step tries a negative cap: the whole call is refused.',
+    steps: [
+      { role: 'system', text: 'You are a cheerful companion who loves astronomy.' },
+      { role: 'user', text: 'Hi! What should we look at tonight?' },
+      { role: 'assistant', text: 'Jupiter is high in the east — bring binoculars!' },
+      { caps: { maxMessages: 4 }, },
+      { role: 'user', text: 'One more thing—' },
+      { role: 'assistant', text: 'Go ahead.' },
+      { role: 'user', text: '—actually two more things.' },
+      { caps: { maxMessages: 1 }, },
+      { caps: { maxMessages: -5 }, },
+    ],
+  },
+  {
+    name: '5 · Cap by characters',
+    desc: 'Same rule measured in text length (roles not counted). Tighten to 120 characters mid-conversation and watch eviction ride along with each append.',
+    steps: [
+      { role: 'system', text: 'You are a cheerful companion who loves astronomy.' },
+      { role: 'user', text: 'Hi! What should we look at tonight?' },
+      { caps: { maxChars: 120 }, },
+      { role: 'assistant', text: 'Jupiter is high in the east tonight — bring the binoculars you borrowed.' },
+      { role: 'user', text: 'Deal. Also remind me about the comet next month.' },
+    ],
+  },
+  {
+    name: '6 · The oversized push',
+    desc: 'Edge case of the soft cap: with cap 40, one 60-character append evicts everything ahead of it — then SURVIVES alone, context over cap. A cap you cannot meet is a target, not a filter. Final step pushes again: the oversized one is now the oldest, and goes.',
+    steps: [
+      { caps: { maxChars: 40 }, },
+      { role: 'user', text: 'Short note.' },
+      { role: 'assistant', text: 'This reply is deliberately much longer than forty characters, sorry.' },
+      { role: 'user', text: 'Back?' },
+    ],
+  },
+  {
+    name: '7 · Settle below the cap',
+    desc: 'A rest point: cap at 2 messages but sweep down to 1. The trigger is still the cap — the depth is the rest point. Watch the rhythm change: the cap-tightening itself fires a two-message sweep (rules are state, not events), then each trigger lands well under the line, and pushes stay silent until the cap is exceeded again — rarer, bigger sweeps instead of one-in-one-out.',
+    steps: [
+      { role: 'system', text: 'You are a cheerful companion who loves astronomy.' },
+      { role: 'user', text: 'one' },
+      { role: 'assistant', text: 'two' },
+      { caps: { maxMessages: 2, evictToMessages: 1 }, },
+      { role: 'user', text: 'three — exactly at the cap, silent: the trigger is EXCEEDING it' },
+      { role: 'assistant', text: 'four — now past: sweep fires, back down to 1' },
+    ],
+  },
+  {
+    name: '8 · One boundary',
+    desc: 'The same material, two ways in. As singles, six appends settle six times: the first trigger fires early, the rest refill — the context ends at 8. As ONE batch of six, it is a single fact to the caps: one ruling sweeps to the rest point, and the context ends at 5. The boundary the batch carries is information no loop of appends can reproduce — which is why append accepts many, instead of import being a new verb.',
+    steps: [
+      { caps: { maxMessages: 10, evictToMessages: 5 }, },
+      { batch: [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ role: 'user', text: `before ${i}` })) },
+      { batch: [9, 10, 11, 12, 13, 14].map(i => ({ role: i % 2 ? 'user' : 'assistant', text: `arrived ${i}` })) },
+      { role: 'user', text: 'fifteen — a single push after the batch, silent again' },
+    ],
+  },
+  {
+    name: '9 · A view, not a verdict',
+    desc: 'Two consumers, one context, no amputation. The window is a HELPER: windowView(messages(), limits) — a function of what the primitives already hand out, outside the contract, free to be deleted, no refusing and no remembering because it is not an operation. The full list stays; eviction remains the only thing that forgets.',
+    steps: [
+      { batch: [1, 2, 3, 4, 5].map(i => ({ role: 'user', text: `note ${i}` })) },
+      { view: { maxMessages: 2 }, },
+      { view: { maxChars: 10 }, },
+      { role: 'user', text: 'six — the views cost the context nothing' },
+    ],
+  },
+]
+
+function stepLabel(s) {
+  if (s.caps) return `setCaps({ ${Object.entries(s.caps).map(([k, v]) => `${k}: ${v}`).join(', ')} })`
+  if (s.view) return `view({ ${Object.entries(s.view).map(([k, v]) => `${k}: ${v}`).join(', ')} })`
+  if (s.batch) return `append([...${s.batch.length} messages])`
+  return `append("${s.role}", ${quote(s.text)})`
+}
+function runStep(s) {
+  if (s.caps) tryCaps(stepLabel(s), s.caps)
+  else if (s.view) showView(stepLabel(s), s.view)
+  else if (s.batch) tryAppend(stepLabel(s), s.batch.length, () => ctx.append(s.batch))
+  else tryAppend(stepLabel(s), 1, () => ctx.append(s.role, s.text))
+}
+
+function renderTabs() {
+  const el = $('tabs'); el.innerHTML = ''
+  scenarios.forEach((sc, i) => {
+    const b = document.createElement('button')
+    b.textContent = sc.name
+    b.className = i === activeTab ? 'on' : ''
+    b.addEventListener('click', () => {
+      activeTab = i; fresh()
+      lastEl.className = 'last'; lastEl.textContent = 'Scenario restarted from an empty context.'
+      renderTabs(); render()
+    })
+    el.appendChild(b)
+  })
+}
+function renderScenario() {
+  const el = $('scenario'); el.innerHTML = ''
+  const sc = scenarios[activeTab]
+  const p = document.createElement('p'); p.className = 'desc'; p.textContent = sc.desc
+  el.appendChild(p)
+  sc.steps.forEach((s, i) => {
+    const row = document.createElement('div')
+    row.className = 'step' + (i < step ? ' done' : i === step ? ' now' : '')
+    const b = document.createElement('button')
+    b.textContent = i + 1; b.style.width = '32px'
+    if (s.caps) b.className = 'caps'
+    b.disabled = i !== step
+    b.addEventListener('click', () => { runStep(s); step = i + 1 })
+    const call = document.createElement('span')
+    call.className = 'call'; call.textContent = stepLabel(s)
+    row.append(b, call); el.appendChild(row)
+  })
+  if (step >= sc.steps.length) {
+    const h = document.createElement('p'); h.className = 'hint'
+    h.textContent = 'Scenario finished — state above is the answer. Click the tab to run it again from empty.'
+    el.appendChild(h)
+  }
+}
+
+renderTabs(); render()
+</script>
+</body>
+</html>
