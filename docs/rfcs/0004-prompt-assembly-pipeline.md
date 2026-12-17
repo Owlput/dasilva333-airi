@@ -92,7 +92,7 @@ All §2 claims re-checked against the current tree and hold; §2.6 is worse than
 - No change to ACT token grammar, marker parsing, the tool bridge dialects, speech handoff or captions.
 - No renaming of the classification headings. They stay as written, with their role reduced to one migration
   pass (§8.3).
-- No tokenizer. The budget unit remains characters, as today.
+- No tokenizer. The budget unit remains characters.
 - No new settings UI. A layout the user can rearrange is a different problem, and this RFC does not open it.
 - No provider-specific prompt dialect beyond the existing multi-system/single-system distinction (§6.4).
 - No claim that a provider actually cached a prefix. The pipeline can guarantee layout; only the provider can
