@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { ArtistryDriverSettings } from '@proj-airi/inference-sdk/provider-settings'
 import { runArtistryJob } from '@proj-airi/stage-shared'
-import { ArtistryDriverSettings } from '@proj-airi/stage-ui/components'
+import { useArtistryDriverSettingsHost } from '@proj-airi/stage-ui/composables'
 import { getArtistryDriver, listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -18,6 +19,7 @@ const artistryStore = useArtistryStore()
 const artistrySettingsStore = useArtistryProviderSettingsStore()
 const backgroundStore = useBackgroundStore()
 const airiCardStore = useAiriCardStore()
+const artistryHost = useArtistryDriverSettingsHost()
 
 const {
   activeProvider,
@@ -149,7 +151,9 @@ async function renderInBrowser(providerId: string, prompt: string) {
 
   const bytes = result.artifact?.base64
   const url = bytes
-    ? (bytes.startsWith('data:image/') ? bytes : `data:image/png;base64,${bytes}`)
+    ? (bytes.startsWith('data:image/')
+        ? bytes
+        : `data:image/png;base64,${bytes}`)
     : result.artifact?.url
 
   if (!url)
@@ -245,7 +249,10 @@ async function generatePreviewImage() {
     }
 
     // Keep up to 6 items in memory
-    recentGenerations.value = [newItem, ...recentGenerations.value.slice(0, 5)]
+    recentGenerations.value = [
+      newItem,
+      ...recentGenerations.value.slice(0, 5),
+    ]
     activePreviewIndex.value = 0
   }
   catch (err: any) {
@@ -398,7 +405,7 @@ onMounted(() => {
 
           <!-- Provider Inline Quick Config -->
           <!-- Quick config: rendered from the active driver's own declaration -->
-          <ArtistryDriverSettings v-if="activeProvider !== 'none'" :driver-id="activeProvider" />
+          <ArtistryDriverSettings v-if="activeProvider !== 'none'" v-bind="artistryHost" :driver-id="activeProvider" />
           <!-- Deep Provider Settings Link -->
           <div v-if="activeProvider && activeProvider !== 'none'" class="border-t border-neutral-100 pt-3 dark:border-neutral-800">
             <button

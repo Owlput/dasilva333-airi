@@ -20,7 +20,8 @@ Live API connection testing is powered by `useProviderValidation`.
 
 ### Provider Settings Pages
 - `packages/stage-pages/src/pages/settings/providers/` — Provider category pages (`chat/[id].vue`, `speech/[id].vue`, `transcription/[id].vue`, `vision/[id].vue`, `embed/[id].vue`).
-- `packages/stage-ui/src/components/scenarios/providers/provider-settings-layout.vue` — Reusable layout host for provider credential forms.
+- `packages/inference-sdk/src/provider-settings/` — Every provider settings surface lives in the SDK: forms, layout, instances, model browser, cache editor, speech/transcription playgrounds, orchestrators, requirement notice, artistry settings, and selective sync. Import them from `@proj-airi/inference-sdk/provider-settings`.
+- `packages/stage-ui/src/composables/use-provider-settings-host.ts` — App-side Pinia/catalogue wiring injected into the SDK components as props; the SDK never imports stage-ui stores.
 
 ### Inline & Onboarding Forms
 - `packages/stage-ui/src/components/scenarios/dialogs/onboarding/step-provider-configuration.vue` — Inline provider setup step in onboarding.
@@ -32,7 +33,7 @@ Live API connection testing is powered by `useProviderValidation`.
 
 ### 1. Adding a UI Panel for a New Provider
 1. Create the setting page under `packages/stage-pages/src/pages/settings/providers/<category>/<provider-id>.vue`.
-2. Wrap the form in `provider-settings-layout.vue`.
+2. Import the SDK's settings component and inject the host wiring (for example `useProviderSettingsHost`) rather than re-creating a stage-ui form wrapper.
 3. Wire live connection testing via `useProviderValidation(providerId)`.
 
 ## 4. Known Pitfalls & Failure Modes

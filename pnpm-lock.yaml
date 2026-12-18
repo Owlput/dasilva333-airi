@@ -917,6 +917,9 @@ importers:
       '@proj-airi/i18n':
         specifier: workspace:^
         version: link:../../packages/i18n
+      '@proj-airi/inference-sdk':
+        specifier: workspace:^
+        version: link:../../packages/inference-sdk
       '@proj-airi/pipelines-audio':
         specifier: workspace:^
         version: link:../../packages/pipelines-audio
@@ -2592,15 +2595,45 @@ importers:
       '@proj-airi/stage-shared':
         specifier: workspace:^
         version: link:../stage-shared
+      '@proj-airi/stream-kit':
+        specifier: workspace:*
+        version: link:../stream-kit
+      '@proj-airi/ui':
+        specifier: workspace:^
+        version: link:../ui
       '@proj-airi/worker-sdk':
         specifier: workspace:^
         version: link:../worker-sdk
+      '@vueuse/core':
+        specifier: 'catalog:'
+        version: 15.1.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       '@xsai/shared-chat':
         specifier: 'catalog:'
         version: 0.5.1
+      animejs:
+        specifier: ^5.0.1
+        version: 5.0.1(@types/three@0.187.0)(three@0.187.0)
       async-mutex:
         specifier: 'catalog:'
         version: 0.5.0
+      clustr:
+        specifier: ^1.0.2
+        version: 1.0.2
+      reka-ui:
+        specifier: ^2.12.0
+        version: 2.12.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
+      vue-i18n:
+        specifier: 'catalog:'
+        version: 11.5.1(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      vue-router:
+        specifier: 'catalog:'
+        version: 5.7.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@7.0.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)))(rolldown@1.5.0)(rollup@4.71.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      vue-sonner:
+        specifier: 'catalog:'
+        version: 2.0.9(@nuxt/kit@3.20.2(magicast@0.5.5))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
     devDependencies:
       kokoro-js:
         specifier: ^1.2.1
@@ -2611,6 +2644,9 @@ importers:
       vitest:
         specifier: catalog:vitest
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      vue-tsc:
+        specifier: ^3.4.1
+        version: 3.4.1(patch_hash=91704c3e28328ccf5794d8c37525385331d3c424fa9aa8f4cc8a88f7440e92df)(typescript@7.0.2)
 
   packages/live2d-runtime:
     devDependencies:
@@ -3093,6 +3129,9 @@ importers:
       '@proj-airi/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@proj-airi/inference-sdk':
+        specifier: workspace:*
+        version: link:../inference-sdk
       '@proj-airi/server':
         specifier: workspace:*
         version: link:../../apps/server

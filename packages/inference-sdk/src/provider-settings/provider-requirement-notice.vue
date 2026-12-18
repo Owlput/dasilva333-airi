@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { ProviderCapability } from '../../../composables/use-provider-availability'
-
 import { Button, Callout } from '@proj-airi/ui'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
-import { useProviderAvailability } from '../../../composables/use-provider-availability'
+type ProviderCapability = 'chat' | 'speech' | 'transcription' | 'vision'
 
 const props = withDefaults(defineProps<{
-  capability: ProviderCapability
+  capability?: ProviderCapability
+  /** Host-owned availability lookup; the app supplies its provider catalogue and faculty stores. */
+  useProviderAvailability: (capability: ProviderCapability) => any
 }>(), {
   capability: 'chat',
 })
@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 // A capability is fixed for the life of a surface (chat stays chat), so the availability
 // this component renders is resolved once from the prop it was given.
-const { reason, loading, load, configureRoute } = useProviderAvailability(props.capability)
+const { reason, loading, load, configureRoute } = props.useProviderAvailability(props.capability ?? 'chat')
 
 const { t } = useI18n()
 
@@ -53,7 +53,9 @@ async function handleLoad() {
   }
   catch (error) {
     toast.error(t('stage.provider-availability.load-error', {
-      message: error instanceof Error ? error.message : String(error),
+      message: error instanceof Error
+        ? error.message
+        : String(error),
     }))
   }
 }

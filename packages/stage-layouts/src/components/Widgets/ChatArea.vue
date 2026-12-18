@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
+import { ProviderRequirementNotice } from '@proj-airi/inference-sdk/provider-settings'
 import { estimateTokens, formatTokenCount } from '@proj-airi/stage-shared'
 import {
   CharacterContextDialog,
   ChatImagesPopover,
   ChatMemoryPopover,
   ChatSessionModal,
-  ProviderRequirementNotice,
   StageBackgroundDialogPicker,
 } from '@proj-airi/stage-ui/components'
 import { useChatComposer, useProviderAvailability } from '@proj-airi/stage-ui/composables'
@@ -63,7 +63,9 @@ function handleSendError(error: unknown) {
     toast.error(blockedMessage())
     return
   }
-  toast.error(error instanceof Error ? error.message : String(error))
+  toast.error(error instanceof Error
+    ? error.message
+    : String(error))
 }
 
 // Initialize shared useChatComposer composable
@@ -159,7 +161,7 @@ const contextPercentage = computed(() => {
     <input ref="fileInput" type="file" accept="image/*" class="hidden" multiple @change="handleFileSelect">
 
     <!-- Provider Requirement -->
-    <ProviderRequirementNotice capability="chat" />
+    <ProviderRequirementNotice capability="chat" :use-provider-availability="useProviderAvailability" />
 
     <!-- Input Area -->
     <div

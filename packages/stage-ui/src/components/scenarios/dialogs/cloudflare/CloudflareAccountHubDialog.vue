@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
+import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import {
@@ -13,8 +15,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
-import SelectiveSyncPanel from '../../providers/selective-sync-panel.vue'
-
 import { useCloudflareStore } from '../../../../stores/modules/cloudflare'
 import { useSyncEngineStore } from '../../../../stores/sync-engine'
 
@@ -25,6 +25,7 @@ const showDialog = defineModel<boolean>({ default: false })
 const router = useRouter()
 const cloudflareStore = useCloudflareStore()
 const syncStore = useSyncEngineStore()
+const selectiveSyncHost = useSelectiveSyncPanelHost()
 
 const {
   cfAccountId,
@@ -444,6 +445,7 @@ async function onSaveSelectiveSync(checkedIds: string[]) {
 
         <div class="flex-1 overflow-y-auto pr-1 scrollbar-none">
           <SelectiveSyncPanel
+            v-bind="selectiveSyncHost"
             :show-actions="true"
             action-label="Save Filters & Sync"
             @cancel="isSelectiveModalOpen = false"

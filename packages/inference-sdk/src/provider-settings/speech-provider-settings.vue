@@ -1,22 +1,16 @@
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core'
-import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ProviderAdvancedSettings from './provider-advanced-settings.vue'
+import ProviderApiKeyInput from './provider-api-key-input.vue'
+import ProviderBaseUrlInput from './provider-base-url-input.vue'
+import ProviderBasicSettings from './provider-basic-settings.vue'
+import ProviderInstancesSection from './provider-instances-section.vue'
+import ProviderModelBrowser from './provider-model-browser.vue'
+import ProviderSettingsContainer from './provider-settings-container.vue'
 import ProviderSettingsLayout from './provider-settings-layout.vue'
-
-import {
-  ProviderAdvancedSettings,
-  ProviderApiKeyInput,
-  ProviderBaseUrlInput,
-  ProviderBasicSettings,
-  ProviderInstancesSection,
-  ProviderModelBrowser,
-  ProviderSettingsContainer,
-} from '.'
-import { useSpeechStore } from '../../../stores/modules/speech'
-import { useProvidersStore } from '../../../stores/providers'
 
 const props = defineProps<{
   providerId: string
@@ -25,6 +19,11 @@ const props = defineProps<{
   // Additional provider-specific settings
   additionalSettings?: Record<string, any>
   placeholder?: string
+  /** Host-owned stores injected by the app's Pinia layer. */
+  providersStore: any
+  speechStore: any
+  consciousnessStore: any
+  airiCardStore: any
 }>()
 
 // Expose slots and emit events to allow customization
@@ -35,9 +34,11 @@ defineSlots<{
   'playground': (props: any) => any
 }>()
 const { t } = useI18n()
-const providersStore = useProvidersStore()
-const speechStore = useSpeechStore()
-const { providers } = storeToRefs(providersStore)
+const providersStore = props.providersStore
+const speechStore = props.speechStore
+const consciousnessStore = props.consciousnessStore
+const airiCardStore = props.airiCardStore
+const providers = computed<Record<string, any>>(() => providersStore.providers)
 
 const activeInstanceId = ref('*')
 
@@ -119,7 +120,9 @@ watch(voiceSettings, debouncedUpdate, { deep: true })
 const isLocalProvider = computed(() => providerMetadata.value?.deployment === 'local')
 
 function handleResetVoiceSettings() {
-  voiceSettings.value = { ...(providerMetadata.value?.defaultOptions?.().voiceSettings as Record<string, unknown>) }
+  voiceSettings.value = {
+    ...(providerMetadata.value?.defaultOptions?.().voiceSettings as Record<string, unknown>),
+  }
   debouncedUpdate()
 }
 </script>
@@ -136,13 +139,14 @@ function handleResetVoiceSettings() {
     :beginner-recommended="providerMetadata?.beginnerRecommended"
     :console-url="providerMetadata?.consoleUrl"
   >
-    <div flex="~ col md:row gap-6">
+    <div flex="~ col gap-6 md:row">
       <ProviderSettingsContainer class="w-full md:w-[40%]">
         <!-- Multi-instance management section (only for cloud or remote providers requiring credentials) -->
         <ProviderInstancesSection
           v-if="providerMetadata?.requiresCredentials !== false && !isLocalProvider"
           v-model:active-instance-id="activeInstanceId"
           :provider-id="props.providerId"
+          :providers-store="providersStore"
         />
 
         <!-- Basic settings section -->
@@ -194,6 +198,9 @@ function handleResetVoiceSettings() {
         <ProviderModelBrowser
           :provider-id="props.providerId"
           :instance-id="activeInstanceId"
+          :providers-store="providersStore"
+          :consciousness-store="consciousnessStore"
+          :airi-card-store="airiCardStore"
         />
       </ProviderSettingsContainer>
 

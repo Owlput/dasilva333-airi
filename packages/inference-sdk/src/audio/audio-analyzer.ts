@@ -71,7 +71,9 @@ export function useAudioAnalyzer() {
     }
     catch (err) {
       console.error('Error setting up audio monitoring:', err)
-      error.value = err instanceof Error ? err.message : String(err)
+      error.value = err instanceof Error
+        ? err.message
+        : String(err)
     }
   }
 

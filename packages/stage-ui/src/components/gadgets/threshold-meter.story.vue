@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-import ThresholdMeter from './threshold-meter.vue'
+import { ThresholdMeter } from '@proj-airi/ui'
 
 // Reactive data for demos
 const probability = ref(0.65)

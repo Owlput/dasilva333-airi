@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProviderSettingsLayout from './provider-settings-layout.vue'
+import { ProviderSettingsLayout } from '@proj-airi/inference-sdk/provider-settings'
 </script>
 
 <template>

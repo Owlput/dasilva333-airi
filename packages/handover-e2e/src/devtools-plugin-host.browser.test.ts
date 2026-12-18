@@ -33,6 +33,7 @@ import { CATALOGUE_ADDRESSES, ensureRecords, WEB_BUNDLED_RECORDS } from '../../.
 import { attachPluginInspectorBridge } from '../../../apps/stage-web/src/libs/plugin-inspector-bridge'
 import { FIXTURE_ADDRESSES } from './support/fixtures'
 
+import '@unocss/reset/tailwind.css'
 import 'virtual:uno.css'
 
 const STORE_KEY = 'airi:handover-e2e:devtools:v1'
@@ -57,20 +58,22 @@ async function countHits(needle: string): Promise<number> {
   return hits.filter(hit => hit.includes(needle)).length
 }
 
-/** The card the page renders for one address (the address line is a font-mono div). */
+/** The plugin card, keyed by its published address. */
 function cardFor(address: string): HTMLElement {
-  const addressLine = [
-    ...document.querySelectorAll('div'),
-  ]
-    .find(element => element.className.includes('break-all') && element.textContent?.trim() === address)
-  if (!addressLine)
+  const card = [
+    ...document.querySelectorAll<HTMLElement>('[data-plugin-address]'),
+  ].find(element => element.dataset.pluginAddress === address)
+  if (!card)
     throw new Error(`no devtools card rendered for ${address}`)
-  let node: HTMLElement | null = addressLine
-  while (node && node.querySelectorAll('button').length < 2)
-    node = node.parentElement
-  if (!node)
-    throw new Error(`no button row for ${address}`)
-  return node
+  return card
+}
+
+/** The enablement switch in one plugin card (the UI package Checkbox). */
+function switchIn(card: HTMLElement): HTMLElement {
+  const control = card.querySelector<HTMLElement>('[role="switch"]')
+  if (!control)
+    throw new Error('no enablement switch rendered')
+  return control
 }
 
 function buttonIn(card: HTMLElement, label: string): HTMLButtonElement {
@@ -89,6 +92,15 @@ function bodyText(): string {
 async function settle(): Promise<void> {
   // Vue flushes reactivity on microtasks; two rAFs plus one flush cover the bridge awaits.
   await new Promise(resolve => setTimeout(resolve, 120))
+}
+
+/** Capture the whole flow-laid-out page; the narrow viewport remains the interaction baseline. */
+async function captureOverview(path: string): Promise<void> {
+  await page.viewport(1280, 4400)
+  await settle()
+  await page.screenshot({ element: root, path })
+  await page.viewport(1280, 1000)
+  await settle()
 }
 
 async function waitForText(fragment: string, timeout = 5_000): Promise<void> {
@@ -146,8 +158,26 @@ beforeAll(async () => {
   }, pinia)
 
   await page.viewport(1280, 1000)
+
+  // NOTICE: static imports can request virtual:uno.css before this SFC registers
+  // its utilities, and a full-suite run may reuse that earlier cached sheet.
+  // Re-fetching the raw sheet with a cache-busting query makes UnoCSS regenerate
+  // from the current context; the picker-download lane carries the full detail.
+  const sheetResponse = await fetch(`/@id/virtual:uno.css?direct&t=${Date.now()}`)
+  expect(sheetResponse.ok, 'the dev server re-serves the compiled utility sheet').toBe(true)
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(await sheetResponse.text())
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+
   root = document.createElement('div')
-  root.style.cssText = 'position: fixed; left: 0; top: 0; width: 1200px; z-index: 99999; background: #fff; padding: 8px;'
+  // The bare root stands in for the app shell, so give it the same theme canvas
+  // instead of a hard-coded white sheet over dark-mode styles.
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+  // Absolute (not fixed) keeps a full-height element screenshot intact: Chromium
+  // stitches beyond the viewport, and fixed backgrounds do not scroll with it.
+  root.style.cssText = 'position: absolute; left: 0; top: 0; width: 1200px; z-index: 99999; padding: 8px;'
+  root.style.background = dark ? 'rgb(10, 10, 10)' : 'rgb(250, 250, 250)'
+  root.style.color = dark ? 'rgb(245, 245, 245)' : 'rgb(23, 23, 23)'
   document.body.append(root)
   container = createApp(PluginHostPage)
   container.use(pinia)
@@ -169,10 +199,11 @@ describe('the shipped devtools page over the shipped bridge', () => {
     // the platform's own view, faults and all.
     await waitForText('e2e-extended')
 
-    // Tile text is label-then-count across two divs; Vue keeps one space between them.
-    const discovered = Number(bodyText().replace(/\s+/g, ' ').match(/Discovered\s*(\d+)/)?.[1] ?? -1)
+    // Read the count element itself so the adjacent hint cannot merge into the number.
+    const discovered = Number(document.querySelector<HTMLElement>('[data-summary-value="Discovered"]')?.textContent?.trim() ?? -1)
     expect(discovered).toBe(platform.view().length)
     expect(discovered).toBeGreaterThanOrEqual(9) // 3 bundled + 6+ served fixture records
+    expect(getComputedStyle(cardFor(EXTENDED_ADDRESS)).borderRadius, 'UI package surfaces must be styled').toBe('12px')
 
     // Faults the platform carries and the page must show: the stalled and MIME-refused
     // records read `faulted`, the collision pair reads `invalid`, the sibling `disabled`.
@@ -192,11 +223,53 @@ describe('the shipped devtools page over the shipped bridge', () => {
     expect(bodyText()).toContain('entrypoint handed off') // the load transitions, verbatim
     expect(bodyText()).toContain('Persisted Policy')
     expect(bodyText()).toContain('"enabled"') // the policy JSON's own key
-    await page.screenshot({ element: root, path: 'artifacts/devtools-plugin-host-overview.png' })
+    await captureOverview('artifacts/devtools-plugin-host-overview.png')
+
+    // The search box narrows the rendered registry live and clearing it brings
+    // every record back. The count comes from the same filtered collection.
+    const search = document.querySelector<HTMLInputElement>('input[aria-label="Filter plugins"]')
+    expect(search).not.toBeNull()
+    search!.value = EXTENDED_ADDRESS
+    search!.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    expect([
+      ...document.querySelectorAll<HTMLElement>('[data-plugin-address]'),
+    ]
+      .map(element => element.dataset.pluginAddress)).toEqual([EXTENDED_ADDRESS])
+    expect(bodyText().replace(/\s+/g, ' ')).toContain(`Showing 1 of ${platform.view().length}`)
+    search!.value = ''
+    search!.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    expect(document.querySelectorAll('[data-plugin-address]')).toHaveLength(platform.view().length)
+
+    // The status tabs are the UI package's SelectTab; choosing Attention keeps
+    // exactly the invalid, faulted, and disconnected records.
+    const attentionTab = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ].find(element => element.textContent?.includes('Attention'))
+    expect(attentionTab).toBeDefined()
+    attentionTab!.click()
+    await settle()
+    expect([
+      ...document.querySelectorAll<HTMLElement>('[data-plugin-address]'),
+    ]
+      .map(element => element.dataset.pluginAddress))
+      .toEqual(platform.view()
+        .filter(record => record.state === 'invalid' || record.state === 'faulted' || record.state === 'disconnected')
+        .map(record => record.address)
+        .sort())
+    const allTab = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ].find(element => element.textContent?.includes('All'))
+    allTab!.click()
+    await settle()
+    expect(document.querySelectorAll('[data-plugin-address]')).toHaveLength(platform.view().length)
   })
 
   it('a Disable click on a card is a platform-law round trip (§7.1 through the UI)', async () => {
-    buttonIn(cardFor(EXTENDED_ADDRESS), 'Disable').click()
+    const before = switchIn(cardFor(EXTENDED_ADDRESS))
+    expect(before.getAttribute('aria-checked')).toBe('true')
+    before.click()
     await settle()
 
     // Not a chip flip: the POLICY moved, and the provider left the live registry.
@@ -204,15 +277,16 @@ describe('the shipped devtools page over the shipped bridge', () => {
     const stored = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as { disabled?: string[] }
     expect(stored.disabled).toContain(EXTENDED_ADDRESS)
     expect(cardFor(EXTENDED_ADDRESS).textContent).toContain('disabled')
-    expect(cardFor(EXTENDED_ADDRESS).textContent).toContain('Enable') // button offered back
+    expect(switchIn(cardFor(EXTENDED_ADDRESS)).getAttribute('aria-checked')).toBe('false')
+    expect(switchIn(cardFor(EXTENDED_ADDRESS)).getAttribute('aria-label')).toContain('Enable')
 
     // The transitions feed records the move (§5.6: the page IS the published vocabulary).
     expect(bodyText()).toContain('loaded → disabled')
-    await page.screenshot({ element: root, path: 'artifacts/devtools-plugin-host-disabled.png' })
+    await captureOverview('artifacts/devtools-plugin-host-disabled.png')
   })
 
   it('enable, Load and Reimport through the buttons really re-execute the served bytes (§8.3)', async () => {
-    buttonIn(cardFor(EXTENDED_ADDRESS), 'Enable').click()
+    switchIn(cardFor(EXTENDED_ADDRESS)).click()
     await settle()
     // The bridge path re-hands on enable for a record whose bytes the page still holds,
     // so `enabled` OR `loaded` is the honest post-Enable expectation; Load is offered
@@ -238,6 +312,6 @@ describe('the shipped devtools page over the shipped bridge', () => {
     expect(definition).toBeDefined()
     const completion = await definition!.createProvider!({ apiKey: 'e2e-key', baseUrl: `${baseUrl}/v1/` }).generate('again')
     expect(completion.choices[0].message.content).toBe(COMPLETION_TEXT)
-    await page.screenshot({ element: root, path: 'artifacts/devtools-plugin-host-reimport.png' })
+    await captureOverview('artifacts/devtools-plugin-host-reimport.png')
   })
 })

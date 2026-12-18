@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
+import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { toast } from 'vue-sonner'
-
-import SelectiveSyncPanel from '../../../../providers/selective-sync-panel.vue'
 
 import { useSyncEngineStore } from '../../../../../../stores/sync-engine'
 import { onboardingV2GateKey } from '../gate'
 
 const syncStore = useSyncEngineStore()
+const selectiveSyncHost = useSelectiveSyncPanelHost()
 const gate = inject(onboardingV2GateKey)
 
 const isSyncing = ref(false)
@@ -61,6 +62,7 @@ onBeforeUnmount(() => {
     <!-- Selective Sync Embed -->
     <div class="min-h-0 flex-1 overflow-y-auto">
       <SelectiveSyncPanel
+        v-bind="selectiveSyncHost"
         action-label="Restore Selected"
         @sync="handleSyncSelected"
       />

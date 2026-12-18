@@ -4,10 +4,6 @@ import type { ArtistryJobSettings, ArtistryModelOption, ArtistrySettingField } f
 import { Button, FieldInput, FieldSelect } from '@proj-airi/ui'
 import { computed, ref, watch } from 'vue'
 
-import { getArtistryDriver } from '../../../libs/artistry/catalog'
-import { useArtistryStore } from '../../../stores/modules/artistry'
-import { useArtistryProviderSettingsStore } from '../../../stores/modules/artistry-provider-settings'
-
 interface WorkflowTemplate {
   id: string
   name: string
@@ -22,12 +18,18 @@ interface ParsedNode {
   inputs: Record<string, unknown>
 }
 
-const props = defineProps<{ driverId: string }>()
+const props = defineProps<{
+  driverId: string
+  /** Host-owned catalog lookup and settings stores. */
+  getArtistryDriver: (driverId: string) => any
+  artistryStore: any
+  settingsStore: any
+}>()
 
-const artistryStore = useArtistryStore()
-const settingsStore = useArtistryProviderSettingsStore()
+const artistryStore = props.artistryStore
+const settingsStore = props.settingsStore
 
-const driver = computed(() => getArtistryDriver(props.driverId))
+const driver = computed(() => props.getArtistryDriver(props.driverId))
 
 /** The values a form edits: the driver's saved settings, defaults already applied. */
 const values = ref<ArtistryJobSettings>({})
@@ -39,7 +41,9 @@ const modelError = ref('')
 watch(
   () => props.driverId,
   (driverId) => {
-    values.value = { ...settingsStore.get(driverId) }
+    values.value = {
+      ...settingsStore.get(driverId),
+    }
     discoveredModels.value = driver.value?.models ?? []
     modelError.value = ''
   },
@@ -77,7 +81,12 @@ function setField(field: ArtistrySettingField, raw: string | boolean | undefined
   }
   if (controlOf(field) === 'number') {
     const parsed = Number(raw)
-    values.value = { ...values.value, [field.key]: Number.isFinite(parsed) && raw !== '' ? parsed : undefined }
+    values.value = {
+      ...values.value,
+      [field.key]: Number.isFinite(parsed) && raw !== ''
+        ? parsed
+        : undefined,
+    }
     return
   }
   values.value = { ...values.value, [field.key]: raw }
@@ -86,7 +95,9 @@ function setField(field: ArtistrySettingField, raw: string | boolean | undefined
 // --- Models ---
 
 const modelOptions = computed(() => discoveredModels.value.map(model => ({
-  label: model.price ? `${model.name} (${model.price})` : model.name,
+  label: model.price
+    ? `${model.name} (${model.price})`
+    : model.name,
   value: model.id,
 })))
 
@@ -105,7 +116,9 @@ async function refreshModels() {
     discoveredModels.value = await current.listModels(values.value)
   }
   catch (error) {
-    modelError.value = `Could not read the model list (${error instanceof Error ? error.message : String(error)}). Showing what the provider ships with.`
+    modelError.value = `Could not read the model list (${error instanceof Error
+      ? error.message
+      : String(error)}). Showing what the provider ships with.`
     discoveredModels.value = current.models ?? []
   }
   finally {
@@ -116,7 +129,9 @@ async function refreshModels() {
 // --- Imported workflow graphs ---
 
 const workflows = computed<WorkflowTemplate[]>(() =>
-  Array.isArray(values.value.workflows) ? values.value.workflows as WorkflowTemplate[] : [])
+  Array.isArray(values.value.workflows)
+    ? values.value.workflows as WorkflowTemplate[]
+    : [])
 
 const activeWorkflow = computed(() => String(values.value.activeWorkflow ?? ''))
 
@@ -177,7 +192,9 @@ async function onGraphChosen(event: Event) {
       }))
   }
   catch (error) {
-    importError.value = `That file is not a workflow graph: ${error instanceof Error ? error.message : String(error)}`
+    importError.value = `That file is not a workflow graph: ${error instanceof Error
+      ? error.message
+      : String(error)}`
   }
   finally {
     // Let the same file be chosen again after a mistake.
@@ -188,7 +205,13 @@ async function onGraphChosen(event: Event) {
 // Prefer the node whose title or inputs look like the prompt, then whatever has text.
 watch(promptNodeId, (nodeId) => {
   const options = propertyOptions(nodeId)
-  const preferred = options.find(option => ['text', 'value', 'prompt', 'string', 'positive'].includes(option.value.toLowerCase()))
+  const preferred = options.find(option => [
+    'text',
+    'value',
+    'prompt',
+    'string',
+    'positive',
+  ].includes(option.value.toLowerCase()))
   promptProperty.value = preferred?.value ?? options[0]?.value ?? ''
 })
 
@@ -211,12 +234,19 @@ function saveWorkflow() {
 
   const imageNode = pendingNodes.value.find(node => node.id === imageNodeId.value)
   if (imageNode && imageProperty.value) {
-    exposedFields[imageNode.title] = [...(exposedFields[imageNode.title] ?? []), imageProperty.value]
+    exposedFields[imageNode.title] = [
+      ...(exposedFields[imageNode.title] ?? []),
+      imageProperty.value,
+    ]
   }
 
   // A seed left at a fixed value would render the same picture every time.
-  if (promptNode && 'seed' in promptNode.inputs && promptProperty.value !== 'seed')
-    exposedFields[promptNode.title] = [...(exposedFields[promptNode.title] ?? []), 'seed']
+  if (promptNode && 'seed' in promptNode.inputs && promptProperty.value !== 'seed') {
+    exposedFields[promptNode.title] = [
+      ...(exposedFields[promptNode.title] ?? []),
+      'seed',
+    ]
+  }
 
   const template: WorkflowTemplate = {
     id: `wf_${Date.now()}`,
@@ -238,13 +268,17 @@ function removeWorkflow(id: string) {
   values.value = {
     ...values.value,
     workflows: remaining,
-    activeWorkflow: activeWorkflow.value === id ? (remaining[0]?.id ?? '') : activeWorkflow.value,
+    activeWorkflow: activeWorkflow.value === id
+      ? (remaining[0]?.id ?? '')
+      : activeWorkflow.value,
   }
 }
 
 function resetProvider() {
   settingsStore.reset(props.driverId)
-  values.value = { ...settingsStore.get(props.driverId) }
+  values.value = {
+    ...settingsStore.get(props.driverId),
+  }
 }
 </script>
 

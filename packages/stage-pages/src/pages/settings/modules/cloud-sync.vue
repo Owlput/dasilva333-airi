@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import SelectiveSyncPanel from '@proj-airi/stage-ui/components/scenarios/providers/selective-sync-panel.vue'
-
+import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
+import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useCloudflareStore } from '@proj-airi/stage-ui/stores/modules/cloudflare'
@@ -23,6 +23,7 @@ const syncStore = useSyncEngineStore()
 const cloudflareStore = useCloudflareStore()
 const cardStore = useAiriCardStore()
 const displayModelsStore = useDisplayModelsStore()
+const selectiveSyncHost = useSelectiveSyncPanelHost()
 const isRestoringVault = ref(false)
 
 // Prune Models states
@@ -203,7 +204,12 @@ function isMergeable(key: string): boolean {
     key.startsWith('local:chat/sessions/')
     || key === 'local:localstorage/settings/live2d/available-motions'
     || key === 'local:localstorage/settings/speech/voice-profiles'
-    || ['local:memory/short-term/local', 'local:memory/text-journal/local', 'local:memory/echo-chips/local', 'local:airi-cards'].includes(key)
+    || [
+      'local:memory/short-term/local',
+      'local:memory/text-journal/local',
+      'local:memory/echo-chips/local',
+      'local:airi-cards',
+    ].includes(key)
     || key.startsWith('local:chat/index/')
   )
 }
@@ -579,6 +585,7 @@ function isMergeable(key: string): boolean {
         </div>
 
         <SelectiveSyncPanel
+          v-bind="selectiveSyncHost"
           @cancel="isSelectiveSyncOpen = false"
           @sync="onSelectiveSync"
         />

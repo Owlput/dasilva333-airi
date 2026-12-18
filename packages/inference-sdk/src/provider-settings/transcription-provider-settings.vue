@@ -2,17 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import {
-  ProviderAdvancedSettings,
-  ProviderApiKeyInput,
-  ProviderBaseUrlInput,
-  ProviderBasicSettings,
-  ProviderInstancesSection,
-  ProviderModelBrowser,
-  ProviderSettingsContainer,
-  ProviderSettingsLayout,
-} from '.'
-import { useProvidersStore } from '../../../stores/providers'
+import ProviderAdvancedSettings from './provider-advanced-settings.vue'
+import ProviderApiKeyInput from './provider-api-key-input.vue'
+import ProviderBaseUrlInput from './provider-base-url-input.vue'
+import ProviderBasicSettings from './provider-basic-settings.vue'
+import ProviderInstancesSection from './provider-instances-section.vue'
+import ProviderModelBrowser from './provider-model-browser.vue'
+import ProviderSettingsContainer from './provider-settings-container.vue'
+import ProviderSettingsLayout from './provider-settings-layout.vue'
 
 const props = defineProps<{
   providerId: string
@@ -21,10 +18,16 @@ const props = defineProps<{
   // Additional provider-specific settings
   additionalSettings?: Record<string, any>
   placeholder?: string
+  /** Host-owned stores injected by the app's Pinia layer. */
+  providersStore: any
+  consciousnessStore: any
+  airiCardStore: any
 }>()
 
 const { t } = useI18n()
-const providersStore = useProvidersStore()
+const providersStore = props.providersStore
+const consciousnessStore = props.consciousnessStore
+const airiCardStore = props.airiCardStore
 
 const activeInstanceId = ref('*')
 
@@ -80,12 +83,13 @@ function handleResetTranscriptionSettings() {
     :beginner-recommended="providerMetadata?.beginnerRecommended"
     :console-url="providerMetadata?.consoleUrl"
   >
-    <div flex="~ col md:row gap-6">
+    <div flex="~ col gap-6 md:row">
       <ProviderSettingsContainer class="w-full md:w-[40%]">
         <!-- Multi-instance management section -->
         <ProviderInstancesSection
           v-model:active-instance-id="activeInstanceId"
           :provider-id="props.providerId"
+          :providers-store="providersStore"
         />
 
         <!-- Basic settings section -->
@@ -125,6 +129,9 @@ function handleResetTranscriptionSettings() {
         <ProviderModelBrowser
           :provider-id="props.providerId"
           :instance-id="activeInstanceId"
+          :providers-store="providersStore"
+          :consciousness-store="consciousnessStore"
+          :airi-card-store="airiCardStore"
         />
       </ProviderSettingsContainer>
 

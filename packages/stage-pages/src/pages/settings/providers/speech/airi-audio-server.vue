@@ -2,17 +2,17 @@
 import type { VoiceInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { SpeechProvider } from '@xsai-ext/providers/utils'
 
+import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
+import { SpeechPlayground, SpeechProviderSettings } from '@proj-airi/inference-sdk/provider-settings'
 import {
   ProcessLifecycleCard,
-  SpeechPlayground,
-  SpeechProviderSettings,
 } from '@proj-airi/stage-ui/components'
-import { useProcessSpawner } from '@proj-airi/stage-ui/composables'
+import { useProcessSpawner, useSpeechProviderSettingsHost } from '@proj-airi/stage-ui/composables'
+import { useAudioContext } from '@proj-airi/stage-ui/stores/audio'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
-import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { FieldRange, FieldSelect } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import {
@@ -49,6 +49,8 @@ interface SpeechExpressionTag {
 const { t } = useI18n()
 const speechStore = useSpeechStore()
 const providersStore = useProvidersStore()
+const audioStore = useAudioContext()
+const speechSettingsHost = useSpeechProviderSettingsHost()
 const { providers } = storeToRefs(providersStore)
 
 // This page is mounted under the provider it configures, so the id comes from the route
@@ -57,7 +59,9 @@ const route = useRoute()
 const providerId = String(route.params.providerId ?? route.path.split('/').filter(Boolean).pop() ?? '')
 const defaultModel = providerDefaultModel(providerId, 'text-to-speech')
 const fields = getProviderDefinition(providerId)?.fields
-const defaultBaseUrl = (fields ? defaultsFromFields(fields as any) : ({} as any))?.baseUrl || ''
+const defaultBaseUrl = (fields
+  ? defaultsFromFields(fields as any)
+  : ({} as any))?.baseUrl || ''
 
 const defaultVoiceSettings = {
   speed: 1.0,
@@ -135,12 +139,16 @@ const isDeletingVoice = ref(false)
 
 const baseUrl = computed<string>(() => {
   const url = (providers.value[providerId]?.baseUrl as string) || defaultBaseUrl
-  return url.endsWith('/') ? url : `${url}/`
+  return url.endsWith('/')
+    ? url
+    : `${url}/`
 })
 
 function getAuthHeaders(): Record<string, string> {
   const apiKey = (providers.value[providerId]?.apiKey as string)?.trim()
-  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+  return apiKey
+    ? { Authorization: `Bearer ${apiKey}` }
+    : {}
 }
 
 // Quick Start copy helper
@@ -176,8 +184,12 @@ async function checkServerStatus() {
     const rootUrl = rawUrl.replace(/\/v1\/?$/, '/')
 
     // 1. Health / Models check
-    const modelsRes = await fetch(`${rawUrl}models`, { headers: getAuthHeaders() }).catch(() => null)
-    const healthRes = await fetch(`${rootUrl}health`, { headers: getAuthHeaders() }).catch(() => null)
+    const modelsRes = await fetch(`${rawUrl}models`, {
+      headers: getAuthHeaders(),
+    }).catch(() => null)
+    const healthRes = await fetch(`${rootUrl}health`, {
+      headers: getAuthHeaders(),
+    }).catch(() => null)
 
     if ((modelsRes && modelsRes.ok) || (healthRes && healthRes.ok)) {
       serverOnline.value = true
@@ -190,7 +202,9 @@ async function checkServerStatus() {
     // 2. Query models
     if (modelsRes && modelsRes.ok) {
       const data = await modelsRes.json()
-      const list = Array.isArray(data?.data) ? data.data : []
+      const list = Array.isArray(data?.data)
+        ? data.data
+        : []
       if (list.length > 0) {
         discoveredModels.value = list.map((m: any) => ({
           id: m.id,
@@ -201,19 +215,29 @@ async function checkServerStatus() {
     }
 
     // 3. Query voices with rich zero-shot metadata
-    const voicesRes = await fetch(`${rawUrl}voices`, { headers: getAuthHeaders() }).catch(() => null)
+    const voicesRes = await fetch(`${rawUrl}voices`, {
+      headers: getAuthHeaders(),
+    }).catch(() => null)
     if (voicesRes && voicesRes.ok) {
       const data = await voicesRes.json()
-      const list = Array.isArray(data?.voices) ? data.voices : []
+      const list = Array.isArray(data?.voices)
+        ? data.voices
+        : []
       voicesList.value = list.map((v: any) => ({
         id: v.voice_id || v.id || v.name,
         name: v.name || v.voice_id || v.id,
-        description: v.description || (v.type === 'cloned' ? 'Cloned reference voice' : 'Built-in voice'),
+        description: v.description || (v.type === 'cloned'
+          ? 'Cloned reference voice'
+          : 'Built-in voice'),
         type: v.type || 'system',
-        preview_url: v.preview_url || v.preview_audio_url || (v.has_audio ? `${baseUrl.value}voices/${v.id || v.voice_id}/audio` : undefined),
+        preview_url: v.preview_url || v.preview_audio_url || (v.has_audio
+          ? `${baseUrl.value}voices/${v.id || v.voice_id}/audio`
+          : undefined),
         has_transcript: v.has_transcript ?? !!(v.reference_text && v.reference_text.trim()),
         reference_text: v.reference_text || '',
-        model_compatibility: Array.isArray(v.model_compatibility) ? v.model_compatibility : [],
+        model_compatibility: Array.isArray(v.model_compatibility)
+          ? v.model_compatibility
+          : [],
         has_audio: v.has_audio ?? true,
       }))
 
@@ -238,7 +262,9 @@ async function checkServerStatus() {
     ]
     for (const endpoint of capEndpoints) {
       try {
-        const capRes = await fetch(endpoint, { headers: getAuthHeaders() })
+        const capRes = await fetch(endpoint, {
+          headers: getAuthHeaders(),
+        })
         if (capRes.ok) {
           const capData = await capRes.json()
           const tags = capData?.speech?.expressionTags || capData?.expressionTags
@@ -266,11 +292,46 @@ async function checkServerStatus() {
 
 // Fallback Voice Catalog
 const fallbackVoices: VoiceInfo[] = [
-  { id: 'omnivoice-default', name: 'OmniVoice Default (Female Warm)', provider: providerId, languages: [{ code: 'en-US', title: 'English' }] },
-  { id: 'female-calm', name: 'Female Calm', provider: providerId, languages: [{ code: 'en-US', title: 'English' }] },
-  { id: 'male-deep', name: 'Male Deep', provider: providerId, languages: [{ code: 'en-US', title: 'English' }] },
-  { id: 'anime-girl', name: 'Anime Girl (Energetic)', provider: providerId, languages: [{ code: 'en-US', title: 'English' }] },
-  { id: 'chatterbox-default', name: 'Chatterbox Default', provider: providerId, languages: [{ code: 'en-US', title: 'English' }] },
+  {
+    id: 'omnivoice-default',
+    name: 'OmniVoice Default (Female Warm)',
+    provider: providerId,
+    languages: [
+      { code: 'en-US', title: 'English' },
+    ],
+  },
+  {
+    id: 'female-calm',
+    name: 'Female Calm',
+    provider: providerId,
+    languages: [
+      { code: 'en-US', title: 'English' },
+    ],
+  },
+  {
+    id: 'male-deep',
+    name: 'Male Deep',
+    provider: providerId,
+    languages: [
+      { code: 'en-US', title: 'English' },
+    ],
+  },
+  {
+    id: 'anime-girl',
+    name: 'Anime Girl (Energetic)',
+    provider: providerId,
+    languages: [
+      { code: 'en-US', title: 'English' },
+    ],
+  },
+  {
+    id: 'chatterbox-default',
+    name: 'Chatterbox Default',
+    provider: providerId,
+    languages: [
+      { code: 'en-US', title: 'English' },
+    ],
+  },
 ]
 
 const availableVoices = computed<VoiceInfo[]>(() => {
@@ -279,7 +340,9 @@ const availableVoices = computed<VoiceInfo[]>(() => {
       id: v.id,
       name: v.name,
       provider: providerId,
-      languages: [{ code: 'en-US', title: 'English' }],
+      languages: [
+        { code: 'en-US', title: 'English' },
+      ],
       description: v.description,
       previewURL: v.previewURL,
     }))
@@ -385,7 +448,9 @@ async function toggleVoicePreview(v: AudioServerVoice) {
       audioUrl = `${root}${audioUrl}`
     }
 
-    const res = await fetch(audioUrl, { headers: getAuthHeaders() })
+    const res = await fetch(audioUrl, {
+      headers: getAuthHeaders(),
+    })
     if (!res.ok) {
       const error: any = new Error(`Server returned HTTP ${res.status}`)
       error.status = res.status
@@ -848,6 +913,7 @@ async function handleGenerateSpeech(input: string, voiceId: string, _useSSML: bo
 
     <!-- Provider Settings: Two Column Layout (Basic + Voice on Left, Playground on Right) -->
     <SpeechProviderSettings
+      v-bind="speechSettingsHost"
       :provider-id="providerId"
       default-model="omnivoice-tts"
       :additional-settings="defaultVoiceSettings"
@@ -899,6 +965,7 @@ async function handleGenerateSpeech(input: string, voiceId: string, _useSSML: bo
       <!-- Playground Slot (Right Column) -->
       <template #playground>
         <SpeechPlayground
+          :audio-context="audioStore.audioContext"
           :available-voices="availableVoices"
           :generate-speech="handleGenerateSpeech"
           :api-key-configured="true"

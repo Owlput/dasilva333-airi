@@ -28,7 +28,7 @@ This skill provides step-by-step instructions for implementing, extending, and m
 - [`plugins/provider-local/src/providers/index.ts`](plugins/provider-local/src/providers/index.ts) / [`plugins/provider-online/src/providers/index.ts`](plugins/provider-online/src/providers/index.ts) — the side-effect imports that compose each package's `listProviders()`.
 - [`packages/stage-ui/src/libs/inference/stores.ts`](packages/stage-ui/src/libs/inference/stores.ts) — registers every model cache store this build has with the SDK's cache registry.
 - [`packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue`](packages/stage-ui/src/components/scenarios/settings/model-cache-manager.vue) — the cache index (one row per registered store).
-- [`packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue`](packages/stage-ui/src/components/scenarios/providers/provider-cache-section.vue) — a provider's own models and cache state.
+- [`packages/inference-sdk/src/provider-settings/provider-cache-section.vue`](packages/inference-sdk/src/provider-settings/provider-cache-section.vue) — a provider's own models and cache state; the host injects its provider store and definition.
 - [`scripts/audit-provider-agnostic.mjs`](scripts/audit-provider-agnostic.mjs) — the boundary gate.
 
 ---

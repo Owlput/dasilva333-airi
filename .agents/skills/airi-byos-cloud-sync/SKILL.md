@@ -12,7 +12,7 @@ The philosophy is **Local-First, Zero-Custody, and Seamless Persistence**. AIRI 
 # Key Code Paths
 - `packages/stage-ui/src/database/storage.ts`: The main storage interceptor that handles BYOS outbox tracking using `unstorage` (`local:` mounted on IndexedDB `airi-local`, `outbox:` on `airi-sync-queue`).
 - `packages/stage-ui/src/stores/sync-engine.ts`: Full reconciliation engine — merge rules, `reconcileVoiceProfiles()` (≈L1771), quota checks (`checkQuotaLimit`), manifest catalog, and lifecycle wiring (≈L2711).
-- `packages/stage-ui/src/components/scenarios/providers/selective-sync-panel.vue`: Tree-selection UI used by onboarding Cloud Restore (models/backgrounds/chats/motions opt-in, metadata required).
+- `packages/inference-sdk/src/provider-settings/selective-sync-panel.vue`: Tree-selection UI used by onboarding Cloud Restore (models/backgrounds/chats/motions opt-in, metadata required); the host injects its Pinia stores through `useSelectiveSyncPanelHost` in `packages/stage-ui/src/composables/use-provider-settings-host.ts`.
 - `packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-cloud-infrastructure.vue` / `step-cloud-restore.vue`: first-run Cloud Infra (deploy CORS proxy + write Edge Vault) and Selective Restore flow.
 - `packages/stage-ui/src/stores/modules/cloudflare.ts`: `saveToEdgeVault`/`fetchFromEdgeVault` — bootstrap vault that can restore S3/R2 credentials when local settings are missing.
 - `packages/stage-ui/src/stores/settings/`: Storage provider configuration and cloud sync connection state.

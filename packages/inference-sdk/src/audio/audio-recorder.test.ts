@@ -5,6 +5,7 @@ import { useAudioRecorder } from './audio-recorder'
 
 describe('useAudioRecorder', () => {
   let originalAudioContext: any
+  let latestProcessor: any = null
 
   class MockAudioContext {
     sampleRate = 16000
@@ -27,8 +28,6 @@ describe('useAudioRecorder', () => {
       return node
     })
   }
-
-  let latestProcessor: any = null
 
   beforeEach(() => {
     originalAudioContext = (globalThis as any).AudioContext

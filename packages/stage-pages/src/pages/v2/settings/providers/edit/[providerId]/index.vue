@@ -4,7 +4,6 @@ import type { ProviderValidationStep } from '@proj-airi/stage-ui/stores/provider
 import { merge } from '@moeru/std'
 import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import {
-  Alert,
   ProviderAccountIdInput,
   ProviderAdvancedSettings,
   ProviderApiKeyInput,
@@ -12,6 +11,9 @@ import {
   ProviderBasicSettings,
   ProviderSettingsContainer,
   ProviderSettingsLayout,
+} from '@proj-airi/inference-sdk/provider-settings'
+import {
+  Alert,
   ProviderValidationDetailsDialog,
 } from '@proj-airi/stage-ui/components'
 import { useProviderCatalogStore } from '@proj-airi/stage-ui/stores/provider-catalog'
@@ -34,7 +36,9 @@ const providerId = computed(() => route.params.providerId as string)
 const providerConfig = computed(() => providerCatalogStore.configs[providerId.value] || {})
 const providerDefinition = computed(() => getProviderDefinition(providerConfig.value.definitionId))
 // Derive the form's defaults from the provider's field declaration.
-const providerDefaults = computed(() => providerDefinition.value ? defaultsFromFields(providerDefinition.value.fields) : {})
+const providerDefaults = computed(() => providerDefinition.value
+  ? defaultsFromFields(providerDefinition.value.fields)
+  : {})
 
 // NOTICE: `useCloned` deep-clones the draft, so edits do not touch the original store state.
 const { cloned: providerConfigEdit, sync: syncProviderConfigEdit } = useCloned(providerConfig, { manual: true })
@@ -96,12 +100,21 @@ const schemaFields = computed(() => {
     .filter(([, spec]) => !spec.hidden)
     .map(([key, spec]) => ({
       key,
-      section: spec.section === 'advanced' ? 'advanced' as const : 'basic' as const,
+      section: spec.section === 'advanced'
+        ? 'advanced' as const
+        : 'basic' as const,
       type: declaredControlToInputType(spec.control),
-      options: spec.options?.map(option => ({ label: t(option.labelKey), value: option.value })),
+      options: spec.options?.map(option => ({
+        label: t(option.labelKey),
+        value: option.value,
+      })),
       label: t(spec.labelKey),
-      description: spec.descriptionKey ? t(spec.descriptionKey) : undefined,
-      placeholder: spec.placeholderKey ? t(spec.placeholderKey) : undefined,
+      description: spec.descriptionKey
+        ? t(spec.descriptionKey)
+        : undefined,
+      placeholder: spec.placeholderKey
+        ? t(spec.placeholderKey)
+        : undefined,
       // Every variable accepts a blank value; usability is the provider validator's
       // concern, not the browser's.
       required: false,
@@ -119,7 +132,9 @@ function setFieldValue(key: string, value: unknown) {
   providerConfigEdit.value.config[key] = value
 }
 
-const headerRows = ref<Array<{ key: string, value: string }>>([{ key: '', value: '' }])
+const headerRows = ref<Array<{ key: string, value: string }>>([
+  { key: '', value: '' },
+])
 const isSyncingHeaders = ref(false)
 
 function normalizeHeaderRows(headers: Record<string, string>) {
@@ -147,7 +162,10 @@ watch(headerRows, (rows) => {
     return
   const lastRow = rows[rows.length - 1]
   if (!lastRow || lastRow.key.trim().length > 0 || lastRow.value.trim().length > 0) {
-    headerRows.value = [...rows, { key: '', value: '' }]
+    headerRows.value = [
+      ...rows,
+      { key: '', value: '' },
+    ]
     return
   }
   const headers = rows
@@ -162,11 +180,17 @@ watch(headerRows, (rows) => {
 function removeHeaderRow(index: number) {
   const rows = [...headerRows.value]
   if (rows.length === 1) {
-    headerRows.value = [{ key: '', value: '' }]
+    headerRows.value = [
+      { key: '', value: '' },
+    ]
     return
   }
   rows.splice(index, 1)
-  headerRows.value = rows.length > 0 ? rows : [{ key: '', value: '' }]
+  headerRows.value = rows.length > 0
+    ? rows
+    : [
+        { key: '', value: '' },
+      ]
 }
 
 async function runValidation() {
@@ -409,7 +433,7 @@ function handleDeleteProvider() {
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
-                  :required="field.required"                  :key-placeholder="t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.key.placeholder')"
+                  :required="field.required" :key-placeholder="t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.key.placeholder')"
                   :value-placeholder="t('settings.pages.providers.catalog.edit.config.common.fields.field.headers.value.placeholder')"
                   @remove="removeHeaderRow"
                 />

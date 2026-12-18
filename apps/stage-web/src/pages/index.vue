@@ -7,12 +7,12 @@ import MobileHeader from '@proj-airi/stage-layouts/components/Layouts/MobileHead
 import MobileWhisperSheet from '@proj-airi/stage-layouts/components/Layouts/MobileWhisperSheet.vue'
 import workletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
+import { useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import { BackgroundProvider } from '@proj-airi/stage-layouts/components/Backgrounds'
 import { useBackgroundThemeColor } from '@proj-airi/stage-layouts/composables/theme-color'
 import { useBackgroundStore } from '@proj-airi/stage-layouts/stores/background'
 import { ControlStrip } from '@proj-airi/stage-ui/components'
 import { WidgetStage } from '@proj-airi/stage-ui/components/scenes'
-import { useAudioRecorder } from '@proj-airi/stage-ui/composables/audio/audio-recorder'
 import { createVoiceInputBinding } from '@proj-airi/stage-ui/libs/audio'
 import { useVAD } from '@proj-airi/stage-ui/stores/ai/models/vad'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
@@ -227,7 +227,10 @@ const voiceInputBinding = createVoiceInputBinding({
 
 watch([enabled, stream, supportsStreamInput], ([isEnabled, currentStream, supportsStream]) => {
   const binding: VoiceInputBinding | undefined = isEnabled && currentStream
-    ? { stream: currentStream, mode: supportsStream ? 'stream' : 'recording' }
+    ? {
+        stream: currentStream,
+        mode: supportsStream ? 'stream' : 'recording',
+      }
     : undefined
   void voiceInputBinding.update(binding).catch((error) => {
     console.error('Audio interaction failed:', error)
@@ -252,7 +255,7 @@ onUnmounted(() => {
         <MobileHeader class="w-full" />
       </div>
       <!-- page -->
-      <div relative flex="~ 1 row gap-y-0 gap-x-2 <md:col">
+      <div relative flex="~ 1 row gap-x-2 gap-y-0 <md:col">
         <WidgetStage
           v-model:state="componentStateStage"
           flex-1 min-w="1/2"

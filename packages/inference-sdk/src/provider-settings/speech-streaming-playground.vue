@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import type { TTSInputChunk } from '../../../utils/tts'
+import type { TTSInputChunk } from '../audio'
 
 import { createQueue } from '@proj-airi/stream-kit'
 import { animate } from 'animejs'
 import { ref } from 'vue'
 
-import { useAudioContext } from '../../../stores/audio'
-import { chunkTTSInput } from '../../../utils/tts'
+import { chunkTTSInput } from '../audio'
 
 const props = defineProps<{
   text: string
   // Provider-specific handlers (provided from parent)
   generateSpeech: (input: string, voice: string, useSSML: boolean) => Promise<ArrayBuffer>
   voice: string
+  audioContext: AudioContext
 }>()
 
-const { audioContext } = useAudioContext()
 const nowSpeaking = ref(false)
 const ttsInputChunks = ref<TTSInputChunk[]>([])
 const speechGenerationIndex = ref(-1)
@@ -23,10 +22,10 @@ const speechGenerationIndex = ref(-1)
 const audioQueue = createQueue<{ audioBuffer: AudioBuffer, text: string }>({
   handlers: [
     (ctx) => {
-      return new Promise((resolve) => {
-        const source = audioContext.createBufferSource()
+      return new Promise<void>((resolve) => {
+        const source = props.audioContext.createBufferSource()
         source.buffer = ctx.data.audioBuffer
-        source.connect(audioContext.destination)
+        source.connect(props.audioContext.destination)
 
         nowSpeaking.value = true
         source.start(0)
@@ -47,7 +46,7 @@ async function handleSpeechGeneration(ctx: { data: string }) {
 
     const res = await props.generateSpeech(input, props.voice, false)
 
-    const audioBuffer = await audioContext.decodeAudioData(res)
+    const audioBuffer = await props.audioContext.decodeAudioData(res)
     audioQueue.enqueue({ audioBuffer, text: ctx.data })
   }
   catch (error) {
@@ -55,7 +54,9 @@ async function handleSpeechGeneration(ctx: { data: string }) {
   }
 }
 
-const ttsQueue = createQueue<string>({ handlers: [handleSpeechGeneration] })
+const ttsQueue = createQueue<string>({
+  handlers: [handleSpeechGeneration],
+})
 
 async function testStreaming() {
   speechGenerationIndex.value = -1
@@ -89,7 +90,7 @@ async function testChunking() {
   </div>
   <div flex="~ row" gap-4>
     <button
-      border="neutral-800 dark:neutral-200 solid 2" transition="border duration-250 ease-in-out"
+      border="2 neutral-800 solid dark:neutral-200" transition="border duration-250 ease-in-out"
       rounded-lg px-4 text="neutral-100 dark:neutral-900" py-2 text-sm
       bg="neutral-700 dark:neutral-300" @click="testChunking"
     >
@@ -101,7 +102,7 @@ async function testChunking() {
 
     <button
       v-if="ttsInputChunks.length > 0"
-      border="neutral-800 dark:neutral-200 solid 2" transition="border duration-250 ease-in-out"
+      border="2 neutral-800 solid dark:neutral-200" transition="border duration-250 ease-in-out"
       rounded-lg px-4 text="neutral-100 dark:neutral-900" py-2 text-sm
       bg="neutral-700 dark:neutral-300" @click="testStreaming"
     >
@@ -153,7 +154,7 @@ async function testChunking() {
         <div
           v-if="speechGenerationIndex >= i"
           tag="div"
-          flex="~ row items-center gap-1"
+          flex="~ row gap-1 items-center"
           text-sm
         >
           <div i-solar-check-circle-line-duotone />

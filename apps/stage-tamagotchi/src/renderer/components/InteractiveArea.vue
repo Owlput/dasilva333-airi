@@ -4,6 +4,7 @@ import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
 // Watch messageInput and search universe-scoped memory context
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { ProviderRequirementNotice } from '@proj-airi/inference-sdk/provider-settings'
 import {
   CharacterContextDialog,
   ChatHistory,
@@ -13,7 +14,6 @@ import {
   JournalPreviewModal,
   MarkdownRenderer,
   ProducerGuidanceModal,
-  ProviderRequirementNotice,
   StageBackgroundDialogPicker,
 } from '@proj-airi/stage-ui/components'
 import { useProducer, useProviderAvailability } from '@proj-airi/stage-ui/composables'
@@ -296,7 +296,9 @@ const latestTextEntries = computed(() => {
     .map((b) => {
       // Robust stripping of markdown code fences (``` or ~~~) with optional language tag
       const fenceMatch = b.summary.trim().match(/^(?:`{3,}|~{3,})[\w-]*\n?([\s\S]*?)\n?(?:`{3,}|~{3,})$/)
-      const content = fenceMatch ? fenceMatch[1].trim() : b.summary.trim()
+      const content = fenceMatch
+        ? fenceMatch[1].trim()
+        : b.summary.trim()
 
       return ({
         id: b.id,
@@ -318,7 +320,11 @@ const latestTextEntries = computed(() => {
       content: c.content,
     }))
 
-  return [...manualEntries, ...autoEntries, ...echoEntries]
+  return [
+    ...manualEntries,
+    ...autoEntries,
+    ...echoEntries,
+  ]
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, 15)
 })
@@ -341,7 +347,9 @@ const allTextEntries = computed(() => {
   const autoEntries = shortTermMemory.getCharacterBlocks(activeCardId.value)
     .map((b) => {
       const fenceMatch = b.summary.trim().match(/^(?:`{3,}|~{3,})[\w-]*\n?([\s\S]*?)\n?(?:`{3,}|~{3,})$/)
-      const content = fenceMatch ? fenceMatch[1].trim() : b.summary.trim()
+      const content = fenceMatch
+        ? fenceMatch[1].trim()
+        : b.summary.trim()
       return {
         id: b.id,
         type: 'auto' as const,
@@ -370,7 +378,11 @@ const allTextEntries = computed(() => {
       characterId: c.characterId,
     }))
 
-  return [...manualEntries, ...autoEntries, ...echoEntries]
+  return [
+    ...manualEntries,
+    ...autoEntries,
+    ...echoEntries,
+  ]
     .sort((a, b) => b.timestamp - a.timestamp)
 })
 
@@ -385,7 +397,10 @@ const groupedTextEntries = computed(() => {
     }
     else {
       if (tempEchoGroup.length > 0) {
-        groups.push({ type: 'echo-group', items: [...tempEchoGroup] })
+        groups.push({
+          type: 'echo-group',
+          items: [...tempEchoGroup],
+        })
         tempEchoGroup = []
       }
       groups.push({ type: 'single', entry })
@@ -635,10 +650,14 @@ async function handleSend() {
       messageInput.value = textToSend
       attachments.value = attachmentsToSend.map(att => ({
         ...att,
-        url: URL.createObjectURL(new Blob([Uint8Array.from(atob(att.data), c => c.charCodeAt(0))], { type: att.mimeType })),
+        url: URL.createObjectURL(new Blob([
+          Uint8Array.from(atob(att.data), c => c.charCodeAt(0)),
+        ], { type: att.mimeType })),
       }))
     }
-    toast.error(chatUnavailableReason.value ? blockedSendMessage() : 'Message failed to send. Draft restored.')
+    toast.error(chatUnavailableReason.value
+      ? blockedSendMessage()
+      : 'Message failed to send. Draft restored.')
   }
 }
 
@@ -669,11 +688,16 @@ async function handleScreenshotClick() {
   console.log('[InteractiveArea] Manual screenshot capture requested via visionStore...')
   try {
     const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as any
-    console.log('[InteractiveArea] Capture result:', result ? (result.error ? result.error : 'Success') : 'Null/Empty')
+    console.log('[InteractiveArea] Capture result:', result
+      ? (result.error ? result.error : 'Success')
+      : 'Null/Empty')
 
     if (result?.error === 'permission_denied') {
       toast.error('Screen recording permission required.', {
-        action: { label: 'Open Settings', onClick: () => visionStore.openPermissionSettings() },
+        action: {
+          label: 'Open Settings',
+          onClick: () => visionStore.openPermissionSettings(),
+        },
       })
       return
     }
@@ -721,7 +745,10 @@ async function captureAndSendScreenshot() {
     const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as any
     if (result?.error === 'permission_denied') {
       toast.error('Permission denied. Cannot auto-send.', {
-        action: { label: 'Settings', onClick: () => visionStore.openPermissionSettings() },
+        action: {
+          label: 'Settings',
+          onClick: () => visionStore.openPermissionSettings(),
+        },
       })
       return
     }
@@ -1358,7 +1385,7 @@ defineExpose({
       </div>
     </div>
 
-    <ProviderRequirementNotice capability="chat" />
+    <ProviderRequirementNotice capability="chat" :use-provider-availability="useProviderAvailability" />
 
     <div class="relative w-full flex items-end">
       <BasicTextarea
@@ -1368,7 +1395,7 @@ defineExpose({
         :placeholder="t('stage.message')"
         class="ph-no-capture w-full pr-36"
         text="primary-600 dark:primary-100 placeholder:primary-500 dark:placeholder:primary-200"
-        border="solid 2 primary-200/20 dark:primary-400/20"
+        border="2 primary-200/20 solid dark:primary-400/20"
         bg="primary-100/50 dark:primary-900/70"
         max-h="[10lh]" min-h="[1lh]"
         shrink-0 resize-none overflow-y-scroll rounded-xl p-2 font-medium outline-none

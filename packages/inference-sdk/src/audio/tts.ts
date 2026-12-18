@@ -142,10 +142,14 @@ export async function* chunkTTSInput(
         continue
       }
 
-      const words = [...segmenter.segment(buffer)].filter(w => w.isWordLike)
+      const words = [
+        ...segmenter.segment(buffer),
+      ].filter(w => w.isWordLike)
 
       if (chunkWordsCount > minimumWords && chunkWordsCount + words.length > maximumWords) {
-        const text = kept ? chunk.trim() + value : chunk.trim()
+        const text = kept
+          ? chunk.trim() + value
+          : chunk.trim()
         yield {
           text,
           words: chunkWordsCount,
@@ -176,7 +180,13 @@ export async function* chunkTTSInput(
         yield {
           text,
           words: chunkWordsCount,
-          reason: flush ? 'flush' : hard ? 'hard' : chunkWordsCount > maximumWords ? 'limit' : 'boost',
+          reason: flush
+            ? 'flush'
+            : hard
+              ? 'hard'
+              : chunkWordsCount > maximumWords
+                ? 'limit'
+                : 'boost',
         }
         yieldCount++
         chunk = ''
@@ -228,7 +238,9 @@ export async function* chunkTTSInput(
     const text = (chunk + buffer).trim()
     yield {
       text,
-      words: chunkWordsCount + [...segmenter.segment(buffer)].filter(w => w.isWordLike).length,
+      words: chunkWordsCount + [
+        ...segmenter.segment(buffer),
+      ].filter(w => w.isWordLike).length,
       reason: 'flush',
     }
   }
@@ -252,10 +264,16 @@ export async function chunkEmitter(
       if (chunk.reason === 'special') {
         const specialToken = pendingSpecials.shift()
         // console.debug("special yield:", specialToken)
-        await handler({ chunk: sanitizeChunk(chunk.text), special: specialToken ?? null })
+        await handler({
+          chunk: sanitizeChunk(chunk.text),
+          special: specialToken ?? null,
+        })
       }
       else {
-        await handler({ chunk: sanitizeChunk(chunk.text), special: null } as TTSChunkItem)
+        await handler({
+          chunk: sanitizeChunk(chunk.text),
+          special: null,
+        } as TTSChunkItem)
       }
     }
   }

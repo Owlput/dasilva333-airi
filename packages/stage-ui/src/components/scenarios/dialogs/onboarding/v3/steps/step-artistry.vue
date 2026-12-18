@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { ArtistryDriverSettings } from '@proj-airi/inference-sdk/provider-settings'
+import { useArtistryDriverSettingsHost } from '@proj-airi/stage-ui/composables'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ArtistryDriverSettings from '../../../../providers/artistry-driver-settings.vue'
 import ArtPreviewModal from '../components/art-preview-modal.vue'
 
 import { listArtistryDrivers } from '../../../../../../libs/artistry/catalog'
@@ -23,6 +24,7 @@ const draft = useOnboardingV3Draft()
 const artistryStore = useArtistryStore()
 const artistrySettingsStore = useArtistryProviderSettingsStore()
 const displayModelsStore = useDisplayModelsStore()
+const artistryHost = useArtistryDriverSettingsHost()
 
 // --- State Bindings ---
 const selectedProvider = ref<string>(draft.state.artistryProvider || '')
@@ -56,7 +58,9 @@ const promptSourceLabel = computed(() => {
 function buildPromptFromPersona(): string {
   const charName = draft.state.companionName
     || draft.state.customCharacterCardBundle?.data?.name
-    || (activeVesselName.value !== 'Avatar' ? activeVesselName.value : undefined)
+    || (activeVesselName.value !== 'Avatar'
+      ? activeVesselName.value
+      : undefined)
   return buildArtistryPromptFromPersona(
     charName,
     draft.state.customCharacterTags || [],
@@ -251,7 +255,7 @@ function handleNext() {
              selected on a first run, so there is nothing to configure yet: an empty id is
              not a missing provider. -->
         <div v-if="selectedProvider && selectedProvider !== 'none'" :class="['pt-2 border-t border-neutral-200 dark:border-white/5']">
-          <ArtistryDriverSettings :driver-id="selectedProvider" />
+          <ArtistryDriverSettings v-bind="artistryHost" :driver-id="selectedProvider" />
         </div>
       </div>
 

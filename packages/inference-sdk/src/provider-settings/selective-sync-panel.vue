@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-
-import { useBackgroundStore } from '../../../stores/background'
-import { useDisplayModelsStore } from '../../../stores/display-models'
-import { useAiriCardStore } from '../../../stores/modules/airi-card'
-import { useCloudflareStore } from '../../../stores/modules/cloudflare'
-import { useSyncEngineStore } from '../../../stores/sync-engine'
 
 interface Props {
   showActions?: boolean
   actionLabel?: string
+  /** Host-owned stores injected by the app's Pinia layer. */
+  syncStore: any
+  cloudflareStore: any
+  cardStore: any
+  backgroundStore: any
+  displayModelsStore: any
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -26,11 +25,11 @@ interface Emits {
   (e: 'sync', checkedIds: string[]): void
 }
 
-const syncStore = useSyncEngineStore()
-const cloudflareStore = useCloudflareStore()
-const cardStore = useAiriCardStore()
-const backgroundStore = useBackgroundStore()
-const displayModelsStore = useDisplayModelsStore()
+const syncStore = props.syncStore
+const cloudflareStore = props.cloudflareStore
+const cardStore = props.cardStore
+const backgroundStore = props.backgroundStore
+const displayModelsStore = props.displayModelsStore
 // NOTICE (redesign v24): the local mmd/custom-VRMA store merges are gone with the detached renderers —
 // those libraries are legacy runtime state nothing loads on driver paths. The tree still lists REMOTE
 // VMD/VRMA manifest entries, so selective control over BYOS files synced from other devices is intact.
@@ -59,10 +58,8 @@ async function handleRestoreVaultAndRetry() {
   }
 }
 
-const {
-  selectiveSyncEnabled,
-  selectiveCheckedIds,
-} = storeToRefs(syncStore)
+const selectiveSyncEnabled = computed<boolean>(() => syncStore.selectiveSyncEnabled)
+const selectiveCheckedIds = computed<string[]>(() => syncStore.selectiveCheckedIds)
 
 const searchCharQuery = ref('')
 const remoteCards = ref<Map<string, any>>(new Map())
@@ -90,9 +87,24 @@ const syncTree = ref<TreeNode[]>([
     checked: true,
     required: true,
     children: [
-      { id: 'meta-configs', label: 'App Settings & Provider Configurations', checked: true, required: true },
-      { id: 'meta-cards', label: 'Character Cards Database (JSON metadata)', checked: true, required: true },
-      { id: 'meta-shortmemory', label: 'Short-Term Memory summaries', checked: true, required: true },
+      {
+        id: 'meta-configs',
+        label: 'App Settings & Provider Configurations',
+        checked: true,
+        required: true,
+      },
+      {
+        id: 'meta-cards',
+        label: 'Character Cards Database (JSON metadata)',
+        checked: true,
+        required: true,
+      },
+      {
+        id: 'meta-shortmemory',
+        label: 'Short-Term Memory summaries',
+        checked: true,
+        required: true,
+      },
     ],
   },
   {
@@ -196,9 +208,24 @@ function updateSyncTree() {
     checked: true,
     required: true,
     children: [
-      { id: 'meta-configs', label: 'App Settings & Provider Configurations', checked: true, required: true },
-      { id: 'meta-cards', label: 'Character Cards Database (JSON metadata)', checked: true, required: true },
-      { id: 'meta-shortmemory', label: 'Short-Term Memory summaries', checked: true, required: true },
+      {
+        id: 'meta-configs',
+        label: 'App Settings & Provider Configurations',
+        checked: true,
+        required: true,
+      },
+      {
+        id: 'meta-cards',
+        label: 'Character Cards Database (JSON metadata)',
+        checked: true,
+        required: true,
+      },
+      {
+        id: 'meta-shortmemory',
+        label: 'Short-Term Memory summaries',
+        checked: true,
+        required: true,
+      },
     ],
   }
 
@@ -210,7 +237,9 @@ function updateSyncTree() {
       const remoteChatFile = remoteFilesList.value.find(f =>
         f.relPath.replace(/\\/g, '/').startsWith(`db/chat/sessions/${id}.json`),
       )
-      const sizeStr = remoteChatFile ? formatSize(remoteChatFile.size) : '150 KB'
+      const sizeStr = remoteChatFile
+        ? formatSize(remoteChatFile.size)
+        : '150 KB'
 
       chatChildren.push({
         id: chatNodeId,
@@ -222,9 +251,24 @@ function updateSyncTree() {
   }
   else {
     chatChildren.push(
-      { id: 'chat-asuka', label: 'Asuka Langley Soryu', size: '250 KB', checked: Boolean(checkedMap['chat-asuka']) },
-      { id: 'chat-kiana', label: 'Kiana Kaslana', size: '420 KB', checked: Boolean(checkedMap['chat-kiana']) },
-      { id: 'chat-bronya', label: 'Bronya Zaychik', size: '1.2 MB', checked: Boolean(checkedMap['chat-bronya']) },
+      {
+        id: 'chat-asuka',
+        label: 'Asuka Langley Soryu',
+        size: '250 KB',
+        checked: Boolean(checkedMap['chat-asuka']),
+      },
+      {
+        id: 'chat-kiana',
+        label: 'Kiana Kaslana',
+        size: '420 KB',
+        checked: Boolean(checkedMap['chat-kiana']),
+      },
+      {
+        id: 'chat-bronya',
+        label: 'Bronya Zaychik',
+        size: '1.2 MB',
+        checked: Boolean(checkedMap['chat-bronya']),
+      },
     )
   }
 
@@ -290,7 +334,9 @@ function updateSyncTree() {
     }
 
     const count = group.entries.length
-    const sizeStr = `${formatSize(group.totalSize)} (${count} image${count === 1 ? '' : 's'})`
+    const sizeStr = `${formatSize(group.totalSize)} (${count} image${count === 1
+      ? ''
+      : 's'})`
     backgroundChildren.push({
       id,
       label,
@@ -394,7 +440,9 @@ function updateSyncTree() {
     animationChildren.push({
       id: `vmd-${m.id}`,
       label: `VMD: ${m.name}`,
-      size: m.sizeBytes ? formatSize(m.sizeBytes) : undefined,
+      size: m.sizeBytes
+        ? formatSize(m.sizeBytes)
+        : undefined,
       checked: checkedMap[`vmd-${m.id}`] || false,
     })
   }
@@ -402,7 +450,9 @@ function updateSyncTree() {
     animationChildren.push({
       id: `vrma-${a.id}`,
       label: `VRMA: ${a.name}`,
-      size: a.sizeBytes ? formatSize(a.sizeBytes) : undefined,
+      size: a.sizeBytes
+        ? formatSize(a.sizeBytes)
+        : undefined,
       checked: checkedMap[`vrma-${a.id}`] || false,
     })
   }
@@ -473,7 +523,10 @@ const searchMatchesMessage = computed(() => {
     const [cardId, matchedCard] = foundEntry
 
     const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
-    const allBgs = [...remoteBgs.value, ...localBgs]
+    const allBgs = [
+      ...remoteBgs.value,
+      ...localBgs,
+    ]
     const charBgs = allBgs.filter((e: any) => e.characterId === cardId)
 
     const referencedModelIds = new Set<string>()
@@ -489,7 +542,10 @@ const searchMatchesMessage = computed(() => {
     }
 
     const localModels = displayModelsStore.displayModels.filter((m: any) => m.type === 'file')
-    const allModels = [...remoteModels.value, ...localModels]
+    const allModels = [
+      ...remoteModels.value,
+      ...localModels,
+    ]
     const matchedModels = allModels.filter((m: any) => referencedModelIds.has(m.id))
 
     return `Found: ${matchedCard.name} (${charBgs.length} Backgrounds, ${matchedModels.length} Models)`
@@ -500,7 +556,9 @@ const searchMatchesMessage = computed(() => {
     m.name?.toLowerCase().includes(query),
   )
   if (matchedModels.length > 0) {
-    return `Found: ${matchedModels.length} model${matchedModels.length === 1 ? '' : 's'}`
+    return `Found: ${matchedModels.length} model${matchedModels.length === 1
+      ? ''
+      : 's'}`
   }
 
   return 'No matches'
@@ -527,11 +585,16 @@ function handleSelectRelated() {
     const defaultBgId = matchedCard.extensions?.airi?.modules?.activeBackgroundId
     if (defaultBgId) {
       const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
-      const allBgs = [...remoteBgs.value, ...localBgs]
+      const allBgs = [
+        ...remoteBgs.value,
+        ...localBgs,
+      ]
       const bgEntry = allBgs.find((e: any) => e.id === defaultBgId)
       if (bgEntry) {
         const charId = bgEntry.characterId || 'shared'
-        targetIds.add(charId === 'shared' ? 'bg-char-shared' : `bg-char-${charId}`)
+        targetIds.add(charId === 'shared'
+          ? 'bg-char-shared'
+          : `bg-char-${charId}`)
       }
     }
 
@@ -542,11 +605,16 @@ function handleSelectRelated() {
       }
       if (asset.manifestation?.backgroundId) {
         const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
-        const allBgs = [...remoteBgs.value, ...localBgs]
+        const allBgs = [
+          ...remoteBgs.value,
+          ...localBgs,
+        ]
         const bgEntry = allBgs.find((e: any) => e.id === asset.manifestation.backgroundId)
         if (bgEntry) {
           const charId = bgEntry.characterId || 'shared'
-          targetIds.add(charId === 'shared' ? 'bg-char-shared' : `bg-char-${charId}`)
+          targetIds.add(charId === 'shared'
+            ? 'bg-char-shared'
+            : `bg-char-${charId}`)
         }
       }
     }
@@ -609,11 +677,16 @@ function selectRelatedAssetsForCard(cardId: string) {
   const defaultBgId = card.extensions?.airi?.modules?.activeBackgroundId
   if (defaultBgId) {
     const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
-    const allBgs = [...remoteBgs.value, ...localBgs]
+    const allBgs = [
+      ...remoteBgs.value,
+      ...localBgs,
+    ]
     const bgEntry = allBgs.find((e: any) => e.id === defaultBgId)
     if (bgEntry) {
       const charId = bgEntry.characterId || 'shared'
-      targetIds.add(charId === 'shared' ? 'bg-char-shared' : `bg-char-${charId}`)
+      targetIds.add(charId === 'shared'
+        ? 'bg-char-shared'
+        : `bg-char-${charId}`)
     }
   }
 
@@ -624,11 +697,16 @@ function selectRelatedAssetsForCard(cardId: string) {
     }
     if (asset.manifestation?.backgroundId) {
       const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
-      const allBgs = [...remoteBgs.value, ...localBgs]
+      const allBgs = [
+        ...remoteBgs.value,
+        ...localBgs,
+      ]
       const bgEntry = allBgs.find((e: any) => e.id === asset.manifestation.backgroundId)
       if (bgEntry) {
         const charId = bgEntry.characterId || 'shared'
-        targetIds.add(charId === 'shared' ? 'bg-char-shared' : `bg-char-${charId}`)
+        targetIds.add(charId === 'shared'
+          ? 'bg-char-shared'
+          : `bg-char-${charId}`)
       }
     }
   }

@@ -11,9 +11,10 @@ import {
   useElectronMouseInWindow,
   useElectronRelativeMouse,
 } from '@proj-airi/electron-vueuse'
+import { useAudioRecorder } from '@proj-airi/inference-sdk/audio'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { debug } from '@proj-airi/stage-shared'
 import { WidgetStage } from '@proj-airi/stage-ui/components/scenes'
-import { useAudioRecorder } from '@proj-airi/stage-ui/composables/audio/audio-recorder'
 import { useIdleAnimations } from '@proj-airi/stage-ui/composables/use-idle-animations'
 import { createVoiceInputBinding } from '@proj-airi/stage-ui/libs/audio'
 import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
@@ -28,7 +29,6 @@ import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage
 import { useLiveSessionStore } from '@proj-airi/stage-ui/stores/modules/live-session'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useSettings, useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
 import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { useBroadcastChannel } from '@vueuse/core'
@@ -176,7 +176,9 @@ const { data: broadcastAction } = useBroadcastChannel<string, string>({ name: 'a
 watch(broadcastAction, (action) => {
   if (action) {
     console.info(`[Main Page] Received broadcasted control strip action: "${action}"`)
-    const event = new CustomEvent('control-strip:action', { detail: { action } })
+    const event = new CustomEvent('control-strip:action', {
+      detail: { action },
+    })
     handleControlStripAction(event)
   }
 })
@@ -209,7 +211,9 @@ function handleOffsetChange(offset: { x: number, y: number }) {
   positioningStore.setPosition(key, {
     ...current,
     x: offset.x,
-    y: stageModelRenderer.value === 'live2d' ? -offset.y : offset.y,
+    y: stageModelRenderer.value === 'live2d'
+      ? -offset.y
+      : offset.y,
   })
 }
 
@@ -268,7 +272,9 @@ const stripLength = computed(() => {
     return 52
   }
   const N = activeButtons.value.length
-  return N === 0 ? 52 : 52 + 44 * N
+  return N === 0
+    ? 52
+    : 52 + 44 * N
 })
 
 async function applyBoundsUpdate(nextPopover: string | null, nextPlacement: 'left' | 'right' | 'top' | 'bottom') {
@@ -279,18 +285,26 @@ async function applyBoundsUpdate(nextPopover: string | null, nextPlacement: 'lef
   // 1. Calculate the unexpanded strip bounds from the current window bounds
   let x = current.x
   let y = current.y
-  const w = lastOrientation.value === 'vertical' ? 48 : stripLength.value
-  const h = lastOrientation.value === 'vertical' ? stripLength.value : 48
+  const w = lastOrientation.value === 'vertical'
+    ? 48
+    : stripLength.value
+  const h = lastOrientation.value === 'vertical'
+    ? stripLength.value
+    : 48
 
   if (activePopover.value) {
     const placement = lastPlacement.value || 'bottom'
     if (lastOrientation.value === 'vertical') {
-      x = current.x + (placement === 'left' ? 276 : 0)
+      x = current.x + (placement === 'left'
+        ? 276
+        : 0)
       y = current.y + (current.height - stripLength.value) / 2
     }
     else {
       x = current.x + (current.width - stripLength.value) / 2
-      y = current.y + (placement === 'top' ? 452 : 0)
+      y = current.y + (placement === 'top'
+        ? 452
+        : 0)
     }
   }
 
@@ -304,51 +318,71 @@ async function applyBoundsUpdate(nextPopover: string | null, nextPlacement: 'lef
     if (controlStripStore.orientation === 'vertical') {
       targetW = 324
       targetH = Math.max(500, h)
-      targetX = x - (nextPlacement === 'left' ? 276 : 0)
+      targetX = x - (nextPlacement === 'left'
+        ? 276
+        : 0)
       targetY = y - (targetH - h) / 2
     }
     else {
       targetW = Math.max(500, w)
       targetH = 500
       targetX = x - (targetW - w) / 2
-      targetY = y - (nextPlacement === 'top' ? 452 : 0)
+      targetY = y - (nextPlacement === 'top'
+        ? 452
+        : 0)
     }
   }
 
-  await setBounds([{
-    x: Math.round(targetX),
-    y: Math.round(targetY),
-    width: Math.round(targetW),
-    height: Math.round(targetH),
-  }])
+  await setBounds([
+    {
+      x: Math.round(targetX),
+      y: Math.round(targetY),
+      width: Math.round(targetW),
+      height: Math.round(targetH),
+    },
+  ])
 
   activePopover.value = nextPopover
   lastPlacement.value = nextPlacement
   lastOrientation.value = controlStripStore.orientation
 }
 
-watch([stripLength, () => controlStripStore.orientation], async ([newLength, newOrientation]) => {
+watch([
+  stripLength,
+  () => controlStripStore.orientation,
+], async ([newLength, newOrientation]) => {
   if (activePopover.value) {
     await applyBoundsUpdate(activePopover.value, lastPlacement.value || 'bottom')
   }
   else {
-    const w = newOrientation === 'vertical' ? 48 : newLength
-    const h = newOrientation === 'vertical' ? newLength : 48
+    const w = newOrientation === 'vertical'
+      ? 48
+      : newLength
+    const h = newOrientation === 'vertical'
+      ? newLength
+      : 48
     const current = await getBounds()
     if (current) {
-      await setBounds([{
-        x: current.x,
-        y: current.y,
-        width: w,
-        height: h,
-      }])
+      await setBounds([
+        {
+          x: current.x,
+          y: current.y,
+          width: w,
+          height: h,
+        },
+      ])
     }
     lastOrientation.value = newOrientation
   }
 })
 
 watch(
-  [activePopover, lastPlacement, () => controlStripStore.orientation, stripLength],
+  [
+    activePopover,
+    lastPlacement,
+    () => controlStripStore.orientation,
+    stripLength,
+  ],
   async ([popover, placement, orient, len]) => {
     await syncControlStripState({
       activePopover: popover,
@@ -362,7 +396,12 @@ watch(
 
 async function handleApplySizePreset(e: Event) {
   const { target, preset, monitorIndex, alignment } = (e as CustomEvent).detail
-  await applySizePreset({ target, preset, monitorIndex, alignment })
+  await applySizePreset({
+    target,
+    preset,
+    monitorIndex,
+    alignment,
+  })
 }
 
 const hearingDialogOpen = ref(false)
@@ -385,7 +424,10 @@ function applyTransparencyState() {
 
   if (!isNotchMode && (hearingDialogOpen.value || whisperDockOpen.value || stageViewControlsEnabled.value || activePopover.value)) {
     isIgnoringMouseEvents.value = false
-    setIgnoreMouseEvents([false, { forward: true }])
+    setIgnoreMouseEvents([
+      false,
+      { forward: true },
+    ])
     return
   }
 
@@ -393,8 +435,12 @@ function applyTransparencyState() {
   const edge = controlStripStore.dockedEdge
   const rx = relativeMouseX.value
   const ry = relativeMouseY.value
-  const winW = lastOrientation.value === 'vertical' ? 48 : stripLength.value
-  const winH = lastOrientation.value === 'vertical' ? stripLength.value : 48
+  const winW = lastOrientation.value === 'vertical'
+    ? 48
+    : stripLength.value
+  const winH = lastOrientation.value === 'vertical'
+    ? stripLength.value
+    : 48
 
   if (isNotchMode) {
     if (edge === 'left')
@@ -417,10 +463,22 @@ function applyTransparencyState() {
   }
 
   isIgnoringMouseEvents.value = ignore
-  setIgnoreMouseEvents([ignore, { forward: true }])
+  setIgnoreMouseEvents([
+    ignore,
+    { forward: true },
+  ])
 }
 
-watch([isOutsideForInstant, isOutsideWindow, hearingDialogOpen, whisperDockOpen, stageViewControlsEnabled, activePopover, () => collapsed.value, hoverExpanded], applyTransparencyState)
+watch([
+  isOutsideForInstant,
+  isOutsideWindow,
+  hearingDialogOpen,
+  whisperDockOpen,
+  stageViewControlsEnabled,
+  activePopover,
+  () => collapsed.value,
+  hoverExpanded,
+], applyTransparencyState)
 
 const settingsAudioDeviceStore = useSettingsAudioDevice()
 const { stream, enabled } = storeToRefs(settingsAudioDeviceStore)
@@ -648,7 +706,10 @@ const voiceInputBinding = createVoiceInputBinding({
 
 watch([enabled, stream, supportsStreamInput], ([isEnabled, currentStream, supportsStream]) => {
   const binding: VoiceInputBinding | undefined = isEnabled && currentStream
-    ? { stream: currentStream, mode: supportsStream ? 'stream' : 'recording' }
+    ? {
+        stream: currentStream,
+        mode: supportsStream ? 'stream' : 'recording',
+      }
     : undefined
   void voiceInputBinding.update(binding).catch((error) => {
     console.error('[Main Page] Audio interaction failed:', error)
@@ -704,7 +765,9 @@ function cycleAnimation() {
   if (pool.length === 1 && card && activeCardId.value) {
     const motions = activeDisplayMotionKeys()
     const current = pool[0]
-    const next = motions.length === 0 ? current : motions[(motions.indexOf(current) + 1) % motions.length]
+    const next = motions.length === 0
+      ? current
+      : motions[(motions.indexOf(current) + 1) % motions.length]
     if (next !== current) {
       void cardStore.updateCard(activeCardId.value, {
         ...card,
@@ -725,7 +788,9 @@ function cycleAnimation() {
     return
   }
 
-  const keys = pool.length > 0 ? pool : activeDisplayMotionKeys()
+  const keys = pool.length > 0
+    ? pool
+    : activeDisplayMotionKeys()
   if (keys.length === 0) {
     toast.info('No idle motions recorded for this card or model', { id: 'animation-cycle' })
     return
@@ -837,18 +902,28 @@ onMounted(async () => {
 
   // Resize window to fit Control Strip initially
   lastOrientation.value = controlStripStore.orientation
-  const w = controlStripStore.orientation === 'vertical' ? 48 : stripLength.value
-  const h = controlStripStore.orientation === 'vertical' ? stripLength.value : 48
+  const w = controlStripStore.orientation === 'vertical'
+    ? 48
+    : stripLength.value
+  const h = controlStripStore.orientation === 'vertical'
+    ? stripLength.value
+    : 48
   const current = await getBounds()
   if (current) {
-    const targetX = (mainConfig?.x !== undefined && !isNaN(mainConfig.x)) ? mainConfig.x : current.x
-    const targetY = (mainConfig?.y !== undefined && !isNaN(mainConfig.y)) ? mainConfig.y : current.y
-    await setBounds([{
-      x: Math.round(targetX),
-      y: Math.round(targetY),
-      width: w,
-      height: h,
-    }])
+    const targetX = (mainConfig?.x !== undefined && !isNaN(mainConfig.x))
+      ? mainConfig.x
+      : current.x
+    const targetY = (mainConfig?.y !== undefined && !isNaN(mainConfig.y))
+      ? mainConfig.y
+      : current.y
+    await setBounds([
+      {
+        x: Math.round(targetX),
+        y: Math.round(targetY),
+        width: w,
+        height: h,
+      },
+    ])
   }
 
   if (window.electron?.ipcRenderer) {
@@ -944,7 +1019,10 @@ onUnmounted(async () => {
   }
 })
 
-watch([stream, () => vadLoaded.value], async ([s, loaded]) => {
+watch([
+  stream,
+  () => vadLoaded.value,
+], async ([s, loaded]) => {
   if (enabled.value && loaded && s && hearingDetectionMode.value === 'vad' && !shouldUseStreamInput.value) {
     try {
       await startVAD(s)

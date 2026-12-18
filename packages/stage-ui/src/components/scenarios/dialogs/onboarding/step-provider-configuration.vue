@@ -2,6 +2,7 @@
 import type { ProviderMetadata } from '../../../../stores/providers'
 import type { OnboardingStepNextHandler, OnboardingStepPrevHandler } from './types'
 
+import { ProviderAccountIdInput } from '@proj-airi/inference-sdk/provider-settings'
 import { Button, Callout, FieldInput } from '@proj-airi/ui'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,7 +10,6 @@ import { useI18n } from 'vue-i18n'
 import { useProvidersStore } from '../../../../stores/providers'
 import { getProviderDefinition } from '../../../../stores/providers/catalog'
 import { Alert } from '../../../misc'
-import { ProviderAccountIdInput } from '../../../scenarios/providers'
 
 interface Props {
   selectedProviderId: string
@@ -76,7 +76,14 @@ function initializeForm() {
 // Watch for provider changes
 watch(() => props.selectedProvider?.id, initializeForm)
 
-watch([apiKey, baseUrl, accountId, accessKeyId, secretAccessKey, region], () => {
+watch([
+  apiKey,
+  baseUrl,
+  accountId,
+  accessKeyId,
+  secretAccessKey,
+  region,
+], () => {
   if (validation.value === 'failed' || validation.value === 'succeed') {
     validation.value = 'unchecked'
     validationError.value = undefined
@@ -141,7 +148,9 @@ async function validateConfiguration() {
   catch (error) {
     validation.value = 'failed'
     validationError.value = t('settings.dialogs.onboarding.validationError', {
-      error: error instanceof Error ? error.message : String(error),
+      error: error instanceof Error
+        ? error.message
+        : String(error),
     })
   }
 }

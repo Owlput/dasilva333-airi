@@ -19,8 +19,8 @@ defineProps<{
       flex="~ col gap-3"
       class="border border-neutral-200/80 rounded-2xl bg-white/70 p-5 dark:border-neutral-800/80 dark:bg-neutral-900/60"
     >
-      <div flex="~ row items-center justify-between gap-4" wrap>
-        <div flex="~ row items-center gap-3.5" min-w-0 flex-1>
+      <div flex="~ row gap-4 justify-between items-center" wrap>
+        <div flex="~ row gap-3.5 items-center" min-w-0 flex-1>
           <!-- Provider Icon -->
           <div
             flex shrink-0 items-center justify-center rounded-xl p-2.5
@@ -40,7 +40,7 @@ defineProps<{
           </div>
 
           <div flex="~ col gap-1" min-w-0 flex-1>
-            <div flex="~ row items-center gap-2 wrap">
+            <div flex="~ row wrap gap-2 items-center">
               <h1 class="text-xl text-neutral-800 font-bold dark:text-neutral-100">
                 {{ providerName || 'Provider Settings' }}
               </h1>

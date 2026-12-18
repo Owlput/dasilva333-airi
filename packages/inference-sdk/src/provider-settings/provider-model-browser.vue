@@ -4,22 +4,22 @@ import { useLocalStorage } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useAiriCardStore } from '../../../stores/modules/airi-card'
-import { useConsciousnessStore } from '../../../stores/modules/consciousness'
-import { useProvidersStore } from '../../../stores/providers'
-
 const props = defineProps<{
   providerId: string
   /** Currently active instance id; defaults to primary (`*`). */
   instanceId?: string
+  /** Host-owned store instances keep this presentational SDK component free of Pinia wiring. */
+  providersStore: any
+  consciousnessStore: any
+  airiCardStore: any
 }>()
 
 const model = defineModel<string>({ required: false, default: '' })
 
 const { t } = useI18n()
-const providersStore = useProvidersStore()
-const consciousnessStore = useConsciousnessStore()
-const airiCardStore = useAiriCardStore()
+const providersStore = props.providersStore
+const consciousnessStore = props.consciousnessStore
+const airiCardStore = props.airiCardStore
 
 const search = ref('')
 const isSaved = ref(false)
@@ -62,7 +62,9 @@ function handleSaveAndActivate() {
     cleanInstanceId = cleanInstanceId.slice(prefix.length)
   }
   const targetInstanceId = cleanInstanceId || '*'
-  const providerKey = targetInstanceId !== '*' ? `${props.providerId}:${targetInstanceId}` : props.providerId
+  const providerKey = targetInstanceId !== '*'
+    ? `${props.providerId}:${targetInstanceId}`
+    : props.providerId
   const providerMetadata = providersStore.getProviderMetadata(props.providerId)
   const baseName = providerMetadata?.name || providerMetadata?.localizedName || props.providerId
   const modelShortName = model.value.split('/').pop() || model.value
@@ -124,7 +126,9 @@ onMounted(() => {
     cleanInstanceId = cleanInstanceId.slice(prefix.length)
   }
   const targetInstanceId = cleanInstanceId || '*'
-  const providerKey = targetInstanceId !== '*' ? `${props.providerId}:${targetInstanceId}` : props.providerId
+  const providerKey = targetInstanceId !== '*'
+    ? `${props.providerId}:${targetInstanceId}`
+    : props.providerId
   if (!model.value && (consciousnessStore.activeProvider === providerKey || consciousnessStore.activeProvider === props.providerId)) {
     model.value = consciousnessStore.activeModel
   }

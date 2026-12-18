@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LevelMeter } from '../../../../../gadgets'
+import { LevelMeter } from '@proj-airi/ui'
 
 // V2 onboarding — presentational test box. Owns no logic; the parent step
 // drives the mic stream, transcription, and verification state machine.

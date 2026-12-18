@@ -51,7 +51,6 @@
     "./stores/*": "./src/stores/*.ts",
     "./stores": "./src/stores/index.ts",
     "./utils": "./src/utils/index.ts",
-    "./utils/tts": "./src/utils/tts.ts",
     "./database/storage": "./src/database/storage.ts",
     "./database/*": "./src/database/*",
     "./types/*": "./src/types/*.ts",

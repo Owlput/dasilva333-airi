@@ -7,12 +7,6 @@ import { Button } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useProvidersStore } from '../../../stores/providers'
-import { getProviderDefinition } from '../../../stores/providers/catalog'
-
-// Side effect: registers the scopes this build has, so the page can find its own.
-import '../../../libs/inference'
-
 /**
  * This provider's models, and which of them are on this device.
  *
@@ -23,19 +17,30 @@ import '../../../libs/inference'
 
 const props = defineProps<{
   providerId: string
+  /** Definition-owned cache scope/key policy, supplied by the app's provider catalogue. */
+  definition?: {
+    cache?: {
+      store?: string
+      key?: (modelId: string) => string | undefined
+    }
+  }
+  /** Host provider store; the SDK owns the survey and cache actions. */
+  providersStore: any
 }>()
 
-const providersStore = useProvidersStore()
+const providersStore = props.providersStore
 const { t } = useI18n()
 
 /** The scope this provider declares, if this build registered it. */
-const definition = computed(() => getProviderDefinition(props.providerId))
+const definition = computed(() => props.definition)
 const stores = computed<ModelStore[]>(() => {
   const storeId = definition.value?.cache?.store
   if (!storeId)
     return []
   const store = listModelStores().find(candidate => candidate.id === storeId)
-  return store ? [store] : []
+  return store
+    ? [store]
+    : []
 })
 
 /** Per-model stores answer `has(modelId)`; slot stores answer once for the scope. */
@@ -88,10 +93,16 @@ async function probe(): Promise<void> {
       return
     }
 
-    rows.value = await Promise.all(models.value.map(async (model) => {
+    rows.value = await Promise.all(models.value.map(async (model: { id: string, name?: string }) => {
       const key = cacheKey(model.id)
       const cached = (await Promise.all(modelStores.value.map(store => store.has(key).catch(() => false)))).some(Boolean)
-      return { id: model.id, name: model.name || model.id, cached, busy: false, progress: 0 }
+      return {
+        id: model.id,
+        name: model.name || model.id,
+        cached,
+        busy: false,
+        progress: 0,
+      }
     }))
   }
   finally {
@@ -113,7 +124,9 @@ async function remove(row: ModelRow): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.provider.errors.remove', {
       model: row.name,
-      message: cause instanceof Error ? cause.message : String(cause),
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
     })
   }
   finally {
@@ -134,7 +147,9 @@ async function clearSlot(): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.provider.errors.remove', {
       model: t('settings.pages.providers.common.modelCache.provider.slot-title'),
-      message: cause instanceof Error ? cause.message : String(cause),
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
     })
   }
 }
@@ -154,7 +169,9 @@ async function download(row: ModelRow): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.provider.errors.download', {
       model: row.name,
-      message: cause instanceof Error ? cause.message : String(cause),
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
     })
   }
   finally {

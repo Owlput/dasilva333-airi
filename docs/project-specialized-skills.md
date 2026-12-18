@@ -95,7 +95,7 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 
 #### 1.8 `airi-byos-cloud-sync`
 - **Target Domain**: Bring Your Own Storage (BYOS) active-state cloud backup, S3/R2/Google Drive adapters, unstorage outbox queues, IndexedDB sync reconciliations, multi-device state sync.
-- **Key Paths**: `packages/stage-ui/src/database/storage.ts`, `packages/stage-ui/src/stores/sync-engine.ts`, `packages/stage-ui/src/components/scenarios/providers/selective-sync-panel.vue`, `packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-cloud-infrastructure.vue` / `step-cloud-restore.vue`, `packages/stage-ui/src/stores/modules/cloudflare.ts`, `docs/project-byos-cloud-sync.md`, `docs/project-audit-cloudsync.md`.
+- **Key Paths**: `packages/stage-ui/src/database/storage.ts`, `packages/stage-ui/src/stores/sync-engine.ts`, `packages/inference-sdk/src/provider-settings/selective-sync-panel.vue`, `packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-cloud-infrastructure.vue` / `step-cloud-restore.vue`, `packages/stage-ui/src/stores/modules/cloudflare.ts`, `docs/project-byos-cloud-sync.md`, `docs/project-audit-cloudsync.md`.
 - **Content**: The unstorage interceptor + outbox queue architecture, LWW vs mergeable-key vs manifest reconciliation rules, voice-profile reconciliation with quota gates, Google Drive AppData bootstrap + Edge Vault credential recovery, loop prevention (`isImportingRemoteData`), anti-contraction safeguard, and selective restore (metadata required, heavy blobs opt-in). Peer skill: `airi-cloud-relay-infrastructure` (edge relay side).
 
 #### 1.9 `airi-desktop-lifecycle-power-throttling`
@@ -391,7 +391,7 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 
 #### 5.8 `airi-provider-ui-pages`
 - **Target Domain**: Provider Settings UI Pages, Category Cards, Inline Configuration Panels & Validation Composables.
-- **Key Paths**: `packages/stage-pages/src/pages/settings/providers/` (`chat/`, `speech/`, `transcription/`, `vision/`, `embed/`), `packages/stage-ui/src/components/scenarios/providers/provider-settings-layout.vue`, `packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/step-provider-configuration.vue`, `packages/stage-ui/src/composables/use-provider-validation.ts`.
+- **Key Paths**: `packages/stage-pages/src/pages/settings/providers/` (`chat/`, `speech/`, `transcription/`, `vision/`, `embed/`), `packages/inference-sdk/src/provider-settings/`, `packages/stage-ui/src/composables/use-provider-settings-host.ts`, `packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/step-provider-configuration.vue`, `packages/stage-ui/src/composables/use-provider-validation.ts`.
 - **Content**: Provider settings UI panels, category filtering (chat, speech, transcription, vision, embed), inline credential forms in onboarding vs full settings pages, and live connection testing with `useProviderValidation`.
 
 #### 5.9 `airi-vrm-vhack-studio`

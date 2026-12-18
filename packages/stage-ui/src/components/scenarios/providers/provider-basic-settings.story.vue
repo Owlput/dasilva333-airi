@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ProviderBasicSettings from './provider-basic-settings.vue'
+import { ProviderBasicSettings } from '@proj-airi/inference-sdk/provider-settings'
 </script>
 
 <template>

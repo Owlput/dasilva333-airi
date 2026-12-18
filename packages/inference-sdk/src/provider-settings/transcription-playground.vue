@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import type { HearingTranscriptionResult } from '../../../stores/modules/hearing'
-
-import { Button, FieldRange, FieldSelect } from '@proj-airi/ui'
+import { Button, FieldRange, FieldSelect, LevelMeter, ThresholdMeter } from '@proj-airi/ui'
 import { until } from '@vueuse/core'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useAudioAnalyzer } from '../../../composables/audio/audio-analyzer'
-import { useAudioRecorder } from '../../../composables/audio/audio-recorder'
-import { useAudioDevice } from '../../../composables/audio/device'
-import { LevelMeter, TestDummyMarker, ThresholdMeter } from '../../gadgets'
+import { useAudioAnalyzer, useAudioDevice, useAudioRecorder } from '../audio'
 
 const props = defineProps<{
   // Provider-specific handlers (provided from parent)
-  generateTranscription: (input: File) => Promise<HearingTranscriptionResult>
+  generateTranscription: (input: File) => Promise<any>
   // Current state
   apiKeyConfigured?: boolean
 }>()
@@ -75,7 +70,9 @@ async function setupAudioMonitoring() {
   }
   catch (error) {
     console.error('Error setting up audio monitoring:', error)
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = error instanceof Error
+      ? error.message
+      : String(error)
   }
 }
 
@@ -139,7 +136,9 @@ onStopRecord(async (recording) => {
   catch (err: any) {
     // String(err) can throw if err is an object with a broken toString() or if it's null/undefined in some weird way
     try {
-      errorMessage.value = err instanceof Error ? err.message : String(err)
+      errorMessage.value = err instanceof Error
+        ? err.message
+        : String(err)
     }
     catch (sErr) {
       errorMessage.value = 'Unknown error (failed to stringify error)'
@@ -199,7 +198,7 @@ onUnmounted(() => {
   <div w-full pt-1>
     <h2 class="mb-4 text-lg text-neutral-500 md:text-2xl dark:text-neutral-400" w-full>
       <div class="inline-flex items-center gap-4">
-        <TestDummyMarker />
+        <div class="i-solar:soundwave-bold-duotone text-2xl" />
         <div>
           {{ t('settings.pages.providers.provider.transcriptions.playground.title') }}
         </div>

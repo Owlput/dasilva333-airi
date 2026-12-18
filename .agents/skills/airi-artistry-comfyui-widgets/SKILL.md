@@ -54,7 +54,7 @@ description: >-
 - `action: 'apply'` searches current-card journal entries by id or title (`builtin/image-journal.ts:157-198`) — it only writes `activeBackgroundId`, it does not spawn a widget.
 
 ### 4) Update a provider's workflow list / server URL
-- Those live in that provider's own settings record (`useArtistryProviderSettingsStore`), under the keys its declaration chose — a driver with `workflows: true` keeps `workflows` and `activeWorkflow` there. `ArtistryDriverSettings` (`packages/stage-ui/src/components/scenarios/providers/artistry-driver-settings.vue`) is the editor for every driver, so no per-vendor form exists to extend.
+- Those live in that provider's own settings record (`useArtistryProviderSettingsStore`), under the keys its declaration chose — a driver with `workflows: true` keeps `workflows` and `activeWorkflow` there. `ArtistryDriverSettings` (`packages/inference-sdk/src/provider-settings/artistry-driver-settings.vue`) is the editor for every driver, so no per-vendor form exists to extend; the host injects the catalogue lookup and stores via `useArtistryDriverSettingsHost`.
 
 ## Known Pitfalls
 

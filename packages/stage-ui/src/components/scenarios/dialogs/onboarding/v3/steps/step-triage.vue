@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
+import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import {
@@ -12,8 +14,6 @@ import {
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-
-import SelectiveSyncPanel from '../../../../providers/selective-sync-panel.vue'
 
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useCloudflareStore } from '../../../../../../stores/modules/cloudflare'
@@ -39,6 +39,7 @@ const draftStore = useOnboardingV3Draft()
 const cloudflareStore = useCloudflareStore()
 const syncStore = useSyncEngineStore()
 const cardStore = useAiriCardStore()
+const selectiveSyncHost = useSelectiveSyncPanelHost()
 const onboardingStore = useOnboardingStore()
 
 const { cfOAuthTokens, cfAccountId, isAuthenticating, isAuthenticated } = storeToRefs(cloudflareStore)
@@ -752,6 +753,7 @@ async function handleRestoreAndBuildAnother() {
       <div :class="['max-h-[300px] overflow-y-auto rounded-xl border border-neutral-200/80 dark:border-white/5 bg-white/60 dark:bg-neutral-900/60 p-2']">
         <SelectiveSyncPanel
           ref="selectiveSyncPanelRef"
+          v-bind="selectiveSyncHost"
           :show-actions="false"
         />
       </div>

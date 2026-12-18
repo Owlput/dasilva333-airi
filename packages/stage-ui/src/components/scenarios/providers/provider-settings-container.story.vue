@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import ProviderAdvancedSettings from './provider-advanced-settings.vue'
-import ProviderBasicSettings from './provider-basic-settings.vue'
-import ProviderSettingsContainer from './provider-settings-container.vue'
+import {
+  ProviderAdvancedSettings,
+  ProviderBasicSettings,
+  ProviderSettingsContainer,
+} from '@proj-airi/inference-sdk/provider-settings'
 </script>
 
 <template>

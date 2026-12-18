@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { VoiceInfo } from '../../../stores/providers'
-
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { FieldCheckbox, FieldSelect } from '@proj-airi/ui'
 import { computed, onUnmounted, ref, watch } from 'vue'
@@ -8,12 +6,16 @@ import { useI18n } from 'vue-i18n'
 
 import SpeechStreamingPlayground from './speech-streaming-playground.vue'
 
-import { TestDummyMarker } from '../../gadgets'
+interface ProviderVoiceOption {
+  id: string
+  name?: string
+}
 
 const props = defineProps<{
   // Input fields
   defaultText?: string
-  availableVoices: VoiceInfo[]
+  availableVoices: ProviderVoiceOption[]
+  audioContext: AudioContext
 
   // Provider-specific handlers (provided from parent)
   generateSpeech: (input: string, voice: string, useSSML: boolean) => Promise<ArrayBuffer>
@@ -53,7 +55,7 @@ watch(
 const voiceOptions = computed(() => {
   return props.availableVoices.map(voice => ({
     value: voice.id,
-    label: voice.name,
+    label: voice.name || voice.id,
   }))
 })
 
@@ -110,7 +112,9 @@ async function handleGenerateTestSpeech() {
   }
   catch (error) {
     console.error('Error generating speech:', error)
-    errorMessage.value = error instanceof Error ? error.message : 'An unknown error occurred'
+    errorMessage.value = error instanceof Error
+      ? error.message
+      : 'An unknown error occurred'
   }
   finally {
     isGenerating.value = false
@@ -157,7 +161,7 @@ defineExpose({
   <div w-full rounded-xl>
     <h2 class="mb-4 text-lg text-neutral-500 md:text-2xl dark:text-neutral-400" w-full>
       <div class="inline-flex items-center gap-4">
-        <TestDummyMarker />
+        <div class="i-solar:microphone-3-bold-duotone text-2xl" />
         <div>
           {{ t('settings.pages.providers.provider.elevenlabs.playground.title') }}
         </div>
@@ -183,7 +187,7 @@ defineExpose({
         <textarea
           v-model="testText"
           :placeholder="t('settings.pages.providers.provider.elevenlabs.playground.fields.field.input.placeholder')"
-          border="neutral-100 dark:neutral-800 solid 2 focus:neutral-200 dark:focus:neutral-700"
+          border="2 neutral-100 solid dark:neutral-800 focus:neutral-200 dark:focus:neutral-700"
           transition="all duration-250 ease-in-out"
           bg="neutral-100 dark:neutral-800 focus:neutral-50 dark:focus:neutral-900"
           h-24 w-full rounded-lg px-3 py-2 text-sm outline-none
@@ -193,7 +197,7 @@ defineExpose({
         <textarea
           v-model="ssmlText"
           :placeholder="t('settings.pages.modules.speech.sections.section.voice-settings.input-ssml.placeholder')"
-          border="neutral-100 dark:neutral-800 solid 2 focus:neutral-200 dark:focus:neutral-700"
+          border="2 neutral-100 solid dark:neutral-800 focus:neutral-200 dark:focus:neutral-700"
           transition="all duration-250 ease-in-out"
           bg="neutral-100 dark:neutral-800 focus:neutral-50 dark:focus:neutral-900"
           h-48 w-full rounded-lg px-3 py-2 text-sm font-mono outline-none
@@ -210,7 +214,7 @@ defineExpose({
 
       <!-- Playground actions -->
       <button
-        border="neutral-800 dark:neutral-200 solid 2" transition="border duration-250 ease-in-out"
+        border="2 neutral-800 solid dark:neutral-200" transition="border duration-250 ease-in-out"
         rounded-lg px-3 text="neutral-100 dark:neutral-900" py-1.5 text-sm
         :disabled="isGenerating || voicesLoading || (!testText.trim() && !useSSML) || (useSSML && !ssmlText.trim()) || !selectedVoice || !apiKeyConfigured"
         :class="{ 'opacity-50 cursor-not-allowed': isGenerating || voicesLoading || (!testText.trim() && !useSSML) || (useSSML && !ssmlText.trim()) || !selectedVoice || !apiKeyConfigured }"
@@ -249,6 +253,7 @@ defineExpose({
         :text="testText"
         :voice="selectedVoice"
         :generate-speech="generateSpeech"
+        :audio-context="audioContext"
       />
     </div>
     <!-- Slot for additional provider-specific UI in the playground -->

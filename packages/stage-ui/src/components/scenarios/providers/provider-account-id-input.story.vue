@@ -1,7 +1,6 @@
 <script setup lang="ts">
+import { ProviderAccountIdInput } from '@proj-airi/inference-sdk/provider-settings'
 import { ref } from 'vue'
-
-import ProviderAccountIdInput from './provider-account-id-input.vue'
 
 const emptyAccountId = ref('')
 const filledAccountId = ref('1234567890abcdef1234567890abcdef')

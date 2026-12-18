@@ -47,7 +47,9 @@ function encodeWAV(samples: Float32Array, sampleRate: number): Blob {
   let offset = 44
   for (let i = 0; i < samples.length; i++, offset += 2) {
     const s = Math.max(-1, Math.min(1, samples[i]))
-    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true)
+    view.setInt16(offset, s < 0
+      ? s * 0x8000
+      : s * 0x7FFF, true)
   }
 
   return new Blob([buffer], { type: 'audio/wav' })
@@ -132,7 +134,9 @@ export function useAudioRecorder(
     }
 
     // Create new context
-    const ctx = new AudioContext(requestedSampleRate ? { sampleRate: requestedSampleRate } : undefined)
+    const ctx = new AudioContext(requestedSampleRate
+      ? { sampleRate: requestedSampleRate }
+      : undefined)
     await ctx.resume()
     recordingAudioContext.value = ctx
     currentStreamId = streamId
