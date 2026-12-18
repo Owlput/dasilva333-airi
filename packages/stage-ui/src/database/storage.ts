@@ -8,8 +8,16 @@ export const storage = createStorage({
 })
 
 const isIndexedDbAvailable = typeof indexedDB !== 'undefined'
-storage.mount('local', isIndexedDbAvailable ? indexedDbDriver({ base: 'airi-local' }) : memoryDriver())
-storage.mount('outbox', isIndexedDbAvailable ? indexedDbDriver({ base: 'airi-sync-queue' }) : memoryDriver())
+// unstorage 2 imports idb-keyval dynamically, and Vite cannot resolve that bare import at runtime. Handing over
+// the loader keeps the dependency visible to the bundler (and every IndexedDB-backed store, including the web
+// model-driver host, working).
+const idbKeyval = () => import('idb-keyval')
+storage.mount('local', isIndexedDbAvailable
+  ? indexedDbDriver({ base: 'airi-local', lib: idbKeyval })
+  : memoryDriver())
+storage.mount('outbox', isIndexedDbAvailable
+  ? indexedDbDriver({ base: 'airi-sync-queue', lib: idbKeyval })
+  : memoryDriver())
 
 // Exportable state to bypass outbox enqueuing during remote reconciliation imports
 export const storageState = {
