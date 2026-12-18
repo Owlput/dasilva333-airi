@@ -29,14 +29,22 @@
  * `Live2DMount`'s `ensurePreview`, D-8); before that it falls back to a deterministic tone and the model's initial,
  * which is deliberately not a fake image. Rows come from the driver's own storage, so the thumbnail travels with the
  * record rather than through a host cache.
+ *
+ * The picker obtains its import input two ways: a local file through its own input, and a catalog row through a
+ * runtime download (`../catalog`). Both end in the same `requestImport({ files })` call, so a download stores
+ * nothing the import flow would not — the bytes reach `model.{modelId}.bytes` only when the user confirms the
+ * import AIRI's panel runs.
  */
 import type { ModelPickerProps, ModelSelection } from '@proj-airi/stage-renderer-sdk'
 
+import type { DownloadableModel } from '../catalog'
 import type { StoredLive2DModel } from '../storage'
 
+import { Button } from '@proj-airi/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { downloadModel, LIVE2D_DOWNLOADABLE_MODELS } from '../catalog'
 import { listModelRecords } from '../storage'
 
 const props = defineProps<ModelPickerProps>()
@@ -53,6 +61,11 @@ const selectedModelId = ref<string>()
 const selectedProfileId = ref<string>()
 const error = ref<string>()
 const busy = ref(false)
+
+/** Per-row download state, keyed by catalog id. Nothing here is persisted — a download is an attempt, not a record. */
+interface RowDownload { state: 'downloading' | 'error', percent: number, message?: string }
+const downloads = ref<Record<string, RowDownload>>({})
+const downloadingId = ref<string>()
 
 const selectedModel = computed(() => records.value.find(record => record.modelId === selectedModelId.value))
 
@@ -117,7 +130,9 @@ async function refresh() {
     }
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     busy.value = false
@@ -143,6 +158,54 @@ async function onPick(event: Event) {
     return
   await props.requestImport({ files: picked })
   await refresh()
+}
+
+/**
+ * Fetch a catalog row, then hand the file to the host exactly as a picked file would be handed.
+ *
+ * One row at a time: a second concurrent download would compete for the same import panel. On success the row
+ * state clears and the list re-reads — the imported record appears in it, which is the honest "it is in the
+ * driver now" signal; on failure the row keeps the message and offers a retry.
+ */
+async function onDownload(model: DownloadableModel) {
+  if (!props.requestImport || downloadingId.value)
+    return
+  downloadingId.value = model.id
+  downloads.value = {
+    ...downloads.value,
+    [model.id]: { state: 'downloading', percent: 0 },
+  }
+  try {
+    const file = await downloadModel(model, {
+      onProgress: (progress) => {
+        const row = downloads.value[model.id]
+        if (row)
+          row.percent = Math.min(100, Math.round(progress.received / progress.total * 100))
+      },
+    })
+    await props.requestImport({
+      files: [file],
+    })
+    const next = { ...downloads.value }
+    delete next[model.id]
+    downloads.value = next
+    await refresh()
+  }
+  catch (cause) {
+    downloads.value = {
+      ...downloads.value,
+      [model.id]: {
+        state: 'error',
+        percent: 0,
+        message: cause instanceof Error
+          ? cause.message
+          : String(cause),
+      },
+    }
+  }
+  finally {
+    downloadingId.value = undefined
+  }
 }
 </script>
 
@@ -281,6 +344,68 @@ async function onPick(event: Event) {
         </div>
       </section>
     </div>
+
+    <!-- Downloads: rows the driver can obtain on request. Storing one is still the import panel's decision. -->
+    <section
+      v-if="props.requestImport"
+      :class="[
+        'flex flex-col gap-2',
+        'rounded-lg border border-neutral-200/60 bg-neutral-100/60 p-3',
+        'dark:border-neutral-800/60 dark:bg-neutral-900/40',
+      ]"
+    >
+      <div :class="['flex items-center gap-2 font-semibold', 'text-neutral-600 dark:text-neutral-300']">
+        <span class="i-solar:cloud-download-bold-duotone size-4 flex-none" aria-hidden="true" />
+        <h3 class="text-sm">
+          {{ t('model-drivers.live2d.picker.download-title') }}
+        </h3>
+      </div>
+      <p class="text-neutral-500 dark:text-neutral-400">
+        {{ t('model-drivers.live2d.picker.download-hint') }}
+      </p>
+      <ul class="flex flex-col gap-1 p-0">
+        <li
+          v-for="model in LIVE2D_DOWNLOADABLE_MODELS"
+          :key="model.id"
+          :class="[
+            'flex items-center gap-2',
+            'rounded-lg px-2 py-1.5',
+            'bg-white/60 dark:bg-neutral-800/50',
+          ]"
+        >
+          <span class="min-w-0 flex-1">
+            <span class="block truncate font-medium">{{ model.name }}</span>
+            <span class="block text-neutral-500 dark:text-neutral-400">{{ formatBytes(model.byteSize) }}</span>
+          </span>
+          <span
+            v-if="downloads[model.id]?.message"
+            :class="['flex max-w-44 min-w-0 items-center gap-1 text-red-500 dark:text-red-300']"
+            :title="downloads[model.id]?.message"
+          >
+            <span class="i-solar:danger-circle-bold-duotone size-4 flex-none" aria-hidden="true" />
+            <span class="truncate">{{ t('model-drivers.live2d.picker.download-failed', { message: downloads[model.id]?.message }) }}</span>
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            :icon="downloads[model.id]?.state === 'error' ? 'i-solar:refresh-bold-duotone' : 'i-solar:download-bold-duotone'"
+            :loading="downloads[model.id]?.state === 'downloading'"
+            :disabled="downloadingId !== undefined"
+            @click="onDownload(model)"
+          >
+            <template v-if="downloads[model.id]?.state === 'downloading'">
+              {{ t('model-drivers.live2d.picker.download-progress', { percent: downloads[model.id]?.percent ?? 0 }) }}
+            </template>
+            <template v-else-if="downloads[model.id]?.state === 'error'">
+              {{ t('model-drivers.live2d.picker.download-retry') }}
+            </template>
+            <template v-else>
+              {{ t('model-drivers.live2d.picker.download-action') }}
+            </template>
+          </Button>
+        </li>
+      </ul>
+    </section>
 
     <!-- The footer is the picker's whole action surface: import to add, confirm to choose. -->
     <div class="flex items-center justify-end gap-2">

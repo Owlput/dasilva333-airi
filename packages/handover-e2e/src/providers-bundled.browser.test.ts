@@ -47,7 +47,12 @@ interface RealDefinition {
 }
 
 function quiet() {
-  return { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+  return {
+    debug: () => {},
+    info: () => {},
+    warn: () => {},
+    error: () => {},
+  }
 }
 
 function laneHost(registryOf: ProviderPluginRegistry<RealDefinition>) {
@@ -75,7 +80,11 @@ function buildLane() {
     byteTimeoutMs: 30_000,
   })
   platform.addSource(createBundledSource('bundled', WEB_BUNDLED_RECORDS as BundledPluginEntry[]))
-  return { platform, registry: registryOf, bumps: () => bumps }
+  return {
+    platform,
+    registry: registryOf,
+    bumps: () => bumps,
+  }
 }
 
 let platform: PluginPlatform
@@ -138,14 +147,24 @@ describe('the production bundled table on the real platform', () => {
     expect(registry.collisions().every(collision => collision.kept === LOCAL_ADDRESS)).toBe(true)
 
     // Local on-device vendors and online giants, from the real module graphs.
-    for (const id of ['kokoro-local', 'whisper-local', 'web-rwkv', 'browser-web-speech-api'])
+    for (const id of [
+      'kokoro-local',
+      'whisper-local',
+      'web-rwkv',
+      'browser-web-speech-api',
+    ])
       expect(ids).toContain(id)
     for (const id of ['groq', 'ollama', 'lm-studio'])
       expect(ids).toContain(id)
 
     // The engines record installs no definitions and four named capabilities (§6.3).
     expect(registry.ownerOf('groq')).toBe(ONLINE_ADDRESS)
-    const engineServices = ['streamInputTranscription', 'configureEmbeddingStatusSink', 'embeddingSearchWorker', 'exportMotionToVRMA'] as const
+    const engineServices = [
+      'streamInputTranscription',
+      'configureEmbeddingStatusSink',
+      'embeddingSearchWorker',
+      'exportMotionToVRMA',
+    ] as const
     for (const service of engineServices)
       expect(getProviderPluginService(service), service).toBeDefined()
 
@@ -157,7 +176,12 @@ describe('the production bundled table on the real platform', () => {
     await captureState('providers-bundled catalogue', `the real WEB_BUNDLED_RECORDS hand-off: ${registry.providers().length} definitions on the live registry`, [
       {
         heading: 'Records (stage-web boot table)',
-        columns: ['address', 'category', 'state', 'providers hook'],
+        columns: [
+          'address',
+          'category',
+          'state',
+          'providers hook',
+        ],
         rows: RECORD_ADDRESSES.map(address => [
           address,
           { text: record(address)?.category ?? '?', tone: 'info' },
@@ -173,8 +197,12 @@ describe('the production bundled table on the real platform', () => {
           definition.name ?? '',
           (definition.tasks ?? []).join(', '),
           {
-            text: registry.ownerOf(definition.id) === LOCAL_ADDRESS ? 'provider-local' : 'provider-online',
-            tone: registry.ownerOf(definition.id) === LOCAL_ADDRESS ? 'good' : 'info' as const,
+            text: registry.ownerOf(definition.id) === LOCAL_ADDRESS
+              ? 'provider-local'
+              : 'provider-online',
+            tone: registry.ownerOf(definition.id) === LOCAL_ADDRESS
+              ? 'good'
+              : 'info' as const,
           },
         ]),
         note: `engines record (${ENGINE_ADDRESS_ID}) installs the four capability services, no definitions: ${engineServices.join(', ')}`,
@@ -201,7 +229,9 @@ describe('the production bundled table on the real platform', () => {
     const chatConfig = (client as { chat: (model: string) => Record<string, unknown> }).chat('llama-3.3-70b-versatile')
     const answer = await generateText({
       ...chatConfig,
-      messages: [{ role: 'user', content: 'say the spell' }],
+      messages: [
+        { role: 'user', content: 'say the spell' },
+      ],
     } as never)
     expect(answer.text).toBe('owl put the avatar to sleep')
     const completionHits = await (await fetch(`${baseUrl}/__hits`)).json() as string[]
@@ -258,17 +288,54 @@ describe('the production bundled table on the real platform', () => {
         heading: 'First lane after disable(provider-online)',
         columns: ['fact', 'value'],
         rows: [
-          ['groq in live catalogue', { text: registry.providers().some(d => d.id === 'groq') ? 'present' : 'withdrawn', tone: 'bad' }],
-          ['kokoro-local (sibling record)', { text: registry.providers().some(d => d.id === 'kokoro-local') ? 'kept' : 'lost', tone: 'good' }],
-          ['localStorage `disabled` contains the address', { text: String((JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as { disabled?: string[] }).disabled?.includes(ONLINE_ADDRESS) ?? false), tone: 'warn' }],
+          [
+            'groq in live catalogue',
+            {
+              text: registry.providers().some(d => d.id === 'groq')
+                ? 'present'
+                : 'withdrawn',
+              tone: 'bad',
+            },
+          ],
+          [
+            'kokoro-local (sibling record)',
+            {
+              text: registry.providers().some(d => d.id === 'kokoro-local')
+                ? 'kept'
+                : 'lost',
+              tone: 'good',
+            },
+          ],
+          [
+            'localStorage `disabled` contains the address',
+            {
+              text: String((JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as { disabled?: string[] }).disabled?.includes(ONLINE_ADDRESS) ?? false),
+              tone: 'warn',
+            },
+          ],
         ],
       },
       {
         heading: 'Fresh platform over the same store',
-        columns: ['record', 'state at boot', 'after ensureRecords', 'groq owner'],
+        columns: [
+          'record',
+          'state at boot',
+          'after ensureRecords',
+          'groq owner',
+        ],
         rows: [
-          [ONLINE_ADDRESS, { text: 'disabled', tone: 'bad' }, { text: 'failed-ask, not crash', tone: 'warn' }, { text: 'ONLINE (re-enabled)', tone: 'good' }],
-          [LOCAL_ADDRESS, { text: 'enabled', tone: 'good' }, { text: 'loaded', tone: 'good' }, { text: '—', tone: 'muted' }],
+          [
+            ONLINE_ADDRESS,
+            { text: 'disabled', tone: 'bad' },
+            { text: 'failed-ask, not crash', tone: 'warn' },
+            { text: 'ONLINE (re-enabled)', tone: 'good' },
+          ],
+          [
+            LOCAL_ADDRESS,
+            { text: 'enabled', tone: 'good' },
+            { text: 'loaded', tone: 'good' },
+            { text: '—', tone: 'muted' },
+          ],
         ],
         note: 'the identity check passed: re-enable re-hands the SAME definition object the first lane installed.',
       },
@@ -312,7 +379,13 @@ describe('the production bundled table on the real platform', () => {
     // The search worker is the capability object the memory index drives; its five
     // wire methods answer at the seam (model-backed calls belong to inference-e2e).
     const worker = getProviderPluginService('embeddingSearchWorker') as Record<string, unknown>
-    for (const method of ['init', 'index', 'search', 'remove', 'persist'])
+    for (const method of [
+      'init',
+      'index',
+      'search',
+      'remove',
+      'persist',
+    ])
       expect(typeof worker[method], method).toBe('function')
 
     // The transcription service really runs — in the environment's own terms: with no

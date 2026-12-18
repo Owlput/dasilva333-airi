@@ -42,7 +42,12 @@ interface HookEvent {
   address: string
 }
 
-const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const quiet = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 let baseUrl = ''
 let platform: PluginPlatform
@@ -267,18 +272,34 @@ describe('disappearance and reappearance (§7.2)', () => {
     // Human view of the whole negative cast, as the platform currently sees it.
     const stateTone = (state: string): 'good' | 'bad' | 'warn' | 'muted' => state === 'loaded' || state === 'enabled'
       ? 'good'
-      : state === 'faulted' ? 'bad' : state === 'invalid' ? 'warn' : 'muted'
+      : state === 'faulted'
+        ? 'bad'
+        : state === 'invalid'
+          ? 'warn'
+          : 'muted'
     await captureState('platform-lifecycle states', 'the served negative cast after every §4/§5/§7 case has run its course', [
       {
         heading: 'Registry view (fixture addresses, real records)',
-        columns: ['address', 'category', 'state', 'fault kind', 'SDK statuses'],
+        columns: [
+          'address',
+          'category',
+          'state',
+          'fault kind',
+          'SDK statuses',
+        ],
         rows: platform.view()
           .filter(entry => Object.values(FIXTURE_ADDRESSES).includes(entry.address))
           .map(entry => [
             entry.address,
             { text: entry.category, tone: 'muted' as const },
-            { text: entry.state, tone: stateTone(entry.state) },
-            { text: entry.faultKind ?? '—', tone: entry.faultKind ? 'bad' as const : 'muted' as const },
+            {
+              text: entry.state,
+              tone: stateTone(entry.state),
+            },
+            {
+              text: entry.faultKind ?? '—',
+              tone: entry.faultKind ? 'bad' as const : 'muted' as const,
+            },
             Object.entries(entry.sdkStatuses).map(([key, status]) => `${key}=${status}`).join(' ') || '—',
           ]),
         note: 'e2e-slow faulted on byteTimeoutMs, e2e-wrongmime on Chromium\'s module-MIME refusal, e2e-invalid on grammar, e2e-collide twice on the shared address; e2e-extra carries an `unfulfilled-SDK` key alongside a handed-off `providers`.',
@@ -290,21 +311,36 @@ describe('disappearance and reappearance (§7.2)', () => {
 describe('the wiring fault is a platform-level condition (§5.2)', () => {
   it('a duplicate hook key faults every declaring record, and fixing the wiring restores them', async () => {
     // A lane of its own: wiring faults must not touch the records above.
-    const innerRegistry = createProviderPluginRegistry<ListedDefinition>({ session: () => ({}) as never, onCatalogueChange: () => {} })
+    const innerRegistry = createProviderPluginRegistry<ListedDefinition>({
+      session: () => ({}) as never,
+      onCatalogueChange: () => {},
+    })
     const inner = createPlatform({
       store: createStoragePolicyStore(localStorage, WIRING_STORE_KEY),
       log: quiet,
     })
-    inner.addSource(createBundledSource('wiring-test', [{
-      manifest: bundledManifest({ id: 'ai.moeru.airi.e2e-wired', name: 'e2e-wired', sdkKeys: ['providers'] }),
-      load: async () => ({
-        default: {
-          apiVersion: 1,
+    inner.addSource(createBundledSource('wiring-test', [
+      {
+        manifest: bundledManifest({
           id: 'ai.moeru.airi.e2e-wired',
-          providers: [{ id: 'e2e-wired-chat', name: 'Wired', tasks: ['chat'] }],
-        },
-      }),
-    }]))
+          name: 'e2e-wired',
+          sdkKeys: ['providers'],
+        }),
+        load: async () => ({
+          default: {
+            apiVersion: 1,
+            id: 'ai.moeru.airi.e2e-wired',
+            providers: [
+              {
+                id: 'e2e-wired-chat',
+                name: 'Wired',
+                tasks: ['chat'],
+              },
+            ],
+          },
+        }),
+      },
+    ]))
     await inner.registerSdkHook('providers', tracedHook(innerRegistry, []))
     await inner.start()
     await inner.ensureLoaded('ai.moeru.airi.e2e-wired')
@@ -324,14 +360,25 @@ describe('the wiring fault is a platform-level condition (§5.2)', () => {
     await captureState('platform-lifecycle wiring', 'the wiring fault at its peak: duplicate `providers` hook key', [
       {
         heading: 'Declaring record while the duplicate is registered',
-        columns: ['address', 'state', 'fault kind', 'providers status', 'persisted enablement'],
-        rows: [[
-          'ai.moeru.airi.e2e-wired',
-          { text: faulted?.state ?? '?', tone: 'bad' },
-          { text: faulted?.faultKind ?? '?', tone: 'bad' },
-          { text: String(faulted?.sdkStatuses.providers ?? '—'), tone: 'warn' },
-          { text: 'untouched (§5.2)', tone: 'info' },
-        ]],
+        columns: [
+          'address',
+          'state',
+          'fault kind',
+          'providers status',
+          'persisted enablement',
+        ],
+        rows: [
+          [
+            'ai.moeru.airi.e2e-wired',
+            { text: faulted?.state ?? '?', tone: 'bad' },
+            { text: faulted?.faultKind ?? '?', tone: 'bad' },
+            {
+              text: String(faulted?.sdkStatuses.providers ?? '—'),
+              tone: 'warn',
+            },
+            { text: 'untouched (§5.2)', tone: 'info' },
+          ],
+        ],
         note: 'the next assertions unregister the duplicate and show the record loadable again — the condition is platform-level and fully reversible.',
       },
     ])

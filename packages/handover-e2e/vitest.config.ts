@@ -26,13 +26,16 @@ import vue from '@vitejs/plugin-vue'
 import UnoCSS from 'unocss/vite'
 
 import { playwright } from '@vitest/browser-playwright'
-import { presetIcons, presetWind3 } from 'unocss'
+import { mergeConfigs, presetIcons } from 'unocss'
 import { defineConfig } from 'vitest/config'
 // NOTICE: must be `vue/compiler-sfc` — that is the specifier plugin-vue transforms with; the
 // standalone `@vue/compiler-sfc` copy is a separate module instance whose loader a register
 // there would not reach.
 import { registerTS } from 'vue/compiler-sfc'
 
+// The apps' exact look: every app config merges THIS function's output (stage-web wraps it
+// with web fonts; the wrapper never runs here, so no network at config load).
+import { sharedUnoConfig } from '../../uno.config'
 import { getFixtures, saveArtifact } from './src/support/commands'
 
 // NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the JS
@@ -179,21 +182,43 @@ export default defineConfig({
         : undefined),
     },
     vue(),
-    // The devtools plugin-host page is the SHIPPED SFC — shipping its look requires the
-    // same atomic CSS the apps compile. Minimal inline preset (no root config: it fetches
-    // web fonts at load), with the solar icon collection pointed at the workspace copy so
-    // `i-solar:*` classes render instead of collapsing to nothing.
-    UnoCSS({
-      presets: [
-        presetWind3(),
-        presetIcons({
-          collections: {
-            solar: () => JSON.parse(readFileSync(resolve(import.meta.dirname, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')),
+    // The devtools-plugin-host finding, generalized: a bare `presetWind3()` silently serves
+    // almost nothing for this module graph — the chromatic primary palette, the variant-group
+    // transformer (`bg-(…)` groups collapse to NOTHING without it), the shortcuts, the keyframe
+    // theme and the content pipeline all live in the shared root config. The solar collection
+    // is pointed at the workspace copy FIRST, so `i-solar:*` rules answer even where the
+    // config's external package loaders cannot resolve from this directory.
+    UnoCSS(mergeConfigs([
+      {
+        content: {
+          // Dev-time transform scanning cannot be trusted for `/@fs/`-served workspace sources
+          // outside this server root (the census that exposed this: 5 rules served, none of them
+          // utilities). An explicit filesystem list is the deterministic form of exactly what
+          // the apps' watchers cover by being rooted where the sources live.
+          filesystem: [
+            resolve(repo, 'packages/handover-e2e/src/**/*.test.ts'),
+            resolve(repo, 'packages/ui/src/**/*.{vue,ts}'),
+            resolve(repo, 'packages/stage-ui/src/**/*.{vue,ts}'),
+            resolve(repo, 'packages/model-driver-vrm/src/**/*.{vue,ts}'),
+            resolve(repo, 'packages/model-driver-live2d/src/**/*.{vue,ts}'),
+          ],
+          pipeline: {
+            // Root-relative source globs cannot speak about `/@fs/…` module ids; the regex
+            // form keeps dev-time extraction of every served `.vue`/`.ts` module certain.
+            include: [/\.(?:vue|[jt]sx?)($|\?)/],
           },
-        }),
-      ],
-      configFile: false,
-    }),
+        },
+        presets: [
+          presetIcons({
+            scale: 1.2,
+            collections: {
+              solar: () => JSON.parse(readFileSync(resolve(import.meta.dirname, 'node_modules', '@iconify-json', 'solar', 'icons.json'), 'utf-8')),
+            },
+          }),
+        ],
+      },
+      sharedUnoConfig(),
+    ])),
   ],
   resolve: { alias },
   server: {
@@ -282,12 +307,17 @@ export default defineConfig({
       enabled: true,
       provider: playwright({
         launchOptions: {
-          // The full Chromium binary (the inference-e2e finding). NOTICE:
-          // `--enable-unsafe-swiftshader` is what lets WebGL fall back to the software
-          // renderer in headless mode — without it, recent Chromium refuses the context
-          // outright and the pixi renderer reports a MOUNT_ERROR.
+        // The full Chromium binary (the inference-e2e finding). NOTICE:
+        // `--enable-unsafe-swiftshader` is what lets WebGL fall back to the software
+        // renderer in headless mode — without it, recent Chromium refuses the context
+        // outright and the pixi renderer reports a MOUNT_ERROR.
           channel: 'chromium',
           args: ['--enable-unsafe-swiftshader'],
+        },
+        // The app renders dark by OS preference (the root config's `dark:` variants ride the
+        // media query — no class is ever set on `<html>`), so the lane's context asks for it.
+        contextOptions: {
+          colorScheme: 'dark',
         },
       }),
       headless: true,

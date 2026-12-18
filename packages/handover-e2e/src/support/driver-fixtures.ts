@@ -50,15 +50,39 @@ export function buildVrmGlb(): Uint8Array<ArrayBuffer> {
     extensions: {
       VRMC_vrm: {
         specVersion: '1.0',
-        expressions: { preset: { happy: { isBinary: false }, angry: null }, custom: { smirk: {} } },
+        expressions: {
+          preset: {
+            happy: { isBinary: false },
+            angry: null,
+          },
+          custom: { smirk: {} },
+        },
       },
     },
-    nodes: [{ name: 'Head', mesh: 0 }, { name: 'Dress', mesh: 1 }],
-    meshes: [
-      { name: 'face', primitives: [{ extras: { targetNames: ['eyes_closed'] } }] },
-      { name: 'clothes', primitives: [{}] },
+    nodes: [
+      { name: 'Head', mesh: 0 },
+      { name: 'Dress', mesh: 1 },
     ],
-    animations: [{ name: 'Idle' }, {}],
+    meshes: [
+      {
+        name: 'face',
+        primitives: [
+          {
+            extras: {
+              targetNames: ['eyes_closed'],
+            },
+          },
+        ],
+      },
+      {
+        name: 'clothes',
+        primitives: [{}],
+      },
+    ],
+    animations: [
+      { name: 'Idle' },
+      {},
+    ],
   })
 }
 
@@ -70,7 +94,20 @@ export function buildVrmGlb(): Uint8Array<ArrayBuffer> {
  * be a glTF the production loader says yes to.
  */
 export function buildRenderableVrmGlb(): Uint8Array<ArrayBuffer> {
-  const positions = new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0])
+  const positions = new Float32Array([
+    -0.5,
+    -0.5,
+    0,
+    0.5,
+    -0.5,
+    0,
+    0.5,
+    0.5,
+    0,
+    -0.5,
+    0.5,
+    0,
+  ])
   const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])
   const indices = new Uint16Array([0, 1, 2, 0, 2, 3])
 
@@ -87,14 +124,23 @@ export function buildRenderableVrmGlb(): Uint8Array<ArrayBuffer> {
   const gltf: Record<string, unknown> = {
     asset: { version: '2.0' },
     scene: 0,
-    scenes: [{ nodes: [0, 1] }],
+    scenes: [
+      {
+        nodes: [0, 1],
+      },
+    ],
     extensionsUsed: ['VRMC_vrm'],
     extensions: {
       VRMC_vrm: {
         specVersion: '1.0',
         // The canonical VRM 1.0 license URL is what three-vrm's meta plugin accepts by default;
         // real exports from VRoid Studio carry it (`licenseVersion` alone is not the check).
-        meta: { name: 'e2e renderable', author: 'handover-e2e', licenseVersion: 'Redistribution', licenseUrl: 'https://vrm.dev/licenses/1.0/' },
+        meta: {
+          name: 'e2e renderable',
+          author: 'handover-e2e',
+          licenseVersion: 'Redistribution',
+          licenseUrl: 'https://vrm.dev/licenses/1.0/',
+        },
         humanoid: {
           humanBones: {
             hips: { node: 1 },
@@ -116,36 +162,144 @@ export function buildRenderableVrmGlb(): Uint8Array<ArrayBuffer> {
         },
       },
     },
-    buffers: [{ byteLength: binLength }],
+    buffers: [
+      { byteLength: binLength },
+    ],
     bufferViews: [
-      { buffer: 0, byteOffset: 0, byteLength: posLen, target: 34962 },
-      { buffer: 0, byteOffset: pad(posLen), byteLength: nrmLen, target: 34962 },
-      { buffer: 0, byteOffset: pad(posLen) + pad(nrmLen), byteLength: idxLen, target: 34963 },
+      {
+        buffer: 0,
+        byteOffset: 0,
+        byteLength: posLen,
+        target: 34962,
+      },
+      {
+        buffer: 0,
+        byteOffset: pad(posLen),
+        byteLength: nrmLen,
+        target: 34962,
+      },
+      {
+        buffer: 0,
+        byteOffset: pad(posLen) + pad(nrmLen),
+        byteLength: idxLen,
+        target: 34963,
+      },
     ],
     accessors: [
-      { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', min: [-0.5, -0.5, 0], max: [0.5, 0.5, 0] },
-      { bufferView: 1, componentType: 5126, count: 4, type: 'VEC3' },
-      { bufferView: 2, componentType: 5123, count: 6, type: 'SCALAR' },
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 4,
+        type: 'VEC3',
+        min: [-0.5, -0.5, 0],
+        max: [0.5, 0.5, 0],
+      },
+      {
+        bufferView: 1,
+        componentType: 5126,
+        count: 4,
+        type: 'VEC3',
+      },
+      {
+        bufferView: 2,
+        componentType: 5123,
+        count: 6,
+        type: 'SCALAR',
+      },
     ],
-    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.9, 0.35, 0.35, 1], metallicFactor: 0, roughnessFactor: 0.9 } }],
-    meshes: [{ name: 'body', primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
+    materials: [
+      {
+        pbrMetallicRoughness: {
+          baseColorFactor: [0.9, 0.35, 0.35, 1],
+          metallicFactor: 0,
+          roughnessFactor: 0.9,
+        },
+      },
+    ],
+    meshes: [
+      {
+        name: 'body',
+        primitives: [
+          {
+            attributes: { POSITION: 0, NORMAL: 1 },
+            indices: 2,
+            material: 0,
+          },
+        ],
+      },
+    ],
     nodes: [
       { name: 'Body', mesh: 0 },
-      { name: 'hips', translation: [0, 0, 0], children: [2, 4, 7, 10] },
-      { name: 'spine', translation: [0, 0.2, 0], children: [3] },
-      { name: 'head', translation: [0, 0.25, 0] },
-      { name: 'leftUpperLeg', translation: [-0.08, 0, 0], children: [5] },
-      { name: 'leftLowerLeg', translation: [0, -0.3, 0], children: [6] },
-      { name: 'leftFoot', translation: [0, -0.3, 0] },
-      { name: 'rightUpperLeg', translation: [0.08, 0, 0], children: [8] },
-      { name: 'rightLowerLeg', translation: [0, -0.3, 0], children: [9] },
-      { name: 'rightFoot', translation: [0, -0.3, 0] },
-      { name: 'leftUpperArm', translation: [-0.18, 0.35, 0], children: [11] },
-      { name: 'leftLowerArm', translation: [-0.25, 0, 0], children: [12] },
-      { name: 'leftHand', translation: [-0.25, 0, 0] },
-      { name: 'rightUpperArm', translation: [0.18, 0.35, 0], children: [14] },
-      { name: 'rightLowerArm', translation: [0.25, 0, 0], children: [15] },
-      { name: 'rightHand', translation: [0.25, 0, 0] },
+      {
+        name: 'hips',
+        translation: [0, 0, 0],
+        children: [2, 4, 7, 10],
+      },
+      {
+        name: 'spine',
+        translation: [0, 0.2, 0],
+        children: [3],
+      },
+      {
+        name: 'head',
+        translation: [0, 0.25, 0],
+      },
+      {
+        name: 'leftUpperLeg',
+        translation: [-0.08, 0, 0],
+        children: [5],
+      },
+      {
+        name: 'leftLowerLeg',
+        translation: [0, -0.3, 0],
+        children: [6],
+      },
+      {
+        name: 'leftFoot',
+        translation: [0, -0.3, 0],
+      },
+      {
+        name: 'rightUpperLeg',
+        translation: [0.08, 0, 0],
+        children: [8],
+      },
+      {
+        name: 'rightLowerLeg',
+        translation: [0, -0.3, 0],
+        children: [9],
+      },
+      {
+        name: 'rightFoot',
+        translation: [0, -0.3, 0],
+      },
+      {
+        name: 'leftUpperArm',
+        translation: [-0.18, 0.35, 0],
+        children: [11],
+      },
+      {
+        name: 'leftLowerArm',
+        translation: [-0.25, 0, 0],
+        children: [12],
+      },
+      {
+        name: 'leftHand',
+        translation: [-0.25, 0, 0],
+      },
+      {
+        name: 'rightUpperArm',
+        translation: [0.18, 0.35, 0],
+        children: [14],
+      },
+      {
+        name: 'rightLowerArm',
+        translation: [0.25, 0, 0],
+        children: [15],
+      },
+      {
+        name: 'rightHand',
+        translation: [0.25, 0, 0],
+      },
     ],
   }
 
@@ -171,7 +325,15 @@ export function buildRenderableVrmGlb(): Uint8Array<ArrayBuffer> {
 // ---------------------------------------------------------------- Spine
 
 const SPINE_ATLAS = 'Body.png\nsize: 512,512\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nhead\n  rotate: false\n  bounds: 0,0,64,64\n'
-const SPINE_SKELETON = JSON.stringify({ skeleton: { spine: '4.1' }, bones: [{ name: 'root' }], animations: { idle: { bones: [] } } })
+const SPINE_SKELETON = JSON.stringify({
+  skeleton: { spine: '4.1' },
+  bones: [
+    { name: 'root' },
+  ],
+  animations: {
+    idle: { bones: [] },
+  },
+})
 
 /** A Spine 4.1 archive: the JSON skeleton and its atlas page, zipped like the picker packs. */
 export async function buildSpineArchive(): Promise<Uint8Array<ArrayBuffer>> {

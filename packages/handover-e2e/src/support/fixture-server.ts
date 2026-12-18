@@ -9,10 +9,12 @@
  *   here answer with the exact shape and headers `apps/server` does (its route contract:
  *   `plugins: [{slug, manifest}]`, `text/javascript; charset=utf-8`, `nosniff`, `no-cache`), so the
  *   real `createPluginsApiSource` runs its real transport against a real HTTP peer.
- * - the Live2D lane needs two large gitignored dev assets — the Cubism 4 core script and Hiyori.
- *   They are staged by `pnpm -F @proj-airi/handover-e2e assets` (workspace copies preferred,
- *   download once otherwise) and loaded from disk here; the browser then loads the core exactly
- *   like the app's `<script>` tag does.
+ * - the lanes need three large gitignored dev assets — the Cubism core script, the Hiyori archive,
+ *   and `AvatarSample_B.vrm`. They are staged by `pnpm -F @proj-airi/handover-e2e assets`, which
+ *   downloads each once from its authoritative URL into the gitignored cache — it never reads a
+ *   workspace copy: since the drivers' runtime catalogs own model fetching, anything still sitting
+ *   in `stage-ui/src/assets` is leftover bytes, not a source of truth. The browser then loads the
+ *   core exactly like the app's `<script>` tag does.
  */
 
 import { Buffer } from 'node:buffer'
@@ -33,105 +35,72 @@ export const FIXTURES_DIR = join(pkg, '.fixtures')
 interface AssetSource {
   /** Served file name. */
   file: string
-  /** Repo-relative copies that count as already-present. */
-  locals: string[]
-  /** Authoritative download, used only when no local copy exists. */
+  /** Authoritative download — and the only source. A URL, never a workspace path. */
   url: string
 }
 
 const ASSETS: AssetSource[] = [
   {
     file: 'live2dcubismcore.min.js',
-    locals: [
-      'apps/stage-tamagotchi/src/renderer/public/assets/js/CubismSdkForWeb-5-r.3/Core/live2dcubismcore.min.js',
-      'apps/stage-web/.cache/assets/js/CubismSdkForWeb-5-r.3/Core/live2dcubismcore.min.js',
-    ],
     // The official Live2D CDN, the URL pixi-live2d-display's own docs name.
     url: 'https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js',
   },
   {
     file: 'hiyori_free_zh.zip',
-    locals: [
-      'packages/stage-ui/src/assets/live2d/models/hiyori_free_zh.zip',
-    ],
-    // The exact URL the apps' vite configs download the model from.
+    // The URL the Live2D driver's runtime catalog serves (packages/model-driver-live2d/src/catalog.ts).
     url: 'https://dist.ayaka.moe/live2d-models/hiyori_free_zh.zip',
   },
   {
     // The app's OWN preset VRM (onboarding `preset-vrm-2`): a real VRoid Studio
     // export, ~27 MB, with textures — the mount lane renders THIS, not a toy.
     file: 'AvatarSample_B.vrm',
-    locals: [
-      'packages/stage-ui/src/assets/vrm/models/AvatarSample-B/AvatarSample_B.vrm',
-      '.cache/vrm/models/AvatarSample-B/AvatarSample_B.vrm',
-    ],
     url: 'https://dist.ayaka.moe/vrm-models/VRoid-Hub/AvatarSample-B/AvatarSample_B.vrm',
   },
 ]
 
 const assetBuffers = new Map<string, Buffer>()
 
-/** Where a staged asset lives: workspace copies first, then the gitignored download cache. */
-function stagedPaths(asset: AssetSource): string[] {
-  return [
-    ...asset.locals.map(local => join(repo, local)),
-    join(FIXTURES_DIR, asset.file),
-  ]
+/** Where a staged asset lives: the gitignored download cache, nowhere else. */
+function stagedPath(asset: AssetSource): string {
+  return join(FIXTURES_DIR, asset.file)
 }
 
 /**
- * Stage-only load for the test run: read the assets into the server's memory, never touch the
- * network. A miss is a loud, immediate, actionable failure — downloading belongs to the
- * `assets` script (see global-setup.ts), and the suite accepts an un-staged asset as a hard
- * stop rather than a slow surprise.
+ * Stage-only load for the test run: read the staged assets into the server's memory, never touch
+ * the network and never a workspace path. A miss is a loud, immediate, actionable failure —
+ * downloading belongs to the `assets` script (see global-setup.ts), and the suite accepts an
+ * un-staged asset as a hard stop rather than a slow surprise.
  */
 export async function loadFixtureAssets(): Promise<void> {
   const missing: string[] = []
   for (const asset of ASSETS) {
-    let loaded = false
-    for (const path of stagedPaths(asset)) {
-      try {
-        assetBuffers.set(asset.file, await readFile(path))
-        loaded = true
-        break
-      }
-      catch {
-        // Next candidate.
-      }
+    try {
+      assetBuffers.set(asset.file, await readFile(stagedPath(asset)))
     }
-    if (!loaded)
+    catch {
       missing.push(asset.file)
+    }
   }
   if (missing.length > 0)
     throw new Error(`[handover-e2e] fixture assets are not staged: ${missing.join(', ')} — run \`pnpm -F @proj-airi/handover-e2e assets\` first`)
 }
 
-/** The `assets` script's job: stage everything, downloading whatever the workspace lacks. */
+/** The `assets` script's job: fill `.fixtures`, downloading each asset exactly once from its URL. */
 export async function ensureLive2DFixtures(): Promise<void> {
   await mkdir(FIXTURES_DIR, { recursive: true })
   for (const asset of ASSETS) {
-    const [first, ...rest] = stagedPaths(asset)
-    let bytes: Buffer | undefined = await readFile(first).catch(() => undefined)
-    let from = bytes ? first : undefined
-    for (const path of rest) {
-      if (bytes)
-        break
-      bytes = await readFile(path).catch(() => undefined)
-      if (bytes)
-        from = path
+    const target = stagedPath(asset)
+    const cached = await readFile(target).catch(() => undefined)
+    if (cached) {
+      console.info(`[handover-e2e] ${asset.file}: reused ${relative(repo, target)}`)
+      continue
     }
-    if (!bytes) {
-      const target = join(FIXTURES_DIR, asset.file)
-      const response = await fetch(asset.url)
-      if (!response.ok)
-        throw new Error(`[handover-e2e] could not download ${asset.url}: HTTP ${response.status}`)
-      bytes = Buffer.from(await response.arrayBuffer())
-      await writeFile(target, bytes)
-      console.info(`[handover-e2e] ${asset.file}: downloaded ${(bytes.length / 1024).toFixed(0)} KB into .fixtures`)
-    }
-    else {
-      console.info(`[handover-e2e] ${asset.file}: reused ${relative(repo, from!)}`)
-    }
+    const response = await fetch(asset.url)
+    if (!response.ok)
+      throw new Error(`[handover-e2e] could not download ${asset.url}: HTTP ${response.status}`)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    await writeFile(target, bytes)
+    console.info(`[handover-e2e] ${asset.file}: downloaded ${(bytes.length / 1024).toFixed(0)} KB into .fixtures`)
   }
 }
 

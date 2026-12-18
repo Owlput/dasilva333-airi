@@ -2360,9 +2360,15 @@ importers:
       '@date-fns/utc':
         specifier: ^2.1.1
         version: 2.1.1
+      '@fontsource-variable/dm-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@iconify-json/solar':
         specifier: ^1.2.18
         version: 1.2.18
+      '@iconify/utils':
+        specifier: ^3.1.8
+        version: 3.1.8
       '@moeru/eventa':
         specifier: 'catalog:'
         version: 1.0.4(patch_hash=d2ebd064693774dfe9ea3f518a8de7867f5445bbd0e08477c1c960928d110257)(@tauri-apps/api@2.13.0)(electron@45.5.0(supports-color@10.2.2))(h3@2.1.1(crossws@0.4.17(srvx@1.0.10)))(hono@4.11.3)
@@ -2390,9 +2396,18 @@ importers:
       '@pixiv/three-vrm-animation':
         specifier: ^3.6.1
         version: 3.6.1(three@0.187.0)
+      '@proj-airi/unocss-preset-chromatic':
+        specifier: ^2.0.1
+        version: 2.0.1
       '@typescript/typescript6':
         specifier: 'catalog:'
         version: 6.0.2
+      '@unocss/preset-mini':
+        specifier: ^66.14.0
+        version: 66.14.0
+      '@unocss/reset':
+        specifier: ^66.14.0
+        version: 66.14.0
       '@vitejs/plugin-vue':
         specifier: ^6.1.1
         version: 6.1.1(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
@@ -2462,6 +2477,9 @@ importers:
       unocss:
         specifier: ^66.14.0
         version: 66.14.0(@oxc-project/types@0.162.0)(cac@7.1.1)(rolldown@1.5.0)(rollup@4.71.0)(srvx@1.0.10)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      unocss-preset-scrollbar:
+        specifier: ^4.0.0
+        version: 4.0.0(unocss@66.14.0(@oxc-project/types@0.162.0)(cac@7.1.1)(rolldown@1.5.0)(rollup@4.71.0)(srvx@1.0.10)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))
       unspeech:
         specifier: catalog:xsai
         version: 0.1.20
@@ -3321,6 +3339,9 @@ importers:
       '@proj-airi/model-driver-lipsync':
         specifier: workspace:^
         version: link:../model-driver-lipsync
+      '@proj-airi/model-driver-live2d':
+        specifier: workspace:^
+        version: link:../model-driver-live2d
       '@proj-airi/model-driver-magic-live2d':
         specifier: workspace:^
         version: link:../model-driver-magic-live2d
@@ -29648,6 +29669,11 @@ snapshots:
     dependencies:
       '@unocss/preset-mini': 66.14.0
       unocss: 66.14.0(@oxc-project/types@0.162.0)(cac@7.1.1)(rolldown@1.5.0)(rollup@4.71.0)(srvx@1.0.10)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  unocss-preset-scrollbar@4.0.0(unocss@66.14.0(@oxc-project/types@0.162.0)(cac@7.1.1)(rolldown@1.5.0)(rollup@4.71.0)(srvx@1.0.10)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))):
+    dependencies:
+      '@unocss/preset-mini': 66.14.0
+      unocss: 66.14.0(@oxc-project/types@0.162.0)(cac@7.1.1)(rolldown@1.5.0)(rollup@4.71.0)(srvx@1.0.10)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   unocss@66.14.0(@oxc-project/types@0.162.0)(cac@7.1.1)(rolldown@1.5.0)(rollup@4.71.0)(srvx@1.0.10)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:

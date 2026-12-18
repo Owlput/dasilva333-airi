@@ -39,7 +39,12 @@ const STORE_KEY = 'airi:handover-e2e:devtools:v1'
 const EXTENDED_ADDRESS = FIXTURE_ADDRESSES.extended
 const COMPLETION_TEXT = 'owl put the avatar to sleep'
 
-const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const quiet = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 let baseUrl = ''
 let platform: PluginPlatform
@@ -54,7 +59,9 @@ async function countHits(needle: string): Promise<number> {
 
 /** The card the page renders for one address (the address line is a font-mono div). */
 function cardFor(address: string): HTMLElement {
-  const addressLine = [...document.querySelectorAll('div')]
+  const addressLine = [
+    ...document.querySelectorAll('div'),
+  ]
     .find(element => element.className.includes('break-all') && element.textContent?.trim() === address)
   if (!addressLine)
     throw new Error(`no devtools card rendered for ${address}`)
@@ -67,7 +74,9 @@ function cardFor(address: string): HTMLElement {
 }
 
 function buttonIn(card: HTMLElement, label: string): HTMLButtonElement {
-  const button = [...card.querySelectorAll('button')].find(element => element.textContent?.includes(label))
+  const button = [
+    ...card.querySelectorAll('button'),
+  ].find(element => element.textContent?.includes(label))
   if (!button)
     throw new Error(`no "${label}" button rendered`)
   return button
@@ -91,7 +100,10 @@ beforeAll(async () => {
   baseUrl = fixtures.baseUrl
 
   // The lane: bundled table + served extended cast, providers hook, its own store key.
-  registry = createProviderPluginRegistry<{ id: string }>({ session: () => ({}) as never, onCatalogueChange: () => {} })
+  registry = createProviderPluginRegistry<{ id: string }>({
+    session: () => ({}) as never,
+    onCatalogueChange: () => {},
+  })
   platform = createPlatform({
     store: createStoragePolicyStore(localStorage, STORE_KEY),
     log: quiet,

@@ -30,7 +30,7 @@ Read the source of truth before changing behaviour:
 | Pointer conversion (box measured per dispatch, per mount) | `src/host/core/pointer.ts`; the element and listeners are `MountHost.vue` |
 | Speech frame bus (observation only) | `src/host/speech.ts` |
 | Host service (main's decisions, no Electron) | `src/host/service.ts` |
-| Stub driver, harness, in-process host, fixture components | `src/host/testing/` (`./testing` is Vue-free; components are `./testing/components`) |
+| Stub driver, harness, in-process host, fixture components | `src/host/testing/` (`./testing` is Vue-free; components are `./testing/components`; `createInProcessHost` takes an optional `storage: WindowStorage` — the memory port by default, so a lane can inject a durable implementation and restart the whole host over it; the picker-download lane’s `packages/handover-e2e/src/support/durable-port.ts` is the contract-shaped raw-IndexedDB implementation it supplies, and that lane is the model for a DRIVER-side proof: the shipped `VRMPicker.vue` mounted on an in-file fake `HostServices`, the import contract replayed through the driver’s own entries — no app module in the graph, host behavior simulated at its interface and never assumed) |
 | Electron resources (windows, IPC, `state.json`) | `apps/stage-tamagotchi/src/main/services/model-drivers/`, `src/shared/model-drivers-eventa.ts` |
 | Renderer wiring and loader table | `apps/stage-tamagotchi/src/renderer/libs/model-drivers/` |
 | Host UI: mount, panels, picker, migration, arbitration | `packages/stage-ui/src/components/scenes/MountHost.vue`, `components/scenarios/settings/model-drivers/` (the Phase 2 frames; the real stage and Settings → Model use `DriverModelDialog` + `DriverPickerHost`, `RendererStage` renders the new path (a window with no adapter mounts `RendererStageLegacy.vue`) and does not touch prompts at all — reconciliation and `PromptArbitrationDialog` belong to the chat interface and are unwired today; `AiriModelPicker` is the binding dialog's fallback source, and `model-settings/index.vue` is the settings **slot**: `DriverPanelHost` + a `MountHost` preview for a bound card (and, on wide screens, the driver's panels in the settings sidebar in place of the hub nav, P3-D42), and the legacy per-format panel only in a window with no adapter (P3-D25, P3-D26; that legacy half is `ModelSettingsLegacyPreview.vue` + `ModelSettingsLegacyControls.vue`, mounted on the same `!driverHost` guard) — `MigrationScreen` is the only frame still unplaced, P2-D18. `DriverPanelHost` resolves a panel's `label` as an i18n key before falling back to the raw value. Keys: host surfaces `settings.pages.models.model-drivers.*`, the stage overlay `stage.model-drivers.prompt-arbitration.*`; a driver's own records travel in its package under `model-drivers.{driver}.*` and the app merges them) |
@@ -137,6 +137,11 @@ panel skips its chooser, probes only that driver's `import` entry, and turns the
 `select`. The callback returns a promise that resolves when the panel closes — the only signal the picker gets.
 Adding a `HostServices` method for this is wrong — opening the panel renders a host component, which a service
 cannot do — and it is a callback rather than a prop/emit pair so the picker contract does not depend on Vue.
+The VRM and Live2D pickers additionally render an "Available to download" section: the rows come from the driver's
+own `src/catalog.ts` (a `./catalog` export; the apps' vite configs no longer download model binaries at build time,
+and the legacy preset records in `display-models.ts` import the same constants so the two cannot drift). A download
+streams into a `File` and hands it to the same `requestImport`, so fetching is only *obtaining input* — minting and
+the byte write stay the import panel's.
 
 **Picking is a proposal, not a write.** A mounted picker lists its own driver storage (never the row cache) and
 keeps its selection local: only an explicit user action emits `select({ modelId, profileId })` — an existing pair,

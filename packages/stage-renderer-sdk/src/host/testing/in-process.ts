@@ -90,6 +90,13 @@ export interface InProcessHostOptions {
    * harness without the harness knowing any driver exists.
    */
   extraLoaders?: DriverLoaderTable
+  /**
+   * The window storage port, injected (handover §10.7): omit it for the harness default —
+   * an in-memory port — or pass a production `WindowStorage` (the apps' unstorage twin, say)
+   * to make the harness durable across host instances: close one host, open another over the
+   * same port, and the driver still lists what it stored. One port, every window, as in the app.
+   */
+  storage?: WindowStorage
 }
 
 /** The model the fixture seeds, so a row pull, a load cue and a capture have something to address. */
@@ -102,7 +109,7 @@ export const STUB_DEMO_MODEL: StubModel = {
 /** Create a host service and a set of adapters sharing one process and one storage. */
 export async function createInProcessHost(options: InProcessHostOptions = {}): Promise<InProcessHost> {
   const models = options.models ?? [STUB_DEMO_MODEL]
-  const storage = createMemoryStoragePort()
+  const storage = options.storage ?? createMemoryStoragePort()
   const scheduler = createManualScheduler()
   const logger = createSilentLogger()
   const driver = createStubDriverState()
@@ -113,16 +120,21 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
 
   let snapshot: DriverStateSnapshot | undefined
 
-  const table: DriverTableEntry[] = [{
-    driverId: STUB_DRIVER_ID,
-    manifestSpecifier: STUB_MANIFEST_SPECIFIER,
-    managerSpecifier: STUB_MANAGER_SPECIFIER,
-    loadManifest: async () => STUB_MANIFEST,
-    loadManager: async () => createStubManagerFactory({
-      state: driver,
-      entries: { [ModelDriverEntryKind.PROVIDER]: { specifier: STUB_PROVIDER_SPECIFIER } },
-    }),
-  }, ...(options.table ?? [])]
+  const table: DriverTableEntry[] = [
+    {
+      driverId: STUB_DRIVER_ID,
+      manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+      managerSpecifier: STUB_MANAGER_SPECIFIER,
+      loadManifest: async () => STUB_MANIFEST,
+      loadManager: async () => createStubManagerFactory({
+        state: driver,
+        entries: {
+          [ModelDriverEntryKind.PROVIDER]: { specifier: STUB_PROVIDER_SPECIFIER },
+        },
+      }),
+    },
+    ...(options.table ?? []),
+  ]
 
   const service = createModelDriverHostService({
     table,
@@ -139,7 +151,9 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
           windowId,
           kind: message.kind,
           delivered: Boolean(deliver),
-          ...(message.kind === 'cue-settled' ? { nonce: message.nonce } : {}),
+          ...(message.kind === 'cue-settled'
+            ? { nonce: message.nonce }
+            : {}),
         })
         // `false` is what the service treats as a dead window, so an unknown id must not be swallowed.
         if (!deliver)
@@ -149,7 +163,9 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
       },
     },
     windows: {
-      liveWindows: () => [...onPush.keys()],
+      liveWindows: () => [
+        ...onPush.keys(),
+      ],
       // This host has no background window: every renderer here is one the caller opened.
       ensureBackgroundWindow: async () => null,
       backgroundStarted: () => false,
@@ -157,7 +173,9 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
     },
     scheduler,
     logger,
-    ...(options.entryTimeoutMs !== undefined ? { entryTimeoutMs: options.entryTimeoutMs } : {}),
+    ...(options.entryTimeoutMs !== undefined
+      ? { entryTimeoutMs: options.entryTimeoutMs }
+      : {}),
   })
 
   await service.start()
@@ -213,8 +231,12 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
               requestId: push.requestId,
               driverId: push.driverId,
               specifier: push.specifier,
-              ...(push.surface ? { surface: push.surface } : {}),
-              ...(push.purpose ? { purpose: push.purpose } : {}),
+              ...(push.surface
+                ? { surface: push.surface }
+                : {}),
+              ...(push.purpose
+                ? { purpose: push.purpose }
+                : {}),
             })
           }
           return
@@ -245,7 +267,9 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
         })
       },
       // No Vue here: the fixture's component half lives behind `./testing/components`.
-      specifiers: kind => (kind === ModelDriverEntryKind.PROVIDER ? [STUB_PROVIDER_SPECIFIER] : []),
+      specifiers: kind => (kind === ModelDriverEntryKind.PROVIDER
+        ? [STUB_PROVIDER_SPECIFIER]
+        : []),
     }
     // An extension table (a real driver's own loaders, handover §10.7) is asked FIRST;
     // the stub is the fallback. `specifiers` unions so the startup check still sees every
@@ -254,7 +278,12 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
     const loaders: DriverLoaderTable = extra
       ? {
           resolve: (kind, specifier) => extra.resolve(kind, specifier) ?? stubLoaders.resolve(kind, specifier),
-          specifiers: kind => [...new Set([...extra.specifiers(kind), ...stubLoaders.specifiers(kind)])],
+          specifiers: kind => [
+            ...new Set([
+              ...extra.specifiers(kind),
+              ...stubLoaders.specifiers(kind),
+            ]),
+          ],
         }
       : stubLoaders
 
@@ -293,7 +322,9 @@ export async function createInProcessHost(options: InProcessHostOptions = {}): P
     driver,
     openWindow,
     window: windowId => windows.get(windowId),
-    windowIds: () => [...windows.keys()],
+    windowIds: () => [
+      ...windows.keys(),
+    ],
     pushes: () => [...pushes],
     snapshot: () => snapshot,
     hostState: () => service.snapshot(),

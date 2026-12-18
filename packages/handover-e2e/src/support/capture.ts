@@ -57,7 +57,9 @@ export async function captureState(suite: string, subtitle: string, sections: Se
       section.columns.map(column => `<th>${escapeHtml(column)}</th>`).join('')
     }</tr></thead><tbody>${
       section.rows.map(row => `<tr>${row.map(cell).map(value => `<td>${value}</td>`).join('')}</tr>`).join('')
-    }</tbody></table>${section.note ? `<div class="note">${escapeHtml(section.note)}</div>` : ''}</section>`).join('')}`
+    }</tbody></table>${section.note
+      ? `<div class="note">${escapeHtml(section.note)}</div>`
+      : ''}</section>`).join('')}`
   document.body.append(holder)
   // Two frames: layout has to settle before the element box is photographable.
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -70,7 +72,12 @@ export async function captureState(suite: string, subtitle: string, sections: Se
 }
 
 function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char] as string)
+  return text.replace(/[&<>"]/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+  })[char] as string)
 }
 
 function slugify(text: string): string {
