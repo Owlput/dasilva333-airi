@@ -12,7 +12,7 @@ import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredLive2DModel } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -30,6 +30,18 @@ const outcome = ref<string>()
 const expressions = computed(() => record.value?.expressions ?? [])
 const motions = computed(() => record.value?.motions ?? [])
 const hitAreas = computed(() => record.value?.hitAreas ?? [])
+const query = ref('')
+
+function matches(...values: Array<string | undefined>): boolean {
+  const needle = query.value.trim().toLowerCase()
+  return needle.length === 0 || values.some(value => value?.toLowerCase().includes(needle))
+}
+
+const filteredExpressions = computed(() => expressions.value.filter(expression =>
+  matches(expression.label, expression.key)))
+const filteredMotions = computed(() => motions.value.filter(motion =>
+  matches(motionDisplayName(motion), motion.key, motion.group)))
+const filteredHitAreas = computed(() => hitAreas.value.filter(area => matches(area)))
 
 async function load() {
   error.value = undefined
@@ -90,75 +102,106 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <SettingsPanel
+    :title="t('model-drivers.live2d.panel.capabilities')"
+    icon="i-solar:magnifer-zoom-in-bold-duotone"
+    :description="t('model-drivers.live2d.capabilities.description')"
+  >
+    <template #badges>
+      <StatusBadge tone="primary" icon="i-solar:info-circle-bold">
+        {{ t('model-drivers.live2d.capabilities.readiness') }} {{ props.readiness }}
+      </StatusBadge>
+      <StatusBadge v-if="outcome" tone="neutral">
+        {{ outcome }}
+      </StatusBadge>
+    </template>
+
     <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
-      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.live2d.capabilities.readiness') }} <code>{{ props.readiness }}</code>
-        <span v-if="outcome" class="ml-2 text-neutral-600 dark:text-neutral-300">· {{ outcome }}</span>
-      </p>
+      <div class="relative">
+        <div class="i-solar:magnifer-linear pointer-events-none absolute left-2.5 top-1/2 text-neutral-400 -translate-y-1/2" />
+        <Input
+          v-model="query"
+          class="pl-8"
+          :placeholder="t('model-drivers.live2d.capabilities.search')"
+        />
+      </div>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.live2d.capabilities.expressions', { count: expressions.length })"
         icon="i-solar:emoji-funny-circle-bold-duotone"
-        size="sm"
       >
         <p v-if="expressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.live2d.capabilities.no-expressions') }}
         </p>
-        <div v-else class="flex flex-wrap gap-1">
+        <p v-else-if="filteredExpressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.capabilities.no-results') }}
+        </p>
+        <div v-else class="grid grid-cols-2 gap-1.5">
           <Button
-            v-for="expression in expressions"
+            v-for="expression in filteredExpressions"
             :key="expression.key"
+            class="min-w-0 justify-start"
             size="sm"
             variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
             @click="cueExpression(expression.key)"
           >
-            {{ expression.label }}
+            <span class="truncate">{{ expression.label }}</span>
           </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.live2d.capabilities.motions', { count: motions.length })"
         icon="i-solar:running-round-bold-duotone"
-        size="sm"
       >
         <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.live2d.capabilities.no-motions') }}
         </p>
-        <div v-else class="flex flex-wrap gap-1">
+        <p v-else-if="filteredMotions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.capabilities.no-results') }}
+        </p>
+        <div v-else class="grid grid-cols-2 gap-1.5">
           <Button
-            v-for="motion in motions"
+            v-for="motion in filteredMotions"
             :key="motion.key"
+            class="min-w-0 justify-start"
             size="sm"
             variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
             @click="cueMotion(motion.key)"
           >
-            {{ motionDisplayName(motion) }}
+            <span class="truncate">{{ motionDisplayName(motion) }}</span>
           </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.live2d.capabilities.hit-areas', { count: hitAreas.length })"
         icon="i-solar:cursor-bold-duotone"
-        size="sm"
       >
         <p v-if="hitAreas.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.live2d.capabilities.no-hit-areas') }}
         </p>
-        <ul v-else class="list-disc list-inside text-xs text-neutral-500 dark:text-neutral-400">
-          <li v-for="area in hitAreas" :key="area">
+        <p v-else-if="filteredHitAreas.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.capabilities.no-results') }}
+        </p>
+        <div v-else class="flex flex-wrap gap-1.5">
+          <code
+            v-for="area in filteredHitAreas"
+            :key="area"
+            class="rounded-md bg-white px-2 py-1 text-xs text-neutral-600 font-mono ring-1 ring-neutral-200/80 dark:bg-neutral-900 dark:text-neutral-300 dark:ring-neutral-800"
+          >
             {{ area }}
-          </li>
-        </ul>
-      </Section>
+          </code>
+        </div>
+      </SettingsGroup>
 
-      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
+      <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
         {{ t('model-drivers.live2d.capabilities.footnote') }}
       </p>
     </template>
-  </div>
+  </SettingsPanel>
 </template>

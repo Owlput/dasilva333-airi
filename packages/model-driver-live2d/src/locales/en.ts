@@ -58,7 +58,9 @@ export default {
         'footnote': 'Confirm emits the model and profile AIRI will use. A prompt is per model and profile, so switching profile reads that profile\'s prompt. Import opens AIRI\'s import panel; the picker never mints an identity.',
       },
       appearance: {
+        'description': 'Shape, place and fade the model, and choose the face it rests on between cues. Changes preview live.',
         'no-profile': 'This panel edits a profile, and no profile is selected. Pick one in the model picker.',
+        'transform': 'Placement',
         'profile': 'Profile',
         'default': 'default appearance',
         'saved': 'saved',
@@ -79,6 +81,7 @@ export default {
       },
       parameters: {
         'intro': 'Values pinned for model `{modelId}`. A pinned value is written after the motion each frame, so it wins over a motion curve; the model keeps what it does not pin.',
+        'controls': 'Quick controls',
         'angle-x': 'Head turn (left / right)',
         'angle-y': 'Head tilt (up / down)',
         'angle-z': 'Head roll',
@@ -122,6 +125,9 @@ export default {
         'read-only': 'Read only: this panel was mounted for viewing.',
       },
       render: {
+        'description': 'Tune how this driver draws every Live2D model. Changes apply immediately and are saved for you.',
+        'performance': 'Performance',
+        'motion': 'Motion & interaction',
         'frame-cap': 'Frame rate',
         'frame-cap-unlimited': 'Unlimited',
         'frame-cap-hint': 'Caps how often the model is updated. Lower is lighter on the GPU, and the whole stage follows the cap because there is one clock per mount.',
@@ -141,6 +147,7 @@ export default {
       },
       lhack: {
         'title': 'L-HACK',
+        'description': 'An advanced live inspector for the mounted Live2D model. Edits are staged here and only written when you apply the export.',
         'tab-drawables': 'Drawables',
         'tab-atlases': 'Atlases',
         'tab-forge': 'Forge',
@@ -250,6 +257,9 @@ export default {
         'eraser-apply': 'Apply to atlas',
       },
       capabilities: {
+        'description': 'Everything this model can perform. Filter the catalogue, then preview any expression or motion without changing the saved profile.',
+        'search': 'Filter expressions, motions and touch regions…',
+        'no-results': 'Nothing matches that filter.',
         'readiness': 'Readiness:',
         'expressions': 'Expressions ({count})',
         'no-expressions': 'This model ships no expressions.',
@@ -309,7 +319,9 @@ export default {
         'read-only': 'Read only: this panel was mounted for viewing.',
       },
       prompt: {
+        'description': 'Write how the model describes this avatar, then insert catalogue tokens where the cursor is.',
         'no-profile': 'A prompt is per model and profile; no profile is selected.',
+        'version': 'v{version}',
         'stored': 'Stored version {version} · {tokens} token(s) · published {date}',
         'nothing': 'Nothing published yet for this model and profile. A prompt-capable driver that publishes nothing is a fault; an empty prompt that was published is a value.',
         'editor': 'Prompt text',

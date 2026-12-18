@@ -20,7 +20,7 @@ import type { VRMMotionEngine } from '../settings'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -134,7 +134,7 @@ async function onFiles(event: Event) {
     ...(input.files ?? []),
   ].filter(file => /\.vrma$/i.test(file.name))
   input.value = ''
-  if (files.length === 0 || !record.value || busy.value)
+  if (files.length === 0 || !record.value || busy.value || props.readOnly)
     return
   busy.value = true
   notice.value = undefined
@@ -177,7 +177,7 @@ async function onFiles(event: Event) {
 }
 
 async function remove(vrma: StoredVRMA) {
-  if (busy.value)
+  if (busy.value || props.readOnly)
     return
   busy.value = true
   notice.value = undefined
@@ -215,93 +215,116 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.vrm.panel.motion')" icon="i-solar:running-round-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.vrm.panel.motion')"
+    icon="i-solar:running-round-bold-duotone"
+    :description="t('model-drivers.vrm.motion.description')"
+  >
+    <template v-if="hasModel && !error" #badges>
+      <StatusBadge tone="neutral" icon="i-solar:folder-with-files-bold-duotone">
+        {{ t('model-drivers.vrm.motion.vrmas', { count: custom.length }) }}
+      </StatusBadge>
+    </template>
 
-      <template v-else-if="hasModel">
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.vrm.motion.engine') }}
-          </span>
-          <SelectTab v-model="engine" :options="engineOptions" size="sm" :disabled="props.readOnly" />
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.motion.engine-hint') }}
-          </span>
-        </div>
+    <Callout v-if="error" theme="orange" :label="error" />
 
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.vrm.motion.clips', { count: clips.length }) }}
-          </span>
-          <p v-if="clips.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.motion.no-clips') }}
-          </p>
-          <div v-else class="flex flex-wrap gap-1">
-            <Button
-              v-for="clip in clips"
-              :key="clip.key"
-              size="sm"
-              variant="secondary"
-              @click="play(clip.label)"
-            >
-              {{ clip.label }}
-            </Button>
-          </div>
-        </div>
+    <template v-else-if="hasModel">
+      <SettingsGroup
+        :title="t('model-drivers.vrm.motion.engine')"
+        icon="i-solar:settings-bold-duotone"
+        :description="t('model-drivers.vrm.motion.engine-hint')"
+      >
+        <SelectTab v-model="engine" :options="engineOptions" size="sm" :disabled="props.readOnly" />
+      </SettingsGroup>
 
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.vrm.motion.vrmas', { count: custom.length }) }}
-            </span>
-            <Button
-              size="sm"
-              variant="secondary"
-              :disabled="busy"
-              @click="fileInput?.click()"
-            >
-              {{ t('model-drivers.vrm.motion.import') }}
-            </Button>
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".vrma"
-              multiple
-              class="hidden"
-              @change="onFiles"
-            >
-          </div>
-          <p v-if="custom.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.motion.no-vrmas') }}
-          </p>
-          <div v-else class="flex flex-col gap-1">
-            <div
-              v-for="vrma in custom"
-              :key="vrma.vrmaId"
-              class="flex items-center justify-between gap-2 rounded-lg bg-neutral-100 px-2 py-1 dark:bg-neutral-900"
-            >
-              <span class="truncate text-xs text-neutral-700 dark:text-neutral-200">{{ vrma.name }}</span>
-              <span class="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{{ formatBytes(vrma.byteSize) }}</span>
-              <div class="flex shrink-0 items-center gap-1">
-                <Button size="sm" variant="ghost" @click="play(vrma.name)">
-                  {{ t('model-drivers.vrm.motion.play') }}
-                </Button>
-                <Button size="sm" variant="ghost" :disabled="busy" @click="remove(vrma)">
-                  {{ t('model-drivers.vrm.motion.remove') }}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.vrm.motion.footnote') }}
+      <SettingsGroup
+        :title="t('model-drivers.vrm.motion.clips', { count: clips.length })"
+        icon="i-solar:play-circle-bold-duotone"
+      >
+        <p v-if="clips.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.motion.no-clips') }}
         </p>
-        <p v-if="notice" class="text-xs text-neutral-600 dark:text-neutral-300">
-          {{ notice }}
+        <div v-else class="grid grid-cols-2 gap-1.5">
+          <Button
+            v-for="clip in clips"
+            :key="clip.key"
+            class="min-w-0 justify-start"
+            size="sm"
+            variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
+            @click="play(clip.label)"
+          >
+            <span class="truncate">{{ clip.label }}</span>
+          </Button>
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.vrm.motion.vrmas', { count: custom.length })"
+        icon="i-solar:folder-with-files-bold-duotone"
+      >
+        <template #actions>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="i-solar:upload-square-bold-duotone"
+            :disabled="busy || props.readOnly"
+            @click="fileInput?.click()"
+          >
+            {{ t('model-drivers.vrm.motion.import') }}
+          </Button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".vrma"
+            multiple
+            class="hidden"
+            @change="onFiles"
+          >
+        </template>
+
+        <p v-if="custom.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.motion.no-vrmas') }}
         </p>
-      </template>
-    </div>
-  </Section>
+        <div v-else class="flex flex-col gap-1.5">
+          <div
+            v-for="vrma in custom"
+            :key="vrma.vrmaId"
+            class="flex items-center gap-2 rounded-lg bg-white px-2.5 py-2 ring-1 ring-neutral-200/70 dark:bg-neutral-900/70 dark:ring-neutral-800/70"
+          >
+            <div class="i-solar:music-note-2-bold-duotone shrink-0 text-sm text-primary-500" />
+            <span class="min-w-0 flex-1 truncate text-xs text-neutral-700 font-medium dark:text-neutral-200">{{ vrma.name }}</span>
+            <span class="shrink-0 text-[11px] text-neutral-400 font-mono">{{ formatBytes(vrma.byteSize) }}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="i-solar:play-circle-bold-duotone"
+              :title="t('model-drivers.vrm.motion.play')"
+              :aria-label="`${t('model-drivers.vrm.motion.play')} ${vrma.name}`"
+              @click="play(vrma.name)"
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="i-solar:trash-bin-trash-bold-duotone"
+              :title="t('model-drivers.vrm.motion.remove')"
+              :aria-label="`${t('model-drivers.vrm.motion.remove')} ${vrma.name}`"
+              :disabled="busy || props.readOnly"
+              @click="remove(vrma)"
+            />
+          </div>
+        </div>
+      </SettingsGroup>
+
+      <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+        {{ t('model-drivers.vrm.motion.footnote') }}
+      </p>
+    </template>
+
+    <template v-if="!error && notice" #footer>
+      <p class="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

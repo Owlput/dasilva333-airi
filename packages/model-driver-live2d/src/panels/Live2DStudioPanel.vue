@@ -20,7 +20,7 @@ import type { StoredLive2DExpression, StoredLive2DModel, StoredLive2DMotion } fr
 import type { StudioAnnotationFields } from './studio'
 
 import { CueKind, CueSource, ResetScope } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -256,288 +256,286 @@ watch(() => [props.modelId, props.profileId], () => {
 </script>
 
 <template>
-  <Section :title="t('model-drivers.live2d.panel.studio')" icon="i-solar:tuning-2-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.live2d.panel.studio')"
+    icon="i-solar:tuning-2-bold-duotone"
+    :description="t('model-drivers.live2d.studio.intro')"
+  >
+    <Callout v-if="error" theme="orange" :label="error" />
 
-      <template v-else>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.live2d.studio.intro') }}
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.live2d.studio.expressions', { count: expressions.length })"
+        icon="i-solar:emoji-funny-circle-bold-duotone"
+      >
+        <template #actions>
+          <Button
+            size="sm"
+            :variant="cycling ? 'secondary' : 'ghost'"
+            :icon="cycling ? 'i-solar:stop-circle-bold' : 'i-solar:play-circle-bold-duotone'"
+            :disabled="expressions.length === 0"
+            @click="cycling ? stopCycling(true) : startCycling()"
+          >
+            {{ cycling ? t('model-drivers.live2d.studio.cycle-stop') : t('model-drivers.live2d.studio.cycle') }}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="i-solar:undo-left-bold-duotone"
+            :title="t('model-drivers.live2d.studio.clear')"
+            :disabled="expressions.length === 0"
+            @click="clearExpression"
+          />
+        </template>
+
+        <p v-if="hasTechnicalNames" class="text-xs text-amber-600 dark:text-amber-400">
+          {{ t('model-drivers.live2d.studio.technical-hint') }}
         </p>
 
-        <div class="flex flex-col gap-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.live2d.studio.expressions', { count: expressions.length }) }}
-            </span>
-            <div class="flex flex-wrap items-center gap-1">
-              <Button
-                size="sm"
-                :variant="cycling ? 'secondary' : 'ghost'"
-                :icon="cycling ? 'i-solar:stop-circle-bold' : 'i-solar:play-circle-bold-duotone'"
-                :disabled="expressions.length === 0"
-                @click="cycling ? stopCycling(true) : startCycling()"
-              >
-                {{ cycling ? t('model-drivers.live2d.studio.cycle-stop') : t('model-drivers.live2d.studio.cycle') }}
-              </Button>
+        <p v-if="expressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.studio.no-expressions') }}
+        </p>
+
+        <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+          <li
+            v-for="expression in expressions"
+            :key="expression.key"
+            class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
+          >
+            <div class="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="ghost"
-                icon="i-solar:undo-left-bold-duotone"
-                :title="t('model-drivers.live2d.studio.clear')"
-                :disabled="expressions.length === 0"
-                @click="clearExpression"
+                :icon="expanded === rowId('expression', expression.key) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
+                :title="t('model-drivers.live2d.studio.annotate')"
+                :disabled="!canEdit"
+                @click="toggleRow('expression', expression.key)"
+              />
+              <input
+                class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 focus:ring-purple-400/60"
+                :value="expression.label"
+                :aria-label="t('model-drivers.live2d.studio.name-aria')"
+                :disabled="!canEdit"
+                @change="commitField('expression', expression.key, 'label', $event)"
+              >
+              <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="expression.key">
+                {{ expression.key }}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.live2d.studio.play')"
+                @click="auditionExpression(expression.key)"
               />
             </div>
-          </div>
 
-          <p v-if="hasTechnicalNames" class="text-xs text-amber-600 dark:text-amber-400">
-            {{ t('model-drivers.live2d.studio.technical-hint') }}
-          </p>
-
-          <p v-if="expressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.live2d.studio.no-expressions') }}
-          </p>
-
-          <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-            <li
-              v-for="expression in expressions"
-              :key="expression.key"
-              class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-            >
-              <div class="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :icon="expanded === rowId('expression', expression.key) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
-                  :title="t('model-drivers.live2d.studio.annotate')"
+            <div v-if="expanded === rowId('expression', expression.key)" class="flex flex-col gap-2 px-2 py-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.human-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="expression.description ?? ''"
+                  :placeholder="t('model-drivers.live2d.studio.human-note-placeholder')"
                   :disabled="!canEdit"
-                  @click="toggleRow('expression', expression.key)"
+                  rows="2"
+                  @change="commitField('expression', expression.key, 'description', $event)"
                 />
-                <input
-                  class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 focus:ring-purple-400/60"
-                  :value="expression.label"
-                  :aria-label="t('model-drivers.live2d.studio.name-aria')"
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.call-name') }}</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                    :value="expression.callName ?? ''"
+                    :placeholder="expression.key"
+                    :disabled="!canEdit"
+                    @change="commitField('expression', expression.key, 'callName', $event)"
+                  >
+                  <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="tokenFor(expression)">{{ tokenFor(expression) }}</code>
+                </div>
+                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.call-name-hint') }}</span>
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.prompt-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="expression.promptNote ?? ''"
+                  :placeholder="t('model-drivers.live2d.studio.prompt-note-placeholder')"
                   :disabled="!canEdit"
-                  @change="commitField('expression', expression.key, 'label', $event)"
-                >
-                <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="expression.key">
-                  {{ expression.key }}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.live2d.studio.play')"
-                  @click="auditionExpression(expression.key)"
+                  rows="2"
+                  @change="commitField('expression', expression.key, 'promptNote', $event)"
                 />
-              </div>
+              </label>
 
-              <div v-if="expanded === rowId('expression', expression.key)" class="flex flex-col gap-2 px-2 py-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.human-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="expression.description ?? ''"
-                    :placeholder="t('model-drivers.live2d.studio.human-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('expression', expression.key, 'description', $event)"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.call-name') }}</span>
-                  <div class="flex items-center gap-2">
-                    <input
-                      class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                      :value="expression.callName ?? ''"
-                      :placeholder="expression.key"
-                      :disabled="!canEdit"
-                      @change="commitField('expression', expression.key, 'callName', $event)"
+              <div class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.facts') }}</span>
+                <template v-if="expression.file || (expression.params && expression.params.length > 0)">
+                  <code v-if="expression.file" class="truncate text-[10px] text-neutral-500 font-mono dark:text-neutral-400" :title="expression.file">{{ expression.file }}</code>
+                  <p v-if="expression.params && expression.params.length > 0" class="text-[10px] text-neutral-500 dark:text-neutral-400">
+                    {{ t('model-drivers.live2d.studio.facts-params', { count: expression.params.length }) }}
+                  </p>
+                  <div v-if="expression.params && expression.params.length > 0" class="max-h-24 flex flex-wrap gap-1 overflow-y-auto">
+                    <code
+                      v-for="param in expression.params"
+                      :key="param.id"
+                      class="rounded bg-neutral-100 px-1 py-0.5 text-[10px] text-neutral-600 font-mono dark:bg-neutral-800 dark:text-neutral-300"
                     >
-                    <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="tokenFor(expression)">{{ tokenFor(expression) }}</code>
+                      {{ param.id }}={{ param.value }}
+                    </code>
                   </div>
-                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.call-name-hint') }}</span>
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.prompt-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="expression.promptNote ?? ''"
-                    :placeholder="t('model-drivers.live2d.studio.prompt-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('expression', expression.key, 'promptNote', $event)"
-                  />
-                </label>
-
-                <div class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.facts') }}</span>
-                  <template v-if="expression.file || (expression.params && expression.params.length > 0)">
-                    <code v-if="expression.file" class="truncate text-[10px] text-neutral-500 font-mono dark:text-neutral-400" :title="expression.file">{{ expression.file }}</code>
-                    <p v-if="expression.params && expression.params.length > 0" class="text-[10px] text-neutral-500 dark:text-neutral-400">
-                      {{ t('model-drivers.live2d.studio.facts-params', { count: expression.params.length }) }}
-                    </p>
-                    <div v-if="expression.params && expression.params.length > 0" class="max-h-24 flex flex-wrap gap-1 overflow-y-auto">
-                      <code
-                        v-for="param in expression.params"
-                        :key="param.id"
-                        class="rounded bg-neutral-100 px-1 py-0.5 text-[10px] text-neutral-600 font-mono dark:bg-neutral-800 dark:text-neutral-300"
-                      >
-                        {{ param.id }}={{ param.value }}
-                      </code>
-                    </div>
-                  </template>
-                  <div v-else class="flex items-center gap-2">
-                    <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.facts-none') }}</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      :disabled="!canEdit || factsBusy"
-                      @click="readFacts"
-                    >
-                      {{ factsBusy ? t('model-drivers.live2d.studio.facts-busy') : t('model-drivers.live2d.studio.facts-read') }}
-                    </Button>
-                  </div>
+                </template>
+                <div v-else class="flex items-center gap-2">
+                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.facts-none') }}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    :disabled="!canEdit || factsBusy"
+                    @click="readFacts"
+                  >
+                    {{ factsBusy ? t('model-drivers.live2d.studio.facts-busy') : t('model-drivers.live2d.studio.facts-read') }}
+                  </Button>
                 </div>
               </div>
-            </li>
-          </ul>
-        </div>
+            </div>
+          </li>
+        </ul>
+      </SettingsGroup>
 
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.live2d.studio.dwell') }}
-          </span>
-          <SelectTab
-            v-model="dwellMs"
-            :options="dwellOptions"
-            size="sm"
-            class="min-w-40"
-          />
-        </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
+          {{ t('model-drivers.live2d.studio.dwell') }}
+        </span>
+        <SelectTab
+          v-model="dwellMs"
+          :options="dwellOptions"
+          size="sm"
+          class="min-w-40"
+        />
+      </div>
 
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.live2d.studio.motions', { count: motions.length }) }}
-          </span>
+      <SettingsGroup
+        :title="t('model-drivers.live2d.studio.motions', { count: motions.length })"
+        icon="i-solar:running-round-bold-duotone"
+      >
+        <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.studio.no-motions') }}
+        </p>
 
-          <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.live2d.studio.no-motions') }}
-          </p>
+        <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+          <li
+            v-for="motion in motions"
+            :key="motion.key"
+            class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
+          >
+            <div class="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                :icon="expanded === rowId('motion', motion.key) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
+                :title="t('model-drivers.live2d.studio.annotate')"
+                :disabled="!canEdit"
+                @click="toggleRow('motion', motion.key)"
+              />
+              <input
+                class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
+                :value="motion.label ?? ''"
+                :placeholder="motionDisplayName(motion)"
+                :aria-label="t('model-drivers.live2d.studio.name-aria')"
+                :disabled="!canEdit"
+                @change="commitField('motion', motion.key, 'label', $event)"
+              >
+              <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="motion.key">
+                {{ motion.key }}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.live2d.studio.play')"
+                @click="auditionMotion(motion.key)"
+              />
+            </div>
 
-          <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-            <li
-              v-for="motion in motions"
-              :key="motion.key"
-              class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-            >
-              <div class="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :icon="expanded === rowId('motion', motion.key) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
-                  :title="t('model-drivers.live2d.studio.annotate')"
+            <div v-if="expanded === rowId('motion', motion.key)" class="flex flex-col gap-2 px-2 py-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.human-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="motion.description ?? ''"
+                  :placeholder="t('model-drivers.live2d.studio.human-note-placeholder')"
                   :disabled="!canEdit"
-                  @click="toggleRow('motion', motion.key)"
+                  rows="2"
+                  @change="commitField('motion', motion.key, 'description', $event)"
                 />
-                <input
-                  class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
-                  :value="motion.label ?? ''"
-                  :placeholder="motionDisplayName(motion)"
-                  :aria-label="t('model-drivers.live2d.studio.name-aria')"
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.call-name') }}</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                    :value="motion.callName ?? ''"
+                    :placeholder="motion.key"
+                    :disabled="!canEdit"
+                    @change="commitField('motion', motion.key, 'callName', $event)"
+                  >
+                  <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="motionTokenFor(motion)">{{ motionTokenFor(motion) }}</code>
+                </div>
+                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.call-name-hint') }}</span>
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.prompt-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="motion.promptNote ?? ''"
+                  :placeholder="t('model-drivers.live2d.studio.prompt-note-placeholder')"
                   :disabled="!canEdit"
-                  @change="commitField('motion', motion.key, 'label', $event)"
-                >
-                <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="motion.key">
-                  {{ motion.key }}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.live2d.studio.play')"
-                  @click="auditionMotion(motion.key)"
+                  rows="2"
+                  @change="commitField('motion', motion.key, 'promptNote', $event)"
                 />
-              </div>
+              </label>
 
-              <div v-if="expanded === rowId('motion', motion.key)" class="flex flex-col gap-2 px-2 py-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.human-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="motion.description ?? ''"
-                    :placeholder="t('model-drivers.live2d.studio.human-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('motion', motion.key, 'description', $event)"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.call-name') }}</span>
-                  <div class="flex items-center gap-2">
-                    <input
-                      class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                      :value="motion.callName ?? ''"
-                      :placeholder="motion.key"
-                      :disabled="!canEdit"
-                      @change="commitField('motion', motion.key, 'callName', $event)"
-                    >
-                    <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="motionTokenFor(motion)">{{ motionTokenFor(motion) }}</code>
-                  </div>
-                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.call-name-hint') }}</span>
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.prompt-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="motion.promptNote ?? ''"
-                    :placeholder="t('model-drivers.live2d.studio.prompt-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('motion', motion.key, 'promptNote', $event)"
-                  />
-                </label>
-
-                <div class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.facts') }}</span>
-                  <template v-if="hasFacts(motion)">
-                    <code v-if="motion.file" class="truncate text-[10px] text-neutral-500 font-mono dark:text-neutral-400" :title="motion.file">{{ motion.file }}</code>
-                    <p class="text-[10px] text-neutral-500 dark:text-neutral-400">
-                      <span v-if="motion.loop !== undefined">{{ t('model-drivers.live2d.studio.facts-loop') }}: {{ motion.loop ? t('model-drivers.live2d.studio.facts-yes') : t('model-drivers.live2d.studio.facts-no') }}</span>
-                      <span v-if="motion.priority !== undefined" class="ml-2">{{ t('model-drivers.live2d.studio.facts-priority') }}: {{ motion.priority }}</span>
-                      <span v-if="motion.fadeInTime !== undefined || motion.fadeOutTime !== undefined" class="ml-2">{{ t('model-drivers.live2d.studio.facts-fade', { in: motion.fadeInTime ?? 0, out: motion.fadeOutTime ?? 0 }) }}</span>
-                    </p>
-                    <code v-if="motion.sound" class="truncate text-[10px] text-neutral-500 font-mono dark:text-neutral-400" :title="motion.sound">{{ t('model-drivers.live2d.studio.facts-sound') }}: {{ motion.sound }}</code>
-                  </template>
-                  <div v-else class="flex items-center gap-2">
-                    <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.facts-none') }}</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      :disabled="!canEdit || factsBusy"
-                      @click="readFacts"
-                    >
-                      {{ factsBusy ? t('model-drivers.live2d.studio.facts-busy') : t('model-drivers.live2d.studio.facts-read') }}
-                    </Button>
-                  </div>
+              <div class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.live2d.studio.facts') }}</span>
+                <template v-if="hasFacts(motion)">
+                  <code v-if="motion.file" class="truncate text-[10px] text-neutral-500 font-mono dark:text-neutral-400" :title="motion.file">{{ motion.file }}</code>
+                  <p class="text-[10px] text-neutral-500 dark:text-neutral-400">
+                    <span v-if="motion.loop !== undefined">{{ t('model-drivers.live2d.studio.facts-loop') }}: {{ motion.loop ? t('model-drivers.live2d.studio.facts-yes') : t('model-drivers.live2d.studio.facts-no') }}</span>
+                    <span v-if="motion.priority !== undefined" class="ml-2">{{ t('model-drivers.live2d.studio.facts-priority') }}: {{ motion.priority }}</span>
+                    <span v-if="motion.fadeInTime !== undefined || motion.fadeOutTime !== undefined" class="ml-2">{{ t('model-drivers.live2d.studio.facts-fade', { in: motion.fadeInTime ?? 0, out: motion.fadeOutTime ?? 0 }) }}</span>
+                  </p>
+                  <code v-if="motion.sound" class="truncate text-[10px] text-neutral-500 font-mono dark:text-neutral-400" :title="motion.sound">{{ t('model-drivers.live2d.studio.facts-sound') }}: {{ motion.sound }}</code>
+                </template>
+                <div v-else class="flex items-center gap-2">
+                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.studio.facts-none') }}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    :disabled="!canEdit || factsBusy"
+                    @click="readFacts"
+                  >
+                    {{ factsBusy ? t('model-drivers.live2d.studio.facts-busy') : t('model-drivers.live2d.studio.facts-read') }}
+                  </Button>
                 </div>
               </div>
-            </li>
-          </ul>
-        </div>
+            </div>
+          </li>
+        </ul>
+      </SettingsGroup>
 
-        <p v-if="notice" class="text-xs text-neutral-600 dark:text-neutral-300">
-          {{ notice }}
-        </p>
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.live2d.studio.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.live2d.studio.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error && notice" #footer>
+      <p class="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

@@ -30,6 +30,7 @@ import type {
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { Button, Callout } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -90,7 +91,9 @@ const { t, te } = useI18n()
  * missing rather than silently wrong.
  */
 function labelFor(declaration: ModelDriverPanelDeclaration): string {
-  return te(declaration.label) ? t(declaration.label) : declaration.label
+  return te(declaration.label)
+    ? t(declaration.label)
+    : declaration.label
 }
 
 /**
@@ -115,12 +118,18 @@ const panelProps = computed<ModelDriverPanelProps | undefined>(() => {
     return undefined
   return {
     modelId: props.modelId,
-    ...(props.profileId ? { profileId: props.profileId } : {}),
-    ...(props.mountId ? { mountId: props.mountId } : {}),
+    ...(props.profileId
+      ? { profileId: props.profileId }
+      : {}),
+    ...(props.mountId
+      ? { mountId: props.mountId }
+      : {}),
     surface: props.surface,
     hostSurface: props.hostSurface,
     readiness: props.readiness,
-    ...(props.readOnly !== undefined ? { readOnly: props.readOnly } : {}),
+    ...(props.readOnly !== undefined
+      ? { readOnly: props.readOnly }
+      : {}),
     services: services.value,
   }
 })
@@ -144,7 +153,9 @@ async function loadPanel(id: string | undefined) {
   catch (cause) {
     error.value = t('settings.pages.models.model-drivers.panel.error.panel-failed', {
       id: declaration.id,
-      message: cause instanceof Error ? cause.message : String(cause),
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
     })
     body.value = undefined
   }
@@ -198,36 +209,46 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <div v-if="error" class="rounded p-2 text-xs text-amber-300 font-mono">
-      {{ error }}
-    </div>
+  <div class="flex flex-col gap-3">
+    <Callout v-if="error" theme="orange" :label="error" />
 
-    <div v-if="showSelector && declarations.length > 1" class="flex flex-wrap gap-1">
-      <button
+    <div
+      v-if="showSelector && declarations.length > 1"
+      :class="[
+        'flex flex-wrap gap-1.5 rounded-xl p-1.5',
+        'border border-neutral-200/70 bg-neutral-100/70 dark:border-neutral-800/70 dark:bg-neutral-900/60',
+      ]"
+    >
+      <Button
         v-for="declaration in declarations"
         :key="declaration.id"
-        type="button"
-        class="rounded px-2 py-1 text-xs"
-        :class="declaration.id === activeId ? 'bg-neutral-700 text-white' : 'bg-neutral-800/60 text-neutral-300'"
+        size="sm"
+        :variant="declaration.id === activeId ? 'primary' : 'ghost'"
+        :aria-pressed="declaration.id === activeId"
         @click="selectPanel(declaration.id)"
       >
         {{ labelFor(declaration) }}
-      </button>
+      </Button>
     </div>
 
-    <div v-if="promptFault" class="border border-amber-500/40 rounded p-2 text-xs text-amber-200">
-      {{ t('settings.pages.models.model-drivers.panel.prompt-fault') }}
-    </div>
+    <Callout
+      v-if="promptFault"
+      theme="orange"
+      :label="t('settings.pages.models.model-drivers.panel.prompt-fault')"
+    />
 
     <component :is="body" v-if="body && panelProps" v-bind="panelProps" />
 
-    <div v-else-if="!error && !services" class="rounded p-3 text-xs text-neutral-400">
-      {{ t('settings.pages.models.model-drivers.panel.no-services') }}
-    </div>
+    <Callout
+      v-else-if="!error && !services"
+      theme="primary"
+      :label="t('settings.pages.models.model-drivers.panel.no-services')"
+    />
 
-    <div v-else-if="!error" class="rounded p-3 text-xs text-neutral-400">
-      {{ t('settings.pages.models.model-drivers.panel.no-panel') }}
-    </div>
+    <Callout
+      v-else-if="!error"
+      theme="primary"
+      :label="t('settings.pages.models.model-drivers.panel.no-panel')"
+    />
   </div>
 </template>

@@ -16,7 +16,7 @@ import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredVRM } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -33,8 +33,22 @@ const error = ref<string>()
 const outcome = ref<string>()
 
 const expressions = computed(() => record.value?.expressions ?? [])
-const animations = computed(() => record.value ? promptAnimations(record.value, custom.value) : [])
+const animations = computed(() => record.value
+  ? promptAnimations(record.value, custom.value)
+  : [])
 const meshes = computed(() => record.value?.meshes ?? [])
+const query = ref('')
+
+function matches(...values: Array<string | undefined>): boolean {
+  const needle = query.value.trim().toLowerCase()
+  return needle.length === 0 || values.some(value => value?.toLowerCase().includes(needle))
+}
+
+const filteredExpressions = computed(() => expressions.value.filter(expression =>
+  matches(expression.label, expression.key)))
+const filteredAnimations = computed(() => animations.value.filter(animation =>
+  matches(animation.label, animation.key)))
+const filteredMeshes = computed(() => meshes.value.filter(mesh => matches(mesh)))
 
 async function load() {
   error.value = undefined
@@ -46,7 +60,9 @@ async function load() {
       error.value = t('model-drivers.vrm.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -94,75 +110,106 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <SettingsPanel
+    :title="t('model-drivers.vrm.panel.capabilities')"
+    icon="i-solar:magnifer-zoom-in-bold-duotone"
+    :description="t('model-drivers.vrm.capabilities.description')"
+  >
+    <template #badges>
+      <StatusBadge tone="primary" icon="i-solar:info-circle-bold">
+        {{ t('model-drivers.vrm.capabilities.readiness') }} {{ props.readiness }}
+      </StatusBadge>
+      <StatusBadge v-if="outcome" tone="neutral">
+        {{ outcome }}
+      </StatusBadge>
+    </template>
+
     <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
-      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.vrm.capabilities.readiness') }} <code>{{ props.readiness }}</code>
-        <span v-if="outcome" class="ml-2 text-neutral-600 dark:text-neutral-300">· {{ outcome }}</span>
-      </p>
+      <div class="relative">
+        <div class="i-solar:magnifer-linear pointer-events-none absolute left-2.5 top-1/2 text-neutral-400 -translate-y-1/2" />
+        <Input
+          v-model="query"
+          class="pl-8"
+          :placeholder="t('model-drivers.vrm.capabilities.search')"
+        />
+      </div>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.vrm.capabilities.expressions', { count: expressions.length })"
         icon="i-solar:emoji-funny-circle-bold-duotone"
-        size="sm"
       >
         <p v-if="expressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.vrm.capabilities.no-expressions') }}
         </p>
-        <div v-else class="flex flex-wrap gap-1">
+        <p v-else-if="filteredExpressions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.capabilities.no-results') }}
+        </p>
+        <div v-else class="grid grid-cols-2 gap-1.5">
           <Button
-            v-for="expression in expressions"
+            v-for="expression in filteredExpressions"
             :key="expression.key"
+            class="min-w-0 justify-start"
             size="sm"
             variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
             @click="cueExpression(expression.key)"
           >
-            {{ expression.label }}
+            <span class="truncate">{{ expression.label }}</span>
           </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.vrm.capabilities.animations', { count: animations.length })"
         icon="i-solar:running-round-bold-duotone"
-        size="sm"
       >
         <p v-if="animations.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.vrm.capabilities.no-animations') }}
         </p>
-        <div v-else class="flex flex-wrap gap-1">
+        <p v-else-if="filteredAnimations.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.capabilities.no-results') }}
+        </p>
+        <div v-else class="grid grid-cols-2 gap-1.5">
           <Button
-            v-for="animation in animations"
+            v-for="animation in filteredAnimations"
             :key="animation.key"
+            class="min-w-0 justify-start"
             size="sm"
             variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
             @click="cueMotion(animation.key)"
           >
-            {{ animation.label }}
+            <span class="truncate">{{ animation.label }}</span>
           </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.vrm.capabilities.meshes', { count: meshes.length })"
         icon="i-solar:layers-minimalistic-bold-duotone"
-        size="sm"
       >
         <p v-if="meshes.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.vrm.capabilities.no-meshes') }}
         </p>
-        <ul v-else class="list-disc list-inside text-xs text-neutral-500 dark:text-neutral-400">
-          <li v-for="mesh in meshes" :key="mesh">
+        <p v-else-if="filteredMeshes.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.capabilities.no-results') }}
+        </p>
+        <div v-else class="flex flex-wrap gap-1.5">
+          <code
+            v-for="mesh in filteredMeshes"
+            :key="mesh"
+            class="rounded-md bg-white px-2 py-1 text-xs text-neutral-600 font-mono ring-1 ring-neutral-200/80 dark:bg-neutral-900 dark:text-neutral-300 dark:ring-neutral-800"
+          >
             {{ mesh }}
-          </li>
-        </ul>
-      </Section>
+          </code>
+        </div>
+      </SettingsGroup>
 
-      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
+      <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
         {{ t('model-drivers.vrm.capabilities.footnote') }}
       </p>
     </template>
-  </div>
+  </SettingsPanel>
 </template>

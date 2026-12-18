@@ -18,7 +18,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { AuthoredPromptInspection, StoredVRMPrompt } from '../prompt'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -179,12 +179,23 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.vrm.panel.prompt')" icon="i-solar:document-text-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.vrm.panel.prompt')"
+    icon="i-solar:document-text-bold-duotone"
+    :description="t('model-drivers.vrm.prompt.description')"
+  >
+    <template v-if="stored && !error" #badges>
+      <StatusBadge tone="primary" icon="i-solar:history-bold">
+        v{{ stored.version }}
+      </StatusBadge>
+    </template>
 
-      <template v-else>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+    <Callout v-if="error" theme="orange" :label="error" />
+
+    <template v-else>
+      <p class="flex items-start gap-2 text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+        <span class="i-solar:clock-circle-bold-duotone mt-0.5 shrink-0 text-sm" />
+        <span>
           <template v-if="stored">
             {{ t('model-drivers.vrm.prompt.stored', {
               version: stored.version,
@@ -195,157 +206,152 @@ watch(() => [props.modelId, props.profileId], () => void load())
           <template v-else>
             {{ t('model-drivers.vrm.prompt.nothing') }}
           </template>
+        </span>
+      </p>
+
+      <SettingsGroup :title="t('model-drivers.vrm.prompt.editor')" icon="i-solar:pen-new-square-bold-duotone">
+        <textarea
+          ref="editor"
+          v-model="draft"
+          :placeholder="t('model-drivers.vrm.prompt.placeholder')"
+          :disabled="!canEdit"
+          spellcheck="false"
+          :class="[
+            'min-h-64 w-full resize-y rounded-xl p-3 text-xs leading-relaxed outline-none',
+            'border border-neutral-200/80 dark:border-neutral-800/80',
+            'bg-white font-mono text-neutral-800 shadow-sm dark:bg-neutral-950 dark:text-neutral-100',
+            'transition-colors duration-200 ease-in-out',
+            'focus:border-primary-400/60 focus:ring-2 focus:ring-primary-400/20 dark:focus:border-primary-500/50',
+            'disabled:cursor-not-allowed disabled:opacity-60',
+          ]"
+        />
+        <span class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+          {{ t('model-drivers.vrm.prompt.footnote') }}
+        </span>
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.vrm.prompt.palette')"
+        icon="i-solar:widget-5-bold-duotone"
+        :description="t('model-drivers.vrm.prompt.palette-hint')"
+      >
+        <p v-if="expressions.length === 0 && animations.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.prompt.palette-empty') }}
         </p>
 
-        <div class="flex flex-col gap-3 lg:flex-row">
-          <div class="min-w-0 flex flex-1 flex-col gap-1">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.vrm.prompt.editor') }}
+        <div v-else class="max-h-64 flex flex-col gap-3 overflow-y-auto pr-1">
+          <template v-if="expressions.length > 0">
+            <span class="text-xs text-neutral-500 font-semibold dark:text-neutral-400">
+              {{ t('model-drivers.vrm.prompt.palette-expressions') }}
             </span>
-            <textarea
-              ref="editor"
-              v-model="draft"
-              :placeholder="t('model-drivers.vrm.prompt.placeholder')"
-              :disabled="!canEdit"
-              spellcheck="false"
-              :class="[
-                'min-h-72 w-full resize-y rounded-lg px-2 py-1 text-xs outline-none',
-                'border-2 border-neutral-100 border-solid dark:border-neutral-900',
-                'transition-all duration-200 ease-in-out',
-                'bg-neutral-50 font-mono shadow-sm dark:bg-neutral-950',
-                'focus:border-primary-300 dark:focus:border-primary-400/50',
-                'disabled:cursor-not-allowed disabled:text-neutral-400 dark:disabled:text-neutral-600',
-              ]"
-            />
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">
-              {{ t('model-drivers.vrm.prompt.footnote') }}
-            </span>
-
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap gap-1.5">
               <Button
-                size="sm"
-                variant="primary"
-                :disabled="!canEdit || busy || !dirty"
-                @click="save"
-              >
-                {{ t('model-drivers.vrm.prompt.action-save') }}
-              </Button>
-              <Button
+                v-for="expression in expressions"
+                :key="expression.key"
                 size="sm"
                 variant="secondary"
-                :disabled="!canEdit || busy"
-                @click="regenerate"
+                icon="i-solar:add-circle-bold"
+                :disabled="!canEdit"
+                :title="expressionToken(expressionTokenName(expression))"
+                @click="insert(expressionToken(expressionTokenName(expression)))"
               >
-                {{ t('model-drivers.vrm.prompt.action-regenerate') }}
+                {{ expression.label }}
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                :disabled="!canEdit || busy || !dirty"
-                @click="discard"
-              >
-                {{ t('model-drivers.vrm.prompt.action-discard') }}
-              </Button>
-              <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
-                {{ t('model-drivers.vrm.prompt.unsaved') }}
-              </span>
-              <span v-if="notice" class="text-xs text-neutral-500 dark:text-neutral-400">
-                {{ notice }}
-              </span>
-            </div>
-          </div>
-
-          <div class="w-full flex flex-col gap-2 lg:w-64">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.vrm.prompt.palette') }}
-            </span>
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">
-              {{ t('model-drivers.vrm.prompt.palette-hint') }}
-            </span>
-
-            <p v-if="expressions.length === 0 && animations.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-              {{ t('model-drivers.vrm.prompt.palette-empty') }}
-            </p>
-
-            <div v-else class="max-h-72 flex flex-col gap-2 overflow-y-auto pr-1">
-              <template v-if="expressions.length > 0">
-                <span class="text-xs text-neutral-500 font-semibold dark:text-neutral-400">
-                  {{ t('model-drivers.vrm.prompt.palette-expressions') }}
-                </span>
-                <div class="flex flex-wrap gap-1">
-                  <Button
-                    v-for="expression in expressions"
-                    :key="expression.key"
-                    size="sm"
-                    variant="secondary"
-                    :disabled="!canEdit"
-                    :title="expressionToken(expressionTokenName(expression))"
-                    @click="insert(expressionToken(expressionTokenName(expression)))"
-                  >
-                    {{ expression.label }}
-                  </Button>
-                </div>
-              </template>
-
-              <template v-if="animations.length > 0">
-                <span class="text-xs text-neutral-500 font-semibold dark:text-neutral-400">
-                  {{ t('model-drivers.vrm.prompt.palette-motions') }}
-                </span>
-                <div class="flex flex-wrap gap-1">
-                  <Button
-                    v-for="animation in animations"
-                    :key="animation.key"
-                    size="sm"
-                    variant="secondary"
-                    :disabled="!canEdit"
-                    :title="motionToken(animation.key)"
-                    @click="insert(motionToken(animation.key))"
-                  >
-                    {{ animation.label }}
-                  </Button>
-                </div>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.vrm.prompt.will-publish', { count: inspection.tokens.length }) }}
-          </span>
-          <p v-if="inspection.tokens.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.prompt.tokens-empty') }}
-          </p>
-          <ul v-else class="flex flex-col gap-1 text-xs text-neutral-500 font-mono dark:text-neutral-400">
-            <li v-for="token in inspection.tokens" :key="token">
-              {{ token }}
-            </li>
-          </ul>
-
-          <template v-if="inspection.unknown.length > 0">
-            <span class="mt-2 text-xs text-amber-600 font-semibold dark:text-amber-400">
-              {{ t('model-drivers.vrm.prompt.unknown') }}
-            </span>
-            <div class="flex flex-wrap gap-1">
-              <span
-                v-for="name in inspection.unknown"
-                :key="`${name.kind}:${name.key}`"
-                class="rounded bg-amber-500/15 px-1 text-xs text-amber-700 font-mono dark:text-amber-300"
-              >
-                {{ name.kind }}="{{ name.key }}"
-              </span>
             </div>
           </template>
 
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.prompt.will-publish-hint') }}
-          </span>
+          <template v-if="animations.length > 0">
+            <span class="text-xs text-neutral-500 font-semibold dark:text-neutral-400">
+              {{ t('model-drivers.vrm.prompt.palette-motions') }}
+            </span>
+            <div class="flex flex-wrap gap-1.5">
+              <Button
+                v-for="animation in animations"
+                :key="animation.key"
+                size="sm"
+                variant="secondary"
+                icon="i-solar:add-circle-bold"
+                :disabled="!canEdit"
+                :title="motionToken(animation.key)"
+                @click="insert(motionToken(animation.key))"
+              >
+                {{ animation.label }}
+              </Button>
+            </div>
+          </template>
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.vrm.prompt.will-publish', { count: inspection.tokens.length })"
+        icon="i-solar:code-square-bold-duotone"
+        :description="t('model-drivers.vrm.prompt.will-publish-hint')"
+      >
+        <p v-if="inspection.tokens.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.vrm.prompt.tokens-empty') }}
+        </p>
+        <div v-else class="flex flex-wrap gap-1.5">
+          <code
+            v-for="token in inspection.tokens"
+            :key="token"
+            class="rounded-md bg-white px-2 py-1 text-[11px] text-neutral-600 font-mono ring-1 ring-neutral-200/80 dark:bg-neutral-900 dark:text-neutral-300 dark:ring-neutral-800"
+          >
+            {{ token }}
+          </code>
         </div>
 
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.vrm.prompt.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+        <template v-if="inspection.unknown.length > 0">
+          <span class="text-xs text-amber-600 font-semibold dark:text-amber-400">
+            {{ t('model-drivers.vrm.prompt.unknown') }}
+          </span>
+          <div class="flex flex-wrap gap-1">
+            <span
+              v-for="name in inspection.unknown"
+              :key="`${name.kind}:${name.key}`"
+              class="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 font-mono dark:text-amber-300"
+            >
+              {{ name.kind }}="{{ name.key }}"
+            </span>
+          </div>
+        </template>
+      </SettingsGroup>
+
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.vrm.prompt.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error" #footer>
+      <Button
+        size="sm"
+        variant="primary"
+        :disabled="!canEdit || busy || !dirty"
+        @click="save"
+      >
+        {{ t('model-drivers.vrm.prompt.action-save') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit || busy"
+        @click="regenerate"
+      >
+        {{ t('model-drivers.vrm.prompt.action-regenerate') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        :disabled="!canEdit || busy || !dirty"
+        @click="discard"
+      >
+        {{ t('model-drivers.vrm.prompt.action-discard') }}
+      </Button>
+      <StatusBadge v-if="dirty" tone="warning" icon="i-solar:pen-bold">
+        {{ t('model-drivers.vrm.prompt.unsaved') }}
+      </StatusBadge>
+      <p v-if="notice" class="w-full text-xs text-neutral-500 dark:text-neutral-400">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

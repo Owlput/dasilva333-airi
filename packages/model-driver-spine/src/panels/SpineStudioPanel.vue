@@ -15,7 +15,7 @@ import type { StoredSpine } from '../storage'
 import type { StudioAnnotationFields } from './studio'
 
 import { CueKind, CueSource, ResetScope } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -237,239 +237,237 @@ watch(() => [props.modelId, props.profileId], () => {
 </script>
 
 <template>
-  <Section :title="t('model-drivers.spine.panel.studio')" icon="i-solar:tuning-2-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.spine.panel.studio')"
+    icon="i-solar:tuning-2-bold-duotone"
+    :description="t('model-drivers.spine.studio.intro')"
+  >
+    <Callout v-if="error" theme="orange" :label="error" />
 
-      <template v-else>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.spine.studio.intro') }}
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.spine.studio.emotions', { count: emotions.length })"
+        icon="i-solar:emoji-funny-circle-bold-duotone"
+      >
+        <template #actions>
+          <Button
+            size="sm"
+            :variant="cycling ? 'secondary' : 'ghost'"
+            :icon="cycling ? 'i-solar:stop-circle-bold' : 'i-solar:play-circle-bold-duotone'"
+            :disabled="emotions.length === 0"
+            @click="cycling ? stopCycling(true) : startCycling()"
+          >
+            {{ cycling ? t('model-drivers.spine.studio.cycle-stop') : t('model-drivers.spine.studio.cycle') }}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="i-solar:undo-left-bold-duotone"
+            :title="t('model-drivers.spine.studio.clear')"
+            :disabled="emotions.length === 0"
+            @click="clearExpression"
+          />
+        </template>
+
+        <p v-if="emotions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.spine.studio.no-emotions') }}
         </p>
 
-        <div class="flex flex-col gap-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.spine.studio.emotions', { count: emotions.length }) }}
-            </span>
-            <div class="flex flex-wrap items-center gap-1">
-              <Button
-                size="sm"
-                :variant="cycling ? 'secondary' : 'ghost'"
-                :icon="cycling ? 'i-solar:stop-circle-bold' : 'i-solar:play-circle-bold-duotone'"
-                :disabled="emotions.length === 0"
-                @click="cycling ? stopCycling(true) : startCycling()"
-              >
-                {{ cycling ? t('model-drivers.spine.studio.cycle-stop') : t('model-drivers.spine.studio.cycle') }}
-              </Button>
+        <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+          <li
+            v-for="emotion in emotions"
+            :key="emotion"
+            class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
+          >
+            <div class="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="ghost"
-                icon="i-solar:undo-left-bold-duotone"
-                :title="t('model-drivers.spine.studio.clear')"
-                :disabled="emotions.length === 0"
-                @click="clearExpression"
+                :icon="expanded === rowId('emotion', emotion) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
+                :title="t('model-drivers.spine.studio.annotate')"
+                :disabled="!canEdit"
+                @click="toggleRow('emotion', emotion)"
+              />
+              <input
+                class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
+                :value="displayLabel('emotion', emotion) === emotionLabel(emotion) ? '' : displayLabel('emotion', emotion)"
+                :placeholder="emotionLabel(emotion)"
+                :aria-label="t('model-drivers.spine.studio.name-aria')"
+                :disabled="!canEdit"
+                @change="commitField('emotion', emotion, 'label', $event)"
+              >
+              <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="emotion">
+                {{ emotion }}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.spine.studio.play')"
+                @click="auditionEmotion(emotion)"
               />
             </div>
-          </div>
 
-          <p v-if="emotions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.spine.studio.no-emotions') }}
-          </p>
-
-          <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-            <li
-              v-for="emotion in emotions"
-              :key="emotion"
-              class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-            >
-              <div class="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :icon="expanded === rowId('emotion', emotion) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
-                  :title="t('model-drivers.spine.studio.annotate')"
+            <div v-if="expanded === rowId('emotion', emotion)" class="flex flex-col gap-2 px-2 py-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.human-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="emotionNote(record!, emotion)?.description ?? ''"
+                  :placeholder="t('model-drivers.spine.studio.human-note-placeholder')"
                   :disabled="!canEdit"
-                  @click="toggleRow('emotion', emotion)"
+                  rows="2"
+                  @change="commitField('emotion', emotion, 'description', $event)"
                 />
-                <input
-                  class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
-                  :value="displayLabel('emotion', emotion) === emotionLabel(emotion) ? '' : displayLabel('emotion', emotion)"
-                  :placeholder="emotionLabel(emotion)"
-                  :aria-label="t('model-drivers.spine.studio.name-aria')"
-                  :disabled="!canEdit"
-                  @change="commitField('emotion', emotion, 'label', $event)"
-                >
-                <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="emotion">
-                  {{ emotion }}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.spine.studio.play')"
-                  @click="auditionEmotion(emotion)"
-                />
-              </div>
+              </label>
 
-              <div v-if="expanded === rowId('emotion', emotion)" class="flex flex-col gap-2 px-2 py-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.human-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="emotionNote(record!, emotion)?.description ?? ''"
-                    :placeholder="t('model-drivers.spine.studio.human-note-placeholder')"
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.call-name') }}</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                    :value="emotionNote(record!, emotion)?.callName ?? ''"
+                    :placeholder="emotion"
                     :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('emotion', emotion, 'description', $event)"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.call-name') }}</span>
-                  <div class="flex items-center gap-2">
-                    <input
-                      class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                      :value="emotionNote(record!, emotion)?.callName ?? ''"
-                      :placeholder="emotion"
-                      :disabled="!canEdit"
-                      @change="commitField('emotion', emotion, 'callName', $event)"
-                    >
-                    <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="emotionTokenFor(emotion)">{{ emotionTokenFor(emotion) }}</code>
-                  </div>
-                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.studio.call-name-hint') }}</span>
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.prompt-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="emotionNote(record!, emotion)?.promptNote ?? ''"
-                    :placeholder="t('model-drivers.spine.studio.prompt-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('emotion', emotion, 'promptNote', $event)"
-                  />
-                </label>
-
-                <div class="text-[10px] text-neutral-500 dark:text-neutral-400">
-                  {{ t('model-drivers.spine.studio.facts-emotion') }}: <code class="font-mono">{{ EMOTION_ANIMATIONS[emotion as keyof typeof EMOTION_ANIMATIONS] ?? emotion }}</code>
+                    @change="commitField('emotion', emotion, 'callName', $event)"
+                  >
+                  <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="emotionTokenFor(emotion)">{{ emotionTokenFor(emotion) }}</code>
                 </div>
-              </div>
-            </li>
-          </ul>
-        </div>
+                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.studio.call-name-hint') }}</span>
+              </label>
 
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.spine.studio.dwell') }}
-          </span>
-          <SelectTab
-            v-model="dwellMs"
-            :options="dwellOptions"
-            size="sm"
-            class="min-w-40"
-          />
-        </div>
-
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.spine.studio.animations', { count: animations.length }) }}
-          </span>
-
-          <p v-if="animations.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.spine.studio.no-animations') }}
-          </p>
-
-          <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-            <li
-              v-for="animation in animations"
-              :key="animation.name"
-              class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-            >
-              <div class="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :icon="expanded === rowId('animation', animation.name) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
-                  :title="t('model-drivers.spine.studio.annotate')"
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.prompt-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="emotionNote(record!, emotion)?.promptNote ?? ''"
+                  :placeholder="t('model-drivers.spine.studio.prompt-note-placeholder')"
                   :disabled="!canEdit"
-                  @click="toggleRow('animation', animation.name)"
+                  rows="2"
+                  @change="commitField('emotion', emotion, 'promptNote', $event)"
                 />
-                <input
-                  class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
-                  :value="animationNote(record!, animation.name)?.label ?? ''"
-                  :placeholder="animation.name"
-                  :aria-label="t('model-drivers.spine.studio.name-aria')"
-                  :disabled="!canEdit"
-                  @change="commitField('animation', animation.name, 'label', $event)"
-                >
-                <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="animation.name">
-                  {{ animation.name }}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.spine.studio.play')"
-                  @click="auditionMotion(animation.name)"
-                />
+              </label>
+
+              <div class="text-[10px] text-neutral-500 dark:text-neutral-400">
+                {{ t('model-drivers.spine.studio.facts-emotion') }}: <code class="font-mono">{{ EMOTION_ANIMATIONS[emotion as keyof typeof EMOTION_ANIMATIONS] ?? emotion }}</code>
               </div>
+            </div>
+          </li>
+        </ul>
+      </SettingsGroup>
 
-              <div v-if="expanded === rowId('animation', animation.name)" class="flex flex-col gap-2 px-2 py-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.human-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="animationNote(record!, animation.name)?.description ?? ''"
-                    :placeholder="t('model-drivers.spine.studio.human-note-placeholder')"
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
+          {{ t('model-drivers.spine.studio.dwell') }}
+        </span>
+        <SelectTab
+          v-model="dwellMs"
+          :options="dwellOptions"
+          size="sm"
+          class="min-w-40"
+        />
+      </div>
+
+      <SettingsGroup
+        :title="t('model-drivers.spine.studio.animations', { count: animations.length })"
+        icon="i-solar:running-round-bold-duotone"
+      >
+        <p v-if="animations.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.spine.studio.no-animations') }}
+        </p>
+
+        <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+          <li
+            v-for="animation in animations"
+            :key="animation.name"
+            class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
+          >
+            <div class="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                :icon="expanded === rowId('animation', animation.name) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
+                :title="t('model-drivers.spine.studio.annotate')"
+                :disabled="!canEdit"
+                @click="toggleRow('animation', animation.name)"
+              />
+              <input
+                class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
+                :value="animationNote(record!, animation.name)?.label ?? ''"
+                :placeholder="animation.name"
+                :aria-label="t('model-drivers.spine.studio.name-aria')"
+                :disabled="!canEdit"
+                @change="commitField('animation', animation.name, 'label', $event)"
+              >
+              <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="animation.name">
+                {{ animation.name }}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.spine.studio.play')"
+                @click="auditionMotion(animation.name)"
+              />
+            </div>
+
+            <div v-if="expanded === rowId('animation', animation.name)" class="flex flex-col gap-2 px-2 py-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.human-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="animationNote(record!, animation.name)?.description ?? ''"
+                  :placeholder="t('model-drivers.spine.studio.human-note-placeholder')"
+                  :disabled="!canEdit"
+                  rows="2"
+                  @change="commitField('animation', animation.name, 'description', $event)"
+                />
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.call-name') }}</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                    :value="animationNote(record!, animation.name)?.callName ?? ''"
+                    :placeholder="animation.name"
                     :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('animation', animation.name, 'description', $event)"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.call-name') }}</span>
-                  <div class="flex items-center gap-2">
-                    <input
-                      class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                      :value="animationNote(record!, animation.name)?.callName ?? ''"
-                      :placeholder="animation.name"
-                      :disabled="!canEdit"
-                      @change="commitField('animation', animation.name, 'callName', $event)"
-                    >
-                    <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="animationTokenFor(animation.name)">{{ animationTokenFor(animation.name) }}</code>
-                  </div>
-                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.studio.call-name-hint') }}</span>
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.prompt-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="animationNote(record!, animation.name)?.promptNote ?? ''"
-                    :placeholder="t('model-drivers.spine.studio.prompt-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('animation', animation.name, 'promptNote', $event)"
-                  />
-                </label>
-
-                <div v-if="formatDuration(animation.durationMs)" class="text-[10px] text-neutral-500 dark:text-neutral-400">
-                  {{ t('model-drivers.spine.studio.facts-duration') }}: {{ formatDuration(animation.durationMs) }}
+                    @change="commitField('animation', animation.name, 'callName', $event)"
+                  >
+                  <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="animationTokenFor(animation.name)">{{ animationTokenFor(animation.name) }}</code>
                 </div>
-              </div>
-            </li>
-          </ul>
-        </div>
+                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.studio.call-name-hint') }}</span>
+              </label>
 
-        <p v-if="notice" class="text-xs text-neutral-600 dark:text-neutral-300">
-          {{ notice }}
-        </p>
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.spine.studio.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.spine.studio.prompt-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="animationNote(record!, animation.name)?.promptNote ?? ''"
+                  :placeholder="t('model-drivers.spine.studio.prompt-note-placeholder')"
+                  :disabled="!canEdit"
+                  rows="2"
+                  @change="commitField('animation', animation.name, 'promptNote', $event)"
+                />
+              </label>
+
+              <div v-if="formatDuration(animation.durationMs)" class="text-[10px] text-neutral-500 dark:text-neutral-400">
+                {{ t('model-drivers.spine.studio.facts-duration') }}: {{ formatDuration(animation.durationMs) }}
+              </div>
+            </div>
+          </li>
+        </ul>
+      </SettingsGroup>
+
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.spine.studio.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error && notice" #footer>
+      <p class="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

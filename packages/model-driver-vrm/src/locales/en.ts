@@ -54,7 +54,9 @@ export default {
         'footnote': 'Confirm emits the model and profile AIRI will use. A prompt is per model and profile, so switching profile reads that profile\'s prompt. Import opens AIRI\'s import panel; the picker never mints an identity.',
       },
       appearance: {
+        'description': 'Frame the VRM, choose its resting expression, and hide or show individual meshes. Changes preview live.',
         'no-profile': 'This panel edits a profile, and no profile is selected. Pick one in the model picker.',
+        'framing': 'Framing',
         'profile': 'Profile',
         'default': 'default framing',
         'saved': 'saved',
@@ -77,6 +79,9 @@ export default {
         'read-only': 'This window shows the settings; editing happens where the character is bound.',
       },
       render: {
+        'description': 'Tune how this driver draws every VRM model. Changes apply immediately and are saved for you.',
+        'performance': 'Performance',
+        'motion': 'Motion & interaction',
         'frame-cap': 'Frame cap',
         'frame-cap-unlimited': 'Unlimited',
         'frame-cap-hint': 'Lower caps save GPU on secondary windows; spring bones and blink keep time either way.',
@@ -89,10 +94,11 @@ export default {
         'read-only': 'This window shows the settings; editing happens where the character is bound.',
       },
       motion: {
+        'description': 'Audition the model’s built-in clips, bring in custom VRMA motions, and choose the engine that writes new ones.',
         'engine': 'Motion engine',
-        'engine-hint': 'Which engine writes generated motions. This driver decides; AIRI only sends the prompt.',
-        'engine-procedural': 'Procedural (keyframes from a text model)',
-        'engine-flowmdm': 'FlowMDM (local diffusion)',
+        'engine-hint': 'How generated motions are written: Procedural builds keyframes with a text model; FlowMDM runs local diffusion.',
+        'engine-procedural': 'Procedural',
+        'engine-flowmdm': 'FlowMDM',
         'clips': 'Animations ({count})',
         'no-clips': 'This file carries no glTF animations.',
         'vrmas': 'Custom VRMAs ({count})',
@@ -108,6 +114,7 @@ export default {
         'imported': 'imported {count} motion(s)',
       },
       prompt: {
+        'description': 'Write how the model describes this VRM, then insert catalogue tokens where the cursor is.',
         'no-profile': 'This panel edits a profile\'s prompt, and no profile is selected.',
         'stored': 'Published v{version} · {tokens} tokens · {date}',
         'nothing': 'No prompt has been published for this profile yet.',
@@ -134,6 +141,9 @@ export default {
         'read-only': 'This window shows the prompt; authoring happens where the character is bound.',
       },
       capabilities: {
+        'description': 'Everything this VRM can perform. Filter the catalogue, then preview an expression or animation without changing the saved profile.',
+        'search': 'Filter expressions, animations and meshes…',
+        'no-results': 'Nothing matches that filter.',
         'readiness': 'Mount readiness:',
         'expressions': 'Expressions ({count})',
         'no-expressions': 'The file declares no expressions and no unmapped morphs.',

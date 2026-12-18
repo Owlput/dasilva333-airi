@@ -12,7 +12,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { VRMViewSettings } from '../settings'
 
-import { Button, Callout, FieldCheckbox, Section, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, FieldCheckbox, SelectTab, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -34,7 +34,9 @@ const canEdit = computed(() => !props.readOnly)
 
 const frameCaps = computed(() => VRM_FRAME_CAPS.map(cap => ({
   value: cap,
-  label: cap === 0 ? t('model-drivers.vrm.render.frame-cap-unlimited') : String(cap),
+  label: cap === 0
+    ? t('model-drivers.vrm.render.frame-cap-unlimited')
+    : String(cap),
 })))
 
 /** A discrete control: the value and its record in one step. */
@@ -57,7 +59,9 @@ async function load() {
     settings.value = await readViewSettings(props.services)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -69,7 +73,9 @@ function preview<K extends keyof VRMViewSettings>(key: K, value: VRMViewSettings
     settings.value = previewViewSettings(props.services, settings.value, { [key]: value })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -80,7 +86,9 @@ async function commit() {
     await commitViewSettings(props.services)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -102,17 +110,39 @@ onMounted(() => {
 </script>
 
 <template>
-  <Section :title="t('model-drivers.vrm.panel.render')" icon="i-solar:display-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.vrm.panel.render')"
+    icon="i-solar:display-bold-duotone"
+    :description="t('model-drivers.vrm.render.description')"
+  >
+    <template #badges>
+      <StatusBadge tone="primary" icon="i-solar:bolt-circle-bold-duotone">
+        {{ maxFps === 0 ? t('model-drivers.vrm.render.frame-cap-unlimited') : `${maxFps} fps` }}
+      </StatusBadge>
+    </template>
 
-      <template v-else>
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 dark:text-neutral-300">{{ t('model-drivers.vrm.render.frame-cap') }}</span>
+    <Callout v-if="error" theme="orange" :label="error" />
+
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.vrm.render.performance')"
+        icon="i-solar:gauge-bold-duotone"
+      >
+        <div class="flex flex-col gap-1.5">
+          <span class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
+            {{ t('model-drivers.vrm.render.frame-cap') }}
+          </span>
           <SelectTab v-model="maxFps" :options="frameCaps" size="sm" :disabled="!canEdit" />
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.vrm.render.frame-cap-hint') }}</span>
+          <span class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+            {{ t('model-drivers.vrm.render.frame-cap-hint') }}
+          </span>
         </div>
+      </SettingsGroup>
 
+      <SettingsGroup
+        :title="t('model-drivers.vrm.render.motion')"
+        icon="i-solar:accessibility-bold-duotone"
+      >
         <FieldCheckbox
           v-model="autoBlink"
           :label="t('model-drivers.vrm.render.auto-blink')"
@@ -126,24 +156,25 @@ onMounted(() => {
           :description="t('model-drivers.vrm.render.mouse-tracking-hint')"
           :disabled="!canEdit"
         />
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+        <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
           {{ t('model-drivers.vrm.render.mouse-tracking-note') }}
         </p>
+      </SettingsGroup>
 
-        <Button
-          class="self-start"
-          size="sm"
-          variant="secondary"
-          :disabled="!canEdit"
-          @click="reset"
-        >
-          {{ t('model-drivers.vrm.render.reset') }}
-        </Button>
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.vrm.render.read-only') }}
+      </p>
+    </template>
 
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.vrm.render.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+    <template v-if="!error" #footer>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit"
+        @click="reset"
+      >
+        {{ t('model-drivers.vrm.render.reset') }}
+      </Button>
+    </template>
+  </SettingsPanel>
 </template>

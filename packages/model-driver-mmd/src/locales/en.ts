@@ -46,7 +46,10 @@ export default {
         'footnote': 'Confirm emits the model and profile AIRI will use. A prompt is per model and profile, so switching profile reads that profile\'s prompt. Import opens AIRI\'s import panel; the picker never mints an identity.',
       },
       appearance: {
+        'description': 'Place the model, set its resting expression and idle motion, and tune individual materials and morph slots. Changes preview live.',
         'no-profile': 'This panel edits a profile, and no profile is selected. Pick one in the model picker.',
+        'placement': 'Placement',
+        'expression-and-motion': 'Expression & idle motion',
         'profile': 'Profile',
         'default': 'default placement',
         'saved': 'saved',
@@ -73,6 +76,9 @@ export default {
         'read-only': 'This window shows the settings; editing happens where the character is bound.',
       },
       render: {
+        'description': 'Tune how this driver draws every MMD model. Sliders preview immediately; their values are saved when the drag settles.',
+        'performance': 'Performance',
+        'motion': 'Motion & interaction',
         'frame-cap': 'Frame cap',
         'frame-cap-unlimited': 'Unlimited',
         'frame-cap-hint': 'Lower caps save GPU on secondary windows; physics keep stepping at whatever rate frames are drawn.',
@@ -100,6 +106,7 @@ export default {
         'read-only': 'These knobs affect every MMD model in this app.',
       },
       motion: {
+        'description': 'Give this PMX model motion by importing VMD files, then audition each one as a transient cue.',
         'vmds': 'Imported VMDs ({count})',
         'no-vmds': 'A PMX carries no animations — import `.vmd` files to give this model motion.',
         'import': 'Import VMD…',
@@ -113,7 +120,10 @@ export default {
         'footnote': 'Play sends a transient MOTION cue to whichever mount shows this model. Importing changes the model\'s published prompt so the acting model may name the motion.',
       },
       prompt: {
+        'description': 'Write how the model describes this MMD avatar, then insert catalogue tokens where the cursor is.',
         'no-profile': 'A prompt belongs to a model and profile; pick a profile in the model picker.',
+        'editor': 'Prompt text',
+        'palette': 'Catalogue',
         'version': 'Version',
         'version-none': 'not published yet',
         'tokens': '{count} tokens',
@@ -128,6 +138,7 @@ export default {
         'regenerated': 'rebuilt from the catalogue: v{version}, {tokens} tokens',
         'unpublished': 'unpublished changes',
         'tokens-line': 'Will publish {count} token(s):',
+        'tokens-empty': 'No recognisable ACT tokens in the text yet.',
         'unknown': 'Names this model cannot perform (dropped at publish):',
         'will-publish-hint': 'Publication never sends a token the model lacks (D5); the text itself is stored verbatim.',
         'read-only': 'This window shows the prompt; authoring happens where the character is bound.',
@@ -166,6 +177,9 @@ export default {
         'read-only': 'This window shows the vocabulary; annotations are edited where the character is bound.',
       },
       capabilities: {
+        'description': 'Everything this MMD model can perform. Filter the catalogue, then preview an expression or motion without changing the saved profile.',
+        'search': 'Filter expressions, motions and materials…',
+        'no-results': 'Nothing matches that filter.',
         'readiness': 'Mount readiness:',
         'gaze-yes': 'gaze bones found',
         'gaze-no': 'no gaze bones — the model cannot look around',

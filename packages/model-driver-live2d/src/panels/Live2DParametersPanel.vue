@@ -19,7 +19,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DParameterOverrides } from '../settings'
 
-import { Button, Callout, FieldInput, FieldRange, Input, Section } from '@proj-airi/ui'
+import { Button, Callout, FieldInput, FieldRange, Input, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -46,14 +46,70 @@ interface ParameterSlider {
  * declare a wider range than the standard one and this driver never decides a model's limits for it.
  */
 const SLIDERS: ParameterSlider[] = [
-  { id: 'ParamAngleX', min: -30, max: 30, step: 0.1, fallback: 0, labelKey: 'model-drivers.live2d.parameters.angle-x' },
-  { id: 'ParamAngleY', min: -30, max: 30, step: 0.1, fallback: 0, labelKey: 'model-drivers.live2d.parameters.angle-y' },
-  { id: 'ParamAngleZ', min: -30, max: 30, step: 0.1, fallback: 0, labelKey: 'model-drivers.live2d.parameters.angle-z' },
-  { id: 'ParamBodyAngleX', min: -10, max: 10, step: 0.1, fallback: 0, labelKey: 'model-drivers.live2d.parameters.body-angle-x' },
-  { id: 'ParamEyeLOpen', min: 0, max: 1, step: 0.01, fallback: 1, labelKey: 'model-drivers.live2d.parameters.eye-l-open' },
-  { id: 'ParamEyeROpen', min: 0, max: 1, step: 0.01, fallback: 1, labelKey: 'model-drivers.live2d.parameters.eye-r-open' },
-  { id: 'ParamMouthOpenY', min: 0, max: 1, step: 0.01, fallback: 0, labelKey: 'model-drivers.live2d.parameters.mouth-open' },
-  { id: 'ParamCheek', min: 0, max: 1, step: 0.01, fallback: 0, labelKey: 'model-drivers.live2d.parameters.cheek' },
+  {
+    id: 'ParamAngleX',
+    min: -30,
+    max: 30,
+    step: 0.1,
+    fallback: 0,
+    labelKey: 'model-drivers.live2d.parameters.angle-x',
+  },
+  {
+    id: 'ParamAngleY',
+    min: -30,
+    max: 30,
+    step: 0.1,
+    fallback: 0,
+    labelKey: 'model-drivers.live2d.parameters.angle-y',
+  },
+  {
+    id: 'ParamAngleZ',
+    min: -30,
+    max: 30,
+    step: 0.1,
+    fallback: 0,
+    labelKey: 'model-drivers.live2d.parameters.angle-z',
+  },
+  {
+    id: 'ParamBodyAngleX',
+    min: -10,
+    max: 10,
+    step: 0.1,
+    fallback: 0,
+    labelKey: 'model-drivers.live2d.parameters.body-angle-x',
+  },
+  {
+    id: 'ParamEyeLOpen',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    fallback: 1,
+    labelKey: 'model-drivers.live2d.parameters.eye-l-open',
+  },
+  {
+    id: 'ParamEyeROpen',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    fallback: 1,
+    labelKey: 'model-drivers.live2d.parameters.eye-r-open',
+  },
+  {
+    id: 'ParamMouthOpenY',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    fallback: 0,
+    labelKey: 'model-drivers.live2d.parameters.mouth-open',
+  },
+  {
+    id: 'ParamCheek',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    fallback: 0,
+    labelKey: 'model-drivers.live2d.parameters.cheek',
+  },
 ]
 
 const pinned = ref<Live2DParameterOverrides>({})
@@ -82,7 +138,9 @@ async function load() {
     pinned.value = await readModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -95,7 +153,9 @@ function preview(id: string, value: number) {
     pinned.value = previewModelParameters(props.services, props.modelId, { ...pinned.value, [id]: value })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -106,7 +166,9 @@ async function commit() {
     await commitModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -119,7 +181,9 @@ async function set(id: string, value: number | undefined) {
     pinned.value = await setModelParameter(props.services, props.modelId, pinned.value, id, value)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -167,99 +231,99 @@ watch(pinned, (value) => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <SettingsPanel
+    :title="t('model-drivers.live2d.panel.parameters')"
+    icon="i-solar:slider-vertical-bold-duotone"
+    :description="t('model-drivers.live2d.parameters.intro', { modelId: props.modelId })"
+  >
     <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
-      <Section
-        :title="t('model-drivers.live2d.panel.parameters')"
-        icon="i-solar:slider-vertical-bold-duotone"
-        size="sm"
+      <SettingsGroup
+        :title="t('model-drivers.live2d.parameters.controls')"
+        icon="i-solar:sliders-bold-duotone"
       >
-        <div class="flex flex-col gap-3">
-          <p class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.live2d.parameters.intro', { modelId: props.modelId }) }}
-          </p>
+        <FieldRange
+          v-for="slider in SLIDERS"
+          :key="slider.id"
+          :model-value="valueOf(slider.id)"
+          :min="slider.min"
+          :max="slider.max"
+          :step="slider.step"
+          :format-value="twoDecimals"
+          :label="t(slider.labelKey)"
+          :disabled="!canEdit"
+          @update:model-value="value => preview(slider.id, value)"
+          @change="commit()"
+        />
+      </SettingsGroup>
 
-          <FieldRange
-            v-for="slider in SLIDERS"
-            :key="slider.id"
-            :model-value="valueOf(slider.id)"
-            :min="slider.min"
-            :max="slider.max"
-            :step="slider.step"
-            :format-value="twoDecimals"
-            :label="t(slider.labelKey)"
-            :disabled="!canEdit"
-            @update:model-value="value => preview(slider.id, value)"
-            @change="commit()"
-          />
-        </div>
-      </Section>
-
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.live2d.parameters.other')"
         icon="i-solar:tuning-2-bold-duotone"
-        size="sm"
       >
-        <div class="flex flex-col gap-2">
-          <p v-if="customEntries.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.live2d.parameters.other-empty') }}
-          </p>
+        <p v-if="customEntries.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.parameters.other-empty') }}
+        </p>
 
-          <div v-for="[id] in customEntries" :key="id" class="flex items-center gap-2">
-            <code class="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">{{ id }}</code>
-            <div class="w-24 shrink-0">
-              <Input
-                v-model="drafts[id]"
-                type="number"
-                step="0.1"
-                :disabled="!canEdit"
-                @change="commitDraft(id)"
-              />
-            </div>
-            <Button
-              size="sm"
-              variant="secondary"
+        <div v-for="[id] in customEntries" :key="id" class="flex items-center gap-2">
+          <code class="min-w-0 flex-1 truncate rounded-md bg-white px-2 py-1 text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">{{ id }}</code>
+          <div class="w-24 shrink-0">
+            <Input
+              v-model="drafts[id]"
+              type="number"
+              step="0.1"
               :disabled="!canEdit"
-              @click="set(id, undefined)"
-            >
-              {{ t('model-drivers.live2d.parameters.remove') }}
-            </Button>
+              @change="commitDraft(id)"
+            />
           </div>
-
-          <div class="flex flex-wrap items-end gap-2 border-t border-neutral-200 pt-2 dark:border-neutral-800">
-            <div class="min-w-32 flex-1">
-              <FieldInput
-                v-model="customId"
-                placeholder="ParamHairFront"
-                :label="t('model-drivers.live2d.parameters.parameter-id')"
-                :disabled="!canEdit"
-              />
-            </div>
-            <div class="w-24 shrink-0">
-              <FieldInput
-                v-model="customValue"
-                type="number"
-                :step="0.1"
-                :label="t('model-drivers.live2d.parameters.value')"
-                :disabled="!canEdit"
-              />
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              :disabled="!canEdit || customId.trim().length === 0"
-              @click="addCustom"
-            >
-              {{ t('model-drivers.live2d.parameters.add') }}
-            </Button>
-          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            :disabled="!canEdit"
+            @click="set(id, undefined)"
+          >
+            {{ t('model-drivers.live2d.parameters.remove') }}
+          </Button>
         </div>
-      </Section>
 
+        <div class="flex flex-wrap items-end gap-2 border-t border-neutral-200/70 pt-3 dark:border-neutral-800/70">
+          <div class="min-w-32 flex-1">
+            <FieldInput
+              v-model="customId"
+              placeholder="ParamHairFront"
+              :label="t('model-drivers.live2d.parameters.parameter-id')"
+              :disabled="!canEdit"
+            />
+          </div>
+          <div class="w-24 shrink-0">
+            <FieldInput
+              v-model="customValue"
+              type="number"
+              :step="0.1"
+              :label="t('model-drivers.live2d.parameters.value')"
+              :disabled="!canEdit"
+            />
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            icon="i-solar:add-circle-bold"
+            :disabled="!canEdit || customId.trim().length === 0"
+            @click="addCustom"
+          >
+            {{ t('model-drivers.live2d.parameters.add') }}
+          </Button>
+        </div>
+      </SettingsGroup>
+
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.live2d.parameters.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error" #footer>
       <Button
-        class="self-start"
         size="sm"
         variant="secondary"
         :disabled="!canEdit"
@@ -267,10 +331,6 @@ watch(pinned, (value) => {
       >
         {{ t('model-drivers.live2d.parameters.reset') }}
       </Button>
-
-      <p v-if="props.readOnly" class="text-xs text-neutral-500">
-        {{ t('model-drivers.live2d.parameters.read-only') }}
-      </p>
     </template>
-  </div>
+  </SettingsPanel>
 </template>

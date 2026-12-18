@@ -21,7 +21,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -52,14 +52,18 @@ async function load() {
       error.value = t('model-drivers.mmd.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
 async function play(name: string) {
   notice.value = undefined
   const sent = await props.services.cues.send({
-    cues: [{ kind: CueKind.MOTION, key: name }],
+    cues: [
+      { kind: CueKind.MOTION, key: name },
+    ],
     source: CueSource.USER,
     override: true,
     persistent: false,
@@ -93,9 +97,11 @@ function motionIdFor(name: string): string {
 
 async function onFiles(event: Event) {
   const input = event.target as HTMLInputElement
-  const files = [...(input.files ?? [])].filter(file => /\.vmd$/i.test(file.name))
+  const files = [
+    ...(input.files ?? []),
+  ].filter(file => /\.vmd$/i.test(file.name))
   input.value = ''
-  if (files.length === 0 || !record.value || busy.value)
+  if (files.length === 0 || !record.value || busy.value || props.readOnly)
     return
   busy.value = true
   notice.value = undefined
@@ -111,7 +117,9 @@ async function onFiles(event: Event) {
         name,
         byteSize: file.size,
         createdAt: existing?.createdAt ?? Date.now(),
-        ...(existing?.durationMs !== undefined ? { durationMs: existing.durationMs } : {}),
+        ...(existing?.durationMs !== undefined
+          ? { durationMs: existing.durationMs }
+          : {}),
       })
     }
     custom.value = await listMotionRecords(props.services.storage, props.modelId)
@@ -129,7 +137,9 @@ async function onFiles(event: Event) {
     notice.value = t('model-drivers.mmd.motion.imported', { count: files.length })
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     busy.value = false
@@ -137,7 +147,7 @@ async function onFiles(event: Event) {
 }
 
 async function remove(motion: StoredMMDMotionRecord) {
-  if (busy.value)
+  if (busy.value || props.readOnly)
     return
   busy.value = true
   notice.value = undefined
@@ -175,63 +185,86 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.mmd.panel.motion')" icon="i-solar:running-round-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.mmd.panel.motion')"
+    icon="i-solar:running-round-bold-duotone"
+    :description="t('model-drivers.mmd.motion.description')"
+  >
+    <template v-if="hasModel && !error" #badges>
+      <StatusBadge tone="neutral" icon="i-solar:folder-with-files-bold-duotone">
+        {{ t('model-drivers.mmd.motion.vmds', { count: custom.length }) }}
+      </StatusBadge>
+    </template>
 
-      <template v-else-if="hasModel">
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.mmd.motion.vmds', { count: custom.length }) }}
-            </span>
+    <Callout v-if="error" theme="orange" :label="error" />
+
+    <template v-else-if="hasModel">
+      <SettingsGroup
+        :title="t('model-drivers.mmd.motion.vmds', { count: custom.length })"
+        icon="i-solar:folder-with-files-bold-duotone"
+      >
+        <template #actions>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="i-solar:upload-square-bold-duotone"
+            :disabled="busy || props.readOnly"
+            @click="fileInput?.click()"
+          >
+            {{ t('model-drivers.mmd.motion.import') }}
+          </Button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".vmd"
+            multiple
+            class="hidden"
+            @change="onFiles"
+          >
+        </template>
+
+        <p v-if="custom.length === 0" class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+          {{ t('model-drivers.mmd.motion.no-vmds') }}
+        </p>
+        <div v-else class="flex flex-col gap-1.5">
+          <div
+            v-for="motion in custom"
+            :key="motion.motionId"
+            class="flex items-center gap-2 rounded-lg bg-white px-2.5 py-2 ring-1 ring-neutral-200/70 dark:bg-neutral-900/70 dark:ring-neutral-800/70"
+          >
+            <div class="i-solar:music-note-2-bold-duotone shrink-0 text-sm text-primary-500" />
+            <span class="min-w-0 flex-1 truncate text-xs text-neutral-700 font-medium dark:text-neutral-200">{{ motion.name }}</span>
+            <span class="shrink-0 text-[11px] text-neutral-400 font-mono">{{ formatBytes(motion.byteSize) }}</span>
             <Button
               size="sm"
-              variant="secondary"
-              :disabled="busy"
-              @click="fileInput?.click()"
-            >
-              {{ t('model-drivers.mmd.motion.import') }}
-            </Button>
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".vmd"
-              multiple
-              class="hidden"
-              @change="onFiles"
-            >
-          </div>
-          <p v-if="custom.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.mmd.motion.no-vmds') }}
-          </p>
-          <div v-else class="flex flex-col gap-1">
-            <div
-              v-for="motion in custom"
-              :key="motion.motionId"
-              class="flex items-center justify-between gap-2 rounded-lg bg-neutral-100 px-2 py-1 dark:bg-neutral-900"
-            >
-              <span class="truncate text-xs text-neutral-700 dark:text-neutral-200">{{ motion.name }}</span>
-              <span class="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{{ formatBytes(motion.byteSize) }}</span>
-              <div class="flex shrink-0 items-center gap-1">
-                <Button size="sm" variant="ghost" @click="play(motion.name)">
-                  {{ t('model-drivers.mmd.motion.play') }}
-                </Button>
-                <Button size="sm" variant="ghost" :disabled="busy" @click="remove(motion)">
-                  {{ t('model-drivers.mmd.motion.remove') }}
-                </Button>
-              </div>
-            </div>
+              variant="ghost"
+              icon="i-solar:play-circle-bold-duotone"
+              :title="t('model-drivers.mmd.motion.play')"
+              :aria-label="`${t('model-drivers.mmd.motion.play')} ${motion.name}`"
+              @click="play(motion.name)"
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="i-solar:trash-bin-trash-bold-duotone"
+              :title="t('model-drivers.mmd.motion.remove')"
+              :aria-label="`${t('model-drivers.mmd.motion.remove')} ${motion.name}`"
+              :disabled="busy || props.readOnly"
+              @click="remove(motion)"
+            />
           </div>
         </div>
+      </SettingsGroup>
 
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.mmd.motion.footnote') }}
-        </p>
-        <p v-if="notice" class="text-xs text-neutral-600 dark:text-neutral-300">
-          {{ notice }}
-        </p>
-      </template>
-    </div>
-  </Section>
+      <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+        {{ t('model-drivers.mmd.motion.footnote') }}
+      </p>
+    </template>
+
+    <template v-if="!error && notice" #footer>
+      <p class="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

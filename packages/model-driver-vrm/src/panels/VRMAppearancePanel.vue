@@ -15,7 +15,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 import type { VRMProfileBody } from '../profile'
 import type { StoredVRM } from '../storage'
 
-import { Button, Callout, FieldCheckbox, FieldRange, Section, Select } from '@proj-airi/ui'
+import { Button, Callout, FieldCheckbox, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -67,7 +67,9 @@ const expression = computed<string | number>({
     // The select is editable: a typed key this model does not declare is not an expression (D5 — never a guess).
     if (key !== '' && !expressions.value.some(candidate => candidate.key === key))
       return
-    apply('expression', key === '' ? undefined : key)
+    apply('expression', key === ''
+      ? undefined
+      : key)
   },
 })
 
@@ -92,7 +94,9 @@ function setMeshVisible(name: string, visible: boolean): void {
     delete next[name]
   else
     next[name] = false
-  apply('meshVisibility', Object.keys(next).length > 0 ? next : undefined)
+  apply('meshVisibility', Object.keys(next).length > 0
+    ? next
+    : undefined)
 }
 
 let unwatchLive: Unsubscribe | undefined
@@ -115,7 +119,9 @@ function liveBody(): VRMProfileBody | undefined {
   if (!props.profileId)
     return undefined
   const value = props.services.sharedValue.get<unknown>(profileBodyLiveKey(props.modelId, props.profileId))
-  return value === undefined ? undefined : normalizeProfileBody(value)
+  return value === undefined
+    ? undefined
+    : normalizeProfileBody(value)
 }
 
 async function load() {
@@ -134,7 +140,9 @@ async function load() {
       error.value = t('model-drivers.vrm.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -146,7 +154,9 @@ function publish() {
     previewProfileBody(props.services, props.modelId, props.profileId, body.value)
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -165,7 +175,9 @@ async function save() {
     saved.value = true
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     saving.value = false
@@ -197,28 +209,43 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.vrm.panel.appearance')" icon="i-solar:user-circle-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
-      <Callout
-        v-else-if="!props.profileId"
-        theme="primary"
-        :label="t('model-drivers.vrm.appearance.no-profile')"
-      />
+  <SettingsPanel
+    :title="t('model-drivers.vrm.panel.appearance')"
+    icon="i-solar:user-circle-bold-duotone"
+    :description="t('model-drivers.vrm.appearance.description')"
+  >
+    <template v-if="props.profileId" #badges>
+      <StatusBadge v-if="saved && !dirty" tone="success" icon="i-solar:check-circle-bold">
+        {{ t('model-drivers.vrm.appearance.saved') }}
+      </StatusBadge>
+      <StatusBadge v-else-if="dirty" tone="warning" icon="i-solar:pen-bold">
+        {{ t('model-drivers.vrm.appearance.unsaved') }}
+      </StatusBadge>
+      <StatusBadge v-else tone="neutral">
+        {{ t('model-drivers.vrm.appearance.profile') }} · {{ props.profileId }}
+      </StatusBadge>
+    </template>
 
-      <template v-else>
-        <div class="flex items-center justify-between gap-2 text-xs">
-          <span class="text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.appearance.profile') }} <code>{{ props.profileId }}</code>
-            <template v-if="isProfileBodyEmpty(body)">
-              — {{ t('model-drivers.vrm.appearance.default') }}
-            </template>
-          </span>
-          <span v-if="saved && !dirty" class="text-emerald-600 dark:text-emerald-400">
-            {{ t('model-drivers.vrm.appearance.saved') }}
-          </span>
-        </div>
+    <Callout v-if="error" theme="orange" :label="error" />
+    <Callout
+      v-else-if="!props.profileId"
+      theme="primary"
+      :label="t('model-drivers.vrm.appearance.no-profile')"
+    />
 
+    <template v-else>
+      <div
+        v-if="isProfileBodyEmpty(body)"
+        class="flex items-center gap-2 rounded-lg bg-primary-500/5 px-3 py-2 text-xs text-primary-700 ring-1 ring-primary-500/15 dark:text-primary-300"
+      >
+        <div class="i-solar:magic-stick-3-bold-duotone shrink-0 text-sm" />
+        {{ t('model-drivers.vrm.appearance.default') }}
+      </div>
+
+      <SettingsGroup
+        :title="t('model-drivers.vrm.appearance.framing')"
+        icon="i-solar:ruler-cross-pen-bold-duotone"
+      >
         <FieldRange
           v-model="scale"
           :min="0.2"
@@ -230,7 +257,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
           :disabled="!canEdit"
         />
 
-        <div class="grid grid-cols-2 gap-2">
+        <div class="flex flex-col gap-3">
           <FieldRange
             v-model="offsetX"
             :min="-50"
@@ -250,7 +277,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             :disabled="!canEdit"
           />
         </div>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+        <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
           {{ t('model-drivers.vrm.appearance.offset-hint') }}
         </p>
 
@@ -264,23 +291,25 @@ watch(() => [props.modelId, props.profileId], () => void load())
           :description="t('model-drivers.vrm.appearance.rotation-hint')"
           :disabled="!canEdit"
         />
+      </SettingsGroup>
 
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.vrm.appearance.resting-expression') }}
-          </span>
-          <Select
-            v-model="expression"
-            :options="expressionOptions"
-            :placeholder="t('model-drivers.vrm.appearance.keep-last-cue')"
-            :disabled="!canEdit"
-          />
-        </div>
+      <SettingsGroup
+        :title="t('model-drivers.vrm.appearance.resting-expression')"
+        icon="i-solar:emoji-funny-circle-bold-duotone"
+      >
+        <Select
+          v-model="expression"
+          :options="expressionOptions"
+          :placeholder="t('model-drivers.vrm.appearance.keep-last-cue')"
+          :disabled="!canEdit"
+        />
+      </SettingsGroup>
 
+      <SettingsGroup
+        :title="t('model-drivers.vrm.appearance.meshes')"
+        icon="i-solar:layers-minimalistic-bold-duotone"
+      >
         <template v-if="meshes.length > 0">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.vrm.appearance.meshes') }}
-          </span>
           <FieldCheckbox
             v-for="mesh in meshes"
             :key="mesh"
@@ -293,37 +322,33 @@ watch(() => [props.modelId, props.profileId], () => void load())
         <p v-else class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.vrm.appearance.no-meshes') }}
         </p>
+      </SettingsGroup>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="primary"
-            :disabled="!canEdit || saving || !dirty"
-            @click="save"
-          >
-            {{ t('model-drivers.vrm.appearance.action-save') }}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            :disabled="!canEdit"
-            @click="reset"
-          >
-            {{ t('model-drivers.vrm.appearance.reset') }}
-          </Button>
-          <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
-            {{ t('model-drivers.vrm.appearance.unsaved') }}
-          </span>
-        </div>
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.vrm.appearance.read-only') }}
+      </p>
+    </template>
 
-        <p v-if="notice" class="text-xs text-red-600 dark:text-red-400">
-          {{ notice }}
-        </p>
-
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.vrm.appearance.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+    <template v-if="props.profileId && !error" #footer>
+      <Button
+        size="sm"
+        variant="primary"
+        :disabled="!canEdit || saving || !dirty"
+        @click="save"
+      >
+        {{ t('model-drivers.vrm.appearance.action-save') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit"
+        @click="reset"
+      >
+        {{ t('model-drivers.vrm.appearance.reset') }}
+      </Button>
+      <p v-if="notice" class="w-full text-xs text-red-600 dark:text-red-400">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

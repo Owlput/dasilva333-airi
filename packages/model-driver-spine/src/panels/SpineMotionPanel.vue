@@ -16,7 +16,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 import type { SpineProfileBody } from '../profile'
 import type { StoredSpine } from '../storage'
 
-import { Button, Callout, Section, Select } from '@proj-airi/ui'
+import { Button, Callout, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -42,12 +42,17 @@ const animations = computed(() => record.value?.animations ?? [])
 const catalogueReady = computed(() => animations.value.length > 0)
 
 const idleOptions = computed(() => [
-  { value: '', label: t('model-drivers.spine.motion.idle-auto') },
+  {
+    value: '',
+    label: t('model-drivers.spine.motion.idle-auto'),
+  },
   ...animations.value.map(animation => ({ value: animation.name, label: animation.name })),
 ])
 const idle = computed<string>({
   get: () => body.value.idle ?? '',
-  set: value => setField('idle', value === '' ? undefined : value),
+  set: value => setField('idle', value === ''
+    ? undefined
+    : value),
 })
 
 const cycle = computed(() => body.value.idleAnimations ?? [])
@@ -63,9 +68,17 @@ function toggleCycle(name: string): void {
   if (!canEdit.value || !props.profileId)
     return
   const current = body.value.idleAnimations ?? []
-  const next = current.includes(name) ? current.filter(entry => entry !== name) : [...current, name]
-  // A cycle needs a partner to be a cycle: dropping to one entry is the same as no cycle at all.
-  body.value = { ...body.value, idleAnimations: next.length >= 2 ? next : undefined }
+  const next = current.includes(name)
+    ? current.filter(entry => entry !== name)
+    : [...current, name]
+  // Keep the first pick so a second click can turn it into a real rotation; the panel explains when the
+  // current draft has only one entry.
+  body.value = {
+    ...body.value,
+    idleAnimations: next.length > 0
+      ? next
+      : undefined,
+  }
   preview()
 }
 
@@ -89,7 +102,9 @@ async function load(): Promise<void> {
     stored.value = normalizeProfileBody(data.profile?.body)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -107,7 +122,9 @@ async function save(): Promise<void> {
     }, 1500)
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     saving.value = false
@@ -135,81 +152,88 @@ onUnmounted(() => unwatch?.())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.spine.motion.title')" icon="i-solar:running-round-bold-duotone" size="sm">
-    <div class="flex flex-col gap-4">
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.spine.motion.description') }}
-      </p>
-      <Callout v-if="error" tone="danger">
-        {{ error }}
-      </Callout>
+  <SettingsPanel
+    :title="t('model-drivers.spine.panel.motion')"
+    icon="i-solar:running-round-bold-duotone"
+    :description="t('model-drivers.spine.motion.description')"
+  >
+    <template v-if="!error && catalogueReady" #badges>
+      <StatusBadge v-if="dirty" tone="warning" icon="i-solar:pen-bold">
+        {{ t('model-drivers.spine.motion.unsaved') }}
+      </StatusBadge>
+      <StatusBadge v-else-if="saved" tone="success" icon="i-solar:check-circle-bold">
+        {{ t('model-drivers.spine.motion.saved') }}
+      </StatusBadge>
+    </template>
 
-      <template v-else-if="!catalogueReady">
-        <Callout tone="info">
-          {{ t('model-drivers.spine.motion.catalogue-pending') }}
-        </Callout>
-      </template>
+    <Callout v-if="error" theme="orange" :label="error" />
 
-      <template v-else>
-        <label class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.motion.idle') }}</span>
-          <Select v-model="idle" :options="idleOptions" :disabled="!canEdit" />
-        </label>
+    <Callout
+      v-else-if="!catalogueReady"
+      theme="primary"
+      :label="t('model-drivers.spine.motion.catalogue-pending')"
+    />
 
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.motion.cycle') }}</span>
-          <p class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.spine.motion.cycle-hint') }}
-          </p>
-          <div class="flex flex-wrap gap-1">
-            <Button
-              v-for="animation in animations"
-              :key="animation.name"
-              size="sm"
-              :variant="cycle.includes(animation.name) ? 'primary' : 'secondary'"
-              :disabled="!canEdit"
-              @click="toggleCycle(animation.name)"
-            >
-              {{ animation.name }}
-              <span v-if="animation.durationMs !== undefined" class="ml-1 text-xs opacity-60">
-                {{ (animation.durationMs / 1000).toFixed(1) }}s
-              </span>
-            </Button>
-          </div>
-        </div>
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.spine.motion.idle')"
+        icon="i-solar:play-circle-bold-duotone"
+      >
+        <Select v-model="idle" :options="idleOptions" :disabled="!canEdit" />
+      </SettingsGroup>
 
-        <div class="flex items-center gap-2">
+      <SettingsGroup
+        :title="t('model-drivers.spine.motion.cycle')"
+        icon="i-solar:refresh-circle-bold-duotone"
+        :description="t('model-drivers.spine.motion.cycle-hint')"
+      >
+        <div class="grid grid-cols-2 gap-1.5">
           <Button
+            v-for="animation in animations"
+            :key="animation.name"
+            class="min-w-0 justify-start"
             size="sm"
-            :disabled="!canEdit || saving || !dirty"
-            @click="save"
-          >
-            {{ t('model-drivers.spine.motion.action-save') }}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
+            :variant="cycle.includes(animation.name) ? 'primary' : 'secondary'"
             :disabled="!canEdit"
-            @click="reset"
+            :aria-pressed="cycle.includes(animation.name)"
+            @click="toggleCycle(animation.name)"
           >
-            {{ t('model-drivers.spine.motion.reset') }}
+            <span class="truncate">{{ animation.name }}</span>
+            <span v-if="animation.durationMs !== undefined" class="ml-auto shrink-0 text-[10px] opacity-60">
+              {{ (animation.durationMs / 1000).toFixed(1) }}s
+            </span>
           </Button>
-          <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
-            {{ t('model-drivers.spine.motion.unsaved') }}
-          </span>
-          <span v-else-if="saved" class="text-xs text-emerald-600 dark:text-emerald-400">
-            {{ t('model-drivers.spine.motion.saved') }}
-          </span>
         </div>
-
-        <p v-if="notice" class="text-xs text-red-600 dark:text-red-400">
-          {{ notice }}
+        <p v-if="cycle.length === 1" class="text-xs text-amber-600 dark:text-amber-400">
+          {{ t('model-drivers.spine.motion.cycle-needs-more') }}
         </p>
+      </SettingsGroup>
 
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.spine.motion.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.spine.motion.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error && catalogueReady" #footer>
+      <Button
+        size="sm"
+        variant="primary"
+        :disabled="!canEdit || saving || !dirty"
+        @click="save"
+      >
+        {{ t('model-drivers.spine.motion.action-save') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit"
+        @click="reset"
+      >
+        {{ t('model-drivers.spine.motion.reset') }}
+      </Button>
+      <p v-if="notice" class="w-full text-xs text-red-600 dark:text-red-400">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

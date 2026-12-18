@@ -21,7 +21,7 @@ import type { Live2DMotionPolicy } from '../motion'
 import type { StoredLive2DModel } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, FieldCheckbox, Section, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, FieldCheckbox, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -39,12 +39,24 @@ const notice = ref<string>()
 const canEdit = computed(() => !props.readOnly)
 
 const idleModes = computed(() => [
-  { value: 'rotate', label: t('model-drivers.live2d.motion.mode-rotate') },
-  { value: 'hold', label: t('model-drivers.live2d.motion.mode-hold') },
+  {
+    value: 'rotate',
+    label: t('model-drivers.live2d.motion.mode-rotate'),
+  },
+  {
+    value: 'hold',
+    label: t('model-drivers.live2d.motion.mode-hold'),
+  },
 ])
 const orders = computed(() => [
-  { value: 'random', label: t('model-drivers.live2d.motion.order-random') },
-  { value: 'sequential', label: t('model-drivers.live2d.motion.order-sequential') },
+  {
+    value: 'random',
+    label: t('model-drivers.live2d.motion.order-random'),
+  },
+  {
+    value: 'sequential',
+    label: t('model-drivers.live2d.motion.order-sequential'),
+  },
 ])
 
 const motions = computed(() => record.value?.motions ?? [])
@@ -61,11 +73,21 @@ const idleGroupMotions = computed(() => motions.value.filter(motion => motion.gr
 /** The controls are `SelectTab`/`FieldCheckbox` models, so each one is a computed pair over the policy. */
 const idleMode = computed<string | number>({
   get: () => policy.value.idle,
-  set: value => apply({ ...policy.value, idle: value === 'hold' ? 'hold' : 'rotate' }),
+  set: value => apply({
+    ...policy.value,
+    idle: value === 'hold'
+      ? 'hold'
+      : 'rotate',
+  }),
 })
 const motionOrder = computed<string | number>({
   get: () => policy.value.order,
-  set: value => apply({ ...policy.value, order: value === 'sequential' ? 'sequential' : 'random' }),
+  set: value => apply({
+    ...policy.value,
+    order: value === 'sequential'
+      ? 'sequential'
+      : 'random',
+  }),
 })
 const sound = computed<boolean>({
   get: () => policy.value.sound,
@@ -84,7 +106,9 @@ async function load() {
     policy.value = await readModelMotionPolicy(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -103,7 +127,9 @@ function apply(next: Live2DMotionPolicy) {
     policy.value = previewModelMotionPolicy(props.services, props.modelId, next)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
     return
   }
   void commit()
@@ -114,7 +140,9 @@ async function commit() {
     await commitModelMotionPolicy(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -130,12 +158,18 @@ function toggle(key: string) {
     keys.delete(key)
   else
     keys.add(key)
-  apply({ ...policy.value, idleKeys: [...keys] })
+  apply({
+    ...policy.value,
+    idleKeys: [...keys],
+  })
 }
 
 /** Every motion this model ships, in catalogue order. */
 function selectAll() {
-  apply({ ...policy.value, idleKeys: motions.value.map(motion => keyOfMotion(motion.group, motion.index)) })
+  apply({
+    ...policy.value,
+    idleKeys: motions.value.map(motion => keyOfMotion(motion.group, motion.index)),
+  })
 }
 
 /** Back to the library's own pool: the model's `Idle` group. */
@@ -181,124 +215,121 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.live2d.panel.motion')" icon="i-solar:running-2-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.live2d.panel.motion')"
+    icon="i-solar:running-2-bold-duotone"
+    :description="t('model-drivers.live2d.motion.intro', { modelId: props.modelId })"
+  >
+    <Callout v-if="error" theme="orange" :label="error" />
 
-      <template v-else>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.live2d.motion.intro', { modelId: props.modelId }) }}
-        </p>
-
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.live2d.motion.idle') }}
-          </span>
-          <SelectTab
-            v-model="idleMode"
-            :options="idleModes"
-            size="sm"
-            :disabled="!canEdit"
-          />
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ policy.idle === 'hold' ? t('model-drivers.live2d.motion.idle-hold-hint') : t('model-drivers.live2d.motion.idle-rotate-hint') }}
-          </span>
-        </div>
-
-        <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.live2d.motion.no-motions') }}
-        </p>
-
-        <template v-else>
-          <div class="flex flex-col gap-1">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-                {{ t('model-drivers.live2d.motion.pool') }}
-              </span>
-              <div class="flex flex-wrap items-center gap-1">
-                <Button size="sm" variant="ghost" :disabled="!canEdit" @click="selectAll">
-                  {{ t('model-drivers.live2d.motion.pool-all') }}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :disabled="!canEdit || usesModelIdleGroup"
-                  @click="useModelIdleGroup"
-                >
-                  {{ t('model-drivers.live2d.motion.pool-idle-group') }}
-                </Button>
-              </div>
-            </div>
-
-            <p class="text-xs text-neutral-500 dark:text-neutral-400">
-              {{ usesModelIdleGroup
-                ? t('model-drivers.live2d.motion.pool-fallback', { count: idleGroupMotions.length })
-                : t('model-drivers.live2d.motion.pool-count', { count: policy.idleKeys.length }) }}
-            </p>
-
-            <ul class="max-h-72 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-              <li
-                v-for="motion in motions"
-                :key="motion.key"
-                class="flex items-center gap-2 rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-              >
-                <label class="min-w-0 flex flex-1 items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    class="accent-purple-500"
-                    :checked="chosen.has(motion.key)"
-                    :disabled="!canEdit"
-                    @change="toggle(motion.key)"
-                  >
-                  <span class="truncate text-neutral-600 font-mono dark:text-neutral-300">{{ motion.group }} #{{ motion.index }}</span>
-                </label>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.live2d.motion.play')"
-                  :disabled="!canEdit"
-                  @click="preview(motion.key)"
-                />
-              </li>
-            </ul>
-
-            <span v-if="usesModelIdleGroup && idleGroupMotions.length === 0" class="text-xs text-amber-600 dark:text-amber-400">
-              {{ t('model-drivers.live2d.motion.pool-no-idle-group') }}
-            </span>
-          </div>
-
-          <div class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.live2d.motion.order') }}
-            </span>
-            <SelectTab
-              v-model="motionOrder"
-              :options="orders"
-              size="sm"
-              :disabled="!canEdit || policy.idle === 'hold'"
-            />
-          </div>
-        </template>
-
-        <FieldCheckbox
-          v-model="sound"
-          :label="t('model-drivers.live2d.motion.sound')"
-          :description="t('model-drivers.live2d.motion.sound-hint')"
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.live2d.motion.idle')"
+        icon="i-solar:play-circle-bold-duotone"
+      >
+        <SelectTab
+          v-model="idleMode"
+          :options="idleModes"
+          size="sm"
           :disabled="!canEdit"
         />
+        <span class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
+          {{ policy.idle === 'hold' ? t('model-drivers.live2d.motion.idle-hold-hint') : t('model-drivers.live2d.motion.idle-rotate-hint') }}
+        </span>
+      </SettingsGroup>
 
-        <Button class="self-start" size="sm" variant="secondary" :disabled="!canEdit" @click="reset">
-          {{ t('model-drivers.live2d.motion.reset') }}
-        </Button>
+      <Callout
+        v-if="motions.length === 0"
+        theme="primary"
+        :label="t('model-drivers.live2d.motion.no-motions')"
+      />
 
-        <p v-if="notice" class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ notice }}
-        </p>
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.live2d.motion.read-only') }}
-        </p>
+      <template v-else>
+        <SettingsGroup
+          :title="t('model-drivers.live2d.motion.pool')"
+          icon="i-solar:playlist-bold-duotone"
+          :description="usesModelIdleGroup
+            ? t('model-drivers.live2d.motion.pool-fallback', { count: idleGroupMotions.length })
+            : t('model-drivers.live2d.motion.pool-count', { count: policy.idleKeys.length })"
+        >
+          <template #actions>
+            <Button size="sm" variant="ghost" :disabled="!canEdit" @click="selectAll">
+              {{ t('model-drivers.live2d.motion.pool-all') }}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              :disabled="!canEdit || usesModelIdleGroup"
+              @click="useModelIdleGroup"
+            >
+              {{ t('model-drivers.live2d.motion.pool-idle-group') }}
+            </Button>
+          </template>
+
+          <ul class="max-h-72 flex flex-col gap-0.5 overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+            <li
+              v-for="motion in motions"
+              :key="motion.key"
+              class="flex items-center gap-2 rounded-lg px-2 py-1 transition-colors duration-150 hover:bg-white dark:hover:bg-neutral-900/70"
+            >
+              <label class="min-w-0 flex flex-1 items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  class="accent-primary-500"
+                  :checked="chosen.has(motion.key)"
+                  :disabled="!canEdit"
+                  @change="toggle(motion.key)"
+                >
+                <span class="truncate text-neutral-700 font-mono dark:text-neutral-200">{{ motion.group }} #{{ motion.index }}</span>
+              </label>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.live2d.motion.play')"
+                :disabled="!canEdit"
+                @click="preview(motion.key)"
+              />
+            </li>
+          </ul>
+
+          <p v-if="usesModelIdleGroup && idleGroupMotions.length === 0" class="text-xs text-amber-600 dark:text-amber-400">
+            {{ t('model-drivers.live2d.motion.pool-no-idle-group') }}
+          </p>
+        </SettingsGroup>
+
+        <SettingsGroup
+          :title="t('model-drivers.live2d.motion.order')"
+          icon="i-solar:sort-by-time-bold-duotone"
+        >
+          <SelectTab
+            v-model="motionOrder"
+            :options="orders"
+            size="sm"
+            :disabled="!canEdit || policy.idle === 'hold'"
+          />
+        </SettingsGroup>
       </template>
-    </div>
-  </Section>
+
+      <FieldCheckbox
+        v-model="sound"
+        :label="t('model-drivers.live2d.motion.sound')"
+        :description="t('model-drivers.live2d.motion.sound-hint')"
+        :disabled="!canEdit"
+      />
+
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.live2d.motion.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error" #footer>
+      <Button size="sm" variant="secondary" :disabled="!canEdit" @click="reset">
+        {{ t('model-drivers.live2d.motion.reset') }}
+      </Button>
+      <p v-if="notice" class="text-xs text-neutral-500 dark:text-neutral-400">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

@@ -11,7 +11,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 
 import type { SpineViewSettings } from '../settings'
 
-import { Button, FieldRange, Section } from '@proj-airi/ui'
+import { Button, FieldRange, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -90,7 +90,9 @@ async function save(): Promise<void> {
     saved.value = { ...settings.value }
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     saving.value = false
@@ -116,14 +118,30 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Section :title="t('model-drivers.spine.render.title')" icon="i-solar:display-bold-duotone" size="sm">
-    <div class="flex flex-col gap-4">
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.spine.render.description') }}
-      </p>
-      <div class="flex flex-col gap-1">
-        <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.render.frame-cap') }}</span>
-        <div class="flex flex-wrap gap-1">
+  <SettingsPanel
+    :title="t('model-drivers.spine.panel.render')"
+    icon="i-solar:display-bold-duotone"
+    :description="t('model-drivers.spine.render.description')"
+  >
+    <template #badges>
+      <StatusBadge tone="primary" icon="i-solar:bolt-circle-bold-duotone">
+        {{ settings.maxFps === 0 ? t('model-drivers.spine.render.frame-cap-unlimited') : `${settings.maxFps} fps` }}
+      </StatusBadge>
+      <StatusBadge v-if="dirty" tone="warning" icon="i-solar:pen-bold">
+        {{ t('model-drivers.spine.render.unsaved') }}
+      </StatusBadge>
+    </template>
+
+    <SettingsGroup
+      :title="t('model-drivers.spine.render.performance')"
+      icon="i-solar:gauge-bold-duotone"
+      :description="t('model-drivers.spine.render.frame-cap-hint')"
+    >
+      <div class="flex flex-col gap-1.5">
+        <span class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
+          {{ t('model-drivers.spine.render.frame-cap') }}
+        </span>
+        <div class="flex flex-wrap gap-1.5">
           <Button
             v-for="cap in SPINE_FRAME_CAPS"
             :key="cap"
@@ -135,41 +153,50 @@ onUnmounted(() => {
             {{ cap === 0 ? t('model-drivers.spine.render.frame-cap-unlimited') : `${cap}` }}
           </Button>
         </div>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.spine.render.frame-cap-hint') }}
-        </p>
       </div>
+    </SettingsGroup>
 
-      <label class="flex flex-col gap-1">
-        <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.render.scale', { value: settings.renderScale }) }}</span>
-        <FieldRange v-model="renderScale" :min="0.25" :max="2" :step="0.05" :disabled="!canEdit" />
-      </label>
+    <SettingsGroup
+      :title="t('model-drivers.spine.render.quality')"
+      icon="i-solar:sliders-bold-duotone"
+    >
+      <FieldRange
+        v-model="renderScale"
+        :min="0.25"
+        :max="2"
+        :step="0.05"
+        :format-value="value => `${value.toFixed(2)}×`"
+        :label="t('model-drivers.spine.render.scale-label')"
+        :disabled="!canEdit"
+      />
 
-      <label class="flex flex-col gap-1">
-        <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.render.mix', { value: settings.mixDuration }) }}</span>
-        <FieldRange v-model="mixDuration" :min="0" :max="3" :step="0.05" :disabled="!canEdit" />
-      </label>
+      <FieldRange
+        v-model="mixDuration"
+        :min="0"
+        :max="3"
+        :step="0.05"
+        :format-value="value => `${value.toFixed(2)}s`"
+        :label="t('model-drivers.spine.render.mix-label')"
+        :disabled="!canEdit"
+      />
+    </SettingsGroup>
 
-      <div class="flex items-center gap-2">
-        <Button
-          size="sm"
-          :disabled="!canEdit || saving || !dirty"
-          @click="save"
-        >
-          {{ t('model-drivers.spine.render.action-save') }}
-        </Button>
-        <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
-          {{ t('model-drivers.spine.render.unsaved') }}
-        </span>
-      </div>
+    <p v-if="props.readOnly" class="text-xs text-neutral-500">
+      {{ t('model-drivers.spine.render.read-only') }}
+    </p>
 
-      <p v-if="notice" class="text-xs text-red-600 dark:text-red-400">
+    <template #footer>
+      <Button
+        size="sm"
+        variant="primary"
+        :disabled="!canEdit || saving || !dirty"
+        @click="save"
+      >
+        {{ t('model-drivers.spine.render.action-save') }}
+      </Button>
+      <p v-if="notice" class="w-full text-xs text-red-600 dark:text-red-400">
         {{ notice }}
       </p>
-
-      <p v-if="props.readOnly" class="text-xs text-neutral-500">
-        {{ t('model-drivers.spine.render.read-only') }}
-      </p>
-    </div>
-  </Section>
+    </template>
+  </SettingsPanel>
 </template>

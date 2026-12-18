@@ -18,7 +18,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { AuthoredPromptInspection, StoredSpinePrompt } from '../prompt'
 import type { StoredSpine } from '../storage'
 
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -76,7 +76,9 @@ async function load(): Promise<void> {
     draft.value = current?.text ?? buildSpinePrompt(data.record).text
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -91,7 +93,9 @@ async function run(action: () => Promise<StoredSpinePrompt>, message: string): P
     notice.value = message
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     busy.value = false
@@ -125,7 +129,9 @@ function revertToGenerated(): void {
 function insert(token: string): void {
   if (!canEdit.value)
     return
-  draft.value = draft.value === '' ? token : `${draft.value}\n${token}`
+  draft.value = draft.value === ''
+    ? token
+    : `${draft.value}\n${token}`
 }
 
 onMounted(() => void load())
@@ -133,31 +139,46 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.spine.prompt.title')" icon="i-solar:document-text-bold-duotone" size="sm">
-    <div class="flex flex-col gap-4">
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.spine.prompt.description') }}
-      </p>
-      <Callout v-if="error" tone="danger">
-        {{ error }}
-      </Callout>
+  <SettingsPanel
+    :title="t('model-drivers.spine.panel.prompt')"
+    icon="i-solar:document-text-bold-duotone"
+    :description="t('model-drivers.spine.prompt.description')"
+  >
+    <template v-if="!error && stored" #badges>
+      <StatusBadge tone="primary" icon="i-solar:history-bold">
+        {{ t('model-drivers.spine.prompt.version', { version: stored.version }) }}
+      </StatusBadge>
+    </template>
 
-      <template v-else>
+    <Callout v-if="error" theme="orange" :label="error" />
+
+    <template v-else>
+      <SettingsGroup :title="t('model-drivers.spine.prompt.editor')" icon="i-solar:pen-new-square-bold-duotone">
         <textarea
           v-model="draft"
-          class="min-h-40 w-full border border-neutral-300 rounded-md bg-white p-2 text-xs font-mono dark:border-neutral-700 dark:bg-neutral-900"
+          :class="[
+            'min-h-56 w-full resize-y rounded-xl p-3 text-xs leading-relaxed outline-none',
+            'border border-neutral-200/80 dark:border-neutral-800/80',
+            'bg-white font-mono text-neutral-800 shadow-sm dark:bg-neutral-950 dark:text-neutral-100',
+            'transition-colors duration-200 ease-in-out',
+            'focus:border-primary-400/60 focus:ring-2 focus:ring-primary-400/20 dark:focus:border-primary-500/50',
+            'disabled:cursor-not-allowed disabled:opacity-60',
+          ]"
           :disabled="!canEdit"
           spellcheck="false"
         />
+      </SettingsGroup>
 
-        <div class="flex flex-col gap-2">
-          <div class="flex flex-wrap items-center gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.prompt.expressions') }}</span>
+      <SettingsGroup :title="t('model-drivers.spine.prompt.palette')" icon="i-solar:widget-5-bold-duotone">
+        <div v-if="emotions.length > 0" class="flex flex-col gap-1.5">
+          <span class="text-xs text-neutral-500 font-semibold dark:text-neutral-400">{{ t('model-drivers.spine.prompt.expressions') }}</span>
+          <div class="flex flex-wrap gap-1.5">
             <Button
               v-for="emotion in emotions"
               :key="emotion"
               size="sm"
               variant="secondary"
+              icon="i-solar:add-circle-bold"
               :disabled="!canEdit"
               :title="emotionLabel(emotion)"
               @click="insert(expressionToken(emotion))"
@@ -165,13 +186,16 @@ watch(() => [props.modelId, props.profileId], () => void load())
               {{ emotion }}
             </Button>
           </div>
-          <div class="flex flex-wrap items-center gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.prompt.animations') }}</span>
+        </div>
+        <div v-if="animations.length > 0" class="flex flex-col gap-1.5">
+          <span class="text-xs text-neutral-500 font-semibold dark:text-neutral-400">{{ t('model-drivers.spine.prompt.animations') }}</span>
+          <div class="flex flex-wrap gap-1.5">
             <Button
               v-for="name in animations"
               :key="name"
               size="sm"
               variant="secondary"
+              icon="i-solar:add-circle-bold"
               :disabled="!canEdit"
               @click="insert(motionToken(name))"
             >
@@ -179,80 +203,77 @@ watch(() => [props.modelId, props.profileId], () => void load())
             </Button>
           </div>
         </div>
+      </SettingsGroup>
 
-        <div class="flex items-center gap-2">
-          <Button
-            size="sm"
-            :disabled="!canEdit || busy"
-            @click="save"
+      <SettingsGroup
+        :title="t('model-drivers.spine.prompt.tokens')"
+        icon="i-solar:code-square-bold-duotone"
+        :description="t('model-drivers.spine.prompt.will-publish-hint')"
+      >
+        <div v-if="inspection.tokens.length > 0" class="flex flex-wrap gap-1.5">
+          <code
+            v-for="token in inspection.tokens"
+            :key="token"
+            class="rounded-md bg-white px-2 py-1 text-[11px] text-neutral-600 font-mono ring-1 ring-neutral-200/80 dark:bg-neutral-900 dark:text-neutral-300 dark:ring-neutral-800"
           >
-            {{ t('model-drivers.spine.prompt.action-save') }}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            :disabled="!canEdit || busy"
-            @click="regenerate"
-          >
-            {{ t('model-drivers.spine.prompt.action-regenerate') }}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            :disabled="!canEdit || busy"
-            @click="revertToGenerated"
-          >
-            {{ t('model-drivers.spine.prompt.action-revert') }}
-          </Button>
-          <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
-            {{ t('model-drivers.spine.prompt.unsaved') }}
-          </span>
-          <span v-if="stored" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.spine.prompt.version', { version: stored.version }) }}
-          </span>
+            {{ token }}
+          </code>
         </div>
-
-        <div class="flex flex-col gap-1">
-          <template v-if="inspection.tokens.length > 0">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.prompt.tokens') }}</span>
-            <div class="flex flex-wrap gap-1">
-              <span
-                v-for="token in inspection.tokens"
-                :key="token"
-                class="rounded bg-emerald-500/15 px-1 text-xs text-emerald-700 font-mono dark:text-emerald-300"
-              >
-                {{ token }}
-              </span>
-            </div>
-          </template>
-          <template v-if="inspection.unknown.length > 0">
-            <span class="text-xs text-amber-600 dark:text-amber-400">
-              {{ t('model-drivers.spine.prompt.unknown') }}
+        <p v-else class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.spine.prompt.tokens-empty') }}
+        </p>
+        <template v-if="inspection.unknown.length > 0">
+          <span class="text-xs text-amber-600 font-semibold dark:text-amber-400">
+            {{ t('model-drivers.spine.prompt.unknown') }}
+          </span>
+          <div class="flex flex-wrap gap-1">
+            <span
+              v-for="name in inspection.unknown"
+              :key="`${name.kind}:${name.key}`"
+              class="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 font-mono dark:text-amber-300"
+            >
+              {{ name.kind }}="{{ name.key }}"
             </span>
-            <div class="flex flex-wrap gap-1">
-              <span
-                v-for="name in inspection.unknown"
-                :key="`${name.kind}:${name.key}`"
-                class="rounded bg-amber-500/15 px-1 text-xs text-amber-700 font-mono dark:text-amber-300"
-              >
-                {{ name.kind }}="{{ name.key }}"
-              </span>
-            </div>
-          </template>
+          </div>
+        </template>
+      </SettingsGroup>
 
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.spine.prompt.will-publish-hint') }}
-          </span>
-        </div>
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.spine.prompt.read-only') }}
+      </p>
+    </template>
 
-        <p v-if="notice" class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ notice }}
-        </p>
-
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.spine.prompt.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+    <template v-if="!error" #footer>
+      <Button
+        size="sm"
+        variant="primary"
+        :disabled="!canEdit || busy"
+        @click="save"
+      >
+        {{ t('model-drivers.spine.prompt.action-save') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit || busy"
+        @click="regenerate"
+      >
+        {{ t('model-drivers.spine.prompt.action-regenerate') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        :disabled="!canEdit || busy"
+        @click="revertToGenerated"
+      >
+        {{ t('model-drivers.spine.prompt.action-revert') }}
+      </Button>
+      <StatusBadge v-if="dirty" tone="warning" icon="i-solar:pen-bold">
+        {{ t('model-drivers.spine.prompt.unsaved') }}
+      </StatusBadge>
+      <p v-if="notice" class="w-full text-xs text-neutral-500 dark:text-neutral-400">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

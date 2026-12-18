@@ -17,7 +17,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 import type { SpineProfileBody } from '../profile'
 import type { StoredSpine } from '../storage'
 
-import { Button, Callout, FieldRange, Section, Select } from '@proj-airi/ui'
+import { Button, Callout, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -44,11 +44,15 @@ const dirty = computed(() => !isProfileBodyEqual(body.value, stored.value))
 const catalogueReady = computed(() => (record.value?.animations.length ?? 0) > 0)
 
 const offsetX = computed<number>({
-  get: () => typeof body.value.offsetX === 'number' ? body.value.offsetX : 0,
+  get: () => typeof body.value.offsetX === 'number'
+    ? body.value.offsetX
+    : 0,
   set: value => setField('offsetX', value),
 })
 const offsetY = computed<number>({
-  get: () => typeof body.value.offsetY === 'number' ? body.value.offsetY : 0,
+  get: () => typeof body.value.offsetY === 'number'
+    ? body.value.offsetY
+    : 0,
   set: value => setField('offsetY', value),
 })
 const scale = computed<number>({
@@ -61,21 +65,31 @@ const animationSpeed = computed<number>({
 })
 
 const variantOptions = computed(() => [
-  { value: '', label: t('model-drivers.spine.appearance.variant-primary') },
+  {
+    value: '',
+    label: t('model-drivers.spine.appearance.variant-primary'),
+  },
   ...(record.value?.variants.map(variant => ({ value: variant.name, label: variant.name })) ?? []),
 ])
 const variant = computed<string>({
   get: () => body.value.variant ?? '',
-  set: value => setField('variant', value === '' ? undefined : value),
+  set: value => setField('variant', value === ''
+    ? undefined
+    : value),
 })
 
 const skinOptions = computed(() => [
-  { value: '', label: t('model-drivers.spine.appearance.skin-default') },
+  {
+    value: '',
+    label: t('model-drivers.spine.appearance.skin-default'),
+  },
   ...(record.value?.skins.map(skin => ({ value: skin, label: skin })) ?? []),
 ])
 const skin = computed<string>({
   get: () => body.value.skin ?? '',
-  set: value => setField('skin', value === '' ? undefined : value),
+  set: value => setField('skin', value === ''
+    ? undefined
+    : value),
 })
 
 let unwatch: Unsubscribe | undefined
@@ -108,7 +122,9 @@ async function load(): Promise<void> {
       publish()
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -136,7 +152,9 @@ async function save(): Promise<void> {
     }, 1500)
   }
   catch (cause) {
-    notice.value = cause instanceof Error ? cause.message : String(cause)
+    notice.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
   finally {
     saving.value = false
@@ -174,85 +192,122 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <Section :title="t('model-drivers.spine.appearance.title')" icon="i-solar:user-circle-bold-duotone" size="sm">
-    <div class="flex flex-col gap-4">
-      <p class="text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.spine.appearance.description') }}
-      </p>
-      <Callout v-if="error" tone="danger">
-        {{ error }}
-      </Callout>
+  <SettingsPanel
+    :title="t('model-drivers.spine.panel.appearance')"
+    icon="i-solar:user-circle-bold-duotone"
+    :description="t('model-drivers.spine.appearance.description')"
+  >
+    <template v-if="!error" #badges>
+      <StatusBadge v-if="dirty" tone="warning" icon="i-solar:pen-bold">
+        {{ t('model-drivers.spine.appearance.unsaved') }}
+      </StatusBadge>
+      <StatusBadge v-else-if="saved" tone="success" icon="i-solar:check-circle-bold">
+        {{ t('model-drivers.spine.appearance.saved') }}
+      </StatusBadge>
+      <StatusBadge v-else-if="props.profileId" tone="neutral">
+        {{ t('model-drivers.spine.picker.profile-label') }} · {{ props.profileId }}
+      </StatusBadge>
+    </template>
 
-      <template v-else>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.appearance.offset-x') }}</span>
-            <FieldRange v-model="offsetX" :min="-500" :max="500" :step="1" :disabled="!canEdit" />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.appearance.offset-y') }}</span>
-            <FieldRange v-model="offsetY" :min="-500" :max="500" :step="1" :disabled="!canEdit" />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.appearance.scale') }}</span>
-            <FieldRange v-model="scale" :min="0.01" :max="3" :step="0.01" :disabled="!canEdit" />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.appearance.speed') }}</span>
-            <FieldRange v-model="animationSpeed" :min="0.1" :max="4" :step="0.05" :disabled="!canEdit" />
-          </label>
-        </div>
+    <Callout v-if="error" theme="orange" :label="error" />
+    <Callout
+      v-else-if="!props.profileId"
+      theme="primary"
+      :label="t('model-drivers.spine.appearance.no-profile')"
+    />
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.appearance.variant') }}</span>
-            <Select v-model="variant" :options="variantOptions" :disabled="!canEdit" />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.spine.appearance.skin') }}</span>
-            <Select v-model="skin" :options="skinOptions" :disabled="!canEdit || !catalogueReady" />
-            <span v-if="!catalogueReady" class="text-xs text-neutral-500">
-              {{ t('model-drivers.spine.appearance.catalogue-pending') }}
-            </span>
-          </label>
-        </div>
-
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.spine.appearance.placement-hint') }}
-        </p>
-
-        <div class="flex items-center gap-2">
-          <Button
-            size="sm"
-            :disabled="!canEdit || saving || !dirty"
-            @click="save"
-          >
-            {{ t('model-drivers.spine.appearance.action-save') }}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.spine.appearance.placement')"
+        icon="i-solar:ruler-cross-pen-bold-duotone"
+        :description="t('model-drivers.spine.appearance.placement-hint')"
+      >
+        <div class="flex flex-col gap-3">
+          <FieldRange
+            v-model="offsetX"
+            :min="-500"
+            :max="500"
+            :step="1"
+            :format-value="value => `${value}px`"
+            :label="t('model-drivers.spine.appearance.offset-x')"
             :disabled="!canEdit"
-            @click="reset"
-          >
-            {{ t('model-drivers.spine.appearance.reset') }}
-          </Button>
-          <span v-if="dirty" class="text-xs text-amber-600 dark:text-amber-400">
-            {{ t('model-drivers.spine.appearance.unsaved') }}
+          />
+          <FieldRange
+            v-model="offsetY"
+            :min="-500"
+            :max="500"
+            :step="1"
+            :format-value="value => `${value}px`"
+            :label="t('model-drivers.spine.appearance.offset-y')"
+            :disabled="!canEdit"
+          />
+        </div>
+        <FieldRange
+          v-model="scale"
+          :min="0.01"
+          :max="3"
+          :step="0.01"
+          :format-value="value => value.toFixed(2)"
+          :label="t('model-drivers.spine.appearance.scale')"
+          :disabled="!canEdit"
+        />
+        <FieldRange
+          v-model="animationSpeed"
+          :min="0.1"
+          :max="4"
+          :step="0.05"
+          :format-value="value => `${value.toFixed(2)}×`"
+          :label="t('model-drivers.spine.appearance.speed')"
+          :disabled="!canEdit"
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.spine.appearance.outfit')"
+        icon="i-solar:palette-bold-duotone"
+      >
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
+            {{ t('model-drivers.spine.appearance.variant') }}
           </span>
-          <span v-else-if="saved" class="text-xs text-emerald-600 dark:text-emerald-400">
-            {{ t('model-drivers.spine.appearance.saved') }}
+          <Select v-model="variant" :options="variantOptions" :disabled="!canEdit" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-neutral-600 font-medium dark:text-neutral-300">
+            {{ t('model-drivers.spine.appearance.skin') }}
+          </span>
+          <Select v-model="skin" :options="skinOptions" :disabled="!canEdit || !catalogueReady" />
+          <span v-if="!catalogueReady" class="text-xs text-neutral-500 dark:text-neutral-400">
+            {{ t('model-drivers.spine.appearance.catalogue-pending') }}
           </span>
         </div>
+      </SettingsGroup>
 
-        <p v-if="notice" class="text-xs text-red-600 dark:text-red-400">
-          {{ notice }}
-        </p>
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.spine.appearance.read-only') }}
+      </p>
+    </template>
 
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.spine.appearance.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+    <template v-if="!error && props.profileId" #footer>
+      <Button
+        size="sm"
+        variant="primary"
+        :disabled="!canEdit || saving || !dirty"
+        @click="save"
+      >
+        {{ t('model-drivers.spine.appearance.action-save') }}
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        :disabled="!canEdit"
+        @click="reset"
+      >
+        {{ t('model-drivers.spine.appearance.reset') }}
+      </Button>
+      <p v-if="notice" class="w-full text-xs text-red-600 dark:text-red-400">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

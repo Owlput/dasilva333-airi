@@ -18,6 +18,8 @@
  * process imports, not a source twin.
  */
 
+import process from 'node:process'
+
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -161,6 +163,13 @@ const workspaceIds = [
   '@proj-airi/vad',
   '@proj-airi/worker-sdk',
 ]
+
+// The lane boots dark by default because the app follows the OS color scheme (the root UnoCSS config's
+// `dark:` variants ride the media query). A light artifact run opts in through the Vite-exposed env var;
+// the panel test suffixes its screenshot names with the chosen scheme.
+const visualColorScheme = process.env.VITE_HANDOVER_COLOR_SCHEME === 'light'
+  ? 'light'
+  : 'dark'
 
 export default defineConfig({
   // Nothing is served from disk here; fixtures come from the node fixture server.
@@ -314,10 +323,10 @@ export default defineConfig({
           channel: 'chromium',
           args: ['--enable-unsafe-swiftshader'],
         },
-        // The app renders dark by OS preference (the root config's `dark:` variants ride the
-        // media query — no class is ever set on `<html>`), so the lane's context asks for it.
+        // The app follows OS preference (the root config's `dark:` variants ride the media query),
+        // so the lane asks for dark by default; VITE_HANDOVER_COLOR_SCHEME=light opts into the other.
         contextOptions: {
-          colorScheme: 'dark',
+          colorScheme: visualColorScheme,
         },
       }),
       headless: true,

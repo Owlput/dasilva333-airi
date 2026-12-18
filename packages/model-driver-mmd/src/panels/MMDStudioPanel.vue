@@ -15,7 +15,7 @@ import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
 import type { StudioAnnotationFields } from './studio'
 
 import { CueKind, CueSource, ResetScope } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section, SelectTab } from '@proj-airi/ui'
+import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -249,239 +249,237 @@ watch(() => [props.modelId, props.profileId], () => {
 </script>
 
 <template>
-  <Section :title="t('model-drivers.mmd.panel.studio')" icon="i-solar:tuning-2-bold-duotone" size="sm">
-    <div class="flex flex-col gap-3">
-      <Callout v-if="error" theme="orange" :label="error" />
+  <SettingsPanel
+    :title="t('model-drivers.mmd.panel.studio')"
+    icon="i-solar:tuning-2-bold-duotone"
+    :description="t('model-drivers.mmd.studio.intro')"
+  >
+    <Callout v-if="error" theme="orange" :label="error" />
 
-      <template v-else>
-        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-          {{ t('model-drivers.mmd.studio.intro') }}
+    <template v-else>
+      <SettingsGroup
+        :title="t('model-drivers.mmd.studio.expressions', { count: slots.length })"
+        icon="i-solar:emoji-funny-circle-bold-duotone"
+      >
+        <template #actions>
+          <Button
+            size="sm"
+            :variant="cycling ? 'secondary' : 'ghost'"
+            :icon="cycling ? 'i-solar:stop-circle-bold' : 'i-solar:play-circle-bold-duotone'"
+            :disabled="slots.length === 0"
+            @click="cycling ? stopCycling(true) : startCycling()"
+          >
+            {{ cycling ? t('model-drivers.mmd.studio.cycle-stop') : t('model-drivers.mmd.studio.cycle') }}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="i-solar:undo-left-bold-duotone"
+            :title="t('model-drivers.mmd.studio.clear')"
+            :disabled="slots.length === 0"
+            @click="clearExpression"
+          />
+        </template>
+
+        <p v-if="slots.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.mmd.studio.no-expressions') }}
         </p>
 
-        <div class="flex flex-col gap-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-              {{ t('model-drivers.mmd.studio.expressions', { count: slots.length }) }}
-            </span>
-            <div class="flex flex-wrap items-center gap-1">
-              <Button
-                size="sm"
-                :variant="cycling ? 'secondary' : 'ghost'"
-                :icon="cycling ? 'i-solar:stop-circle-bold' : 'i-solar:play-circle-bold-duotone'"
-                :disabled="slots.length === 0"
-                @click="cycling ? stopCycling(true) : startCycling()"
-              >
-                {{ cycling ? t('model-drivers.mmd.studio.cycle-stop') : t('model-drivers.mmd.studio.cycle') }}
-              </Button>
+        <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+          <li
+            v-for="slot in slots"
+            :key="slot"
+            class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
+          >
+            <div class="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="ghost"
-                icon="i-solar:undo-left-bold-duotone"
-                :title="t('model-drivers.mmd.studio.clear')"
-                :disabled="slots.length === 0"
-                @click="clearExpression"
+                :icon="expanded === rowId('slot', slot) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
+                :title="t('model-drivers.mmd.studio.annotate')"
+                :disabled="!canEdit"
+                @click="toggleRow('slot', slot)"
+              />
+              <input
+                class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
+                :value="slotNote(record!, slot)?.label ?? ''"
+                :placeholder="slotLabel(slot)"
+                :aria-label="t('model-drivers.mmd.studio.name-aria')"
+                :disabled="!canEdit"
+                @change="commitField('slot', slot, 'label', $event)"
+              >
+              <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="slot">
+                {{ slot }}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.mmd.studio.play')"
+                @click="auditionSlot(slot)"
               />
             </div>
-          </div>
 
-          <p v-if="slots.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.mmd.studio.no-expressions') }}
-          </p>
-
-          <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-            <li
-              v-for="slot in slots"
-              :key="slot"
-              class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-            >
-              <div class="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :icon="expanded === rowId('slot', slot) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
-                  :title="t('model-drivers.mmd.studio.annotate')"
+            <div v-if="expanded === rowId('slot', slot)" class="flex flex-col gap-2 px-2 py-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.human-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="slotNote(record!, slot)?.description ?? ''"
+                  :placeholder="t('model-drivers.mmd.studio.human-note-placeholder')"
                   :disabled="!canEdit"
-                  @click="toggleRow('slot', slot)"
+                  rows="2"
+                  @change="commitField('slot', slot, 'description', $event)"
                 />
-                <input
-                  class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
-                  :value="slotNote(record!, slot)?.label ?? ''"
-                  :placeholder="slotLabel(slot)"
-                  :aria-label="t('model-drivers.mmd.studio.name-aria')"
-                  :disabled="!canEdit"
-                  @change="commitField('slot', slot, 'label', $event)"
-                >
-                <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="slot">
-                  {{ slot }}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.mmd.studio.play')"
-                  @click="auditionSlot(slot)"
-                />
-              </div>
+              </label>
 
-              <div v-if="expanded === rowId('slot', slot)" class="flex flex-col gap-2 px-2 py-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.human-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="slotNote(record!, slot)?.description ?? ''"
-                    :placeholder="t('model-drivers.mmd.studio.human-note-placeholder')"
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.call-name') }}</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                    :value="slotNote(record!, slot)?.callName ?? ''"
+                    :placeholder="slot"
                     :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('slot', slot, 'description', $event)"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.call-name') }}</span>
-                  <div class="flex items-center gap-2">
-                    <input
-                      class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                      :value="slotNote(record!, slot)?.callName ?? ''"
-                      :placeholder="slot"
-                      :disabled="!canEdit"
-                      @change="commitField('slot', slot, 'callName', $event)"
-                    >
-                    <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="slotTokenFor(slot)">{{ slotTokenFor(slot) }}</code>
-                  </div>
-                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.mmd.studio.call-name-hint') }}</span>
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.prompt-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="slotNote(record!, slot)?.promptNote ?? ''"
-                    :placeholder="t('model-drivers.mmd.studio.prompt-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('slot', slot, 'promptNote', $event)"
-                  />
-                </label>
-
-                <div v-if="slotMorph(slot)" class="text-[10px] text-neutral-500 dark:text-neutral-400">
-                  {{ t('model-drivers.mmd.studio.facts-morph') }}: <code class="font-mono">{{ slotMorph(slot) }}</code>
+                    @change="commitField('slot', slot, 'callName', $event)"
+                  >
+                  <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="slotTokenFor(slot)">{{ slotTokenFor(slot) }}</code>
                 </div>
-              </div>
-            </li>
-          </ul>
-        </div>
+                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.mmd.studio.call-name-hint') }}</span>
+              </label>
 
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.mmd.studio.dwell') }}
-          </span>
-          <SelectTab
-            v-model="dwellMs"
-            :options="dwellOptions"
-            size="sm"
-            class="min-w-40"
-          />
-        </div>
-
-        <div class="flex flex-col gap-1">
-          <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
-            {{ t('model-drivers.mmd.studio.motions', { count: motions.length }) }}
-          </span>
-
-          <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
-            {{ t('model-drivers.mmd.studio.no-motions') }}
-          </p>
-
-          <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
-            <li
-              v-for="motion in motions"
-              :key="motion.name"
-              class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
-            >
-              <div class="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :icon="expanded === rowId('motion', motion.name) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
-                  :title="t('model-drivers.mmd.studio.annotate')"
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.prompt-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="slotNote(record!, slot)?.promptNote ?? ''"
+                  :placeholder="t('model-drivers.mmd.studio.prompt-note-placeholder')"
                   :disabled="!canEdit"
-                  @click="toggleRow('motion', motion.name)"
+                  rows="2"
+                  @change="commitField('slot', slot, 'promptNote', $event)"
                 />
-                <input
-                  class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
-                  :value="motionNote(record!, motion.name)?.label ?? ''"
-                  :placeholder="`${motion.name} (custom)`"
-                  :aria-label="t('model-drivers.mmd.studio.name-aria')"
-                  :disabled="!canEdit"
-                  @change="commitField('motion', motion.name, 'label', $event)"
-                >
-                <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="motion.name">
-                  {{ motion.name }}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="i-solar:play-circle-bold-duotone"
-                  :title="t('model-drivers.mmd.studio.play')"
-                  @click="auditionMotion(motion.name)"
-                />
+              </label>
+
+              <div v-if="slotMorph(slot)" class="text-[10px] text-neutral-500 dark:text-neutral-400">
+                {{ t('model-drivers.mmd.studio.facts-morph') }}: <code class="font-mono">{{ slotMorph(slot) }}</code>
               </div>
+            </div>
+          </li>
+        </ul>
+      </SettingsGroup>
 
-              <div v-if="expanded === rowId('motion', motion.name)" class="flex flex-col gap-2 px-2 py-2">
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.human-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="motionNote(record!, motion.name)?.description ?? ''"
-                    :placeholder="t('model-drivers.mmd.studio.human-note-placeholder')"
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">
+          {{ t('model-drivers.mmd.studio.dwell') }}
+        </span>
+        <SelectTab
+          v-model="dwellMs"
+          :options="dwellOptions"
+          size="sm"
+          class="min-w-40"
+        />
+      </div>
+
+      <SettingsGroup
+        :title="t('model-drivers.mmd.studio.motions', { count: motions.length })"
+        icon="i-solar:running-round-bold-duotone"
+      >
+        <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.mmd.studio.no-motions') }}
+        </p>
+
+        <ul v-else class="max-h-96 flex flex-col overflow-y-auto pr-1" :class="{ 'opacity-50': !canEdit }">
+          <li
+            v-for="motion in motions"
+            :key="motion.name"
+            class="flex flex-col rounded px-1 py-0.5 hover:bg-neutral-100/50 dark:hover:bg-neutral-800/50"
+          >
+            <div class="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                :icon="expanded === rowId('motion', motion.name) ? 'i-solar:alt-arrow-up-linear' : 'i-solar:alt-arrow-down-linear'"
+                :title="t('model-drivers.mmd.studio.annotate')"
+                :disabled="!canEdit"
+                @click="toggleRow('motion', motion.name)"
+              />
+              <input
+                class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 outline-none ring-1 ring-transparent dark:text-neutral-100 placeholder:opacity-50 focus:ring-purple-400/60"
+                :value="motionNote(record!, motion.name)?.label ?? ''"
+                :placeholder="`${motion.name} (custom)`"
+                :aria-label="t('model-drivers.mmd.studio.name-aria')"
+                :disabled="!canEdit"
+                @change="commitField('motion', motion.name, 'label', $event)"
+              >
+              <span class="w-24 shrink-0 truncate text-[10px] text-neutral-400 font-mono dark:text-neutral-500" :title="motion.name">
+                {{ motion.name }}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="i-solar:play-circle-bold-duotone"
+                :title="t('model-drivers.mmd.studio.play')"
+                @click="auditionMotion(motion.name)"
+              />
+            </div>
+
+            <div v-if="expanded === rowId('motion', motion.name)" class="flex flex-col gap-2 px-2 py-2">
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.human-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="motionNote(record!, motion.name)?.description ?? ''"
+                  :placeholder="t('model-drivers.mmd.studio.human-note-placeholder')"
+                  :disabled="!canEdit"
+                  rows="2"
+                  @change="commitField('motion', motion.name, 'description', $event)"
+                />
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.call-name') }}</span>
+                <div class="flex items-center gap-2">
+                  <input
+                    class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                    :value="motionNote(record!, motion.name)?.callName ?? ''"
+                    :placeholder="motion.name"
                     :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('motion', motion.name, 'description', $event)"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.call-name') }}</span>
-                  <div class="flex items-center gap-2">
-                    <input
-                      class="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-neutral-800 font-mono outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                      :value="motionNote(record!, motion.name)?.callName ?? ''"
-                      :placeholder="motion.name"
-                      :disabled="!canEdit"
-                      @change="commitField('motion', motion.name, 'callName', $event)"
-                    >
-                    <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="motionTokenFor(motion.name)">{{ motionTokenFor(motion.name) }}</code>
-                  </div>
-                  <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.mmd.studio.call-name-hint') }}</span>
-                </label>
-
-                <label class="flex flex-col gap-1">
-                  <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.prompt-note') }}</span>
-                  <textarea
-                    class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
-                    :value="motionNote(record!, motion.name)?.promptNote ?? ''"
-                    :placeholder="t('model-drivers.mmd.studio.prompt-note-placeholder')"
-                    :disabled="!canEdit"
-                    rows="2"
-                    @change="commitField('motion', motion.name, 'promptNote', $event)"
-                  />
-                </label>
-
-                <div v-if="formatDuration(motion.durationMs)" class="text-[10px] text-neutral-500 dark:text-neutral-400">
-                  {{ t('model-drivers.mmd.studio.facts-duration') }}: {{ formatDuration(motion.durationMs) }}
+                    @change="commitField('motion', motion.name, 'callName', $event)"
+                  >
+                  <code class="max-w-40 shrink-0 truncate text-[10px] text-neutral-400 dark:text-neutral-500" :title="motionTokenFor(motion.name)">{{ motionTokenFor(motion.name) }}</code>
                 </div>
-              </div>
-            </li>
-          </ul>
-        </div>
+                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.mmd.studio.call-name-hint') }}</span>
+              </label>
 
-        <p v-if="notice" class="text-xs text-neutral-600 dark:text-neutral-300">
-          {{ notice }}
-        </p>
-        <p v-if="props.readOnly" class="text-xs text-neutral-500">
-          {{ t('model-drivers.mmd.studio.read-only') }}
-        </p>
-      </template>
-    </div>
-  </Section>
+              <label class="flex flex-col gap-1">
+                <span class="text-xs text-neutral-600 font-semibold dark:text-neutral-300">{{ t('model-drivers.mmd.studio.prompt-note') }}</span>
+                <textarea
+                  class="min-h-12 w-full resize-y rounded-md bg-transparent px-1.5 py-1 text-xs text-neutral-800 outline-none ring-1 ring-neutral-200 dark:text-neutral-100 dark:ring-neutral-700 focus:ring-purple-400/60"
+                  :value="motionNote(record!, motion.name)?.promptNote ?? ''"
+                  :placeholder="t('model-drivers.mmd.studio.prompt-note-placeholder')"
+                  :disabled="!canEdit"
+                  rows="2"
+                  @change="commitField('motion', motion.name, 'promptNote', $event)"
+                />
+              </label>
+
+              <div v-if="formatDuration(motion.durationMs)" class="text-[10px] text-neutral-500 dark:text-neutral-400">
+                {{ t('model-drivers.mmd.studio.facts-duration') }}: {{ formatDuration(motion.durationMs) }}
+              </div>
+            </div>
+          </li>
+        </ul>
+      </SettingsGroup>
+
+      <p v-if="props.readOnly" class="text-xs text-neutral-500">
+        {{ t('model-drivers.mmd.studio.read-only') }}
+      </p>
+    </template>
+
+    <template v-if="!error && notice" #footer>
+      <p class="text-xs text-neutral-600 dark:text-neutral-300">
+        {{ notice }}
+      </p>
+    </template>
+  </SettingsPanel>
 </template>

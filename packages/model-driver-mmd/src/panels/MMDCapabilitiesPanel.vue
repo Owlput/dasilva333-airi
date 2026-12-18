@@ -17,7 +17,7 @@ import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredMMD } from '../storage'
 
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
-import { Button, Callout, Section } from '@proj-airi/ui'
+import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -34,9 +34,24 @@ const error = ref<string>()
 const outcome = ref<string>()
 
 const morphs = computed(() => record.value?.morphs ?? [])
-const motions = computed(() => record.value ? promptMotions(record.value, custom.value) : [])
+const motions = computed(() => record.value
+  ? promptMotions(record.value, custom.value)
+  : [])
 const materials = computed(() => record.value?.materials ?? [])
 const hasEyes = computed(() => record.value !== undefined && record.value.gazeBones.some(bone => bone === '左目' || bone === '右目' || bone === '両目'))
+const query = ref('')
+
+function matches(...values: Array<string | undefined>): boolean {
+  const needle = query.value.trim().toLowerCase()
+  return needle.length === 0 || values.some(value => value?.toLowerCase().includes(needle))
+}
+
+const filteredMorphs = computed(() => morphs.value.filter(morph =>
+  matches(morph.slot
+    ? slotLabel(morph.slot)
+    : morph.name, morph.name, morph.slot)))
+const filteredMotions = computed(() => motions.value.filter(motion => matches(motion.label, motion.key)))
+const filteredMaterials = computed(() => materials.value.filter(material => matches(material)))
 
 async function load() {
   error.value = undefined
@@ -48,7 +63,9 @@ async function load() {
       error.value = t('model-drivers.mmd.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instanceof Error
+      ? cause.message
+      : String(cause)
   }
 }
 
@@ -96,78 +113,113 @@ watch(() => [props.modelId, props.profileId], () => void load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <SettingsPanel
+    :title="t('model-drivers.mmd.panel.capabilities')"
+    icon="i-solar:magnifer-zoom-in-bold-duotone"
+    :description="t('model-drivers.mmd.capabilities.description')"
+  >
+    <template #badges>
+      <StatusBadge tone="primary" icon="i-solar:info-circle-bold">
+        {{ t('model-drivers.mmd.capabilities.readiness') }} {{ props.readiness }}
+      </StatusBadge>
+      <StatusBadge
+        v-if="record"
+        :tone="hasEyes ? 'success' : 'warning'"
+        :icon="hasEyes ? 'i-solar:eye-bold' : 'i-solar:eye-closed-bold'"
+      >
+        {{ hasEyes ? t('model-drivers.mmd.capabilities.gaze-yes') : t('model-drivers.mmd.capabilities.gaze-no') }}
+      </StatusBadge>
+      <StatusBadge v-if="outcome" tone="neutral">
+        {{ outcome }}
+      </StatusBadge>
+    </template>
+
     <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
-      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.mmd.capabilities.readiness') }} <code>{{ props.readiness }}</code>
-        <span v-if="record" class="ml-2">
-          · {{ hasEyes ? t('model-drivers.mmd.capabilities.gaze-yes') : t('model-drivers.mmd.capabilities.gaze-no') }}
-        </span>
-        <span v-if="outcome" class="ml-2 text-neutral-600 dark:text-neutral-300">· {{ outcome }}</span>
-      </p>
+      <div class="relative">
+        <div class="i-solar:magnifer-linear pointer-events-none absolute left-2.5 top-1/2 text-neutral-400 -translate-y-1/2" />
+        <Input
+          v-model="query"
+          class="pl-8"
+          :placeholder="t('model-drivers.mmd.capabilities.search')"
+        />
+      </div>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.mmd.capabilities.expressions', { count: morphs.length })"
         icon="i-solar:emoji-funny-circle-bold-duotone"
-        size="sm"
       >
         <p v-if="morphs.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.mmd.capabilities.no-expressions') }}
         </p>
-        <div v-else class="flex flex-wrap gap-1">
+        <p v-else-if="filteredMorphs.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.mmd.capabilities.no-results') }}
+        </p>
+        <div v-else class="grid grid-cols-2 gap-1.5">
           <Button
-            v-for="morph in morphs"
+            v-for="morph in filteredMorphs"
             :key="morph.name"
+            class="min-w-0 justify-start"
             size="sm"
             variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
             @click="cueExpression(morph.slot ?? morph.name)"
           >
-            {{ morph.slot ? slotLabel(morph.slot) : morph.name }}
+            <span class="truncate">{{ morph.slot ? slotLabel(morph.slot) : morph.name }}</span>
           </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.mmd.capabilities.motions', { count: motions.length })"
         icon="i-solar:running-round-bold-duotone"
-        size="sm"
       >
         <p v-if="motions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.mmd.capabilities.no-motions') }}
         </p>
-        <div v-else class="flex flex-wrap gap-1">
+        <p v-else-if="filteredMotions.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.mmd.capabilities.no-results') }}
+        </p>
+        <div v-else class="grid grid-cols-2 gap-1.5">
           <Button
-            v-for="motion in motions"
+            v-for="motion in filteredMotions"
             :key="motion.key"
+            class="min-w-0 justify-start"
             size="sm"
             variant="secondary"
+            icon="i-solar:play-circle-bold-duotone"
             @click="cueMotion(motion.key)"
           >
-            {{ motion.label }}
+            <span class="truncate">{{ motion.label }}</span>
           </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section
+      <SettingsGroup
         :title="t('model-drivers.mmd.capabilities.materials', { count: materials.length })"
         icon="i-solar:layers-minimalistic-bold-duotone"
-        size="sm"
       >
         <p v-if="materials.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.mmd.capabilities.no-materials') }}
         </p>
-        <ul v-else class="list-disc list-inside text-xs text-neutral-500 dark:text-neutral-400">
-          <li v-for="material in materials" :key="material">
+        <p v-else-if="filteredMaterials.length === 0" class="text-xs text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.mmd.capabilities.no-results') }}
+        </p>
+        <div v-else class="flex flex-wrap gap-1.5">
+          <code
+            v-for="material in filteredMaterials"
+            :key="material"
+            class="rounded-md bg-white px-2 py-1 text-xs text-neutral-600 font-mono ring-1 ring-neutral-200/80 dark:bg-neutral-900 dark:text-neutral-300 dark:ring-neutral-800"
+          >
             {{ material }}
-          </li>
-        </ul>
-      </Section>
+          </code>
+        </div>
+      </SettingsGroup>
 
-      <p class="px-1 text-xs text-neutral-500 dark:text-neutral-400">
+      <p class="text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
         {{ t('model-drivers.mmd.capabilities.footnote') }}
       </p>
     </template>
-  </div>
+  </SettingsPanel>
 </template>
