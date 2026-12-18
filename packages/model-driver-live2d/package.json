@@ -37,6 +37,7 @@
   "scripts": {
     "build": "tsdown",
     "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
@@ -55,6 +56,16 @@
     "vue-i18n": "catalog:"
   },
   "devDependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@iconify-json/solar": "^1.2.18",
+    "@typescript/typescript6": "catalog:",
+    "@unocss/reset": "^66.14.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitest/browser-playwright": "catalog:vitest",
+    "@vueuse/core": "catalog:",
+    "playwright": "^1.66.0",
+    "reka-ui": "^2.12.0",
+    "unocss": "^66.14.0",
     "vitest": "catalog:vitest",
     "vue-tsc": "^3.4.1"
   }

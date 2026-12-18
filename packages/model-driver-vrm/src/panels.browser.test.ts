@@ -8,10 +8,10 @@
  * primitive fails the computed-style gate before the screenshots are written.
  *
  * The screenshots are evidence for review, not golden-image diffs: `page.screenshot` writes them
- * into the package's gitignored `artifacts/` directory, matching the other handover browser suites.
- * The lane renders dark by default (the root UnoCSS config's `dark:` variants follow the browser
- * color scheme, set to dark in `vitest.config.ts`). Run with `VITE_HANDOVER_COLOR_SCHEME=light`
- * to capture the light-mode counterparts to differently suffixed artifact names.
+ * into this driver package's gitignored `src/artifacts/` directory. The lane renders dark by default
+ * (the root UnoCSS config's `dark:` variants follow the browser color scheme, set to dark in
+ * `vitest.browser.config.ts`). Run with `VITE_VRM_COLOR_SCHEME=light` to capture the light-mode
+ * counterparts to differently suffixed artifact names.
  */
 
 import type {
@@ -20,8 +20,10 @@ import type {
   HostStorageInterface,
   ModelDriverPanelProps,
 } from '@proj-airi/stage-renderer-sdk'
-import type { App } from 'vue'
+import type { App, Component } from 'vue'
 import type { LocaleMessages } from 'vue-i18n'
+
+import type { StoredVRM, StoredVRMA } from './storage'
 
 import {
   ContractFailureCode,
@@ -36,13 +38,18 @@ import { page } from 'vitest/browser'
 import { createApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import driverLocales from '../../model-driver-vrm/src/locales'
-import VRMAppearancePanel from '../../model-driver-vrm/src/panels/VRMAppearancePanel.vue'
-import VRMCapabilitiesPanel from '../../model-driver-vrm/src/panels/VRMCapabilitiesPanel.vue'
-import VRMMotionPanel from '../../model-driver-vrm/src/panels/VRMMotionPanel.vue'
+import driverLocales from './locales'
+import VRMAppearancePanel from './panels/VRMAppearancePanel.vue'
+import VRMCapabilitiesPanel from './panels/VRMCapabilitiesPanel.vue'
+import VRMMotionPanel from './panels/VRMMotionPanel.vue'
+import VRMPromptPanel from './panels/VRMPromptPanel.vue'
+import VRMRenderPanel from './panels/VRMRenderPanel.vue'
+import VRMStudioPanel from './panels/VRMStudioPanel.vue'
 
-import { VRM_DRIVER_ID } from '../../model-driver-vrm/src/manifest'
-import { modelProfileKey, modelRecordKey, vrmaRecordKey } from '../../model-driver-vrm/src/storage'
+import { VRM_DRIVER_ID } from './manifest'
+import { publishVRMPrompt, readStoredPrompt } from './prompt'
+import { MOTION_SETTINGS_KEY, VIEW_SETTINGS_KEY } from './settings'
+import { modelProfileKey, modelRecordKey, readModelRecord, readProfile, vrmaRecordKey } from './storage'
 
 // Build infrastructure: the same reset and font the apps ship, plus the driver's own copy.
 // `virtual:uno.css` is loaded in `beforeAll` for the transform-order reason the picker lane documents.
@@ -51,7 +58,7 @@ import '@unocss/reset/tailwind.css'
 
 const MODEL_ID = 'aoi-casual'
 const PROFILE_ID = 'default'
-const visualScheme = import.meta.env.VITE_HANDOVER_COLOR_SCHEME === 'light'
+const visualScheme = import.meta.env.VITE_VRM_COLOR_SCHEME === 'light'
   ? 'light'
   : 'dark'
 
@@ -158,6 +165,14 @@ let services: HostServices
 let panelProps: ModelDriverPanelProps
 let app: App | undefined
 let rootElement: HTMLElement | undefined
+let vrmRecord: StoredVRM
+let vrmCustom: StoredVRMA[]
+
+const BASE_PANELS: Component[] = [
+  VRMAppearancePanel,
+  VRMCapabilitiesPanel,
+  VRMMotionPanel,
+]
 
 const text = () => rootElement?.textContent ?? ''
 
@@ -169,20 +184,18 @@ function panelFor(title: string): HTMLElement | undefined {
   return heading?.closest<HTMLElement>('section') ?? undefined
 }
 
-function mountPanels(): void {
+function mountPanels(...panels: Component[]): void {
   app?.unmount()
   rootElement?.remove()
   rootElement = document.createElement('div')
   rootElement.id = 'model-driver-panel-e2e'
-  rootElement.className = 'min-h-screen w-[520px] bg-neutral-100 p-6 font-sans text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-100'
+  rootElement.className = 'w-[520px] bg-neutral-100 p-6 font-sans text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-100'
   document.body.append(rootElement)
 
   const mounted = createApp({
-    render: () => h('div', { class: 'mx-auto w-full max-w-[440px] flex flex-col gap-4' }, [
-      h(VRMAppearancePanel, panelProps),
-      h(VRMCapabilitiesPanel, panelProps),
-      h(VRMMotionPanel, panelProps),
-    ]),
+    render: () => h('div', { class: 'mx-auto w-full max-w-[440px] flex flex-col gap-4' }, (panels.length > 0
+      ? panels
+      : BASE_PANELS).map(component => h(component, panelProps))),
   })
   mounted.use(i18n)
   mounted.mount(rootElement)
@@ -200,12 +213,14 @@ async function capturePanels(filename: string): Promise<void> {
 
 beforeAll(async () => {
   await page.viewport(540, 1200)
-  document.documentElement.style.colorScheme = 'dark'
+  document.documentElement.style.colorScheme = visualScheme
   document.body.style.margin = '0'
-  document.body.style.background = 'rgb(10, 10, 10)'
+  document.body.style.background = visualScheme === 'dark'
+    ? 'rgb(10, 10, 10)'
+    : 'rgb(245, 245, 245)'
 
   const storage = createMemoryStorage()
-  await storage.set(modelRecordKey(MODEL_ID), {
+  vrmRecord = {
     modelId: MODEL_ID,
     name: 'Aoi -?Casual',
     authorName: 'AIRI Studio',
@@ -252,7 +267,8 @@ beforeAll(async () => {
       'Glasses',
       'Hair ribbon',
     ],
-  })
+  }
+  await storage.set(modelRecordKey(MODEL_ID), vrmRecord)
   await storage.set(modelProfileKey(MODEL_ID, PROFILE_ID), {
     profileId: PROFILE_ID,
     name: 'Default',
@@ -263,7 +279,7 @@ beforeAll(async () => {
       rotationY: 0,
     },
   })
-  for (const record of [
+  vrmCustom = [
     {
       vrmaId: 'wave-bright',
       name: 'Wave bright',
@@ -278,7 +294,8 @@ beforeAll(async () => {
       createdAt: 1766000002000,
       durationMs: 4100,
     },
-  ]) {
+  ]
+  for (const record of vrmCustom) {
     await storage.set(vrmaRecordKey(MODEL_ID, record.vrmaId), record)
   }
 
@@ -367,5 +384,139 @@ describe('the polished model-driver settings panels', () => {
     expect(getComputedStyle(capabilities).borderRadius).toBe('16px')
 
     await capturePanels(`model-driver-panels-vrm-filtered-${visualScheme}.png`)
+  })
+})
+
+describe('the remaining VRM settings panels', () => {
+  it('renders the Rendering panel and persists a frame-cap choice', async () => {
+    await services.storage.set(VIEW_SETTINGS_KEY, { maxFps: 24, autoBlink: true, mouseTracking: true })
+    mountPanels(VRMRenderPanel)
+    await vi.waitFor(() => expect(text()).toContain('24 fps'), { timeout: 15_000 })
+
+    const panel = panelFor('Rendering')!
+    expect(panel).toBeTruthy()
+    expect(text()).toContain('Frame cap')
+    expect(text()).toContain('Follow the pointer')
+    expect(text()).toContain('Unlimited')
+    expect(getComputedStyle(panel).borderRadius).toBe('16px')
+
+    const sixty = [
+      ...panel.querySelectorAll<HTMLButtonElement>('button'),
+    ].find(button => button.textContent?.trim() === '60')!
+    expect(sixty, 'the frame-cap choices render').toBeTruthy()
+    sixty.click()
+    await vi.waitFor(async () => {
+      expect((await services.storage.get<{ maxFps: number }>(VIEW_SETTINGS_KEY))?.maxFps).toBe(60)
+    })
+    await vi.waitFor(() => expect(text()).toContain('60 fps'))
+
+    await capturePanels(`model-driver-panels-vrm-render-${visualScheme}.png`)
+  })
+
+  it('renders the Prompt editor with a stored prompt and saves an authored change', async () => {
+    const generated = await publishVRMPrompt({
+      services,
+      record: vrmRecord,
+      profileId: PROFILE_ID,
+      custom: vrmCustom,
+    })
+    const seeded = await readStoredPrompt(services.storage, MODEL_ID, PROFILE_ID)
+    expect(seeded?.version, 'the prompt was seeded before the panel mounted').toBe(generated.version)
+    expect(seeded?.text, 'the stored prompt carries generated text').toContain('Happy')
+    mountPanels(VRMPromptPanel)
+    await vi.waitFor(() => expect(text()).toContain(`v${generated.version}`), { timeout: 15_000 })
+
+    const panel = panelFor('Prompt')!
+    expect(panel).toBeTruthy()
+    expect(text()).toContain('Prompt text')
+    expect(text()).toContain('Tokens this model has')
+    expect(text()).toContain('This is what would publish')
+    expect(text()).toContain('Happy')
+    expect(getComputedStyle(panel).borderRadius).toBe('16px')
+
+    const editor = panel.querySelector<HTMLTextAreaElement>('textarea')!
+    expect(editor.value).toBe(generated.text)
+    editor.value = `${generated.text}\nA radiant smile. <|ACT:emotion="happy"|>`
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(panel.textContent).toContain('draft differs from published'))
+
+    const save = [
+      ...panel.querySelectorAll<HTMLButtonElement>('button'),
+    ].find(button => button.textContent?.includes('Save & publish'))!
+    expect(save.disabled).toBe(false)
+    save.click()
+    await vi.waitFor(async () => {
+      expect((await readStoredPrompt(services.storage, MODEL_ID, PROFILE_ID))?.version).toBe(generated.version + 1)
+    })
+    expect(panel.textContent).toContain(`published v${generated.version + 1}`)
+    expect((await readStoredPrompt(services.storage, MODEL_ID, PROFILE_ID))?.text).toContain('A radiant smile.')
+
+    await capturePanels(`model-driver-panels-vrm-prompt-${visualScheme}.png`)
+  })
+
+  it('renders the Studio catalogues and commits an annotation change', async () => {
+    mountPanels(VRMStudioPanel)
+    await vi.waitFor(() => expect(text()).toContain('Expressions (6)'), { timeout: 15_000 })
+
+    const panel = panelFor('Studio')!
+    expect(panel).toBeTruthy()
+    expect(text()).toContain('Animations (3)')
+    expect(text()).toContain('Custom VRMAs (2)')
+    expect(text()).toContain('Wave bright')
+    expect(text()).toContain('Cycle faces')
+    expect(getComputedStyle(panel).borderRadius).toBe('16px')
+
+    const name = panel.querySelector<HTMLInputElement>('input[aria-label="Human name"]')!
+    expect(name.value).toBe('Happy')
+    name.value = 'Radiant'
+    name.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(async () => {
+      expect((await readModelRecord(services.storage, MODEL_ID))?.expressions[0]?.label).toBe('Radiant')
+    })
+    expect(panel.textContent).toContain('Saved')
+
+    await capturePanels(`model-driver-panels-vrm-studio-${visualScheme}.png`)
+  })
+
+  it('applies an Appearance slider edit and saves the live draft to the profile', async () => {
+    mountPanels(VRMAppearancePanel)
+    await vi.waitFor(() => expect(text()).toContain('unsaved changes'), { timeout: 15_000 })
+
+    const panel = panelFor('Appearance')!
+    const slider = panel.querySelector<HTMLInputElement>('input[type="range"]')!
+    slider.value = '12500'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(text()).toContain('1.25'))
+
+    const save = [
+      ...panel.querySelectorAll<HTMLButtonElement>('button'),
+    ].find(button => button.textContent?.trim() === 'Save profile')!
+    save.click()
+    await vi.waitFor(async () => {
+      expect((await readProfile(services.storage, MODEL_ID, PROFILE_ID))?.body.scale).toBe(1.25)
+    })
+    await vi.waitFor(() => expect(text()).not.toContain('unsaved changes'))
+    expect(text()).toContain('saved')
+    expect(getComputedStyle(panel).borderRadius).toBe('16px')
+
+    await capturePanels(`model-driver-panels-vrm-appearance-saved-${visualScheme}.png`)
+  })
+
+  it('applies the selected motion engine to driver storage', async () => {
+    mountPanels(VRMMotionPanel)
+    await vi.waitFor(() => expect(text()).toContain('Motion engine'), { timeout: 15_000 })
+
+    const panel = panelFor('Motion')!
+    const flowmdm = [
+      ...panel.querySelectorAll<HTMLButtonElement>('button'),
+    ].find(button => button.textContent?.trim() === 'FlowMDM')!
+    expect(flowmdm).toBeTruthy()
+    flowmdm.click()
+    await vi.waitFor(async () => {
+      expect((await services.storage.get<{ engine: string }>(MOTION_SETTINGS_KEY))?.engine).toBe('flowmdm')
+    })
+    expect(panel.textContent).toContain('FlowMDM')
+
+    await capturePanels(`model-driver-panels-vrm-motion-engine-${visualScheme}.png`)
   })
 })

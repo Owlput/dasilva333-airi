@@ -12,6 +12,7 @@
       "vite/client",
       "node"
     ],
+    "allowImportingTsExtensions": true,
     "strict": true,
     "strictNullChecks": true,
     "noUnusedLocals": true,
@@ -25,7 +26,8 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.d.ts",
-    "src/**/*.vue"
+    "src/**/*.vue",
+    "vitest.browser.config.ts"
   ],
   "exclude": [
     "dist",

@@ -167,7 +167,9 @@ export function buildSpinePrompt(record: StoredSpine): { text: string, tokens: s
   }
 }
 
-const ACT_TOKEN = /<\|ACT:([^|]*)\|>/g
+// NOTICE: no capture group here. Vite's browser transform in this workspace rewrites this literal without
+// its capture group (making `match[1]` undefined), so the pair list is sliced out of `match[0]` instead.
+const ACT_TOKEN = /<\|ACT:[^|]*\|>/g
 const ACT_PAIR = /([A-Z]+)\s*=\s*"([^"]*)"/gi
 
 /** What an authored text will publish, and what in it names nothing this model has. */
@@ -216,7 +218,8 @@ export function inspectAuthoredPrompt(text: string, record: StoredSpine): Author
   const seen = new Set<string>()
 
   for (const match of text.matchAll(ACT_TOKEN)) {
-    for (const pair of match[1].matchAll(ACT_PAIR)) {
+    const body = match[0].slice('<|ACT:'.length, -'|>'.length)
+    for (const pair of body.matchAll(ACT_PAIR)) {
       const [, rawKind, key] = pair
       const kind = rawKind.toLowerCase()
       // Only a cue is a name to look up; `intensity="0.8"` is a parameter of the cue beside it.

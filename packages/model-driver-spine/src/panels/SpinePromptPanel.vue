@@ -82,7 +82,7 @@ async function load(): Promise<void> {
   }
 }
 
-async function run(action: () => Promise<StoredSpinePrompt>, message: string): Promise<void> {
+async function run(action: () => Promise<StoredSpinePrompt>, message: (prompt: StoredSpinePrompt) => string): Promise<void> {
   if (!record.value || !props.profileId || busy.value)
     return
   busy.value = true
@@ -90,7 +90,7 @@ async function run(action: () => Promise<StoredSpinePrompt>, message: string): P
   try {
     stored.value = await action()
     draft.value = stored.value.text
-    notice.value = message
+    notice.value = message(stored.value)
   }
   catch (cause) {
     notice.value = cause instanceof Error
@@ -108,7 +108,7 @@ function save(): void {
     record: record.value!,
     profileId: props.profileId!,
     text: draft.value,
-  }), t('model-drivers.spine.prompt.published'))
+  }), prompt => t('model-drivers.spine.prompt.published', { version: prompt.version }))
 }
 
 function regenerate(): void {
@@ -117,7 +117,7 @@ function regenerate(): void {
     record: record.value!,
     profileId: props.profileId!,
     regenerate: true,
-  }), t('model-drivers.spine.prompt.regenerated'))
+  }), prompt => t('model-drivers.spine.prompt.regenerated', { version: prompt.version }))
 }
 
 function revertToGenerated(): void {
