@@ -1,0 +1,96 @@
+# @proj-airi/multimodal-sdk
+
+A small, provider-neutral kernel for multimodal source availability and run orchestration. It carries the shared contracts from [RFC 0009](../../docs/rfcs/0009-multimodal-media-input.md) without owning media transformation.
+
+## Boundary
+
+The SDK owns:
+
+- media value and transcript contracts, including origin, lineage, coverage and warnings
+- source declarations and matching by evidence, timing, media kind and declared limits
+- graph validation and run lifecycle: streams and results, bounded pressure, overflow reporting, failure and stopping
+- runtime references, immutable asset registration and per-run source bindings
+
+The SDK does not own capture, decoding, resampling, resizing, transcription, delivery encoding, or a catalogue of transformation nodes. Those belong in separate packages beside their graph nodes. Graph assembly and expressiveness are deliberately not central here: a graph is the small declaration the runtime needs to connect offered nodes and name outputs.
+
+## Source availability
+
+`host.availableSources()` lists the sources this host can currently supply. Each entry has a runtime reference, a label and a declaration covering the media kinds and evidence it provides, whether it is recorded or live, and its declared limits. `host.sourcesFor(requirement)` filters that list without opening anything.
+
+```ts
+const sources = host.sourcesFor({
+  evidence: ['audio'],
+  timing: 'recorded',
+  limits: { maxDurationMs: 30_000 },
+})
+```
+
+A graph declares a source with a `source.input` node whose config is only `{ accepts }`. The source itself is chosen from the available sources and bound at run start; no file, device or adapter identity enters the graph.
+
+```ts
+const graph = {
+  nodes: [
+    {
+      id: 'input',
+      type: 'source.input',
+      config: { accepts: { evidence: ['audio'], timing: 'recorded' } },
+    },
+  ],
+  edges: [],
+  outputs: [{ name: 'source', from: { node: 'input', port: 'out' } }],
+}
+
+const run = host.startGraph(graph, { sources: { input: audioAsset.id } })
+```
+
+The binding is checked before the run starts. A missing or incompatible source fails before any node opens. With the graph unchanged, passing another compatible available source starts a new run. Node packages can also declare `accepts` on an input port and `provides` on an output port for the same declaration check.
+
+Source adapters are responsible for platform discovery and for reporting only sources they can actually supply. They live in their own packages and use these declarations rather than extending the SDK.
+
+## A graph run
+
+A node package registers its nodes with `defineNode`. The SDK provides the registry and runtime, not a built-in node catalogue. The only built-in node is `source.input`, which exposes the bound source to a run.
+
+```ts
+import { defineNode } from '@proj-airi/multimodal-sdk'
+
+host.registerNode(defineNode({
+  type: 'example.echo',
+  version: 1,
+  ports: () => ({
+    inputs: [{ name: 'in', kind: 'media', mode: 'recorded' }],
+    outputs: [{ name: 'out', kind: 'media', mode: 'recorded', delivery: 'result' }],
+  }),
+  create: () => ({
+    run: async (context, inputs) => {
+      for await (const value of inputs.in)
+        await context.emit('out', value)
+    },
+  }),
+}))
+```
+
+A graph is plain data with nodes, edges and named outputs. `startGraph(graph, { sources })` validates the graph, binds its source inputs and starts the run.
+
+`run.open(name)` consumes one declared output. `run.result<T>(name)` reads its first value without a loop. Stream outputs are ordered async iterables; result outputs are complete and not revised by the SDK. Only named outputs are visible outside the run.
+
+Every edge and named output accepts `overflow`: `block` (default), `drop-oldest`, `drop-newest`, or `fail`. Blocking is the backpressure path; drop policies are recorded in `run.dropped`. Result outputs reject drop policies. The graph is a DAG.
+
+`run.stop()` is idempotent. Node failure, stop, or the last output consumer detaching ends the run, closes its channels and aborts `context.signal`. Nodes that own live resources must release them when that signal aborts. A completed run reports `completed`; a consumer stopping early is `stopped`.
+
+## Assets
+
+`host.registerAsset(...)` gives the host an immutable media value. An asset keeps its origin, optional parent and derivation report, coverage and warnings. Adapter packages create derived assets; the SDK only owns the references and validation. Registered assets appear in `availableSources()` as recorded sources.
+
+## Not in this package
+
+Audio/image/video preparation, transcription plumbing, delivery planning, provider request encoding, platform and source adapters, persistence, and application wiring. Those packages register nodes or supply sources through the contracts here. The SDK makes no assumption about the page, window, process, provider or UI.
+
+## Validation
+
+```sh
+pnpm -F @proj-airi/multimodal-sdk typecheck
+pnpm -F @proj-airi/multimodal-sdk test
+```
+
+The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, source binding and swapping, and execution of nodes registered outside the SDK.
