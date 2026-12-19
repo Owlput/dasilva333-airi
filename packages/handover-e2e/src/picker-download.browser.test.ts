@@ -398,6 +398,28 @@ describe('the VRM driver downloads, commits and survives restarts on its own con
     await page.screenshot({ element: rootElement, path: 'artifacts/picker-imported.png' })
   })
 
+  it('each model is a preview card whose details appear on hover', async () => {
+    const card = [
+      ...(rootElement?.querySelectorAll<HTMLButtonElement>('li > button') ?? []),
+    ].find(el => el.textContent?.includes('1 profile'))
+    expect(card, 'the imported model is a card').toBeTruthy()
+    // The preview is the card body, so the name and profile count stay visible without hovering.
+    expect(card!.textContent).toContain('AvatarSample_B')
+    expect(card!.textContent).toContain('1 profile')
+
+    const detail = card!.parentElement!.querySelector<HTMLElement>('div')!
+    expect(getComputedStyle(detail).opacity, 'the metadata is hidden until hovered').toBe('0')
+
+    await page.elementLocator(card!).hover()
+    await vi.waitFor(() => expect(getComputedStyle(detail).opacity).toBe('1'), { timeout: 5_000 })
+    expect(detail.textContent).toContain('Model')
+    expect(detail.textContent).toContain('Size')
+    expect(detail.textContent).toContain('Catalogue')
+    expect(detail.textContent).toContain('expressions')
+    await page.screenshot({ element: rootElement, path: 'artifacts/picker-card-hover.png' })
+    await page.elementLocator(card!).unhover()
+  })
+
   it('confirm emits exactly the pair the driver holds — ids the host minted, nothing else', async () => {
     // Pick the record row (the download rows show sizes, the record row shows its profile count).
     const findRow = () => [

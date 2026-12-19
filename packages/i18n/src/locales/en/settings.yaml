@@ -415,6 +415,11 @@ pages:
         refresh: Refresh
         cancel: Cancel
         current: current
+        meta-model: Model
+        meta-profile: Profile
+        meta-author: Author
+        meta-size: Size
+        meta-imported: Imported
       driver-picker:
         loading: Starting the driver's picker…
         no-picker: Driver `{driverId}` ships no model picker.
@@ -1018,9 +1023,9 @@ pages:
         title: Model caches
         description: Each provider reports the models it keeps on this device. Open
           a provider to manage them.
-        total: "{size} total"
-        scope-held: "{size} held"
-        scopes: "{measurable} of {total} scopes measurable"
+        total: '{size} total'
+        scope-held: '{size} held'
+        scopes: '{measurable} of {total} scopes measurable'
         states:
           measuring: Measuring on-device caches...
           empty: No model caches are registered on this platform.
@@ -1028,18 +1033,18 @@ pages:
           unknown: Unknown
         orphan:
           title: No provider owns this scope
-          description: "No provider declares {store}, which holds {size}. Deleting
-            removes those files from this device."
-          delete: "Delete {size}"
+          description: 'No provider declares {store}, which holds {size}. Deleting
+            removes those files from this device.'
+          delete: 'Delete {size}'
           keep: Keep
         actions:
           refresh: Refresh
         errors:
-          delete: "Could not delete {store}: {message}"
+          delete: 'Could not delete {store}: {message}'
         provider:
           title: Models on this device
-          description: "Weights {provider} has downloaded. Removing one frees its files;
-            using the model again downloads it."
+          description: 'Weights {provider} has downloaded. Removing one frees its files;
+            using the model again downloads it.'
           loading: Reading this provider's models...
           no-models: This provider reports no models.
           slot-title: Installed checkpoint
@@ -1048,12 +1053,12 @@ pages:
             cached: Cached
             missing: Not downloaded
           actions:
-            remove: "Remove {model}"
-            download: "Download {model}"
+            remove: 'Remove {model}'
+            download: 'Download {model}'
             clear-slot: Remove the installed checkpoint
           errors:
-            remove: "Could not remove {model}: {message}"
-            download: "Could not download {model}: {message}"
+            remove: 'Could not remove {model}: {message}'
+            download: 'Could not download {model}: {message}'
     description: LLMs, speech providers, etc.
     provider:
       app-local-audio-transcription:

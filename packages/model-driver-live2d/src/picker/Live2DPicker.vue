@@ -6,9 +6,10 @@
  * over the models the driver already holds. It **only selects**, and asks the host when the user wants to add
  * something: every pair it emits is one AIRI already has a record for.
  *
- * The layout is a list and a detail pane, because picking is a decision, not a tap:
- *   - left: the models this driver holds, each with its preview tile and profile count;
- *   - right: the selected model's metadata and its profiles;
+ * The layout is a card grid, because picking is a decision, not a tap:
+ *   - every model this driver holds is a card, with its preview as the body and the name and profile count below;
+ *   - hovering (or keyboard-focusing) a card reveals that model's metadata, so the grid stays a wall of previews;
+ *   - the selected model's profiles sit in a row under the grid;
  *   - bottom right: **Confirm** (emits the pair) and, when the host supplied `requestImport`, **Import model…**
  *     (brings up AIRI's import panel, which returns through the same selection flow).
  *
@@ -238,106 +239,121 @@ async function onDownload(model: DownloadableModel) {
       </template>
     </p>
 
-    <div v-else class="grid gap-3 md:grid-cols-[minmax(0,1fr)_18rem]">
-      <!-- Left: models. A row is a selection, never a commitment. -->
-      <ul class="max-h-80 flex flex-col gap-1 overflow-y-auto p-0">
-        <li v-for="record in records" :key="record.modelId">
+    <div v-else class="flex flex-col gap-2">
+      <!-- Models as cards. A card is a selection, never a commitment. -->
+      <ul class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
+        <li v-for="record in records" :key="record.modelId" class="group relative">
           <button
             type="button"
-            class="w-full flex items-center gap-2 rounded p-1 text-left"
-            :class="record.modelId === selectedModelId
-              ? 'bg-neutral-700/70 ring-1 ring-neutral-500'
-              : 'hover:bg-neutral-800'"
+            :aria-pressed="record.modelId === selectedModelId"
+            :class="[
+              'w-full flex flex-col overflow-hidden border rounded-xl bg-neutral-100 text-left transition-all duration-200 dark:bg-neutral-800/60',
+              record.modelId === selectedModelId
+                ? 'border-emerald-400 ring-2 ring-emerald-400/40'
+                : 'border-neutral-200 dark:border-neutral-700/60 hover:border-emerald-400/70 hover:ring-2 hover:ring-emerald-500/20',
+            ]"
             @click="selectModel(record)"
           >
-            <img
-              v-if="record.preview"
-              :src="record.preview"
-              class="h-10 w-10 flex-none rounded bg-neutral-900/60 object-contain"
-              alt=""
-            >
-            <span
-              v-else
-              class="h-10 w-10 flex flex-none items-center justify-center rounded text-sm text-white/85"
-              :style="previewStyle(record.modelId)"
-            >
-              {{ record.name.slice(0, 1).toUpperCase() }}
+            <span class="relative block aspect-square w-full overflow-hidden bg-neutral-200/60 dark:bg-neutral-900/60">
+              <img
+                v-if="record.preview"
+                :src="record.preview"
+                class="size-full object-contain"
+                alt=""
+              >
+              <span
+                v-else
+                class="size-full flex items-center justify-center text-3xl text-white/85"
+                :style="previewStyle(record.modelId)"
+              >
+                {{ record.name.slice(0, 1).toUpperCase() }}
+              </span>
+              <span
+                v-if="record.modelId === props.currentModelId"
+                class="absolute right-1.5 top-1.5 rounded-full bg-emerald-500/90 px-1.5 py-0.5 text-[10px] text-white font-semibold"
+              >
+                {{ t('model-drivers.live2d.picker.current') }}
+              </span>
             </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{{ record.name }}</span>
-              <span class="block truncate text-neutral-500">
+            <span class="min-w-0 flex flex-col gap-0.5 px-2 py-1.5">
+              <span class="truncate text-sm text-neutral-800 font-medium dark:text-neutral-100">{{ record.name }}</span>
+              <span class="truncate text-[11px] text-neutral-500">
                 {{ record.profiles.length === 1
                   ? t('model-drivers.live2d.picker.profile-count-one')
                   : t('model-drivers.live2d.picker.profile-count', { count: record.profiles.length }) }}
                 <template v-if="record.authorName"> · {{ record.authorName }}</template>
               </span>
             </span>
-            <span
-              v-if="record.modelId === props.currentModelId"
-              class="flex-none rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] text-emerald-200"
-            >
-              {{ t('model-drivers.live2d.picker.current') }}
-            </span>
           </button>
+
+          <!-- Hover / keyboard focus reveals the details. pointer-events-none keeps the whole card one click target. -->
+          <div
+            :class="[
+              'pointer-events-none absolute inset-0 flex flex-col gap-1 overflow-y-auto rounded-xl p-2',
+              'bg-neutral-950 text-[10px] text-neutral-200 opacity-0 transition-opacity duration-150',
+              'group-hover:opacity-100 group-focus-within:opacity-100',
+            ]"
+          >
+            <span class="truncate text-xs text-white font-semibold">{{ record.name }}</span>
+            <span class="text-neutral-400">
+              {{ record.profiles.length === 1
+                ? t('model-drivers.live2d.picker.profile-count-one')
+                : t('model-drivers.live2d.picker.profile-count', { count: record.profiles.length }) }}
+              <template v-if="record.authorName"> · {{ t('model-drivers.live2d.picker.by-author', { author: record.authorName }) }}</template>
+            </span>
+            <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+              <dt class="text-neutral-400">
+                {{ t('model-drivers.live2d.picker.meta-model') }}
+              </dt>
+              <dd class="truncate text-neutral-300 font-mono">
+                {{ record.modelId }}
+              </dd>
+              <dt class="text-neutral-400">
+                {{ t('model-drivers.live2d.picker.meta-size') }}
+              </dt>
+              <dd>{{ formatBytes(record.byteSize) }}</dd>
+              <dt class="text-neutral-400">
+                {{ t('model-drivers.live2d.picker.meta-imported') }}
+              </dt>
+              <dd>{{ formatDate(record.importedAt) }}</dd>
+              <dt class="text-neutral-400">
+                {{ t('model-drivers.live2d.picker.meta-catalogue') }}
+              </dt>
+              <dd>
+                {{ t('model-drivers.live2d.picker.meta-catalogue-value', {
+                  expressions: record.expressions.length,
+                  motions: record.motions.length,
+                  hitAreas: record.hitAreas.length,
+                }) }}
+              </dd>
+            </dl>
+          </div>
         </li>
       </ul>
 
-      <!-- Right: the selected model's metadata and profiles. -->
-      <section v-if="selectedModel" class="flex flex-col gap-2 border border-neutral-700/60 rounded p-2">
-        <img
-          v-if="selectedModel.preview"
-          :src="selectedModel.preview"
-          class="h-28 w-full rounded bg-neutral-900/60 object-contain"
-          alt=""
-        >
-        <div
-          v-else
-          class="h-28 flex items-center justify-center rounded text-2xl text-white/85"
-          :style="previewStyle(selectedModel.modelId)"
-        >
-          {{ selectedModel.name.slice(0, 1).toUpperCase() }}
-        </div>
-
-        <div>
-          <strong class="block text-sm">{{ selectedModel.name }}</strong>
-          <span v-if="selectedModel.authorName" class="block text-neutral-400">
-            {{ t('model-drivers.live2d.picker.by-author', { author: selectedModel.authorName }) }}
-          </span>
-        </div>
-
-        <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-neutral-400">
-          <dt>{{ t('model-drivers.live2d.picker.meta-model') }}</dt>
-          <dd class="truncate text-[10px] text-neutral-500 font-mono">
-            {{ selectedModel.modelId }}
-          </dd>
-          <dt>{{ t('model-drivers.live2d.picker.meta-size') }}</dt>
-          <dd>{{ formatBytes(selectedModel.byteSize) }}</dd>
-          <dt>{{ t('model-drivers.live2d.picker.meta-imported') }}</dt>
-          <dd>{{ formatDate(selectedModel.importedAt) }}</dd>
-          <dt>{{ t('model-drivers.live2d.picker.meta-catalogue') }}</dt>
-          <dd>
-            {{ t('model-drivers.live2d.picker.meta-catalogue-value', {
-              expressions: selectedModel.expressions.length,
-              motions: selectedModel.motions.length,
-              hitAreas: selectedModel.hitAreas.length,
-            }) }}
-          </dd>
-        </dl>
-
-        <div class="flex flex-col gap-1">
-          <span class="text-neutral-400">{{ t('model-drivers.live2d.picker.profile-label') }}</span>
+      <!-- The selected model's profiles: choosing a model always leaves a way to choose its profile. -->
+      <section
+        v-if="selectedModel"
+        :class="[
+          'flex flex-wrap items-center gap-2 border border-neutral-200/70 rounded-lg p-2',
+          'dark:border-neutral-700/60',
+        ]"
+      >
+        <span class="text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.picker.profile-label') }}</span>
+        <div class="flex flex-wrap gap-1">
           <button
             v-for="profile in selectedModel.profiles"
             :key="profile.profileId"
             type="button"
-            class="rounded px-2 py-1 text-left"
+            :aria-pressed="profile.profileId === selectedProfileId"
+            class="border rounded-lg px-2 py-1 text-left transition-colors"
             :class="profile.profileId === selectedProfileId
-              ? 'bg-emerald-500/20 text-emerald-200'
-              : 'bg-neutral-800 hover:bg-neutral-700'"
+              ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200'
+              : 'border-neutral-200 bg-neutral-100 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700'"
             @click="selectedProfileId = profile.profileId"
           >
             {{ profile.name }}
-            <span v-if="isCurrent(selectedModel.modelId, profile.profileId)" class="text-[10px] text-emerald-300">
+            <span v-if="isCurrent(selectedModel.modelId, profile.profileId)" class="text-[10px] text-emerald-600 dark:text-emerald-300">
               {{ t('model-drivers.live2d.picker.profile-in-use') }}
             </span>
           </button>
