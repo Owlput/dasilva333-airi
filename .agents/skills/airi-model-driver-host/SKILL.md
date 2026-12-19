@@ -140,11 +140,15 @@ panel skips its chooser, probes only that driver's `import` entry, and turns the
 `select`. The callback returns a promise that resolves when the panel closes — the only signal the picker gets.
 Adding a `HostServices` method for this is wrong — opening the panel renders a host component, which a service
 cannot do — and it is a callback rather than a prop/emit pair so the picker contract does not depend on Vue.
-The VRM and Live2D pickers additionally render an "Available to download" section: the rows come from the driver's
-own `src/catalog.ts` (a `./catalog` export; the apps' vite configs no longer download model binaries at build time,
-and the legacy preset records in `display-models.ts` import the same constants so the two cannot drift). A download
-streams into a `File` and hands it to the same `requestImport`, so fetching is only *obtaining input* — minting and
-the byte write stay the import panel's.
+All four pickers additionally render an "Available to download" section: the rows come from the driver's own
+`src/catalog.ts` (a `./catalog` export; the apps' vite configs no longer download model binaries at build time,
+and the legacy preset records in `display-models.ts` import the VRM/Live2D constants so the two cannot drift).
+`DownloadableModel` is the driver's own shape, not a contract type — only its own picker reads it. VRM/Live2D rows
+are a single URL; the Spine and MMD rows are file lists (a sample plus its atlas/textures and license), fetched
+from pinned `raw.githubusercontent.com` URLs with the same `*` CORS policy and packed with JSZip into the one
+archive `requestImport` takes. (The esotericsoftware.com Spine zip sends no CORS header, and the GitHub repo zip
+host does not either.) A download streams into a `File` and hands it to the same `requestImport`, so fetching is
+only *obtaining input* — minting and the byte write stay the import panel's.
 
 **Picking is a proposal, not a write.** A mounted picker lists its own driver storage (never the row cache) and
 keeps its selection local: only an explicit user action emits `select({ modelId, profileId })` — an existing pair,

@@ -45,6 +45,13 @@ export default {
         'profile-label': 'Profile',
         'profile-in-use': '(in use)',
         'action-import': 'Import model…',
+        // Runtime downloads (catalog rows, `../catalog`): the section stands where the build-time preset assets used to be.
+        'download-title': 'Available to download',
+        'download-hint': 'Download streams the sample from its public source when you ask, then opens AIRI\'s import panel with it. Nothing is stored until the import is confirmed.',
+        'download-action': 'Download',
+        'download-progress': 'Downloading… {percent}%',
+        'download-retry': 'Retry',
+        'download-failed': 'Failed: {message}',
         'action-confirm': 'Confirm',
         'footnote': 'Confirm emits the model and profile AIRI will use. A prompt is per model and profile, so switching profile reads that profile\'s prompt. Import opens AIRI\'s import panel; the picker never mints an identity.',
       },
@@ -128,6 +135,7 @@ export default {
         'conflict-use-card': 'Use the card copy',
         'conflict-use-device': 'Keep this device copy',
         'conflict-resolved': 'published v{version}; the conflict is resolved',
+        'publish-failed': 'Publish failed: {message}',
       },
       studio: {
         'intro': 'This skeleton\'s vocabulary, named the way you want it written, auditioned on the live model. Names here publish into the generated prompt; the raw emotion keys and skeleton names keep answering cues forever.',
