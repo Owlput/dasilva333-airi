@@ -610,7 +610,7 @@ export class GraphRun implements GraphRunHandle {
       }
       for (const node of this.prepared) {
         if (node.instance.open)
-          await node.instance.open()
+          await node.instance.open(this.contextFor(node))
       }
       if (this.abortController.signal.aborted) {
         this.finish({ status: 'stopped' })
@@ -658,6 +658,8 @@ export class GraphRun implements GraphRunHandle {
           message: errorMessage(error),
         }
       }
+      if (!this.abortController.signal.aborted)
+        this.abortController.abort(error)
     }
     finally {
       this.setState('finishing')

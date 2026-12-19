@@ -1,3 +1,4 @@
+import type { SourceConnection } from './source'
 import type { AudioMediaAsset, GraphSpec, MediaAsset } from './types'
 
 import { describe, expect, it } from 'vitest'
@@ -59,6 +60,7 @@ describe('media host', () => {
       {
         id: audio.id,
         label: 'audio · audio/wav',
+        kind: 'audio',
         declaration: expect.objectContaining({
           mediaKinds: ['audio'],
           evidence: ['audio'],
@@ -140,6 +142,76 @@ describe('media host', () => {
       sources: { input: first.id },
     }))
       .toThrow(/does not meet the requirement/)
+  })
+
+  it('streams a registered source connection and closes it when the run stops', async () => {
+    const host = createMediaHost()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let closed = 0
+    const source: SourceConnection = {
+      id: 'microphone:1',
+      label: 'microphone · Built-in microphone',
+      kind: 'audio',
+      declaration: {
+        mediaKinds: ['audio'],
+        evidence: ['audio'],
+        timing: 'live',
+      },
+      async open() {
+        return {
+          close: async () => {
+            closed++
+            release()
+          },
+          values: (async function* () {
+            yield 'first'
+            await gate
+            yield 'late'
+          })(),
+        }
+      },
+    }
+    host.registerSource(source)
+    expect(host.availableSources()).toContainEqual({
+      id: source.id,
+      label: source.label,
+      kind: 'audio',
+      declaration: source.declaration,
+    })
+
+    const run = host.startGraph({
+      nodes: [
+        {
+          id: 'input',
+          type: 'source.input',
+          config: {
+            accepts: {
+              evidence: ['audio'],
+              timing: 'live',
+            },
+          },
+        },
+      ],
+      edges: [],
+      outputs: [
+        {
+          name: 'audio',
+          from: { node: 'input', port: 'out' },
+        },
+      ],
+    }, {
+      sources: { input: source.id },
+    })
+
+    const iterator = run.open('audio')[Symbol.asyncIterator]()
+    await expect(iterator.next()).resolves.toEqual({ value: 'first', done: false })
+    await run.stop()
+    await expect(iterator.next()).rejects.toMatchObject({ code: 'aborted' })
+    await expect(run.outcome).resolves.toEqual({ status: 'stopped' })
+    expect(closed).toBe(1)
   })
 
   it('runs nodes registered outside the SDK', async () => {

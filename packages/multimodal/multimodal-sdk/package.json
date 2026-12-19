@@ -1,0 +1,28 @@
+{
+  "name": "@proj-airi/multimodal-sdk",
+  "type": "module",
+  "version": "0.9.0-alpha.15",
+  "private": true,
+  "description": "Provider-neutral multimodal source availability and graph run orchestration",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/multimodal/multimodal-sdk"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vitest": "catalog:vitest"
+  }
+}

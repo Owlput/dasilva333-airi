@@ -1,0 +1,31 @@
+# Multimodal Source Adapters
+
+The multimodal SDK is the orchestration kernel. This note records which source adapters AIRI ships today and what is deliberately left for future or community packages. Application integration is a separate step.
+
+## Essential adapters shipped
+
+| Package | Source | Current AIRI need |
+|---|---|---|
+| [`@proj-airi/multimodal-source-image-file`](../packages/multimodal/source-image-file) | Browser `File` containing an image | Chat image attachments |
+| [`@proj-airi/multimodal-source-browser-capture`](../packages/multimodal/source-browser-capture) | Browser `getUserMedia` microphone | Voice input and hearing |
+| [`@proj-airi/multimodal-source-browser-capture`](../packages/multimodal/source-browser-capture) | Browser `getDisplayMedia` display | Browser screen sharing and capture surfaces |
+
+The image-file adapter registers the original file as an immutable recorded asset and reads its displayed dimensions. It does not resize or re-encode.
+
+The browser-capture adapter returns live `SourceConnection`s whose values are one `MediaStream`. Register a connection with `host.registerSource(...)`, bind it to a graph's `source.input` node, and the host opens it during preparing and closes it on stop or failure. A node consuming the stream declares input kind `media-stream`.
+
+The SDK's `SourceConnection` contract is the extension point: a future adapter package implements availability and an optional `open` session, and does not add media operations to the SDK.
+
+## Deferred
+
+- Camera capture. The current chat, hearing, and screen-watching paths do not need it; motion-capture devtools keep their existing camera access.
+- Audio and video file probing. Only image files have a current chat attachment path. Audio files used for voice cloning stay on that dedicated path.
+- Electron native screen capture. The desktop vision service already captures screenshots through its own main-process IPC. Migrating that path to a source adapter is deferred rather than duplicating its capture policy here.
+- Device hot-plug notifications, device-label permission UX, and multi-device capture.
+- Pocket/Capacitor native audio and screen sources.
+- Media preparation nodes (resize, resample, encode, frame selection, audio extraction), transcription providers, and model delivery encoders. These are transformation/nodes packages for the future or community, not source adapters.
+- Provider-specific request shaping, persistence, retries, and application wiring.
+
+## Boundary
+
+Source adapters report permissions and device failures through the shared error codes, stop tracks when closed, and report only media they can actually supply. They do not add transformation behavior to the SDK, choose model providers, or persist captured media.

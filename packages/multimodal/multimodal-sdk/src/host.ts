@@ -1,5 +1,5 @@
 import type { GraphRunOptions } from './graph'
-import type { AvailableSource, SourceRequirement } from './source'
+import type { AvailableSource, SourceConnection, SourceRequirement, SourceSession } from './source'
 import type {
   AudioMediaAsset,
   GraphNodeDefinition,
@@ -46,7 +46,7 @@ export interface SourceInputConfig {
 
 export interface StartGraphOptions extends GraphRunOptions {
   /** Bound per `source.input` node id for this run. A null-prototype map is accepted as a record. */
-  sources?: Readonly<Record<string, string>>
+  sources?: Readonly<Record<string, string | SourceConnection>>
 }
 
 /**
@@ -58,6 +58,7 @@ export class MediaHost {
   readonly id: string
   readonly nodes = new GraphNodeRegistry()
   private readonly assets = new Map<string, MediaAsset>()
+  private readonly registeredSources = new Map<string, SourceConnection>()
   private sequence = 0
   private readonly capacity?: number
 
@@ -153,8 +154,18 @@ export class MediaHost {
 
   availableSources(): readonly AvailableSource[] {
     return [
-      ...this.assets.values(),
-    ].map(availableSourceOf)
+      ...[
+        ...this.assets.values(),
+      ].map(availableSourceOf),
+      ...[
+        ...this.registeredSources.values(),
+      ].map(({ id, label, kind, declaration }) => ({
+        id,
+        label,
+        kind,
+        declaration,
+      })),
+    ]
   }
 
   sourcesFor(requirement: SourceRequirement): readonly AvailableSource[] {
@@ -163,6 +174,13 @@ export class MediaHost {
 
   removeAsset(id: string): boolean {
     return this.assets.delete(id)
+  }
+
+  registerSource(source: SourceConnection): this {
+    if (this.assets.has(source.id) || this.registeredSources.has(source.id))
+      throw new MultimodalError('invalid-argument', `Source already exists: ${source.id}.`)
+    this.registeredSources.set(source.id, source)
+    return this
   }
 
   registerNode<TConfig>(definition: GraphNodeDefinition<TConfig>): this {
@@ -179,7 +197,7 @@ export class MediaHost {
     return run
   }
 
-  private bindSourceInputs(spec: GraphSpec, bindings?: Readonly<Record<string, string>>): GraphSpec {
+  private bindSourceInputs(spec: GraphSpec, bindings?: Readonly<Record<string, string | SourceConnection>>): GraphSpec {
     const inputIds = new Set<string>()
     const nodes = spec.nodes.map((node) => {
       if (node.type !== 'source.input')
@@ -192,18 +210,38 @@ export class MediaHost {
       const accepts = (config as Partial<SourceInputConfig>).accepts
       if (!accepts)
         throw new MultimodalError('invalid-graph', `Source input ${node.id} must declare accepts.`)
-      if ('assetId' in config)
-        throw new MultimodalError('invalid-graph', `Source input ${node.id} must not name an asset; bind a source for the run instead.`)
+      if ('assetId' in config || 'connection' in config)
+        throw new MultimodalError('invalid-graph', `Source input ${node.id} must not name a source; bind one for the run instead.`)
 
-      const sourceId = bindings?.[node.id]
-      if (!sourceId)
+      const binding = bindings?.[node.id]
+      if (!binding)
         throw new MultimodalError('invalid-graph', `Source input ${node.id} has no bound source.`)
-      const asset = this.getAsset(sourceId)
-      if (!sourceSatisfies(sourceDeclarationOf(asset), accepts))
-        throw new MultimodalError('invalid-graph', `Source ${sourceId} does not meet the requirement of ${node.id}.`)
+
+      let asset: MediaAsset | undefined
+      let connection: SourceConnection | undefined
+      if (typeof binding === 'string') {
+        asset = this.assets.get(binding)
+        connection = this.registeredSources.get(binding)
+        if (!asset && !connection)
+          throw new MultimodalError('not-found', `Unknown source: ${binding}.`)
+      }
+      else {
+        connection = binding
+      }
+
+      const declaration = asset
+        ? sourceDeclarationOf(asset)
+        : connection!.declaration
+      if (!sourceSatisfies(declaration, accepts)) {
+        throw new MultimodalError('invalid-graph', `Source ${typeof binding === 'string'
+          ? binding
+          : binding.id} does not meet the requirement of ${node.id}.`)
+      }
       return {
         ...node,
-        config: { assetId: asset.id },
+        config: asset
+          ? { assetId: asset.id }
+          : { connection: connection! },
       }
     })
 
@@ -221,31 +259,91 @@ export class MediaHost {
     this.nodes.register(defineNode({
       type: 'source.input',
       version: 1,
-      ports(config: { assetId: string }): { inputs: GraphPort[], outputs: GraphPort[] } {
-        const asset = host.getAsset(config.assetId)
+      ports(config: BoundSourceConfig): { inputs: GraphPort[], outputs: GraphPort[] } {
+        if ('assetId' in config) {
+          const asset = host.getAsset(config.assetId)
+          return {
+            inputs: [],
+            outputs: [
+              {
+                name: 'out',
+                kind: asset.kind,
+                mode: 'recorded',
+                delivery: 'result',
+                provides: sourceDeclarationOf(asset),
+              },
+            ],
+          }
+        }
+
+        const { connection } = config
         return {
           inputs: [],
           outputs: [
             {
               name: 'out',
-              kind: asset.kind,
-              mode: 'recorded',
-              delivery: 'result',
-              provides: sourceDeclarationOf(asset),
+              kind: connection.kind,
+              mode: connection.declaration.timing,
+              delivery: 'stream',
+              provides: connection.declaration,
             },
           ],
         }
       },
-      create(config: { assetId: string }) {
+      create(config: BoundSourceConfig) {
+        if ('assetId' in config) {
+          return {
+            run: async (context) => {
+              await context.emit('out', host.getAsset(config.assetId))
+            },
+          }
+        }
+
+        let session: SourceSession | undefined
+        let closing: Promise<void> | undefined
+        let onAbort: (() => void) | undefined
+        const closeSession = (): Promise<void> => {
+          if (!session)
+            return Promise.resolve()
+          closing ??= Promise.resolve().then(() => session!.close())
+          return closing
+        }
+
         return {
+          open: async (context) => {
+            session = await config.connection.open({ signal: context.signal })
+            onAbort = () => {
+              void closeSession().catch(() => {})
+            }
+            if (context.signal.aborted) {
+              await closeSession()
+              return
+            }
+            context.signal.addEventListener('abort', onAbort, { once: true })
+          },
           run: async (context) => {
-            await context.emit('out', host.getAsset(config.assetId))
+            if (!session)
+              throw new MultimodalError('node-failed', 'The source was not opened.')
+            try {
+              for await (const value of session.values) {
+                if (context.signal.aborted)
+                  break
+                await context.emit('out', value)
+              }
+            }
+            finally {
+              if (onAbort)
+                context.signal.removeEventListener('abort', onAbort)
+              await closeSession()
+            }
           },
         }
       },
     }))
   }
 }
+
+type BoundSourceConfig = { assetId: string } | { connection: SourceConnection }
 
 export function createMediaHost(options?: MediaHostOptions): MediaHost {
   return new MediaHost(options)

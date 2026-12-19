@@ -231,7 +231,7 @@ export interface NodeContext {
 }
 
 export interface GraphNode {
-  open?: () => Promise<void>
+  open?: (context: NodeContext) => Promise<void>
   run: (context: NodeContext, inputs: Readonly<Record<string, AsyncIterable<unknown>>>) => Promise<void>
 }
 

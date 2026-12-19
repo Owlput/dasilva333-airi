@@ -30,7 +30,20 @@ export interface SourceRequirement {
 export interface AvailableSource {
   id: string
   label: string
+  /** Port kind of the values this source emits. */
+  kind: string
   declaration: SourceDeclaration
+}
+
+export interface SourceSession {
+  /** Values in source order. Closing the session must end this iterable. */
+  values: AsyncIterable<unknown>
+  close: () => Promise<void> | void
+}
+
+/** An available source that can be opened for a run. */
+export interface SourceConnection extends AvailableSource {
+  open: (context: { signal: AbortSignal }) => Promise<SourceSession>
 }
 
 function withinLimit(requirement: number | undefined, actual: number | undefined): boolean {
@@ -117,6 +130,7 @@ export function availableSourceOf(asset: MediaAsset): AvailableSource {
   return {
     id: asset.id,
     label: `${asset.kind} · ${asset.mediaType}`,
+    kind: asset.kind,
     declaration: sourceDeclarationOf(asset),
   }
 }

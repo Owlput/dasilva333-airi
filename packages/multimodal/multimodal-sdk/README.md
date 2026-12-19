@@ -1,6 +1,6 @@
 # @proj-airi/multimodal-sdk
 
-A small, provider-neutral kernel for multimodal source availability and run orchestration. It carries the shared contracts from [RFC 0009](../../docs/rfcs/0009-multimodal-media-input.md) without owning media transformation.
+A small, provider-neutral kernel for multimodal source availability and run orchestration. It carries the shared contracts from [RFC 0009](../../../docs/rfcs/0009-multimodal-media-input.md) without owning media transformation.
 
 ## Boundary
 
@@ -45,7 +45,7 @@ const run = host.startGraph(graph, { sources: { input: audioAsset.id } })
 
 The binding is checked before the run starts. A missing or incompatible source fails before any node opens. With the graph unchanged, passing another compatible available source starts a new run. Node packages can also declare `accepts` on an input port and `provides` on an output port for the same declaration check.
 
-Source adapters are responsible for platform discovery and for reporting only sources they can actually supply. They live in their own packages and use these declarations rather than extending the SDK.
+Source adapters live in their own packages and report only sources they can actually supply. A live adapter returns a `SourceConnection`: the `AvailableSource` descriptor plus `open({ signal })`, which returns `{ values, close }`. Register it with `host.registerSource(connection)` so it appears in `availableSources()` and `sourcesFor()`, or pass it directly in a run binding. The host opens it during preparing, streams its values through `source.input`, and closes it on stop or failure. The connection's `kind` is the port kind of those values; browser capture adapters use `media-stream` and emit a `MediaStream`.
 
 ## A graph run
 
@@ -93,4 +93,4 @@ pnpm -F @proj-airi/multimodal-sdk typecheck
 pnpm -F @proj-airi/multimodal-sdk test
 ```
 
-The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, source binding and swapping, and execution of nodes registered outside the SDK.
+The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, recorded and live source binding, source swapping, and execution of nodes registered outside the SDK.
