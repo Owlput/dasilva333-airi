@@ -29,3 +29,13 @@ The SDK's `SourceConnection` contract is the extension point: a future adapter p
 ## Boundary
 
 Source adapters report permissions and device failures through the shared error codes, stop tracks when closed, and report only media they can actually supply. They do not add transformation behavior to the SDK, choose model providers, or persist captured media.
+
+## Verification
+
+The adapter packages keep fast Node unit tests with fake browser boundaries. Their opt-in Chromium lane lives in [`@proj-airi/multimodal-e2e`](../packages/multimodal/multimodal-e2e): it decodes a real canvas PNG, launches a fake microphone and display through `getUserMedia` / `getDisplayMedia`, and checks the track lifecycle after the graph stops.
+
+```sh
+pnpm -F @proj-airi/multimodal-e2e test
+```
+
+The Chromium launch flags are in [`vitest.config.ts`](../packages/multimodal/multimodal-e2e/vitest.config.ts). This lane is opt-in, outside the root test project list, and needs Playwright's Chromium binary.

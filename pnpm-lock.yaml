@@ -2989,6 +2989,31 @@ importers:
         specifier: 'catalog:'
         version: 1.43.0
 
+  packages/multimodal/multimodal-e2e:
+    dependencies:
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:^
+        version: link:../multimodal-sdk
+      '@proj-airi/multimodal-source-browser-capture':
+        specifier: workspace:^
+        version: link:../source-browser-capture
+      '@proj-airi/multimodal-source-image-file':
+        specifier: workspace:^
+        version: link:../source-image-file
+    devDependencies:
+      '@vitest/browser-playwright':
+        specifier: catalog:vitest
+        version: 5.1.2(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(playwright@1.66.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+      playwright:
+        specifier: ^1.66.0
+        version: 1.66.0
+      vite:
+        specifier: ~8.4.4
+        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: catalog:vitest
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/multimodal/source-browser-capture:
     dependencies:
       '@proj-airi/multimodal-sdk':

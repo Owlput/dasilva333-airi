@@ -1,0 +1,33 @@
+{
+  "name": "@proj-airi/multimodal-e2e",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Real-browser end-to-end tests for multimodal source adapters",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/multimodal/multimodal-e2e"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/multimodal-sdk": "workspace:^",
+    "@proj-airi/multimodal-source-browser-capture": "workspace:^",
+    "@proj-airi/multimodal-source-image-file": "workspace:^"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "catalog:vitest",
+    "playwright": "^1.66.0",
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}
