@@ -12,7 +12,7 @@ MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are normative.
 
 Multimodal media input consists of four activities: **capture**, **prepare**, **transcribe** and **deliver**. Capture acquires media from a file or a live source. Preparation produces a stated target without changing the original. Transcription produces text from audio evidence, picture evidence, or both. Delivery selects and formats media for a model's declared capability.
 
-These activities may be composed into a graph. A host performs the work in the caller's process or in a separate process. A caller may consume an ordered stream or only completed results. Only outputs the caller declares leave the host.
+These activities may be composed into a graph. Any compatible source may feed a graph, and any graph that accepts what a source provides may consume it. A host performs the work in the caller's process or in a separate process. A caller may consume an ordered stream or only completed results. Only outputs the caller declares leave the host.
 
 ## 2. Scope
 
@@ -22,6 +22,7 @@ These activities may be composed into a graph. A host performs the work in the c
 - Audio resampling and channel conversion; image orientation, resizing and metadata handling; video frame selection and audio extraction.
 - Recorded and live transcription from audio, from a video's moving picture, or from both evidence streams.
 - Delivery to model capabilities, including fitting media to accepted limits and explicitly permitted substitution.
+- Swapping a media input source or a transformation graph independently of the other.
 - Graphs, live streams, results-only output, same-process and separate-process hosts, and transfer between a caller and a host.
 - Ownership, coverage, loss reporting, failure and release.
 
@@ -52,6 +53,7 @@ These activities may be composed into a graph. A host performs the work in the c
 | **Transcript** | Text, available timing, coverage and attribution produced from audio evidence, picture evidence, or both. It is not a media value. |
 | **Media host** | The execution context that holds sources and performs activities. It may be the caller's own process or a separate process. |
 | **Controller** | The caller that asks a host to start, observe or stop work. |
+| **Source** | A file, microphone, camera, screen, video audio track or moving picture that supplies media to a graph. |
 | **Graph** | An arrangement of host-offered sources, transformations and outputs. |
 | **Run** | One execution of a capture or graph, with its resources and outcome. |
 | **Stream** | An ordered succession of useful values delivered before the work is complete. |
@@ -62,6 +64,7 @@ These activities may be composed into a graph. A host performs the work in the c
 - The original MUST remain unchanged. Every derivation MUST identify its parent and its transformation.
 - Time MUST refer to the original source. Audio and video from one capture share a clock with measured start offsets. A change of rate, channel layout or sampling MUST NOT reset time.
 - A provider MUST accept media only through a declared capability. Filenames, media labels and another provider's prior success are not declarations.
+- Sources and graphs MUST be independently replaceable. The host MUST accept any source that supplies what a graph input declares, and any graph that accepts what a source provides. Swapping either MUST require only a new run and no change to the other.
 - A caller MUST see only the outputs it names. An intermediate value MUST NOT leave a host except through an output the caller names.
 - Capture, preparation, transcription and upload MUST occur only as requested. A missing transcript MUST be reported; delivery MUST NOT start transcription to obtain one.
 - A transcript MUST identify whether each part comes from audio evidence, picture evidence or both. Spoken words, visible content and their combination MUST remain distinguishable.
@@ -90,7 +93,17 @@ Before opening a source or requesting permission, the host MUST validate that ev
 
 A graph MUST execute in one host. An in-process caller MAY submit it directly. A remote caller MUST be able to submit the same graph description and receive its named outputs.
 
-### 6.2 Streams and results
+### 6.2 Swapping sources and graphs
+
+Every graph input MUST declare whether it accepts audio evidence, picture evidence or both, and whether it accepts recorded input, live input or either. It MAY declare size, format or duration limits. A source MUST declare the evidence it provides, whether that input is recorded or live, and any limits. A graph input MUST NOT require a particular device, file or source identity.
+
+The host MUST accept any source that meets a graph input's declarations, including a file, microphone, camera, screen, a video audio track or a video moving picture. The caller MUST be able to pair any graph with any compatible source, and any compatible source with any graph that accepts what it provides. Settings that describe where media comes from MUST stay with the source; settings that describe work on it MUST stay with the graph.
+
+A graph or source change MUST require a new run. A Preparing, Running or Finishing run MUST keep its source bindings and graph fixed. A live output MUST NOT change its origin within one run. A replacement run MUST use a retained media value or a newly opened source. The contract MUST NOT require a finished run's live source to remain open.
+
+For an unchanged graph, a changed source MUST be accepted under the graph's declared limits, and the graph's declared conversions apply; a source outside them MUST fail before the run executes. For an unchanged retained media source, a changed graph MUST be able to use that source without a new capture. A live source MUST be captured again for the replacement run.
+
+### 6.3 Streams and results
 
 An output MUST be either a stream or a result.
 
@@ -100,7 +113,7 @@ A result MUST be complete for the activity that produced it and MUST NOT be rewr
 
 Only named outputs MAY leave the host. A graph with no stream output MUST emit only its declared results. If a caller also wants an intermediate value, it MUST name that value as another output and subscribe separately.
 
-### 6.3 Pressure, end and failure
+### 6.4 Pressure, end and failure
 
 The host MUST bound waiting between activities and outputs. For finite sources, earlier activities MUST wait by default; nothing is dropped. For a live stream, the request or output MUST declare one overflow policy: pause where the source supports pausing, drop the oldest unread value, drop the newest unread value, or fail the run. Lost source time MUST be reported as omitted coverage. A slow consumer MUST NOT cause unbounded memory. A results-only graph remains subject to the same capacity and overflow declarations for its activities.
 
@@ -204,7 +217,7 @@ A session MUST enter Open only after all sources it promises are open. Refusal, 
 | Finishing | New work has stopped. Outputs are being closed, resources released and the outcome recorded. | Ended. |
 | Ended | All outputs are closed and resources released. The outcome is completed, failed or stopped. No further value or state change occurs. | None. |
 
-The host MUST validate the graph before asking for permission or opening a source. A validation failure MUST end the run from Preparing as failed. A run MUST enter Running only after its required sources are open. Natural completion of all activities, a failure, a stop request or loss of the controller MUST enter Finishing.
+The host MUST validate the graph before asking for permission or opening a source. A validation failure MUST end the run from Preparing as failed. A run MUST enter Running only after its required sources are open. Source bindings and the graph MUST remain fixed from Preparing through Ended. Natural completion of all activities, a failure, a stop request or loss of the controller MUST enter Finishing.
 
 On natural completion, already-produced stream values and results MUST be delivered before their outputs close. On stop or failure, unread stream values MAY be discarded; results already delivered MUST remain valid and provisional text MUST be discarded. A failed run's outcome MUST identify what failed. Stopping an already ending run MUST NOT change its chosen outcome. Ended is final; resuming work requires a new run.
 
