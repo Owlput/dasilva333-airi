@@ -253,6 +253,10 @@ export default defineConfig({
       'pixi-filters',
       'pixi-live2d-display/cubism4',
       'valibot',
+      // The web-host storage lane imports the app's real unstorage mount; the idb-keyval loader the app hands
+      // the driver must be optimizer-known as well, or `noDiscovery` leaves the first IndexedDB read unresolved.
+      'unstorage',
+      'idb-keyval',
       'vue',
       'vue-i18n',
       // The eventa trio, the inference-e2e lesson verbatim: `@moeru/eventa` reaches

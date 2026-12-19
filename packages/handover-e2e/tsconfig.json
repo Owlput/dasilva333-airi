@@ -9,6 +9,12 @@
     ],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    // The web-host storage lane imports apps/stage-web's storage helper, whose app tsconfig resolves the SDK
+    // through paths because stage-web does not list it in package.json. Mirror the lane's existing Vite aliases.
+    "paths": {
+      "@proj-airi/stage-renderer-sdk": ["../stage-renderer-sdk/src/index.ts"],
+      "@proj-airi/stage-renderer-sdk/host": ["../stage-renderer-sdk/src/host/index.ts"]
+    },
     "resolveJsonModule": true,
     "types": [
       "vite/client",
