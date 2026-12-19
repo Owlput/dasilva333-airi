@@ -142,6 +142,13 @@ export default {
         'unknown': 'Names this model cannot perform (dropped at publish):',
         'will-publish-hint': 'Publication never sends a token the model lacks (D5); the text itself is stored verbatim.',
         'read-only': 'This window shows the prompt; authoring happens where the character is bound.',
+        'conflict-title': 'Prompt conflict',
+        'conflict-description': 'This character card carries a prompt (v{version}) that disagrees with the one this driver published. Choose which copy to publish; it becomes the next version.',
+        'conflict-tokens': 'Card copy tokens: {tokens}',
+        'conflict-no-tokens': 'The card copy names no tokens.',
+        'conflict-use-card': 'Use the card copy',
+        'conflict-use-device': 'Keep this device copy',
+        'conflict-resolved': 'published v{version}; the conflict is resolved',
       },
       studio: {
         'intro': 'This rig\'s vocabulary, named the way you want it written, auditioned on the live model. Names here publish into the generated prompt; the raw slot names and VMD file names keep answering cues forever.',

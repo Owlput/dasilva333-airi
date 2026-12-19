@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { ContractFailure } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
 
 import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
-import { Button } from '@proj-airi/ui'
+import { Button, Callout } from '@proj-airi/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import MountHost from '../../../scenes/MountHost.vue'
@@ -16,6 +16,7 @@ import UnavailableModelView from '../model-drivers/UnavailableModelView.vue'
 import { useCardAvatarState } from '../../../../libs/model-drivers/avatar-state'
 import { readCardBinding } from '../../../../libs/model-drivers/binding'
 import { useModelDriverHost } from '../../../../libs/model-drivers/host'
+import { reconcileModelPromptForCard } from '../../../../libs/model-drivers/prompt'
 import { unavailableReasonForFailure } from '../../../../libs/model-drivers/reason'
 import { clearSettingsSidebarContext, setSettingsSidebarContext } from '../../../../libs/settings-sidebar'
 import { useAiriCardStore } from '../../../../stores/modules'
@@ -47,6 +48,79 @@ const driverHost = useModelDriverHost()
 const driverAdapter = computed(() => driverHost?.adapter.value)
 const driverPickerOpen = ref(false)
 const currentBinding = computed(() => activeCard.value ? readCardBinding(activeCard.value).binding : undefined)
+const promptService = computed(() => driverHost?.prompts.value)
+
+/**
+ * AIRI's prompt-conflict surface. The host compares the card's snapshot with the publication it holds; the
+ * conflict copy it hands on is the card's, in the same shape a publication has. The driver's own Prompt panel
+ * resolves it by publishing the copy the user chooses, at a version above both.
+ */
+const promptConflict = shallowRef<ModelPromptPublication>()
+let reconciledPromptFor: string | undefined
+let promptReconcileSerial = 0
+
+async function reconcileActivePrompt(): Promise<void> {
+  const service = promptService.value
+  const card = activeCard.value
+  const cardId = activeCardId.value
+  const binding = currentBinding.value
+  if (!service || !card || !cardId || !binding) {
+    reconciledPromptFor = undefined
+    promptConflict.value = undefined
+    return
+  }
+
+  const identity = [cardId, binding.driverId, binding.modelId, binding.profileId].join('\u0000')
+  if (reconciledPromptFor === identity)
+    return
+  reconciledPromptFor = identity
+  const serial = ++promptReconcileSerial
+
+  try {
+    const result = await reconcileModelPromptForCard({ service, card })
+    const stillCurrent = activeCardId.value === cardId
+      && currentBinding.value?.driverId === binding.driverId
+      && currentBinding.value?.modelId === binding.modelId
+      && currentBinding.value?.profileId === binding.profileId
+    if (serial !== promptReconcileSerial || !stillCurrent)
+      return
+    if (result.card !== card) {
+      await airiCardStore.updateCard(cardId, { extensions: result.card.extensions })
+      if (serial !== promptReconcileSerial)
+        return
+    }
+    const conflict = result.conflict
+      ? { modelDriverId: binding.driverId, ...result.conflict.card, tokens: [...result.conflict.card.tokens] }
+      : undefined
+    promptConflict.value = conflict
+    driverAdapter.value?.deliverPromptConflict(binding.driverId, conflict ?? null)
+  }
+  catch {
+    // The card stays usable and the next activation retries; a conflict is not an error state.
+  }
+}
+
+watch([promptService, activeCard, currentBinding], () => {
+  void reconcileActivePrompt()
+}, { immediate: true })
+
+watch(promptService, (service, _previous, onCleanup) => {
+  if (!service)
+    return
+  onCleanup(service.onPublication((publication) => {
+    const binding = currentBinding.value
+    if (!binding
+      || publication.modelDriverId !== binding.driverId
+      || publication.modelId !== binding.modelId
+      || publication.profileId !== binding.profileId) {
+      return
+    }
+    // The driver resolved the conflict by publishing: reconcile the card to the accepted device copy.
+    reconciledPromptFor = undefined
+    promptReconcileSerial += 1
+    void reconcileActivePrompt()
+  }))
+}, { immediate: true })
 
 /**
  * The switch is the driver host, not the card (P3-D26), and the legacy alternative is detached (v24): every window
@@ -323,6 +397,12 @@ defineExpose({
               }) }}
             </span>
           </div>
+
+          <Callout
+            v-if="promptConflict"
+            theme="orange"
+            :label="t('settings.pages.models.model-drivers.panel.prompt-conflict')"
+          />
 
           <DriverPanelHost
             v-model:panel-id="activePanelId"

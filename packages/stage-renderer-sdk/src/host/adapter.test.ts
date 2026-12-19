@@ -67,6 +67,7 @@ function createMemoryWindowStorage() {
 function createProviderModule() {
   const started: Array<{ driverId: ModelDriverId, services: HostServices }> = []
   const resolutions: Array<{ driverId: ModelDriverId, publication: ModelPromptPublication }> = []
+  const conflicts: Array<ModelPromptPublication | undefined> = []
 
   const module: DriverProviderModule = {
     startProviderEntry(options) {
@@ -74,6 +75,9 @@ function createProviderModule() {
       options.services.prompt.onResolution((publication) => {
         resolutions.push({ driverId: options.driverId, publication })
         return { ok: true, value: undefined }
+      })
+      options.services.prompt.promptConflict?.((publication) => {
+        conflicts.push(publication)
       })
 
       return {
@@ -94,7 +98,7 @@ function createProviderModule() {
     },
   }
 
-  return { module, started, resolutions }
+  return { module, started, resolutions, conflicts }
 }
 
 const HOST_STATE: ModelDriverHostState = {
@@ -660,6 +664,38 @@ describe('model driver adapter', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(host.calls.promptResolutions).toHaveLength(1)
     expect(driver.resolutions.at(-1)?.publication.version).toBe(9)
+  })
+
+  it('raises and clears a prompt conflict through the prompt service, replaying the standing copy to a late handler', async () => {
+    const { adapter, driver } = await createAdapter()
+    await adapter.ensureEntry(DRIVER_ID)
+
+    const publication: ModelPromptPublication = {
+      modelDriverId: DRIVER_ID,
+      modelId: 'model_fixture',
+      profileId: 'profile_fixture',
+      text: 'From the card.',
+      tokens: ['wave'],
+      version: 5,
+      publishedAt: 2_000,
+    }
+
+    adapter.deliverPromptConflict(DRIVER_ID, publication)
+    expect(driver.conflicts.at(-1)).toEqual(publication)
+    adapter.deliverPromptConflict(DRIVER_ID, null)
+    expect(driver.conflicts.at(-1)).toBeUndefined()
+
+    // A prompt panel mounted while the conflict stands still sees it: the handler receives the current copy on
+    // registration. Unsubscribing stops both later conflicts and the clear.
+    adapter.deliverPromptConflict(DRIVER_ID, publication)
+    const late: Array<ModelPromptPublication | undefined> = []
+    const stop = adapter.servicesFor(DRIVER_ID)!.prompt.promptConflict!((copy) => {
+      late.push(copy)
+    })
+    expect(late).toEqual([publication])
+    stop()
+    adapter.deliverPromptConflict(DRIVER_ID, null)
+    expect(late).toEqual([publication])
   })
 
   it('stops listening once disposed', async () => {

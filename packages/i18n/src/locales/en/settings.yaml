@@ -496,6 +496,8 @@ pages:
           hand this panel. Open a stage first, or re-enable the driver in
           Settings → Data.
         no-panel: This driver contributes no panel for this surface.
+        prompt-conflict: This character card's prompt differs from the driver's. Resolve the
+          conflict in the driver's Prompt panel.
       action:
         choose-model: Choose Driver Model…
         change-model: Change Driver Model…
@@ -819,8 +821,8 @@ pages:
         batched candidate reranking, and affective heuristics
     plugins:
       title: Plugins & Extensions
-      description: Install, enable, and manage third-party plugins that extend providers,
-        tools, and stage features.
+      description: Install, enable, and manage third-party plugins that extend
+        providers, tools, and stage features.
   providers:
     explained:
       chat: Text generation model providers. e.g. OpenRouter, OpenAI, Ollama.
@@ -1021,8 +1023,8 @@ pages:
       getApiKey: Get API Key
       modelCache:
         title: Model caches
-        description: Each provider reports the models it keeps on this device. Open
-          a provider to manage them.
+        description: Each provider reports the models it keeps on this device. Open a
+          provider to manage them.
         total: '{size} total'
         scope-held: '{size} held'
         scopes: '{measurable} of {total} scopes measurable'
@@ -1033,8 +1035,8 @@ pages:
           unknown: Unknown
         orphan:
           title: No provider owns this scope
-          description: 'No provider declares {store}, which holds {size}. Deleting
-            removes those files from this device.'
+          description: 'No provider declares {store}, which holds {size}. Deleting removes
+            those files from this device.'
           delete: 'Delete {size}'
           keep: Keep
         actions:

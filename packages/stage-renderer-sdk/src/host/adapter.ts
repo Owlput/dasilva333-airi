@@ -109,6 +109,8 @@ export interface ModelDriverAdapter {
   pointer: PointerHub
   /** Hand a user-arbitrated prompt pair back to the driver that owns it. */
   deliverPromptResolution: (driverId: ModelDriverId, publication: ModelPromptPublication) => Promise<ContractResult<{ delivered: number }>>
+  /** Raise (or clear, with `null`) the prompt conflict AIRI sees for a driver in this window. */
+  deliverPromptConflict: (driverId: ModelDriverId, publication: ModelPromptPublication | null) => void
   /** Release every subscription, entry and channel this window started. */
   dispose: () => void
 }
@@ -135,6 +137,12 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     ModelDriverId,
     Set<(publication: ModelPromptPublication) => MaybePromise<ContractResult<void>>>
   >()
+
+  /** The standing conflict per driver in this window, and the prompt-panel handlers waiting on it. */
+  const promptConflicts = new Map<ModelDriverId, {
+    current?: ModelPromptPublication
+    handlers: Set<(publication: ModelPromptPublication | undefined) => MaybePromise<void>>
+  }>()
 
   // One hub per window: two handles in the same window must see each other's writes.
   const storageHub = createDriverStorageHub()
@@ -248,6 +256,24 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
           promptResolutions.set(driverId, handlers)
           return () => {
             handlers.delete(handler)
+          }
+        },
+        promptConflict: (handler) => {
+          const conflict = promptConflicts.get(driverId) ?? { handlers: new Set() }
+          conflict.handlers.add(handler)
+          promptConflicts.set(driverId, conflict)
+          if (conflict.current !== undefined) {
+            try {
+              void Promise.resolve(handler(conflict.current)).catch((error) => {
+                logger.warn(driverId, 'A prompt-conflict handler failed', error)
+              })
+            }
+            catch (error) {
+              logger.warn(driverId, 'A prompt-conflict handler failed', error)
+            }
+          }
+          return () => {
+            conflict.handlers.delete(handler)
           }
         },
       },
@@ -557,6 +583,25 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
 
     deliverPromptResolution: (driverId, publication) => client.deliverPromptResolution({ driverId, publication }),
 
+    deliverPromptConflict(driverId, publication) {
+      const conflict = promptConflicts.get(driverId) ?? { handlers: new Set() }
+      promptConflicts.set(driverId, conflict)
+      if (publication)
+        conflict.current = publication
+      else
+        delete conflict.current
+      for (const handler of [...conflict.handlers]) {
+        try {
+          void Promise.resolve(handler(publication ?? undefined)).catch((error) => {
+            logger.warn(driverId, 'A prompt-conflict handler failed', error)
+          })
+        }
+        catch (error) {
+          logger.warn(driverId, 'A prompt-conflict handler failed', error)
+        }
+      }
+    },
+
     pointer,
 
     dispose() {
@@ -567,6 +612,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       entries.clear()
       services.clear()
       promptResolutions.clear()
+      promptConflicts.clear()
       waiting.clear()
       earlySettlements.clear()
       observers.clear()

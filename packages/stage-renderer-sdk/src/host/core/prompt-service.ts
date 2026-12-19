@@ -96,6 +96,8 @@ export interface PromptStoreLike {
 export interface HostPromptService {
   /** Store one publication; staleness is the store's rule, not a failure. */
   publish: (publication: ModelPromptPublication) => Promise<ContractResult<PromptPublicationState>>
+  /** Be told when the driver's publication was accepted by the store (a stale one does not notify). */
+  onPublication: (handler: (publication: ModelPromptPublication) => void) => () => void
   /** Reconcile the card's snapshot against the store at activation. */
   reconcile: (input: { binding: PromptBinding, snapshot?: ModelPromptSnapshot }) => Promise<PromptReconciliationResult>
   /** What assembly may inject for one binding, or `undefined`: the store's copy, never the card's. */
@@ -112,6 +114,7 @@ export function createHostPromptService(options: HostPromptServiceOptions): Host
 
   /** Distinct version pairs already raised; in memory, so "raised once" is per session. */
   const raisedConflicts = new Set<string>()
+  const publicationHandlers = new Set<(publication: ModelPromptPublication) => void>()
 
   const deliver = async (publication: ModelPromptPublication): Promise<void> => {
     if (!resolution)
@@ -129,7 +132,21 @@ export function createHostPromptService(options: HostPromptServiceOptions): Host
       const stored = await store.publish(publication)
       if (!stored.ok)
         return stored
+      if (stored.value.state === PromptPublicationState.PUBLISHED) {
+        const accepted = stored.value.current ?? publication
+        for (const handler of publicationHandlers) {
+          try {
+            handler(accepted)
+          }
+          catch {}
+        }
+      }
       return { ok: true, value: stored.value.state }
+    },
+
+    onPublication(handler) {
+      publicationHandlers.add(handler)
+      return () => publicationHandlers.delete(handler)
     },
 
     async reconcile({ binding, snapshot }) {

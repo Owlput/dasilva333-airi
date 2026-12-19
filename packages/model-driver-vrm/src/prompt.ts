@@ -381,6 +381,27 @@ export async function saveAuthoredPrompt(options: {
  * Written as-is, including the host's version, so the driver's next publication is strictly newer than the copy
  * AIRI now holds instead of being discarded as stale. It is **not** republished: the host already stored it.
  */
+export async function publishResolvedPrompt(options: {
+  services: HostServices
+  modelId: ModelId
+  profileId: ModelProfileId
+  text: string
+  tokens: string[]
+  /** The card copy's version: the user-chosen publication must supersede both copies of the conflict. */
+  conflictVersion: number
+}): Promise<StoredVRMPrompt> {
+  const stored = await readStoredPrompt(options.services.storage, options.modelId, options.profileId)
+  const prompt: StoredVRMPrompt = {
+    text: options.text,
+    tokens: [...options.tokens],
+    version: Math.max(stored?.version ?? 0, options.conflictVersion) + 1,
+    publishedAt: Date.now(),
+  }
+  await writeStoredPrompt(options.services.storage, options.modelId, options.profileId, prompt)
+  options.services.prompt.publish(publicationFor(options.modelId, options.profileId, prompt))
+  return prompt
+}
+
 export async function recordPromptResolution(
   storage: HostStorageInterface,
   publication: ModelPromptPublication,

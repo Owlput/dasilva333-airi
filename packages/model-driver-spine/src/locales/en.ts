@@ -121,6 +121,13 @@ export default {
         'regenerated': 'rebuilt from the catalogue: v{version}',
         'unsaved': 'unpublished changes',
         'read-only': 'This window shows the prompt; authoring happens where the character is bound.',
+        'conflict-title': 'Prompt conflict',
+        'conflict-description': 'This character card carries a prompt (v{version}) that disagrees with the one this driver published. Choose which copy to publish; it becomes the next version.',
+        'conflict-tokens': 'Card copy tokens: {tokens}',
+        'conflict-no-tokens': 'The card copy names no tokens.',
+        'conflict-use-card': 'Use the card copy',
+        'conflict-use-device': 'Keep this device copy',
+        'conflict-resolved': 'published v{version}; the conflict is resolved',
       },
       studio: {
         'intro': 'This skeleton\'s vocabulary, named the way you want it written, auditioned on the live model. Names here publish into the generated prompt; the raw emotion keys and skeleton names keep answering cues forever.',

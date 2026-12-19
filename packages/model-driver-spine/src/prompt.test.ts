@@ -20,6 +20,7 @@ import {
   motionToken,
   publishAllSpinePrompts,
   publishSpinePrompt,
+  publishResolvedPrompt,
   readStoredPrompt,
   recordPromptResolution,
   removeStoredPrompt,
@@ -377,5 +378,24 @@ describe('publication', () => {
     await removeStoredPrompt(services.storage, 'model_1', 'profile_1')
     expect(await readStoredPrompt(services.storage, 'model_1', 'profile_1')).toBeUndefined()
     expect(await readStoredPrompt(services.storage, 'model_1', 'profile_2')).toBeDefined()
+  })
+})
+
+describe('prompt conflict resolution', () => {
+  it('publishes the chosen copy above both versions, token list untouched', async () => {
+    const { services, published } = fakeServices()
+    const resolved = await publishResolvedPrompt({
+      services,
+      modelId: 'model_1',
+      profileId: 'profile_1',
+      text: 'card copy',
+      tokens: ['card token'],
+      conflictVersion: 8,
+    })
+
+    expect(resolved.version).toBe(9)
+    expect(resolved.tokens).toEqual(['card token'])
+    expect(published.at(-1)).toMatchObject({ text: 'card copy', tokens: ['card token'], version: 9 })
+    expect((await readStoredPrompt(services.storage, 'model_1', 'profile_1'))?.version).toBe(9)
   })
 })

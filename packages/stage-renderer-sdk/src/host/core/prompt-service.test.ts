@@ -214,3 +214,18 @@ describe('prompt state for the driver panel', () => {
     expect(await service.stateFor({ ...BINDING, promptCapable: false })).toBe('published')
   })
 })
+
+describe('prompt publications reaching host surfaces', () => {
+  it('notifies after an accepted publication, not after a stale one, and stops after unsubscribe', async () => {
+    const { service } = setup()
+    const seen: ModelPromptPublication[] = []
+    const stop = service.onPublication(publication => seen.push(publication))
+
+    await service.publish(publication({ version: 3, text: 'accepted' }))
+    await service.publish(publication({ version: 2, text: 'stale' }))
+    stop()
+    await service.publish(publication({ version: 4, text: 'later' }))
+
+    expect(seen.map(publication => publication.text)).toEqual(['accepted'])
+  })
+})

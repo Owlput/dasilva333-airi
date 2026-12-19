@@ -13,13 +13,13 @@
  * that disagrees with the model is the one failure that makes the model play what the prompt does not describe
  * (D5). The palette only offers names the catalogue has (P3-D41).
  */
-import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
 
 import type { AuthoredPromptInspection, StoredMMDPrompt } from '../prompt'
 import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
 
 import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -28,6 +28,7 @@ import {
   motionToken,
   promptMotions,
   publishMMDPrompt,
+  publishResolvedPrompt,
   readStoredPrompt,
   saveAuthoredPrompt,
   slotLabel,
@@ -46,6 +47,8 @@ const error = ref<string>()
 const notice = ref<string>()
 const busy = ref(false)
 const editor = ref<HTMLTextAreaElement>()
+const promptConflict = shallowRef<ModelPromptPublication>()
+let stopPromptConflict: (() => void) | undefined
 
 const canEdit = computed(() => !props.readOnly && props.profileId !== undefined)
 const dirty = computed(() => stored.value !== undefined && draft.value !== stored.value.text)
@@ -163,9 +166,57 @@ function onDraftInput(event: Event) {
 
 const formatDateTime = (value: number) => new Date(value).toLocaleString()
 
+/** The driver's prompt UI receives the conflict through the same prompt service it publishes with. */
+function onPromptConflict(publication: ModelPromptPublication | undefined) {
+  if (!publication) {
+    promptConflict.value = undefined
+    return
+  }
+  if (publication.modelId === props.modelId && publication.profileId === props.profileId)
+    promptConflict.value = publication
+}
+
+/** Publish one of the two copies the conflict shows; a version above both overwrites it. */
+async function publishConflictCopy(copy: 'card' | 'device') {
+  const conflict = promptConflict.value
+  const source = copy === 'card'
+    ? conflict
+    : stored.value
+  if (!conflict || !source || !props.profileId || !record.value || busy.value || !canEdit.value)
+    return
+  busy.value = true
+  notice.value = undefined
+  try {
+    const prompt = await publishResolvedPrompt({
+      services: props.services,
+      modelId: props.modelId,
+      profileId: props.profileId,
+      text: source.text,
+      tokens: [...source.tokens],
+      conflictVersion: conflict.version,
+    })
+    stored.value = prompt
+    draft.value = prompt.text
+    promptConflict.value = undefined
+    notice.value = t('model-drivers.mmd.prompt.conflict-resolved', { version: prompt.version })
+  }
+  catch (cause) {
+    notice.value = t('model-drivers.mmd.prompt.publish-failed', {
+      message: cause instanceof Error
+        ? cause.message
+        : String(cause),
+    })
+  }
+  finally {
+    busy.value = false
+  }
+}
+
 onMounted(() => {
   void load()
+  stopPromptConflict = props.services.prompt.promptConflict?.(onPromptConflict)
 })
+onBeforeUnmount(() => stopPromptConflict?.())
 
 watch(() => [props.modelId, props.profileId], () => void load())
 </script>
@@ -188,6 +239,32 @@ watch(() => [props.modelId, props.profileId], () => void load())
     <Callout v-if="error" theme="orange" :label="error" />
 
     <template v-else>
+      <div
+        v-if="promptConflict"
+        class="flex flex-col gap-2 border border-amber-500/40 rounded-xl bg-amber-500/5 p-3"
+      >
+        <span class="text-xs text-amber-600 font-semibold dark:text-amber-400">
+          {{ t('model-drivers.mmd.prompt.conflict-title') }}
+        </span>
+        <p class="text-xs text-neutral-600 leading-relaxed dark:text-neutral-300">
+          {{ t('model-drivers.mmd.prompt.conflict-description', { version: promptConflict.version }) }}
+        </p>
+        <pre class="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-2 text-xs dark:bg-neutral-950">{{ promptConflict.text }}</pre>
+        <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
+          {{ promptConflict.tokens.length > 0
+            ? t('model-drivers.mmd.prompt.conflict-tokens', { tokens: promptConflict.tokens.join(', ') })
+            : t('model-drivers.mmd.prompt.conflict-no-tokens') }}
+        </span>
+        <div class="flex flex-wrap gap-1.5">
+          <Button size="sm" variant="primary" :disabled="!canEdit || busy" @click="publishConflictCopy('card')">
+            {{ t('model-drivers.mmd.prompt.conflict-use-card') }}
+          </Button>
+          <Button size="sm" variant="secondary" :disabled="!canEdit || busy || !stored" @click="publishConflictCopy('device')">
+            {{ t('model-drivers.mmd.prompt.conflict-use-device') }}
+          </Button>
+        </div>
+      </div>
+
       <p class="flex items-start gap-2 text-xs text-neutral-500 leading-relaxed dark:text-neutral-400">
         <span class="i-solar:clock-circle-bold-duotone mt-0.5 shrink-0 text-sm" />
         <span v-if="stored">

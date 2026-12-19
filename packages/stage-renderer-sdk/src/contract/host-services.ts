@@ -216,6 +216,13 @@ export interface HostPromptService {
   publish: (publication: ModelPromptPublication) => void
   /** Receive the host-resolved publication so the driver's history records it; register after activation. */
   onResolution: (handler: (publication: ModelPromptPublication) => MaybePromise<ContractResult<void>>) => Unsubscribe
+  /**
+   * Receive a prompt conflict AIRI found for this driver: the card's copy as the same publication payload
+   * `publish` carries. `undefined` means the conflict no longer stands. A handler registered while a conflict
+   * stands receives it at registration, so a panel opened later still sees it. The driver resolves by publishing
+   * the copy it chose at a version above both.
+   */
+  promptConflict?: (handler: (publication: ModelPromptPublication | undefined) => MaybePromise<void>) => Unsubscribe
 }
 
 /** The service container handed to a driver at activation; a missing optional service is a reduction. */

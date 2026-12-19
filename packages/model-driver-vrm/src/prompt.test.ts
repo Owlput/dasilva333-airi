@@ -22,6 +22,7 @@ import {
   promptAnimations,
   promptTokens,
   publishAllVRMPrompts,
+  publishResolvedPrompt,
   publishVRMPrompt,
   readStoredPrompt,
   recordPromptResolution,
@@ -363,5 +364,24 @@ describe('vrm prompt publication', () => {
     await removeStoredPrompt(services.storage, 'model_1', 'p1')
     expect(await readStoredPrompt(services.storage, 'model_1', 'p1')).toBeUndefined()
     expect(await readStoredPrompt(services.storage, 'model_1', 'p2')).toBeDefined()
+  })
+})
+
+describe('prompt conflict resolution', () => {
+  it('publishes the chosen copy above both versions, token list untouched', async () => {
+    const { services, published } = fakeServices()
+    const resolved = await publishResolvedPrompt({
+      services,
+      modelId: 'model_1',
+      profileId: 'p1',
+      text: 'card copy',
+      tokens: ['card token'],
+      conflictVersion: 8,
+    })
+
+    expect(resolved.version).toBe(9)
+    expect(resolved.tokens).toEqual(['card token'])
+    expect(published.at(-1)).toMatchObject({ text: 'card copy', tokens: ['card token'], version: 9 })
+    expect((await readStoredPrompt(services.storage, 'model_1', 'p1'))?.version).toBe(9)
   })
 })
