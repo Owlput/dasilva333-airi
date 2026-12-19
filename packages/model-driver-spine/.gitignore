@@ -1,2 +1,4 @@
 # Visual evidence written by the browser lane's `page.screenshot()` calls.
 artifacts/
+# Staged render-e2e sample (written by src/render-fixture.setup.ts; never committed).
+.fixtures/

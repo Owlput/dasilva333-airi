@@ -148,6 +148,6 @@ export async function downloadModel(model: DownloadableModel, options: ModelDown
   }
 
   // `arraybuffer` then a fresh view: JSZip's `uint8array` is typed over `ArrayBufferLike`, which is not a BlobPart.
-  const archive = new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' }))
+  const archive = new Uint8Array(await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }))
   return new File([archive], model.fileName, { type: 'application/zip' })
 }

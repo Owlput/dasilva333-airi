@@ -37,6 +37,7 @@
     "build": "tsdown",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
+    "assets": "tsx scripts/prepare-render-assets.ts",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {

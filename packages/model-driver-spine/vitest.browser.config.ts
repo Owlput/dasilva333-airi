@@ -95,6 +95,14 @@ export default defineConfig({
     ],
     include: [
       '@vueuse/core',
+      // The render lane imports the catalog and the mount: JSZip packs the sample download and
+      // the four spine-webgl majors parse its skeleton. All bare, all prebundled for the same
+      // reason the panels' dependencies are.
+      'jszip',
+      '@esotericsoftware/spine-webgl',
+      '@esotericsoftware/spine-webgl-4-0',
+      '@esotericsoftware/spine-webgl-4-1',
+      '@esotericsoftware/spine-webgl-4-2',
       'reka-ui',
       'vue',
       'vue-i18n',

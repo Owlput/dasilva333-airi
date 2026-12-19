@@ -95,7 +95,13 @@ export default defineConfig({
     ],
     include: [
       '@vueuse/core',
+      // The render lane imports the catalog and the mount: JSZip packs the sample download,
+      // three + three-stdlib load the PMX and ammojs-typed is the lazy physics import.
+      'ammojs-typed',
+      'jszip',
       'reka-ui',
+      'three',
+      'three-stdlib',
       'vue',
       'vue-i18n',
     ],

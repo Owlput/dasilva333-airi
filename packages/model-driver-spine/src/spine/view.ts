@@ -585,7 +585,10 @@ export class SpineView {
       return
     // NOTICE: the legacy `applySkin` visual fallback (Normal → first) is resolved by the CALLER through
     // `resolveSkinName`; whatever the caller ends up showing is never written back to the profile (`Model.vue:898`).
-    this.skeleton.setSkin(name)
+    // Spine 4.3 accepts a name and resolves the skin through the data; 4.0–4.2 expect the Skin object
+    // (passing a string reaches `newSkin.getAttachment`, which older runtimes do not have). Resolving it
+    // here is the one call shape all four runtimes take.
+    this.skeleton.setSkin(this.skeleton.data.findSkin(name))
     this.skeleton.setSlotsToSetupPose()
   }
 
