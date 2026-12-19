@@ -2,12 +2,12 @@
  * The MMD driver's render golden: catalog → import → mount → real pixels, in Chromium.
  *
  * Other MMD suites prove the bytes, the loaders and the panels; this one answers the question none of them can:
- * does the downloaded sample actually draw through the driver's own chain, with no host in the loop? The
+ * do the downloaded samples actually draw through the driver's own chain, with no host in the loop? The
  * shipped `MMDMount.vue` is mounted against the driver's `mmdSession`; a `LOAD` cue goes through the same
  * `applyCueEnvelope` the provider entry uses, and the WebGL canvas is read back for opaque, coloured pixels
  * before a Playwright screenshot is saved as review evidence.
  *
- * The sample is staged once by `scripts/prepare-render-assets.ts` (`pnpm -F @proj-airi/model-driver-mmd
+ * The samples are staged once by `scripts/prepare-render-assets.ts` (`pnpm -F @proj-airi/model-driver-mmd
  * assets`) through the same catalog `downloadModel` the picker calls, then cached in the gitignored
  * `.fixtures/` directory and served to the browser by Vite. The test itself never downloads.
  */
@@ -29,16 +29,17 @@ import {
   RendererMountPurpose,
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { createApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import sampleUrl from '../.fixtures/gene-light.zip?url'
+import geneLightUrl from '../.fixtures/gene-light.zip?url'
+import ukaUrl from '../.fixtures/uka.zip?url'
 import driverLocales from './locales'
 import MMount from './mount/MMDMount.vue'
 
-import { MMD_DOWNLOADABLE_MODELS } from './catalog'
+import { MMD_MODEL_GENE_LIGHT, MMD_MODEL_UKA } from './catalog'
 import { probeMMDFile } from './import-probe'
 import { MMD_DRIVER_ID } from './manifest'
 import { mmdSession } from './session'
@@ -46,8 +47,24 @@ import { mmdSession } from './session'
 import '@fontsource-variable/dm-sans/index.css'
 import '@unocss/reset/tailwind.css'
 
-const MODEL_ID = 'gene-light-render-e2e'
 const PROFILE_ID = 'default'
+
+const SAMPLES = [
+  {
+    sample: MMD_MODEL_GENE_LIGHT,
+    sampleUrl: geneLightUrl,
+    modelId: 'gene-light-render-e2e',
+    slug: 'gene-light',
+    textureCount: 12,
+  },
+  {
+    sample: MMD_MODEL_UKA,
+    sampleUrl: ukaUrl,
+    modelId: 'uka-render-e2e',
+    slug: 'uka',
+    textureCount: 9,
+  },
+] as const
 
 const i18n = createI18n({
   legacy: false,
@@ -156,7 +173,7 @@ function createServices(storage: HostStorageInterface): HostServices {
 let app: App | undefined
 let root: HTMLElement | undefined
 
-afterAll(() => {
+afterEach(() => {
   app?.unmount()
   root?.remove()
   app = undefined
@@ -166,8 +183,8 @@ afterAll(() => {
   document.body.style.background = ''
 })
 
-describe('the MMD driver renders the downloadable sample', () => {
-  it('downloads Gene Light, imports it, delivers a LOAD cue to the shipped mount and paints real pixels', async () => {
+describe('the MMD driver renders the downloadable samples', () => {
+  it.each(SAMPLES)('downloads $sample.name, imports it, delivers a LOAD cue to the shipped mount and paints real pixels', async ({ sample, sampleUrl, modelId, slug, textureCount }) => {
     await page.viewport(600, 720)
     document.body.style.margin = '0'
     document.body.style.background = '#0a0a0a'
@@ -177,7 +194,6 @@ describe('the MMD driver renders the downloadable sample', () => {
     mmdSession.attach({ services })
 
     // 1. The staged archive is the bytes the picker's "Available to download" row would obtain.
-    const sample = MMD_DOWNLOADABLE_MODELS[0]
     const response = await fetch(sampleUrl)
     expect(response.ok).toBe(true)
     const file = new File([await response.arrayBuffer()], sample.fileName, { type: 'application/zip' })
@@ -195,11 +211,11 @@ describe('the MMD driver renders the downloadable sample', () => {
     expect(probed.ok).toBe(true)
     if (!probed.ok)
       throw new Error(probed.error.message)
-    expect(probed.value.parts[0]?.meta).toMatchObject({ format: 'pmx', textureCount: 12 })
+    expect(probed.value.parts[0]?.meta).toMatchObject({ format: 'pmx', textureCount })
 
     const committed = await probed.value.confirmImport({
       selections: [
-        { partIndex: 0, modelId: MODEL_ID, profileId: PROFILE_ID },
+        { partIndex: 0, modelId, profileId: PROFILE_ID },
       ],
     })
     expect(committed.ok).toBe(true)
@@ -236,7 +252,7 @@ describe('the MMD driver renders the downloadable sample', () => {
     const mount = mmdSession.allMounts()[0]
     const ack = await mount.sink.handle({
       cues: [
-        { kind: CueKind.LOAD, modelId: MODEL_ID, profileId: PROFILE_ID },
+        { kind: CueKind.LOAD, modelId, profileId: PROFILE_ID },
       ],
       source: CueSource.HOST,
       override: true,
@@ -290,6 +306,6 @@ describe('the MMD driver renders the downloadable sample', () => {
     }, { timeout: 20_000 })
 
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-    await page.screenshot({ element: root, path: 'artifacts/model-driver-mmd-rendered.png' })
+    await page.screenshot({ element: root, path: `artifacts/model-driver-mmd-${slug}-rendered.png` })
   }, 180_000)
 })

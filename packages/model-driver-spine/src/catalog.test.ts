@@ -12,10 +12,11 @@ import { describe, expect, it } from 'vitest'
 import { downloadModel, SPINE_DOWNLOADABLE_MODELS } from './catalog'
 
 describe('downloadable model catalog', () => {
-  it('pins the Spineboy 4.2 files, including the license the images require', () => {
+  it('pins both official Spine 4.2 rigs, including the license the images require', () => {
     expect(SPINE_DOWNLOADABLE_MODELS.length).toBeGreaterThan(0)
     const ids = new Set(SPINE_DOWNLOADABLE_MODELS.map(model => model.id))
     expect(ids.size).toBe(SPINE_DOWNLOADABLE_MODELS.length)
+    const samples = new Map(SPINE_DOWNLOADABLE_MODELS.map(model => [model.id, model]))
 
     for (const model of SPINE_DOWNLOADABLE_MODELS) {
       expect(model.fileName.endsWith('.zip'), model.id).toBe(true)
@@ -35,11 +36,27 @@ describe('downloadable model catalog', () => {
         expect(seen.has(file.path), file.path).toBe(false)
         seen.add(file.path)
       }
-      expect(seen).toContain('spineboy-pro.skel')
-      expect(seen).toContain('spineboy-pma.atlas')
-      expect(seen).toContain('spineboy-pma.png')
       expect(seen).toContain('license.txt')
+      expect(model.license.url.endsWith('/license.txt'), model.id).toBe(true)
     }
+
+    const spineboy = samples.get('spineboy-4-2')
+    expect(spineboy).toBeDefined()
+    expect(spineboy?.files.map(file => file.path)).toEqual([
+      'spineboy-pro.skel',
+      'spineboy-pma.atlas',
+      'spineboy-pma.png',
+      'license.txt',
+    ])
+
+    const circus = samples.get('celestial-circus-4-2')
+    expect(circus).toBeDefined()
+    expect(circus?.files.map(file => file.path)).toEqual([
+      'celestial-circus-pro.skel',
+      'celestial-circus-pma.atlas',
+      'celestial-circus-pma.png',
+      'license.txt',
+    ])
   })
 })
 

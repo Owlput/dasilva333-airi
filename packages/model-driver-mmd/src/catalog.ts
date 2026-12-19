@@ -1,10 +1,11 @@
 /**
  * The MMD driver's downloadable-model catalog.
  *
- * One row: CG-CA "Gene" (light-weight version) from `mmdagent-ex/gene`, licensed CC BY 4.0. The driver is the
- * only consumer of this shape — the picker lists the rows, streams their files, and hands the resulting archive
- * to the SAME `requestImport` path a locally picked zip takes (D-11). Nothing about committing changes: identity
- * is still `Adapter.mintModelId` and the bytes still land in `model.{modelId}.bytes` only after the import panel
+ * Two rows from the MMDAgent-EX avatars, both licensed CC BY 4.0: CG-CA "Gene" (the light-weight version) and
+ * CG-CA "Uka", a more anime-styled, animal-eared character closer to AIRI's stage look. The driver is the only
+ * consumer of this shape — the picker lists the rows, streams their files, and hands the resulting archive to
+ * the SAME `requestImport` path a locally picked zip takes (D-11). Nothing about committing changes: identity is
+ * still `Adapter.mintModelId` and the bytes still land in `model.{modelId}.bytes` only after the import panel
  * confirms.
  *
  * // NOTICE: the sample is not one file. The repository zip is 75 MB and carries the full-size textures, both
@@ -16,6 +17,10 @@
  * The light PMX references `light/*.png`; the normal Gene PMX references `tex/*.png` and is not part of this
  * row. `README.md` is included on purpose: it carries the CC BY 4.0 statement, the required credit line and the
  * usage guidelines that travel with the model.
+ *
+ * Uka's PMX references nine texture pages (`hair.png` in the repository is not one of them); its `README.md`
+ * carries the CC BY 4.0 statement and credit too. The model is 77 MB unzipped because those pages are large,
+ * so the row is honest about the download size rather than shipping lower-resolution copies.
  */
 import JSZip from 'jszip'
 
@@ -47,6 +52,7 @@ export interface DownloadableModel {
 }
 
 const GENE_SOURCE = 'https://raw.githubusercontent.com/mmdagent-ex/gene/c7eace43dffaccff6ad0597433ef85fa57c91e03'
+const UKA_SOURCE = 'https://raw.githubusercontent.com/mmdagent-ex/uka/659f0d1a740fec68bb2817dc9c694a35e7a15f12'
 
 /** The twelve texture pages `Gene_light.pmx` references, all under `light/`. */
 const GENE_LIGHT_TEXTURES = [
@@ -86,8 +92,43 @@ export const MMD_MODEL_GENE_LIGHT: DownloadableModel = {
   ],
 }
 
+/** The nine texture pages `MS_Uka.pmx` references. `hair.png` exists in the repository but is unused. */
+const UKA_TEXTURES = [
+  'FP',
+  'acce',
+  'body',
+  'btm',
+  'eye',
+  'face',
+  'hair_s01',
+  'iraira',
+  'top',
+] as const
+
+export const MMD_MODEL_UKA: DownloadableModel = {
+  id: 'uka',
+  name: 'Uka',
+  fileName: 'uka.zip',
+  // Uncompressed bytes of the twelve files: measured when this row was added.
+  byteSize: 76_862_149,
+  credit: 'CG-CA Uka © 2023–2024 Nagoya Institute of Technology, Moonshot R&D Goal 1 Avatar Symbiotic Society',
+  license: {
+    label: 'CC BY 4.0 — attribution and usage terms',
+    url: 'https://github.com/mmdagent-ex/uka/blob/659f0d1a740fec68bb2817dc9c694a35e7a15f12/README.md#license',
+  },
+  files: [
+    { path: 'MS_Uka.pmx', url: `${UKA_SOURCE}/MS_Uka.pmx` },
+    ...UKA_TEXTURES.map(texture => ({
+      path: `tex/${texture}.png`,
+      url: `${UKA_SOURCE}/tex/${texture}.png`,
+    })),
+    { path: 'README.md', url: `${UKA_SOURCE}/README.md` },
+  ],
+}
+
 export const MMD_DOWNLOADABLE_MODELS: readonly DownloadableModel[] = [
   MMD_MODEL_GENE_LIGHT,
+  MMD_MODEL_UKA,
 ]
 
 export interface ModelDownloadProgress {

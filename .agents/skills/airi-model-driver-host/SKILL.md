@@ -318,12 +318,14 @@ One bullet per rule; the incident and the reasoning behind it are in `DECISIONS-
   to the legacy scene for an unbound card (P3-D19, P3-D26).
 - Check the mount site before believing a surface works: "a panel renders" is only true where a frame is mounted,
   and an empty panel list looks like a working one (P2-D18, P3-D18, P3-D22). `MigrationScreen` is still unplaced.
-- Each driver's `test:browser` lane has a host-free render e2e: its own `Mount` against the driver session and an
-  in-file `HostServices`, one `LOAD` cue through `applyCueEnvelope`, a WebGL canvas pixel readback and a screenshot.
-  Samples are staged out-of-band (`pnpm -F @proj-airi/model-driver-{spine,mmd} assets` → gitignored `.fixtures/`,
-  the catalog's `downloadModel` runs there, never in the test) and served by Vite as a `?url` import. The real
-  Spineboy 4.2 sample exposed that `Skeleton.setSkin` takes a **Skin object** on 4.0–4.2 and only 4.3 accepts a
-  string name — resolve through `skeleton.data.findSkin(name)` before calling it.
+- Each driver's `test:browser` lane has host-free render e2e cases for every catalog sample: Spineboy 4.2 and
+  Celestial Circus 4.2 for Spine, Gene Light and Uka for MMD. Each mounts the driver's own `Mount` against the
+  driver session and an in-file `HostServices`, sends one `LOAD` cue through `applyCueEnvelope`, reads the WebGL
+  canvas pixels and takes a screenshot. Samples are staged out-of-band (`pnpm -F @proj-airi/model-driver-{spine,mmd}
+  assets` → gitignored `.fixtures/`, the catalog's `downloadModel` runs there, never in the test) and served by
+  Vite as `?url` imports. The real Spineboy 4.2 sample exposed that `Skeleton.setSkin` takes a **Skin object** on
+  4.0–4.2 and only 4.3 accepts a string name — resolve through `skeleton.data.findSkin(name)` before calling it.
+  Uka is the larger MMD sample (77 MB unzipped, nine full-resolution texture pages), so its cached archive matters.
 - Both i18n layers are keys, resolved by the host: a panel `label` is `model-drivers.{driver}.panel.*`
   (`te(label) ? t(label) : label`), a driver's records ship in its package under `model-drivers.{driver}.*`, and the
   app merges them before mount — an unmerged host renders key strings (P3-D22, P3-D23, P3-D25).

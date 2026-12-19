@@ -1,23 +1,24 @@
 /**
  * The Spine driver's downloadable-model catalog.
  *
- * One row: the official Spineboy sample, exported for Spine 4.2. The driver is the only consumer of this shape —
- * the picker lists the rows, streams their files, and hands the resulting archive to the SAME `requestImport`
- * path a locally picked zip takes (D-11). Nothing about committing changes: identity is still
+ * Two rows, both official Esoteric Software samples exported for Spine 4.2: the technical Spineboy rig and
+ * Celestial Circus, a single anime-style winged character closer to AIRI's stage look. The driver is the only consumer of
+ * this shape — the picker lists the rows, streams their files, and hands the resulting archive to the SAME
+ * `requestImport` path a locally picked zip takes (D-11). Nothing about committing changes: identity is still
  * `Adapter.mintModelId` and the bytes still land in `model.{modelId}.bytes` only after the import panel confirms.
  *
- * // NOTICE: the sample is not one file. The official zip at esotericsoftware.com sends no
+ * // NOTICE: the samples are not one file each. The official zips at esotericsoftware.com send no
  * `Access-Control-Allow-Origin`, so a renderer `fetch` cannot read it; the same export on
  * `raw.githubusercontent.com` does send `*`. Each row therefore names its files, and `downloadModel` fetches
  * them and packs one archive in the browser. The commit in the URL is pinned so a catalog row cannot silently
  * become a different skeleton (the 4.2 branch keeps moving).
  *
- * // NOTICE: `license.txt` is part of the archive on purpose — the Spineboy images may be redistributed only
- * with that license file, and may not be used commercially. The row carries the licence link and copyright so
- * the picker can show them beside the download.
+ * // NOTICE: `license.txt` is part of both archives on purpose — the images may be redistributed only with that
+ * license file, and may not be used commercially. Each row carries the licence link and copyright so the picker
+ * can show them beside the download.
  *
- * The official 4.2 zip would also import, but the probe answers `spineboy-ess` and three variants all named
- * `export` (the atlases fall back to the first skeleton in the directory). This subset is the Pro skeleton
+ * The official Spineboy 4.2 zip would also import, but the probe answers `spineboy-ess` and three variants all
+ * named `export` (the atlases fall back to the first skeleton in the directory). This subset is the Pro skeleton
  * with its PMA atlas, one variant, and no ambiguity.
  */
 import JSZip from 'jszip'
@@ -49,7 +50,9 @@ export interface DownloadableModel {
   files: readonly DownloadableModelFile[]
 }
 
-const SPINEBOY_SOURCE = 'https://raw.githubusercontent.com/EsotericSoftware/spine-runtimes/0cc0803ea7003a51a1939b87262c8bedb4986494/examples/spineboy'
+const SPINE_RUNTIMES_SOURCE = 'https://raw.githubusercontent.com/EsotericSoftware/spine-runtimes/0cc0803ea7003a51a1939b87262c8bedb4986494'
+const SPINEBOY_SOURCE = `${SPINE_RUNTIMES_SOURCE}/examples/spineboy`
+const CELESTIAL_CIRCUS_SOURCE = `${SPINE_RUNTIMES_SOURCE}/examples/celestial-circus`
 
 export const SPINE_MODEL_SPINEBOY: DownloadableModel = {
   id: 'spineboy-4-2',
@@ -71,8 +74,28 @@ export const SPINE_MODEL_SPINEBOY: DownloadableModel = {
   ],
 }
 
+export const SPINE_MODEL_CELESTIAL_CIRCUS: DownloadableModel = {
+  id: 'celestial-circus-4-2',
+  name: 'Celestial Circus (4.2)',
+  fileName: 'celestial-circus-4.2.zip',
+  // Decoded bytes of the four files: measured when this row was added.
+  byteSize: 874_148,
+  credit: 'Celestial Circus © 2023–2024 Esoteric Software',
+  license: {
+    label: 'Spine Runtimes sample license (non-commercial images)',
+    url: `${CELESTIAL_CIRCUS_SOURCE}/license.txt`,
+  },
+  files: [
+    { path: 'celestial-circus-pro.skel', url: `${CELESTIAL_CIRCUS_SOURCE}/export/celestial-circus-pro.skel` },
+    { path: 'celestial-circus-pma.atlas', url: `${CELESTIAL_CIRCUS_SOURCE}/export/celestial-circus-pma.atlas` },
+    { path: 'celestial-circus-pma.png', url: `${CELESTIAL_CIRCUS_SOURCE}/export/celestial-circus-pma.png` },
+    { path: 'license.txt', url: `${CELESTIAL_CIRCUS_SOURCE}/license.txt` },
+  ],
+}
+
 export const SPINE_DOWNLOADABLE_MODELS: readonly DownloadableModel[] = [
   SPINE_MODEL_SPINEBOY,
+  SPINE_MODEL_CELESTIAL_CIRCUS,
 ]
 
 export interface ModelDownloadProgress {

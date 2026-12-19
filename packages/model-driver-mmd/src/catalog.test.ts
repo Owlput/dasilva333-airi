@@ -2,9 +2,9 @@
  * The downloadable catalog: the row the picker lists, and the fetch that turns its files into one archive.
  *
  * The data half matters because the import flow trusts the archive: every source is pinned to a commit, the
- * license text stays inside it, the light PMX is paired with `light/*.png` (the normal Gene PMX points at
- * `tex/*.png`), and the paths are what the MMD probe reads. The fetch half is tested against a stubbed `fetch`
- * (no network): assembly, cumulative progress and refusal of a failed response.
+ * license text stays inside it, each PMX is paired with the texture pages it references, and the paths are what
+ * the MMD probe reads. The fetch half is tested against a stubbed `fetch` (no network): assembly, cumulative
+ * progress and refusal of a failed response.
  */
 import JSZip from 'jszip'
 
@@ -13,10 +13,11 @@ import { describe, expect, it } from 'vitest'
 import { downloadModel, MMD_DOWNLOADABLE_MODELS } from './catalog'
 
 describe('downloadable model catalog', () => {
-  it('pins Gene Light with its twelve light texture pages and the license text', () => {
+  it('pins Gene Light and Uka with the texture pages each PMX references and the license text', () => {
     expect(MMD_DOWNLOADABLE_MODELS.length).toBeGreaterThan(0)
     const ids = new Set(MMD_DOWNLOADABLE_MODELS.map(model => model.id))
     expect(ids.size).toBe(MMD_DOWNLOADABLE_MODELS.length)
+    const samples = new Map(MMD_DOWNLOADABLE_MODELS.map(model => [model.id, model]))
 
     for (const model of MMD_DOWNLOADABLE_MODELS) {
       expect(model.fileName.endsWith('.zip'), model.id).toBe(true)
@@ -36,14 +37,27 @@ describe('downloadable model catalog', () => {
         expect(seen.has(file.path), file.path).toBe(false)
         seen.add(file.path)
       }
-      expect(seen).toContain('Gene_light.pmx')
       expect(seen).toContain('README.md')
-      const textures = [...seen].filter(path => path.startsWith('light/') && path.endsWith('.png'))
-      expect(textures).toHaveLength(12)
-      // The full-size PMX and its tex/ pages belong to the other sample, not this one.
-      expect(seen.has('Gene.pmx')).toBe(false)
-      expect([...seen].some(path => path.startsWith('tex/'))).toBe(false)
     }
+
+    const gene = samples.get('gene-light')
+    expect(gene).toBeDefined()
+    const geneFiles = new Set(gene?.files.map(file => file.path))
+    expect(geneFiles).toContain('Gene_light.pmx')
+    expect([...geneFiles].filter(path => path.startsWith('light/') && path.endsWith('.png'))).toHaveLength(12)
+    // The full-size PMX and its tex/ pages belong to the other sample, not this one.
+    expect(geneFiles.has('Gene.pmx')).toBe(false)
+    expect([...geneFiles].some(path => path.startsWith('tex/'))).toBe(false)
+
+    const uka = samples.get('uka')
+    expect(uka).toBeDefined()
+    const ukaFiles = new Set(uka?.files.map(file => file.path))
+    expect(ukaFiles).toContain('MS_Uka.pmx')
+    expect([...ukaFiles].filter(path => path.startsWith('tex/') && path.endsWith('.png'))).toHaveLength(9)
+    expect(ukaFiles).toContain('tex/FP.png')
+    expect(ukaFiles).toContain('tex/hair_s01.png')
+    // The repository's hair.png is not referenced by the PMX and is not part of the archive.
+    expect(ukaFiles.has('tex/hair.png')).toBe(false)
   })
 })
 

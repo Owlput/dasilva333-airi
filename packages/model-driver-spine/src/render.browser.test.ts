@@ -2,12 +2,12 @@
  * The Spine driver's render golden: catalog → import → mount → real pixels, in Chromium.
  *
  * Other Spine suites prove the bytes and the panels; this one answers the question none of them can: does the
- * downloaded sample actually draw through the driver's own chain, with no host in the loop? The shipped
+ * downloaded samples actually draw through the driver's own chain, with no host in the loop? The shipped
  * `SpineMount.vue` is mounted against the driver's `spineSession`; a `LOAD` cue goes through the same
  * `applyCueEnvelope` the provider entry uses, and the WebGL canvas is read back for opaque, coloured pixels
  * before a Playwright screenshot is saved as review evidence.
  *
- * The sample is staged once by `scripts/prepare-render-assets.ts` (`pnpm -F @proj-airi/model-driver-spine
+ * The samples are staged once by `scripts/prepare-render-assets.ts` (`pnpm -F @proj-airi/model-driver-spine
  * assets`) through the same catalog `downloadModel` the picker calls, then cached in the gitignored
  * `.fixtures/` directory and served to the browser by Vite. The test itself never downloads.
  */
@@ -29,16 +29,17 @@ import {
   RendererMountPurpose,
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { createApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import sampleUrl from '../.fixtures/spineboy-4.2.zip?url'
+import celestialCircusUrl from '../.fixtures/celestial-circus-4.2.zip?url'
+import spineboyUrl from '../.fixtures/spineboy-4.2.zip?url'
 import driverLocales from './locales'
 import SpineMount from './mount/SpineMount.vue'
 
-import { SPINE_DOWNLOADABLE_MODELS } from './catalog'
+import { SPINE_MODEL_CELESTIAL_CIRCUS, SPINE_MODEL_SPINEBOY } from './catalog'
 import { probeSpineFile } from './import-probe'
 import { SPINE_DRIVER_ID } from './manifest'
 import { spineSession } from './session'
@@ -47,8 +48,24 @@ import { writeProfileBody } from './storage'
 import '@fontsource-variable/dm-sans/index.css'
 import '@unocss/reset/tailwind.css'
 
-const MODEL_ID = 'spineboy-render-e2e'
 const PROFILE_ID = 'default'
+
+const SAMPLES = [
+  {
+    sample: SPINE_MODEL_SPINEBOY,
+    sampleUrl: spineboyUrl,
+    modelId: 'spineboy-render-e2e',
+    slug: 'spineboy',
+    profileScale: 0.55,
+  },
+  {
+    sample: SPINE_MODEL_CELESTIAL_CIRCUS,
+    sampleUrl: celestialCircusUrl,
+    modelId: 'celestial-circus-render-e2e',
+    slug: 'celestial-circus',
+    profileScale: 0.25,
+  },
+] as const
 
 const i18n = createI18n({
   legacy: false,
@@ -157,7 +174,7 @@ function createServices(storage: HostStorageInterface): HostServices {
 let app: App | undefined
 let root: HTMLElement | undefined
 
-afterAll(() => {
+afterEach(() => {
   app?.unmount()
   root?.remove()
   app = undefined
@@ -167,8 +184,8 @@ afterAll(() => {
   document.body.style.background = ''
 })
 
-describe('the Spine driver renders the downloadable sample', () => {
-  it('downloads Spineboy 4.2, imports it, delivers a LOAD cue to the shipped mount and paints real pixels', async () => {
+describe('the Spine driver renders the downloadable samples', () => {
+  it.each(SAMPLES)('downloads $sample.name, imports it, delivers a LOAD cue to the shipped mount and paints real pixels', async ({ sample, sampleUrl, modelId, slug, profileScale }) => {
     await page.viewport(600, 720)
     document.body.style.margin = '0'
     document.body.style.background = '#0a0a0a'
@@ -178,7 +195,6 @@ describe('the Spine driver renders the downloadable sample', () => {
     spineSession.attach({ services })
 
     // 1. The staged archive is the bytes the picker's "Available to download" row would obtain.
-    const sample = SPINE_DOWNLOADABLE_MODELS[0]
     const response = await fetch(sampleUrl)
     expect(response.ok).toBe(true)
     const file = new File([await response.arrayBuffer()], sample.fileName, { type: 'application/zip' })
@@ -200,17 +216,17 @@ describe('the Spine driver renders the downloadable sample', () => {
 
     const committed = await probed.value.confirmImport({
       selections: [
-        { partIndex: 0, modelId: MODEL_ID, profileId: PROFILE_ID },
+        { partIndex: 0, modelId, profileId: PROFILE_ID },
       ],
     })
     expect(committed.ok).toBe(true)
     if (!committed.ok)
       throw new Error(committed.error.message)
 
-    // Spineboy is authored at native scale (a Spine root-relative model has no model0 fit factor), so the
-    // imported profile would crop it to the torso in a 480×640 stage. The same profile scale a user would set
-    // in Appearance frames the whole character for the screenshot.
-    await writeProfileBody(storage, MODEL_ID, PROFILE_ID, { scale: 0.55 })
+    // Both official rigs are authored at native scale (a Spine root-relative model has no model0 fit factor),
+    // so the imported profile would crop them in a 480×640 stage. The same profile scale a user would set in
+    // Appearance frames the whole character for the screenshot.
+    await writeProfileBody(storage, modelId, PROFILE_ID, { scale: profileScale })
 
     // 3. The shipped mount, the driver's window session, and one LOAD cue through the cue layer.
     root = document.createElement('div')
@@ -242,7 +258,7 @@ describe('the Spine driver renders the downloadable sample', () => {
     const mount = spineSession.allMounts()[0]
     const ack = await mount.sink.handle({
       cues: [
-        { kind: CueKind.LOAD, modelId: MODEL_ID, profileId: PROFILE_ID },
+        { kind: CueKind.LOAD, modelId, profileId: PROFILE_ID },
       ],
       source: CueSource.HOST,
       override: true,
@@ -296,6 +312,6 @@ describe('the Spine driver renders the downloadable sample', () => {
     }, { timeout: 20_000 })
 
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-    await page.screenshot({ element: root, path: 'artifacts/model-driver-spine-rendered.png' })
+    await page.screenshot({ element: root, path: `artifacts/model-driver-spine-${slug}-rendered.png` })
   }, 180_000)
 })
