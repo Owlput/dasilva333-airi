@@ -120,6 +120,7 @@ Concept-to-file-path index for rapid context retrieval. Use this to find where a
 | **Mood / Vibe Indicator** | `apps/stage-tamagotchi/src/renderer/components/InteractiveArea.vue` — emotional baseline display |
 | **Toolbar Strip** | `apps/stage-tamagotchi/src/renderer/components/InteractiveArea.vue` — buttons: Grounding, Memory, Trash, Send |
 | **Image Attachments (Drop Zone)** | `packages/ui/src/components/form/textarea/basic-text-area.vue` — file drop handling |
+| **Voice Input (Mic Toggle)** | `packages/ui/src/components/form/input/input-mic.vue` — `InputMic`; controlled listening button shared by `WhisperComposerBar.vue` and `ChatArea.vue` |
 
 ---
 

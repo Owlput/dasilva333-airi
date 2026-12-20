@@ -15,7 +15,7 @@ import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-sto
 import { buildSystemPrompt, useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSettings, useSettingsAudioDevice, useSettingsChat } from '@proj-airi/stage-ui/stores/settings'
-import { BasicContentEditable } from '@proj-airi/ui'
+import { BasicContentEditable, InputMic } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -253,19 +253,12 @@ const contextPercentage = computed(() => {
       />
 
       <!-- [🎤] Voice / STT Mic Button -->
-      <button
-        type="button"
-        :class="[
-          'flex items-center justify-center size-9 rounded-xl border-2 border-neutral-100/60 bg-neutral-50/70 dark:border-neutral-800/30 dark:bg-neutral-800/70 transition-all cursor-pointer shrink-0 backdrop-blur-md active:scale-95',
-          isAudioInputEnabled
-            ? 'border-rose-500/50 bg-rose-500 text-white shadow-md shadow-rose-500/30 animate-pulse'
-            : 'text-neutral-500 hover:text-primary-500 dark:text-neutral-400 dark:hover:text-primary-400',
-        ]"
-        :title="isAudioInputEnabled ? 'Stop Listening' : 'Voice Input'"
+      <InputMic
+        :listening="isAudioInputEnabled"
+        variant="outlined"
+        size="md"
         @click="handleVoiceClick"
-      >
-        <div :class="[isAudioInputEnabled ? 'i-solar:microphone-3-bold text-lg' : 'i-solar:microphone-linear text-lg']" />
-      </button>
+      />
 
       <!-- Smart Send Split Button -->
       <div

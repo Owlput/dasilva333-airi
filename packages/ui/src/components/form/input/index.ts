@@ -1,6 +1,7 @@
 export { default as BasicInputFile } from './basic-input-file.vue'
 export { default as InputFile } from './input-file.vue'
 export { default as InputKeyValue } from './input-key-value.vue'
+export { default as InputMic } from './input-mic.vue'
 export { default as KeyValueEditor } from './key-value-editor.vue'
 export { default as InputPassword } from './input-password.vue'
 export { default as Input } from './input.vue'

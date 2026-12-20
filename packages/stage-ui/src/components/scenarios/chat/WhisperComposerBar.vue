@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BasicContentEditable } from '@proj-airi/ui'
+import { BasicContentEditable, InputMic } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { ref, useTemplateRef } from 'vue'
@@ -110,7 +110,9 @@ const {
     emit('send', messageInput.value)
   },
   onSendError: (err) => {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = err instanceof Error
+      ? err.message
+      : String(err)
     console.error('[WhisperComposerBar] Send error occurred:', err)
     if (message.includes('No active AI provider') || message.includes('未选择模型') || !activeModel.value) {
       showConfigPrompt('Error sending message')
@@ -185,7 +187,9 @@ async function handleProducerSubmit(payload: { guidance: string, contextDepth: n
   catch (err) {
     console.error('[WhisperComposerBar] Failed to generate suggestions:', err)
     producerSuggestion.value = null
-    const msg = err instanceof Error ? err.message : String(err)
+    const msg = err instanceof Error
+      ? err.message
+      : String(err)
     if (msg.includes('No active AI provider') || msg.includes('未选择模型') || !activeModel.value) {
       showConfigPrompt('Error generating suggestions')
     }
@@ -371,20 +375,11 @@ defineExpose({
       <!-- Right Actions Cluster (Voice Mic + Send) -->
       <div class="flex shrink-0 items-center gap-1">
         <!-- [🎤] Voice / STT Mic Button -->
-        <button
+        <InputMic
           v-if="showVoice"
-          type="button"
-          :class="[
-            'flex items-center justify-center size-8.5 rounded-full transition-all cursor-pointer shrink-0',
-            isListening
-              ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 animate-pulse'
-              : 'bg-neutral-100 hover:bg-neutral-200/80 text-neutral-600 dark:bg-neutral-800 dark:hover:bg-neutral-700 dark:text-neutral-300',
-          ]"
-          :title="isListening ? 'Stop Listening' : 'Voice Input'"
+          :listening="isListening"
           @click="handleVoiceClick"
-        >
-          <div :class="[isListening ? 'i-solar:microphone-3-bold size-4' : 'i-solar:microphone-linear size-4']" />
-        </button>
+        />
 
         <!-- [✈] Send Button -->
         <button
