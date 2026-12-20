@@ -11,6 +11,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: '@proj-airi/multimodal-input',
+        replacement: source('input'),
+      },
+      {
         find: '@proj-airi/multimodal-sdk',
         replacement: source('multimodal-sdk'),
       },

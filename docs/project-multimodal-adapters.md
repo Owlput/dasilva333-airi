@@ -44,7 +44,7 @@ Source adapters report permissions and device failures through the shared error 
 
 ## Verification
 
-The adapter packages keep fast Node unit tests with fake browser boundaries. Their opt-in Chromium lane lives in [`@proj-airi/multimodal-e2e`](../packages/multimodal/multimodal-e2e): it decodes a real canvas PNG, launches a fake microphone and display through `getUserMedia` / `getDisplayMedia`, and checks the track lifecycle after the graph stops.
+The adapter and input-wiring packages keep fast Node unit tests with fake browser boundaries. Their opt-in Chromium lane lives in [`@proj-airi/multimodal-e2e`](../packages/multimodal/multimodal-e2e): it decodes real canvas PNGs through the image-file and chat-attachment paths, launches a fake microphone and display through `getUserMedia` / `getDisplayMedia`, runs the application-owned stream wiring through graphs, checks track lifecycle after each run stops, and verifies a new screen-capture image per run through a canvas-backed capture callback.
 
 ```sh
 pnpm -F @proj-airi/multimodal-e2e test

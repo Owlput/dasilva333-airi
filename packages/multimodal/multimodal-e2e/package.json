@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "Real-browser end-to-end tests for multimodal source adapters",
+  "description": "Real-browser end-to-end tests for multimodal source adapters and application input wiring",
   "author": {
     "name": "Moeru AI Project AIRI Team",
     "email": "airi@moeru.ai",
@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@proj-airi/multimodal-input": "workspace:^",
     "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/multimodal-source-browser-capture": "workspace:^",
     "@proj-airi/multimodal-source-image-file": "workspace:^"

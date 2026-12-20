@@ -3004,6 +3004,9 @@ importers:
 
   packages/multimodal/multimodal-e2e:
     dependencies:
+      '@proj-airi/multimodal-input':
+        specifier: workspace:^
+        version: link:../input
       '@proj-airi/multimodal-sdk':
         specifier: workspace:^
         version: link:../multimodal-sdk

@@ -151,6 +151,37 @@ describe('chat image attachment input', () => {
 
     expect(decoder).not.toHaveBeenCalled()
   })
+
+  it('derives a default filename and extension from the attachment media type', async () => {
+    stubImageDimensions()
+    const host = createMediaHost()
+    const cases = [
+      ['image/jpeg', 'jpg'],
+      ['image/webp', 'webp'],
+      ['image/gif', 'gif'],
+      ['image/svg+xml', 'svg'],
+    ] as const
+
+    for (const [mimeType, extension] of cases) {
+      const asset = await addChatImageAttachmentSource(host, {
+        type: 'image',
+        data: base64([1, 2, 3]),
+        mimeType,
+        fileName: '   ',
+      })
+
+      expect((asset.bytes as File).name).toBe(`image.${extension}`)
+      expect(asset.bytes.type).toBe(mimeType)
+    }
+
+    const named = await addChatImageAttachmentSource(host, {
+      type: 'image',
+      data: base64([1, 2, 3]),
+      mimeType: 'image/png',
+      fileName: '  pasted.png  ',
+    })
+    expect((named.bytes as File).name).toBe('pasted.png')
+  })
 })
 
 describe('application media-stream input', () => {
@@ -276,6 +307,57 @@ describe('application media-stream input', () => {
       code: 'permission-denied',
     })
   })
+
+  it('releases a late stream when the run aborts while acquire is still pending', async () => {
+    const fake = fakeCapture('audio')
+    let resolveAcquire!: (stream: MediaStream) => void
+    const acquire = vi.fn(() => new Promise<MediaStream>((resolve) => {
+      resolveAcquire = resolve
+    }))
+    const controller = new AbortController()
+    const source = appMediaStreamSource({ mediaKind: 'audio', acquire })
+
+    const opening = source.open({ signal: controller.signal })
+    await Promise.resolve()
+    expect(acquire).toHaveBeenCalledOnce()
+    controller.abort()
+    resolveAcquire(fake.stream)
+
+    await expect(opening).rejects.toMatchObject({
+      code: 'aborted',
+      message: 'Audio input was aborted while it opened.',
+    })
+    expect(fake.stopCount()).toBe(1)
+  })
+
+  it('waits for an asynchronous application release before ending the stream', async () => {
+    const fake = fakeCapture('audio')
+    let finishRelease!: () => void
+    const release = vi.fn(() => new Promise<void>((resolve) => {
+      finishRelease = resolve
+    }))
+    const source = appMediaStreamSource({
+      mediaKind: 'audio',
+      acquire: async () => fake.stream,
+      release,
+    })
+    const session = await source.open({ signal: new AbortController().signal })
+    const iterator = session.values[Symbol.asyncIterator]()
+    await iterator.next()
+
+    let closed = false
+    const closing = Promise.resolve(session.close()).then(() => {
+      closed = true
+    })
+    await Promise.resolve()
+    expect(closed).toBe(false)
+
+    finishRelease()
+    await closing
+    expect(release).toHaveBeenCalledOnce()
+    expect(fake.stopCount()).toBe(0)
+    await expect(iterator.next()).resolves.toEqual({ value: undefined, done: true })
+  })
 })
 
 describe('screen capture input', () => {
@@ -386,5 +468,45 @@ describe('screen capture input', () => {
 
     await expect(source.open({ signal: controller.signal })).rejects.toMatchObject({ code: 'aborted' })
     expect(capture).not.toHaveBeenCalled()
+  })
+
+  it('maps a rejected application capture to permission-denied', async () => {
+    const host = createMediaHost()
+    const source = screenCaptureSource({
+      host,
+      capture: async () => {
+        throw new DOMException('denied', 'NotAllowedError')
+      },
+    })
+
+    await expect(source.open({ signal: new AbortController().signal })).rejects.toMatchObject({
+      code: 'permission-denied',
+      message: 'Screen capture permission was denied.',
+    })
+    expect(host.availableSources()).toHaveLength(0)
+  })
+
+  it('discards a snapshot that resolves after the run aborted', async () => {
+    let resolveCapture!: (result: { dataUrl: string }) => void
+    const capture = vi.fn(() => new Promise<{ dataUrl: string }>((resolve) => {
+      resolveCapture = resolve
+    }))
+    const decoder = vi.fn()
+    vi.stubGlobal('createImageBitmap', decoder)
+    const host = createMediaHost()
+    const controller = new AbortController()
+    const source = screenCaptureSource({ host, capture })
+
+    const opening = source.open({ signal: controller.signal })
+    await Promise.resolve()
+    controller.abort()
+    resolveCapture({ dataUrl: `data:image/png;base64,${base64([1, 2, 3])}` })
+
+    await expect(opening).rejects.toMatchObject({
+      code: 'aborted',
+      message: 'Screen capture was aborted while it ran.',
+    })
+    expect(decoder).not.toHaveBeenCalled()
+    expect(host.availableSources()).toHaveLength(0)
   })
 })

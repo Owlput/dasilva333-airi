@@ -89,4 +89,10 @@ pnpm -F @proj-airi/multimodal-input typecheck
 pnpm -F @proj-airi/multimodal-input test
 ```
 
-The Node suite covers the attachment bytes/type conversion and graph binding, live stream acquire/release and track-end cleanup, screen-capture permission/empty-result mapping and one capture per run. Browser media APIs and native capture are application boundaries, so the suite uses fake streams, a fake capture callback and stubbed image decoding.
+The Node suite covers the attachment bytes/type conversion and graph binding, live stream acquire/release and track-end cleanup, abort races, asynchronous release, and screen-capture permission/empty-result mapping and one capture per run. Browser media APIs and native capture are application boundaries, so the suite uses fake streams, a fake capture callback and stubbed image decoding.
+
+The opt-in Chromium lane in [`@proj-airi/multimodal-e2e`](../multimodal-e2e) covers the same wiring with real `createImageBitmap`, a canvas PNG chat attachment, a fake-device microphone, a browser display stream and a canvas-backed capture callback:
+
+```sh
+pnpm -F @proj-airi/multimodal-e2e test
+```
