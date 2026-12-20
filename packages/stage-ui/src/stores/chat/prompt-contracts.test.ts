@@ -58,7 +58,9 @@ vi.mock('../providers', () => ({
   useProvidersStore: () => ({
     getProviderInstance: vi.fn(async () => ({})),
     getProviderConfig: vi.fn(() => ({})),
-    getModelsForProvider: vi.fn(() => [{ id: 'test-model', capabilities: [] }]),
+    getModelsForProvider: vi.fn(() => [
+      { id: 'test-model', capabilities: [] },
+    ]),
   }),
 }))
 
@@ -187,7 +189,9 @@ describe('chat orchestrator prompt & grounding contracts (P1-P4, Intrusions)', (
     // Ingest with image attachment in forward mode
     const ingestPromise = chatStore.ingest('Look at my pet', {
       triggerOnly: false,
-      attachments: [{ type: 'image', mimeType: 'image/png', data: 'fake-base64-data' }],
+      attachments: [
+        { type: 'image', mimeType: 'image/png', data: 'fake-base64-data' },
+      ],
     }, sessionId)
 
     // Wait for VLM generate call to be reached
@@ -233,7 +237,9 @@ describe('chat orchestrator prompt & grounding contracts (P1-P4, Intrusions)', (
 
     await chatStore.ingest('What do you think?', {
       triggerOnly: false,
-      attachments: [{ type: 'image', mimeType: 'image/png', data: 'sunset-image' }],
+      attachments: [
+        { type: 'image', mimeType: 'image/png', data: 'sunset-image' },
+      ],
     }, sessionId)
 
     // 1. Persisted user message in history must NOT have VLM analysis appended to it
@@ -279,7 +285,9 @@ describe('chat orchestrator prompt & grounding contracts (P1-P4, Intrusions)', (
 
     await chatStore.ingest('Check this out', {
       triggerOnly: false,
-      attachments: [{ type: 'image', mimeType: 'image/png', data: 'broken-img' }],
+      attachments: [
+        { type: 'image', mimeType: 'image/png', data: 'broken-img' },
+      ],
     }, sessionId)
 
     // Must include unavailable error placeholder in grounding context
@@ -337,7 +345,9 @@ describe('chat orchestrator prompt & grounding contracts (P1-P4, Intrusions)', (
 
     await chatStore.ingest('Look at my diagram and tell me what you see', {
       triggerOnly: false,
-      attachments: [{ type: 'image', mimeType: 'image/png', data: 'qubit-diag' }],
+      attachments: [
+        { type: 'image', mimeType: 'image/png', data: 'qubit-diag' },
+      ],
     }, sessionId)
 
     // Locate all 8 grounding system messages in the streamed prompt
@@ -811,7 +821,10 @@ describe('chat orchestrator prompt & grounding contracts (P1-P4, Intrusions)', (
       }
     })
 
-    await chatStore.ingest('Find notes', { triggerOnly: false, tools: [dummyTool] }, sessionId)
+    await chatStore.ingest('Find notes', {
+      triggerOnly: false,
+      tools: [dummyTool],
+    }, sessionId)
 
     // Verify both hops received the intrusion context
     expect(hopCount).toBe(2)

@@ -77,7 +77,9 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
       clearPendingAutoSend()
       return
     }
-    pendingAutoSendText.value = pendingAutoSendText.value ? `${pendingAutoSendText.value} ${text}` : text
+    pendingAutoSendText.value = pendingAutoSendText.value
+      ? `${pendingAutoSendText.value} ${text}`
+      : text
     if (autoSendTimeout) {
       clearTimeout(autoSendTimeout)
     }
@@ -301,7 +303,9 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
           onSentenceEnd: (delta) => {
             if (delta && delta.trim()) {
               const currentText = messageInput.value.trim()
-              messageInput.value = currentText ? `${currentText} ${delta}` : delta
+              messageInput.value = currentText
+                ? `${currentText} ${delta}`
+                : delta
               if (autoSendEnabled.value) {
                 debouncedAutoSend(delta)
               }
@@ -346,7 +350,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
         throw err
       }
     }
-    catch (err) {
+    catch {
       isListening.value = false
     }
   }
@@ -376,7 +380,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
       await stopStreamingTranscription(true)
       isListening.value = false
     }
-    catch (err) {
+    catch {
       isListening.value = false
     }
   }
