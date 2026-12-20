@@ -1,10 +1,12 @@
 import { createTestingPinia } from '@pinia/testing'
+import { createMediaHost } from '@proj-airi/multimodal-sdk'
 import { setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import { useChatOrchestratorStore } from '../chat'
 import { useLLM } from '../llm'
+import { createChatImageAttachments } from './image-attachments'
 import { pendingIntrusionStaging, resetIntrusionStaging, stageArtistryIntrusion, stageJournalIntrusion } from './intrusion-staging'
 import { useChatSessionStore } from './session-store'
 
@@ -890,5 +892,65 @@ describe('chat orchestrator prompt & grounding contracts (P1-P4, Intrusions)', (
       (m: any) => m.role === 'system' && typeof m.content === 'string' && m.content.includes('Module datetime:'),
     )
     expect(datetimeMsg).toBeDefined()
+  })
+
+  it('carries a host-owned chat image asset into session history and the VLM image part', async () => {
+    const close = vi.fn()
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({
+      width: 48,
+      height: 24,
+      close,
+    })))
+    const chatStore = useChatOrchestratorStore(pinia)
+    const chatSession = useChatSessionStore(pinia)
+    const llmStore = useLLM(pinia)
+    const sessionId = 'session-chat-image-asset'
+    chatSession.activeSessionId = sessionId
+    chatSession.setSessionMessages(sessionId, [])
+    activeCardRef.value.systemPrompt = 'Character Persona'
+    const host = createMediaHost({ id: 'chat-image-ingest-test' })
+    const chatImages = createChatImageAttachments(host)
+    let draft: Awaited<ReturnType<typeof chatImages.add>> | undefined
+    let vlmMessages: any[] = []
+
+    try {
+      draft = await chatImages.add({
+        type: 'image',
+        data: btoa(String.fromCharCode(137, 80, 78, 71, 13, 10, 26, 10)),
+        mimeType: 'image/png',
+        fileName: 'pasted.png',
+      })
+      const attachment = await chatImages.toSend(draft)
+      const dataUrl = `data:${attachment.mimeType};base64,${attachment.data}`
+      llmStore.generate = vi.fn(async (_model, _provider, messages) => {
+        vlmMessages = JSON.parse(JSON.stringify(messages))
+        return { text: 'A deep-blue test image.', usage: {} } as any
+      })
+      llmStore.stream = vi.fn(async (_model, _provider, _messages, options) => {
+        await options.onStreamEvent({
+          type: 'text-delta',
+          text: 'I can see the image.',
+        })
+      })
+
+      await chatStore.ingest('What is in the image?', {
+        attachments: [attachment],
+        triggerOnly: false,
+      }, sessionId)
+
+      const imagePart = (content: any) => Array.isArray(content)
+        ? content.find((part: any) => part.type === 'image_url')
+        : undefined
+      expect(imagePart(vlmMessages.find(message => message.role === 'user')?.content)?.image_url.url).toBe(dataUrl)
+      const history = chatSession.getSessionMessages(sessionId)
+      expect(imagePart(history.find(message => message.role === 'user')?.content)?.image_url.url).toBe(dataUrl)
+      expect(host.hasAsset(draft.assetId)).toBe(true)
+      expect(close).toHaveBeenCalledOnce()
+    }
+    finally {
+      if (draft)
+        chatImages.release(draft)
+      vi.unstubAllGlobals()
+    }
   })
 })

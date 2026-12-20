@@ -5,6 +5,7 @@ import type { CommonContentPart, Message, ToolMessage } from '@xsai/shared-chat'
 
 import type { ChatAssistantMessage, ChatSlices, ChatStreamEventContext } from '../types/chat'
 import type { PacingMetrics } from '../types/pacing'
+import type { ChatImageSendAttachment } from './chat/image-attachments'
 import type { ChatInputBridgePayload } from './chat/input-bridge'
 import type { StreamEvent, StreamOptions } from './llm'
 
@@ -80,7 +81,7 @@ export interface SendOptions {
   model?: string
   chatProvider?: string | ChatProvider
   providerConfig?: Record<string, unknown>
-  attachments?: { type: 'image', data: string, mimeType: string, fileName?: string, size?: number, url?: string }[]
+  attachments?: ChatImageSendAttachment[]
   tools?: StreamOptions['tools']
   input?: WebSocketEventInputs
   /**

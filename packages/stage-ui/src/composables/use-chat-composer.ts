@@ -1,11 +1,14 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import type { ChatImageDraft, ChatImageSendAttachment } from '../stores/chat/image-attachments'
+
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import { pullProviderCatalogueIfRegistered } from '../libs/inference/catalogue'
 import { useChatOrchestratorStore } from '../stores/chat'
+import { blobToBase64, createChatImageAttachments } from '../stores/chat/image-attachments'
 import { useChatSessionStore } from '../stores/chat/session-store'
 import { useShortTermMemoryStore } from '../stores/memory-short-term'
 import { useAiriCardStore } from '../stores/modules/airi-card'
@@ -25,10 +28,11 @@ export interface ChatComposerOptions {
 
 export function useChatComposer(options: ChatComposerOptions = {}) {
   const messageInput = ref('')
-  const attachments = ref<{ type: 'image', data: string, mimeType: string, url: string }[]>([])
+  const attachments = ref<ChatImageDraft[]>([])
   const isComposing = ref(false)
   const isImagineMode = ref(false)
   const trashConfirmOpen = ref(false)
+  const chatImages = createChatImageAttachments()
 
   const providersStore = useProvidersStore()
   const chatOrchestrator = useChatOrchestratorStore()
@@ -106,41 +110,34 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
   }
 
   // File/Attachments Helpers
-  function addImageAttachmentFromBase64(data: string, mimeType: string) {
-    let url = ''
+  async function addImageAttachmentFromBase64(data: string, mimeType: string, fileName?: string) {
     try {
-      const binary = atob(data)
-      const bytes = new Uint8Array(binary.length)
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i)
-      }
-      const blob = new Blob([bytes], { type: mimeType })
-      url = URL.createObjectURL(blob)
+      attachments.value.push(await chatImages.add({
+        type: 'image',
+        data,
+        mimeType,
+        fileName,
+      }))
     }
-    catch {
-      url = `data:${mimeType};base64,${data}`
+    catch (error) {
+      console.error('[ChatComposer] Failed to add image attachment:', error)
+      options.onSendError?.(error)
     }
-
-    attachments.value.push({
-      type: 'image' as const,
-      data,
-      mimeType,
-      url,
-    })
   }
 
   function handleFilePaste(files: File[]) {
     for (const file of files) {
-      if (file.type.startsWith('image/')) {
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          const base64Data = (e.target?.result as string)?.split(',')[1]
-          if (base64Data) {
-            addImageAttachmentFromBase64(base64Data, file.type)
-          }
+      if (!file.type.startsWith('image/'))
+        continue
+      void (async () => {
+        try {
+          await addImageAttachmentFromBase64(await blobToBase64(file), file.type, file.name)
         }
-        reader.readAsDataURL(file)
-      }
+        catch (error) {
+          console.error('[ChatComposer] Failed to read image attachment:', error)
+          options.onSendError?.(error)
+        }
+      })()
     }
   }
 
@@ -155,7 +152,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
   function removeAttachment(index: number) {
     const attachment = attachments.value[index]
     if (attachment) {
-      URL.revokeObjectURL(attachment.url)
+      chatImages.release(attachment)
       attachments.value.splice(index, 1)
     }
   }
@@ -217,6 +214,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
     if (isImagineMode.value) {
       const artistryStore = useAutonomousArtistryStore()
       void artistryStore.runArtistTask(textToSend, chatSession.messages as any, 'assistant')
+      attachmentsToSend.forEach(att => chatImages.release(att))
       options.onSendSuccess?.()
       return
     }
@@ -231,6 +229,9 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
     }
 
     try {
+      const sendAttachments: ChatImageSendAttachment[] = await Promise.all(
+        attachmentsToSend.map(att => chatImages.toSend(att)),
+      )
       if (!activeSessionId.value) {
         await chatSession.ensureActiveSessionForCharacter()
       }
@@ -239,10 +240,10 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
         chatProvider: await providersStore.getProviderInstance(activeProvider.value) as ChatProvider,
         model: activeModel.value,
         providerConfig,
-        attachments: attachmentsToSend,
+        attachments: sendAttachments,
         tools: options.tools,
       }, activeSessionId.value)
-      attachmentsToSend.forEach(att => URL.revokeObjectURL(att.url))
+      attachmentsToSend.forEach(att => chatImages.release(att))
       options.onSendSuccess?.()
     }
     catch (error) {

@@ -90,6 +90,8 @@
     "@proj-airi/model-driver-magic-live2d": "workspace:^",
     "@proj-airi/model-driver-vrm": "workspace:^",
     "@proj-airi/motion-driver-magic": "workspace:^",
+    "@proj-airi/multimodal-input": "workspace:^",
+    "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/nan0-runtime": "workspace:^",
     "@proj-airi/pipelines-audio": "workspace:^",
     "@proj-airi/server": "workspace:^",

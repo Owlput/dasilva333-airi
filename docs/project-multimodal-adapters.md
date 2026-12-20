@@ -1,6 +1,6 @@
 # Multimodal Source Adapters
 
-The multimodal SDK is the orchestration kernel. This note records which source adapters AIRI ships today and what is deliberately left for future or community packages. Application-facing input wiring has its own package; replacing the existing application paths with that wiring is a separate integration step.
+The multimodal SDK is the orchestration kernel. This note records which source adapters AIRI ships today and what is deliberately left for future or community packages. Application-facing input wiring has its own package; the chat composer is the first application path hooked up to it.
 
 ## Essential adapters shipped
 
@@ -28,6 +28,12 @@ The SDK's `SourceConnection` contract is the extension point: a future adapter p
 
 All three return standard SDK sources, so the application binds the returned asset id or connection to an unchanged graph with `host.startGraph(graph, { sources })`. The package adds no graph, transformation, transcription or delivery node. Its README records the exact contracts and the ownership boundary.
 
+### Current application hookup: chat images
+
+[`useChatComposer`](../packages/stage-ui/src/composables/use-chat-composer.ts) owns one `MediaHost` per composer through [`createChatImageAttachments`](../packages/stage-ui/src/stores/chat/image-attachments.ts). Pasted or selected images enter `addChatImageAttachmentSource`; the returned asset bytes back the preview URL and are converted at send time into the existing `ChatImageSendAttachment` payload. A successful send or a removal releases the asset and preview URL from that host. A failed send restores the draft so the same asset can be retried. Session history and the provider-facing `image_url` shape remain unchanged.
+
+Discord attachments, microphone/display streams and screen snapshots are not hooked up yet. Their existing owners and wiring entries remain above.
+
 ## Deferred
 
 - Camera capture. The current chat, hearing, and screen-watching paths do not need it; motion-capture devtools keep their existing camera access.
@@ -36,7 +42,7 @@ All three return standard SDK sources, so the application binds the returned ass
 - Device hot-plug notifications, device-label permission UX, and multi-device capture.
 - Pocket/Capacitor native audio and screen sources.
 - Media preparation nodes (resize, resample, encode, frame selection, audio extraction), transcription providers, and model delivery encoders. These are transformation/nodes packages for the future or community, not source adapters.
-- Provider-specific request shaping, persistence, retries, and application wiring.
+- Provider-specific request shaping, persistence, retries, and application wiring for Discord attachments, hearing/microphone and screen capture.
 
 ## Boundary
 
@@ -46,7 +52,10 @@ Source adapters report permissions and device failures through the shared error 
 
 The adapter and input-wiring packages keep fast Node unit tests with fake browser boundaries. Their opt-in Chromium lane lives in [`@proj-airi/multimodal-e2e`](../packages/multimodal/multimodal-e2e): it decodes real canvas PNGs through the image-file and chat-attachment paths, launches a fake microphone and display through `getUserMedia` / `getDisplayMedia`, runs the application-owned stream wiring through graphs, checks track lifecycle after each run stops, and verifies a new screen-capture image per run through a canvas-backed capture callback.
 
+The chat-composer hookup is covered in stage-ui: [`image-attachments.test.ts`](../packages/stage-ui/src/stores/chat/image-attachments.test.ts) exercises a real host and input adapter through preview, send and release, [`use-chat-composer.images.test.ts`](../packages/stage-ui/src/composables/use-chat-composer.images.test.ts) covers File paste, send retry and removal, and [`prompt-contracts.test.ts`](../packages/stage-ui/src/stores/chat/prompt-contracts.test.ts) checks that the host-owned image reaches both the VLM request and session history.
+
 ```sh
+pnpm -F @proj-airi/stage-ui exec vitest run src/composables/use-chat-composer.images.test.ts src/stores/chat/image-attachments.test.ts src/stores/chat/prompt-contracts.test.ts
 pnpm -F @proj-airi/multimodal-e2e test
 ```
 

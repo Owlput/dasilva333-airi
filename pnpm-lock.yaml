@@ -3577,6 +3577,12 @@ importers:
       '@proj-airi/motion-driver-magic':
         specifier: workspace:^
         version: link:../motion-driver-magic
+      '@proj-airi/multimodal-input':
+        specifier: workspace:^
+        version: link:../multimodal/input
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:^
+        version: link:../multimodal/multimodal-sdk
       '@proj-airi/nan0-runtime':
         specifier: workspace:^
         version: link:../nan0-runtime
