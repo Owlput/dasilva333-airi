@@ -1,0 +1,105 @@
+import type { BrowserCaptureRuntime, AudioCaptureRuntime, ImageFileSourceRuntime, ElectronScreenCaptureMainRuntime, ElectronScreenCaptureRendererRuntime, MultimodalInputRuntime } from './runtime'
+
+/** Bumped when the multimodal runtime plugin contract changes incompatibly. */
+export const MULTIMODAL_RUNTIME_PLUGIN_API = 1
+
+/** The SDK key the plugin host hands runtime contribution modules to. */
+export const MULTIMODAL_SDK_KEY = 'multimodal'
+
+export interface MultimodalRuntimePlugin {
+  apiVersion: number
+  id: string
+  /**
+   * Register the runtime contribution and return its withdrawal. The plugin
+   * host calls this on hand-off and calls the withdrawal on disable/reload.
+   */
+  install: () => () => void
+}
+
+export type MultimodalRuntimeContribution
+  = | BrowserCaptureRuntime
+    | AudioCaptureRuntime
+    | ImageFileSourceRuntime
+    | ElectronScreenCaptureMainRuntime
+    | ElectronScreenCaptureRendererRuntime
+    | MultimodalInputRuntime
+
+export function defineMultimodalRuntimePlugin(
+  plugin: Omit<MultimodalRuntimePlugin, 'apiVersion'>,
+): MultimodalRuntimePlugin {
+  return { apiVersion: MULTIMODAL_RUNTIME_PLUGIN_API, ...plugin }
+}
+
+export function isMultimodalRuntimePlugin(value: unknown): value is MultimodalRuntimePlugin {
+  if (typeof value !== 'object' || value === null)
+    return false
+  const candidate = value as Partial<MultimodalRuntimePlugin>
+  return typeof candidate.apiVersion === 'number'
+    && typeof candidate.id === 'string'
+    && typeof candidate.install === 'function'
+}
+
+function pluginOf(module: unknown): MultimodalRuntimePlugin | undefined {
+  if (isMultimodalRuntimePlugin(module))
+    return module
+  if (typeof module === 'object' && module !== null) {
+    const exported = (module as { default?: unknown }).default
+    if (isMultimodalRuntimePlugin(exported))
+      return exported
+  }
+  return undefined
+}
+
+export interface MultimodalRuntimeHookInfo {
+  address: string
+}
+
+export interface MultimodalRuntimeSdkHook {
+  handoffTimeoutMs: number
+  disableTimeoutMs: number
+  onHandoffInProcess: (namespace: unknown, info: MultimodalRuntimeHookInfo) => void
+  onDisable: (info: MultimodalRuntimeHookInfo) => void
+}
+
+/**
+ * The destination interpretation of a multimodal runtime plugin hand-off. The
+ * return shape matches the plugin SDK's structural `SdkHook`, without importing
+ * the platform SDK into the contract package.
+ */
+export function createMultimodalRuntimeSdkHook(): MultimodalRuntimeSdkHook {
+  const installed = new Map<string, () => void>()
+
+  function withdraw(address: string): void {
+    const dispose = installed.get(address)
+    if (!dispose)
+      return
+    installed.delete(address)
+    dispose()
+  }
+
+  return {
+    handoffTimeoutMs: 15_000,
+    disableTimeoutMs: 5_000,
+
+    onHandoffInProcess: (namespace, info) => {
+      const plugin = pluginOf(namespace)
+      if (!plugin) {
+        throw new TypeError(`"${info.address}" declares the ${MULTIMODAL_SDK_KEY} SDK but hands off no MultimodalRuntimePlugin (apiVersion ${MULTIMODAL_RUNTIME_PLUGIN_API})`)
+      }
+      if (plugin.apiVersion !== MULTIMODAL_RUNTIME_PLUGIN_API) {
+        throw new TypeError(`"${info.address}" was authored against multimodal runtime plugin api ${plugin.apiVersion}; this app speaks ${MULTIMODAL_RUNTIME_PLUGIN_API}`)
+      }
+
+      withdraw(info.address)
+      const dispose = plugin.install()
+      if (typeof dispose !== 'function')
+        throw new TypeError(`"${info.address}" did not return a runtime withdrawal from install()`)
+
+      installed.set(info.address, dispose)
+    },
+
+    onDisable: (info) => {
+      withdraw(info.address)
+    },
+  }
+}

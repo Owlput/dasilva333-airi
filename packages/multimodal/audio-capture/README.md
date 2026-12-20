@@ -9,7 +9,7 @@ const audio = useAudioDevice()
 const recorder = useAudioRecorder(audio.stream)
 ```
 
-This is an implementation package: applications do not import it. Its `./src/register.ts` entry registers the hooks as the SDK's `AudioCaptureRuntime`, discovered through the `airiMultimodalRuntime` manifest field and the SDK Vite plugin. The application-facing wrappers in `@proj-airi/stage-ui` and `@proj-airi/inference-sdk/audio` call `getAudioCaptureRuntime()` from `@proj-airi/multimodal-sdk`; they do not import or re-export this package. Microphone acquisition opens the SDK browser runtime's `microphoneSource` through `openLiveMediaStream`, so a `MediaHost` owns the capture run and its lifecycle.
+This is an implementation package: applications do not import it. Its `./src/plugin.ts` default export is a `MultimodalRuntimePlugin` whose `install()` registers the hooks as the SDK's `AudioCaptureRuntime` and returns a withdrawal function. The plugin-SDK runtime host loads it from a composition record and hands it to the `multimodal` SDK hook. The application-facing wrappers in `@proj-airi/stage-ui` and `@proj-airi/inference-sdk/audio` call `getAudioCaptureRuntime()` from `@proj-airi/multimodal-sdk`; they do not import or re-export this package. Microphone acquisition opens the SDK browser runtime's `microphoneSource` through `openLiveMediaStream`, so a `MediaHost` owns the capture run and its lifecycle.
 
 ## Boundary
 

@@ -12,7 +12,6 @@ import Yaml from 'unplugin-yaml/vite'
 import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
-import { multimodalCaptureRuntimePlugin } from '@proj-airi/multimodal-sdk/vite'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk'
 import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'electron-vite'
@@ -98,7 +97,6 @@ export default defineConfig({
       },
     },
     plugins: [
-      multimodalCaptureRuntimePlugin({ target: 'electron-main' }),
       {
         // To replace `build.rolldownOptions`, as electron-vite still uses the deprecated
         // `rollupOptions`, using `rollupOptions` and `rolldownOptions` at the same
@@ -423,7 +421,6 @@ export default defineConfig({
     },
 
     plugins: [
-      multimodalCaptureRuntimePlugin({ target: 'electron-renderer' }),
       {
         name: 'sanitize-renderer-modules',
         enforce: 'pre',

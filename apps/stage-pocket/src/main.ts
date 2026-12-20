@@ -5,6 +5,7 @@ import Tres from '@tresjs/core'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
+import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import { setupWebCorsProxy } from '@proj-airi/stage-shared'
 import { createInferenceHost, registerEngineCatalogueLoaders, registerProviderCatalogueLoaders } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
@@ -16,9 +17,9 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
+import { POCKET_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
 import { i18n } from './modules/i18n'
 
-import 'virtual:airi-multimodal-runtime'
 import './modules/posthog'
 import '@proj-airi/font-cjkfonts-allseto/index.css'
 import '@proj-airi/font-xiaolai/index.css'
@@ -27,6 +28,10 @@ import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
+
+// Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
+// eslint-disable-next-line antfu/no-top-level-await
+await startMultimodalRuntimeHost({ entries: POCKET_MULTIMODAL_RUNTIME_RECORDS })
 
 // Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
 // new provider package needs no change here. Nothing is evaluated at boot: the engines

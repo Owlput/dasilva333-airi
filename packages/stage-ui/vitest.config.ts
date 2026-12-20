@@ -7,14 +7,12 @@ import Vue from '@vitejs/plugin-vue'
 import Info from 'unplugin-info/vite'
 import Yaml from 'unplugin-yaml/vite'
 
-import { multimodalCaptureRuntimePlugin } from '@proj-airi/multimodal-sdk/vite'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig(({ mode }) => {
   return ({
     plugins: [
-      multimodalCaptureRuntimePlugin({ target: 'browser' }),
       Vue({
         template: {
           compilerOptions: {

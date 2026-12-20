@@ -7,7 +7,7 @@ describe('multimodal capture runtime', () => {
     expect(() => getBrowserCaptureRuntime()).toThrow('Browser capture runtime is not registered')
   })
 
-  it('returns the provider registered by the runtime loader', () => {
+  it('returns the provider registered by a runtime plugin', () => {
     const runtime = {
       useAudioDevice: vi.fn(),
       useAudioRecorder: vi.fn(),

@@ -6,6 +6,7 @@ import type { Router, RouteRecordRaw } from 'vue-router'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
+import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
 import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { modelDriverHostKey } from '@proj-airi/stage-ui/libs/model-drivers/host'
@@ -28,12 +29,12 @@ import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 
 import { startWebModelDriverHost } from './libs/model-drivers/host'
+import { WEB_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
 import { startServedPluginHost } from './libs/plugin-host'
 import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
-import 'virtual:airi-multimodal-runtime'
 import '@proj-airi/font-cjkfonts-allseto/index.css'
 import '@proj-airi/font-xiaolai/index.css'
 import '@unocss/reset/tailwind.css'
@@ -41,6 +42,10 @@ import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
+
+// Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
+// eslint-disable-next-line antfu/no-top-level-await
+await startMultimodalRuntimeHost({ entries: WEB_MULTIMODAL_RUNTIME_RECORDS })
 
 // The provider packages arrive through the plugin platform, the same seam the desktop
 // renderer uses (handover §6.2.3, web mirror): `startServedPluginHost` registers the

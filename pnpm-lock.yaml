@@ -1043,6 +1043,9 @@ importers:
       remark-rehype:
         specifier: 'catalog:'
         version: 11.1.2
+      splitpanes:
+        specifier: 'catalog:'
+        version: 4.1.2(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       three:
         specifier: ^0.187.0
         version: 0.187.0
@@ -3059,6 +3062,10 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/multimodal/multimodal-sdk:
+    dependencies:
+      '@proj-airi/plugin-sdk':
+        specifier: workspace:^
+        version: link:../../plugin-sdk
     devDependencies:
       '@electron-toolkit/preload':
         specifier: ^3.0.2
@@ -3072,9 +3079,6 @@ importers:
       electron:
         specifier: 45.5.0
         version: 45.5.0(supports-color@10.2.2)
-      vite:
-        specifier: ~8.4.4
-        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: catalog:vitest
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))

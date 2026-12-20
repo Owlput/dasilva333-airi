@@ -5,12 +5,15 @@
  *
  * - Application/shared packages import only `@proj-airi/multimodal-sdk` among
  *   multimodal packages. They may not import, re-export or declare a dependency
- *   on a capture/input implementation package.
+ *   on a capture/input implementation package. The sole exception is the
+ *   `multimodal-plugin-records.ts` composition seam, which supplies plugin-SDK
+ *   records; feature code may not import an implementation.
  * - Implementation packages may import/depend on only the SDK among `@proj-airi/*`
- *   packages. Each implementation registers through `airiMultimodalRuntime` in
- *   its package manifest.
- * - The SDK has no dependency on (or import of) an implementation package. It
- *   owns the contracts, ports, registry and thin application facades.
+ *   packages. Each implementation is referenced by a plugin record and exports
+ *   its runtime contribution from a plugin module.
+ * - The SDK may use `@proj-airi/plugin-sdk` for discovery but has no dependency
+ *   on (or import of) an implementation package. It owns the contracts, ports,
+ *   registry and thin application facades.
  *
  * Usage:
  *   node scripts/audit-multimodal-dependencies.mjs          # exit 1 on violation
@@ -48,10 +51,10 @@ const IGNORED_DIRS = new Set([
 ])
 const SOURCE_FILE = /\.(?:ts|tsx|vue|mts|cts|js|mjs|cjs|jsx)$/
 const SDK = '@proj-airi/multimodal-sdk'
+const SDK_PLATFORM = '@proj-airi/plugin-sdk'
 const MULTIMODAL_ROOT = 'packages/multimodal/'
 const SDK_DIR = `${MULTIMODAL_ROOT}multimodal-sdk`
-const RUNTIME_FIELD = 'airiMultimodalRuntime'
-const RUNTIME_TARGETS = new Set(['browser', 'electron-renderer', 'electron-main'])
+const PLUGIN_RECORD_FILE = /multimodal-plugin-records\.ts$/
 const DEPENDENCY_FIELDS = [
   'dependencies',
   'devDependencies',
@@ -115,7 +118,6 @@ function packageImportSpecifier(source) {
 const allFiles = []
 for (const root of WORKSPACE_ROOTS)
   await walk(root, allFiles)
-const allFilesSet = new Set(allFiles)
 
 const packages = []
 for (const file of allFiles) {
@@ -141,22 +143,19 @@ const implementationPackages = multimodalPackages.filter(pkg =>
 const implementationNames = new Set(implementationPackages.map(pkg => pkg.name))
 const implementationDirs = new Set(implementationPackages.map(pkg => pkg.dir))
 for (const pkg of implementationPackages) {
-  if (!pkg.manifest[RUNTIME_FIELD])
-    violation(pkg.file, 'runtime-manifest', `${pkg.name} must declare ${RUNTIME_FIELD}`)
   if (!pkg.manifest.dependencies?.[SDK])
     violation(pkg.file, 'missing-sdk-dependency', `${pkg.name} must depend on ${SDK}`)
 }
 
 for (const pkg of packages) {
-  const runtime = pkg.manifest[RUNTIME_FIELD]
-
   for (const field of DEPENDENCY_FIELDS) {
     for (const dependency of Object.keys(pkg.manifest[field] ?? {})) {
       if (!dependency.startsWith('@proj-airi/'))
         continue
 
       if (pkg === sdk) {
-        violation(pkg.file, 'sdk-workspace-edge', `${field}.${dependency}`)
+        if (dependency !== SDK_PLATFORM)
+          violation(pkg.file, 'sdk-workspace-edge', `${field}.${dependency}`)
       }
       else if (pkg.dir.startsWith(MULTIMODAL_ROOT)) {
         if (implementationNames.has(pkg.name) && dependency !== SDK)
@@ -167,49 +166,13 @@ for (const pkg of packages) {
       }
     }
   }
-
-  if (!runtime)
-    continue
-
-  if (!implementationNames.has(pkg.name)) {
-    violation(pkg.file, 'runtime-manifest', `${pkg.name} is not a multimodal implementation package`)
-    continue
-  }
-
-  if (typeof runtime !== 'object' || Array.isArray(runtime) || Object.keys(runtime).length === 0) {
-    violation(pkg.file, 'runtime-manifest', `${RUNTIME_FIELD} must be a non-empty target map`)
-    continue
-  }
-
-  for (const [target, entries] of Object.entries(runtime)) {
-    if (!RUNTIME_TARGETS.has(target))
-      violation(pkg.file, 'runtime-target', target)
-    if (!Array.isArray(entries) || entries.length === 0) {
-      violation(pkg.file, 'runtime-entry', `${target} must list at least one registration entry`)
-      continue
-    }
-
-    for (const entry of entries) {
-      if (typeof entry !== 'string' || !entry.startsWith('./')) {
-        violation(pkg.file, 'runtime-entry', `${target}: ${String(entry)}`)
-        continue
-      }
-
-      const targetFile = normalize(relative(ROOT, resolve(ROOT, pkg.dir, entry)))
-      if (!targetFile.startsWith(`${pkg.dir}/`))
-        violation(pkg.file, 'runtime-entry-outside-package', targetFile)
-      else if (!allFilesSet.has(targetFile))
-        violation(pkg.file, 'runtime-entry-missing', targetFile)
-      else if (!SOURCE_FILE.test(targetFile))
-        violation(pkg.file, 'runtime-entry-source', targetFile)
-    }
-  }
 }
 
 const appSourceFiles = []
 const sdkSourceFiles = []
 const implementationSourceFiles = []
 const sdkImporters = new Map()
+const referencedImplementations = new Set()
 
 for (const file of allFiles) {
   if (!SOURCE_FILE.test(file))
@@ -225,6 +188,7 @@ for (const file of allFiles) {
 
   const isSdk = pkg === sdk
   const isImplementation = implementationNames.has(pkg.name)
+  const isPluginRecordFile = PLUGIN_RECORD_FILE.test(file)
   if (isSdk)
     sdkSourceFiles.push(file)
   else if (isImplementation)
@@ -241,9 +205,16 @@ for (const file of allFiles) {
       ? normalize(relative(ROOT, resolve(ROOT, dirname(file), specifier)))
       : undefined
     const targetImplementationDir = relativeTarget && [...implementationDirs].find(dir => relativeTarget === dir || relativeTarget.startsWith(`${dir}/`))
+    const targetImplementation = targetPkg?.dir.startsWith(MULTIMODAL_ROOT) && targetPkg.name !== SDK
+      ? targetPkg.dir
+      : targetImplementationDir
+
+    if (isPluginRecordFile && targetImplementation)
+      referencedImplementations.add(targetImplementation)
 
     if (isSdk) {
-      if ((targetPkg && targetPkg.name.startsWith('@proj-airi/')) || specifier.startsWith('@proj-airi/'))
+      const isSdkPlatform = specifier === SDK_PLATFORM || specifier.startsWith(`${SDK_PLATFORM}/`)
+      if (specifier.startsWith('@proj-airi/') && !isSdkPlatform)
         violation(file, 'sdk-workspace-import', specifier, line)
       else if (relativeTarget && relativeTarget !== SDK_DIR && !relativeTarget.startsWith(`${SDK_DIR}/`))
         violation(file, 'sdk-relative-import', specifier, line)
@@ -258,9 +229,9 @@ for (const file of allFiles) {
       continue
     }
 
-    if (targetPkg && targetPkg.dir.startsWith(MULTIMODAL_ROOT) && targetPkg.name !== SDK)
+    if (!isPluginRecordFile && targetPkg && targetPkg.dir.startsWith(MULTIMODAL_ROOT) && targetPkg.name !== SDK)
       violation(file, 'app-implementation-import', specifier, line)
-    else if (targetImplementationDir)
+    else if (!isPluginRecordFile && targetImplementationDir)
       violation(file, 'app-implementation-relative-import', specifier, line)
 
     if (targetPkg?.name === SDK) {
@@ -269,6 +240,11 @@ for (const file of allFiles) {
       sdkImporters.set(pkg, files)
     }
   }
+}
+
+for (const pkg of implementationPackages) {
+  if (!referencedImplementations.has(pkg.dir))
+    violation(pkg.file, 'implementation-without-plugin-record', `no multimodal-plugin-records.ts loads ${pkg.name}`)
 }
 
 for (const [pkg, files] of sdkImporters) {
@@ -304,6 +280,6 @@ for (const [file, hits] of [
 console.error('\nDependency direction:')
 console.error('  apps/shared -> @proj-airi/multimodal-sdk')
 console.error('  capture/input implementations -> @proj-airi/multimodal-sdk')
-console.error('  SDK -> no capture/input implementation or app package')
-console.error('Implementation packages register through their airiMultimodalRuntime manifest entries.')
+console.error('  SDK -> @proj-airi/plugin-sdk (platform only), never a capture/input implementation')
+console.error('Implementation packages are loaded by plugin-SDK records from multimodal-plugin-records.ts files.')
 process.exit(1)

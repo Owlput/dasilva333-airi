@@ -1,6 +1,6 @@
 # @proj-airi/multimodal-input
 
-Application-facing wiring implementation for AIRI's multimodal input helpers. This package implements the SDK's `MultimodalInputRuntime` contract and registers it from `./src/register.ts` via the `airiMultimodalRuntime` manifest entry. Applications import the matching helper names from `@proj-airi/multimodal-sdk`; those SDK functions are thin runtime facades that delegate to this registered implementation. The SDK contains the ports and registry, not this capture wiring implementation.
+Application-facing wiring implementation for AIRI's multimodal input helpers. This package implements the SDK's `MultimodalInputRuntime` contract, supplies a default-exported `MultimodalRuntimePlugin` from `./src/plugin.ts`, and returns a withdrawal from its `install()` callback. Applications import the matching helper names from `@proj-airi/multimodal-sdk`; the plugin-SDK runtime host hands the plugin contribution to the SDK hook, and those SDK functions are thin runtime facades that delegate to this registered implementation. The SDK contains the ports and registry, not this capture wiring implementation.
 
 The SDK owns orchestration, source declarations and the runtime ports. This package turns application data and application-owned capture lifecycles into SDK assets/connections. The source adapter packages own browser `File`, `getUserMedia` and `getDisplayMedia` acquisition. The sibling `audio-capture` package owns microphone selection and recording, and `electron-screen-capture` owns native desktop capture. Applications depend on `@proj-airi/multimodal-sdk`; implementations, including this package, depend on the same SDK.
 
@@ -16,7 +16,7 @@ video.srcObject = capture.stream
 await capture.stop()
 ```
 
-Microphone, camera, display and `audio-capture` streams all enter through this SDK run. Source connections' direct `open` method is an implementation detail of the host, not an application entry point. The browser capture implementation is discovered by the SDK's `multimodalCaptureRuntimePlugin` and registered through its runtime provider.
+Microphone, camera, display and `audio-capture` streams all enter through this SDK run. Source connections' direct `open` method is an implementation detail of the host, not an application entry point. The browser capture implementation is discovered and loaded by the plugin-SDK runtime host from the app's `multimodal-plugin-records.ts` composition list.
 
 ## Inputs
 

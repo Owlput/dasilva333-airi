@@ -11,6 +11,6 @@ const asset = await addImageFileSource(host, file)
 
 The adapter decodes the image once to read its displayed dimensions, then registers the original `File` as the asset's bytes. It does not resize, re-encode or otherwise prepare the image. The source declaration reports the actual media type, byte length and dimensions, so `host.availableSources()` and `host.sourcesFor()` can select it.
 
-This is an implementation package: applications use the SDK's `addChatImageAttachmentSource` / `screenCaptureSource` helpers and never import this package. Its `./src/register.ts` entry registers the image-file port through the SDK Vite runtime loader.
+This is an implementation package: applications use the SDK's `addChatImageAttachmentSource` / `screenCaptureSource` helpers and never import this package. Its `./src/plugin.ts` default export registers the image-file port through the plugin-SDK runtime host.
 
 Only browser image files are in scope. Audio/video file probing, animated-image handling, MIME sniffing and provider-specific delivery stay in future adapters.

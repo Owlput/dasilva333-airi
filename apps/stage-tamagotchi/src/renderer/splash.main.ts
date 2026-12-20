@@ -12,8 +12,6 @@ import {
   electronStageRelease,
 } from '../shared/eventa'
 
-import 'virtual:airi-multimodal-runtime'
-
 // NOTICE: Milestone labels for the dedicated splash screen.
 // Kept self-contained so the splash paints instantly (<10ms) without waiting
 // on i18n initialization or the monolithic main.ts application graph.

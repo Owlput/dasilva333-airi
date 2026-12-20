@@ -1,5 +1,7 @@
 // Setup file for stage-ui vitest unit test execution
-import 'virtual:airi-multimodal-runtime'
+import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
+
+import { STAGE_UI_TEST_MULTIMODAL_RUNTIME_RECORDS } from './vitest.multimodal-plugin-records'
 
 if (typeof window === 'undefined') {
   (globalThis as any).window = globalThis
@@ -126,3 +128,8 @@ if (typeof (globalThis as any).DOMParser === 'undefined') {
   }
   catch {}
 }
+
+// eslint-disable-next-line antfu/no-top-level-await
+await startMultimodalRuntimeHost({
+  entries: STAGE_UI_TEST_MULTIMODAL_RUNTIME_RECORDS,
+})

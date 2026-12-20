@@ -83,6 +83,7 @@
     "reka-ui": "^2.12.0",
     "remark-parse": "catalog:",
     "remark-rehype": "catalog:",
+    "splitpanes": "catalog:",
     "three": "^0.187.0",
     "unified": "catalog:",
     "unspeech": "catalog:xsai",

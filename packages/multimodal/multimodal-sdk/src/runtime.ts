@@ -275,62 +275,75 @@ let electronScreenCaptureMainRuntime: ElectronScreenCaptureMainRuntime | undefin
 let electronScreenCaptureRendererRuntime: ElectronScreenCaptureRendererRuntime | undefined
 let multimodalInputRuntime: MultimodalInputRuntime | undefined
 
-export function registerBrowserCaptureRuntime(runtime: BrowserCaptureRuntime): void {
-  browserCaptureRuntime = runtime
+function installRuntime<T>(
+  get: () => T | undefined,
+  set: (runtime: T | undefined) => void,
+  runtime: T,
+): () => void {
+  const previous = get()
+  set(runtime)
+  return () => {
+    if (get() === runtime)
+      set(previous)
+  }
+}
+
+export function registerBrowserCaptureRuntime(runtime: BrowserCaptureRuntime): () => void {
+  return installRuntime(() => browserCaptureRuntime, value => (browserCaptureRuntime = value), runtime)
 }
 
 export function getBrowserCaptureRuntime(): BrowserCaptureRuntime {
   if (!browserCaptureRuntime)
-    throw new Error('Browser capture runtime is not registered. Install a multimodal capture provider through the runtime loader.')
+    throw new Error('Browser capture runtime is not registered. Load a multimodal capture provider through the plugin SDK runtime host.')
   return browserCaptureRuntime
 }
 
-export function registerAudioCaptureRuntime(runtime: AudioCaptureRuntime): void {
-  audioCaptureRuntime = runtime
+export function registerAudioCaptureRuntime(runtime: AudioCaptureRuntime): () => void {
+  return installRuntime(() => audioCaptureRuntime, value => (audioCaptureRuntime = value), runtime)
 }
 
 export function getAudioCaptureRuntime(): AudioCaptureRuntime {
   if (!audioCaptureRuntime)
-    throw new Error('Audio capture runtime is not registered. Install a multimodal capture provider through the runtime loader.')
+    throw new Error('Audio capture runtime is not registered. Load a multimodal capture provider through the plugin SDK runtime host.')
   return audioCaptureRuntime
 }
 
-export function registerImageFileSourceRuntime(runtime: ImageFileSourceRuntime): void {
-  imageFileSourceRuntime = runtime
+export function registerImageFileSourceRuntime(runtime: ImageFileSourceRuntime): () => void {
+  return installRuntime(() => imageFileSourceRuntime, value => (imageFileSourceRuntime = value), runtime)
 }
 
 export function getImageFileSourceRuntime(): ImageFileSourceRuntime {
   if (!imageFileSourceRuntime)
-    throw new Error('Image file source runtime is not registered. Install a multimodal capture provider through the runtime loader.')
+    throw new Error('Image file source runtime is not registered. Load a multimodal capture provider through the plugin SDK runtime host.')
   return imageFileSourceRuntime
 }
 
-export function registerElectronScreenCaptureMainRuntime(runtime: ElectronScreenCaptureMainRuntime): void {
-  electronScreenCaptureMainRuntime = runtime
+export function registerElectronScreenCaptureMainRuntime(runtime: ElectronScreenCaptureMainRuntime): () => void {
+  return installRuntime(() => electronScreenCaptureMainRuntime, value => (electronScreenCaptureMainRuntime = value), runtime)
 }
 
 export function getElectronScreenCaptureMainRuntime(): ElectronScreenCaptureMainRuntime {
   if (!electronScreenCaptureMainRuntime)
-    throw new Error('Electron screen-capture main runtime is not registered. Install a multimodal capture provider through the runtime loader.')
+    throw new Error('Electron screen-capture main runtime is not registered. Load a multimodal capture provider through the plugin SDK runtime host.')
   return electronScreenCaptureMainRuntime
 }
 
-export function registerElectronScreenCaptureRendererRuntime(runtime: ElectronScreenCaptureRendererRuntime): void {
-  electronScreenCaptureRendererRuntime = runtime
+export function registerElectronScreenCaptureRendererRuntime(runtime: ElectronScreenCaptureRendererRuntime): () => void {
+  return installRuntime(() => electronScreenCaptureRendererRuntime, value => (electronScreenCaptureRendererRuntime = value), runtime)
 }
 
 export function getElectronScreenCaptureRendererRuntime(): ElectronScreenCaptureRendererRuntime {
   if (!electronScreenCaptureRendererRuntime)
-    throw new Error('Electron screen-capture renderer runtime is not registered. Install a multimodal capture provider through the runtime loader.')
+    throw new Error('Electron screen-capture renderer runtime is not registered. Load a multimodal capture provider through the plugin SDK runtime host.')
   return electronScreenCaptureRendererRuntime
 }
 
-export function registerMultimodalInputRuntime(runtime: MultimodalInputRuntime): void {
-  multimodalInputRuntime = runtime
+export function registerMultimodalInputRuntime(runtime: MultimodalInputRuntime): () => void {
+  return installRuntime(() => multimodalInputRuntime, value => (multimodalInputRuntime = value), runtime)
 }
 
 export function getMultimodalInputRuntime(): MultimodalInputRuntime {
   if (!multimodalInputRuntime)
-    throw new Error('Multimodal input runtime is not registered. Install a multimodal runtime provider through the loader.')
+    throw new Error('Multimodal input runtime is not registered. Load a multimodal runtime provider through the plugin SDK runtime host.')
   return multimodalInputRuntime
 }

@@ -20,6 +20,7 @@ import { Format, LogLevel, setGlobalFormat, setGlobalLogLevel, useLogg } from '@
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
+import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import { createConsoleLogger, createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { DEFAULT_CORS_BYPASS_URLS } from '@proj-airi/stage-shared'
 import { app, BrowserWindow, ipcMain, Notification, screen, session } from 'electron'
@@ -63,6 +64,7 @@ import { emitAppBeforeQuit, emitAppReady, emitAppWindowAllClosed, onAppBeforeQui
 import { setElectronMainDirname } from './libs/electron/location'
 import { flushAllConfigs } from './libs/electron/persistence'
 import { createI18n } from './libs/i18n'
+import { TAMAGOTCHI_MAIN_MULTIMODAL_RUNTIME_RECORDS } from './multimodal-plugin-records'
 import { createServerChannelService, setupServerChannel } from './services/airi/channel-server'
 import { setupDiscordService } from './services/airi/discord'
 import { createI18nService } from './services/airi/i18n'
@@ -96,8 +98,6 @@ import { ensureWindowInVisibleBounds } from './windows/shared/display'
 import { setupSplashWindowManager } from './windows/splash'
 import { getStageVisibleState, isStageDisabledByFlag, setStageVisibleState, setupActorStageWindowManager } from './windows/stage'
 import { setupWidgetsWindowManager } from './windows/widgets'
-
-import 'virtual:airi-multimodal-runtime'
 
 // Guard BrowserWindow prototype methods against destroyed window objects to prevent "Object has been destroyed" exceptions
 const dummyWebContents = new Proxy({} as any, {
@@ -297,6 +297,9 @@ registerPluginSchemePrivileges()
 app.dock?.setIcon(icon)
 electronApp.setAppUserModelId('ai.moeru.airi.dasilva333')
 
+// Capture init must precede ready; load its plugin-SDK-discovered provider first.
+// eslint-disable-next-line antfu/no-top-level-await
+await startMultimodalRuntimeHost({ entries: TAMAGOTCHI_MAIN_MULTIMODAL_RUNTIME_RECORDS })
 getElectronScreenCaptureMainRuntime().initScreenCaptureForMain()
 
 app.whenReady().then(async () => {

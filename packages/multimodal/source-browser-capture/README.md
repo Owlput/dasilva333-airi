@@ -21,6 +21,6 @@ A live source has `kind: 'media-stream'` and yields one `MediaStream` value. A n
 
 The browser owns the permission prompt and device chooser. Stopping the run, aborting the source signal, or ending a track stops every track and completes the source values. Permission and missing-device errors are mapped to `permission-denied` and `not-found`.
 
-Sources are opened by a `MediaHost` run. Application surfaces use `getBrowserCaptureRuntime()` and `openLiveMediaStream` from `@proj-airi/multimodal-sdk` instead of calling `open({ signal })` themselves. This implementation registers those factories through its `airiMultimodalRuntime` browser/electron-renderer entry; applications never import this package.
+Sources are opened by a `MediaHost` run. Application surfaces use `getBrowserCaptureRuntime()` and `openLiveMediaStream` from `@proj-airi/multimodal-sdk` instead of calling `open({ signal })` themselves. This implementation exports a `MultimodalRuntimePlugin` from `./src/plugin.ts`; the plugin-SDK runtime host loads that record for browser and Electron renderer targets, so applications never import this package directly.
 
 Out of scope for this package: device hot-plug events, browsers without `getUserMedia`/`getDisplayMedia`, microphone device selection and WAV recording (`@proj-airi/multimodal-audio-capture`), Electron's native screen source (`@proj-airi/electron-screen-capture`), and decoding a `MediaStream` into frames.

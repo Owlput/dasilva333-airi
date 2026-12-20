@@ -7,6 +7,4 @@
  */
 import { bootstrapModelDriverAdapter } from './libs/model-drivers'
 
-import 'virtual:airi-multimodal-runtime'
-
 void bootstrapModelDriverAdapter()
