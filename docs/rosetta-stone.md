@@ -587,6 +587,7 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | :--- | :--- |
 | `packages/stage-ui` | Core business logic, components, Pinia stores, database layer |
 | `packages/inference-sdk` | The host, not the providers: wire contract, provider contract (taxonomy + manifest + the four runtime interfaces), GPU gate, VRAM ledger, worker residency host, cache utilities. Every provider client lives with its provider in `plugins/inference-*` |
+| `packages/multimodal` | Multimodal input contract and source adapters. `input/` is the application-facing wiring: chat image attachments to recorded image assets, an application-owned microphone/display `MediaStream` to a live source connection, and the native screen-snapshot callback to one recorded image per run. UI, Pinia stores, device selection and native capture remain in stage-ui/apps |
 | `packages/worker-sdk` | Generic worker lifecycle: contract, serve shell, client, prime handshake, faults, restart, liveness, pluggable transports |
 | `plugins/inference-transformers` | Provider workers on `@huggingface/transformers`: whisper, vad, blip, moondream, attention-guard, background-removal, embeddings (+ the embeddings client that spawns its own worker) |
 | `plugins/inference-onnxruntime` | Provider workers on `onnxruntime-web`: laya, moss, pocket-tts, flowmdm (motion diffusion, the first provider on `@proj-airi/worker-sdk`) |

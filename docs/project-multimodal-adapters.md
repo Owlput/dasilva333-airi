@@ -1,6 +1,6 @@
 # Multimodal Source Adapters
 
-The multimodal SDK is the orchestration kernel. This note records which source adapters AIRI ships today and what is deliberately left for future or community packages. Application integration is a separate step.
+The multimodal SDK is the orchestration kernel. This note records which source adapters AIRI ships today and what is deliberately left for future or community packages. Application-facing input wiring has its own package; replacing the existing application paths with that wiring is a separate integration step.
 
 ## Essential adapters shipped
 
@@ -15,6 +15,18 @@ The image-file adapter registers the original file as an immutable recorded asse
 The browser-capture adapter returns live `SourceConnection`s whose values are one `MediaStream`. Register a connection with `host.registerSource(...)`, bind it to a graph's `source.input` node, and the host opens it during preparing and closes it on stop or failure. A node consuming the stream declares input kind `media-stream`.
 
 The SDK's `SourceConnection` contract is the extension point: a future adapter package implements availability and an optional `open` session, and does not add media operations to the SDK.
+
+## Application input wiring
+
+[`@proj-airi/multimodal-input`](../packages/multimodal/input) collects the wiring from AIRI's existing input paths into SDK sources. It owns the contract that turns application data or an application-owned capture lifecycle into a `MediaAsset` or `SourceConnection`. It does not move the UI, Pinia stores, device selection, native capture or transcription out of the application.
+
+| Application input | Existing owner | Wiring |
+|---|---|---|
+| Chat image attachments | `use-chat-composer` and Discord attachment records | `addChatImageAttachmentSource` keeps the base64 bytes, probes dimensions through the image-file adapter and registers a recorded image asset |
+| Hearing / microphone | `useAudioDevice` and its selected `MediaStream` | `appMediaStreamSource` calls the application's `acquire` on open, streams a live `media-stream` value, and uses the application's `release` or stops tracks on close |
+| Screen capture | `useVisionStore.captureSnapshot` | `screenCaptureSource` calls the application's native capture callback once per run, maps its permission/failure result, and registers one recorded image asset on open |
+
+All three return standard SDK sources, so the application binds the returned asset id or connection to an unchanged graph with `host.startGraph(graph, { sources })`. The package adds no graph, transformation, transcription or delivery node. Its README records the exact contracts and the ownership boundary.
 
 ## Deferred
 

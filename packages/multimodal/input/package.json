@@ -1,0 +1,32 @@
+{
+  "name": "@proj-airi/multimodal-input",
+  "type": "module",
+  "version": "0.9.0-alpha.15",
+  "private": true,
+  "description": "Application-facing wiring for AIRI multimodal input sources",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/multimodal/input"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/multimodal-sdk": "workspace:^",
+    "@proj-airi/multimodal-source-image-file": "workspace:^"
+  },
+  "devDependencies": {
+    "vitest": "catalog:vitest"
+  }
+}
