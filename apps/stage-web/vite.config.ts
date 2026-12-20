@@ -12,6 +12,7 @@ import Yaml from 'unplugin-yaml/vite'
 import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
+import { multimodalCaptureRuntimePlugin } from '@proj-airi/multimodal-sdk/vite'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
 import { createS3Provider, WarpDrivePlugin } from '@proj-airi/vite-plugin-warpdrive'
 import { registerTS } from '@vue/compiler-sfc'
@@ -499,6 +500,7 @@ export default defineConfig({
   },
 
   plugins: [
+    multimodalCaptureRuntimePlugin({ target: 'browser' }),
     Info(),
 
     Yaml(),

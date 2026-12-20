@@ -11,6 +11,8 @@ import {
   createContext,
 } from '@proj-airi/stage-shared/beat-sync'
 
+import 'virtual:airi-multimodal-runtime'
+
 const context = createContext()
 
 const changeState = defineInvoke(context, beatSyncStateChangedInvokeEventa)

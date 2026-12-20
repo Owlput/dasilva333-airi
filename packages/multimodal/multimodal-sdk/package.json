@@ -16,13 +16,20 @@
     "directory": "packages/multimodal/multimodal-sdk"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./vite": "./src/vite.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@electron-toolkit/preload": "^3.0.2",
+    "@moeru/eventa": "catalog:",
+    "@types/node": "^26.6.12",
+    "electron": "45.5.0",
+    "vite": "catalog:",
+    "vue": "catalog:",
     "vitest": "catalog:vitest"
   }
 }

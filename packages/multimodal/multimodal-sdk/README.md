@@ -10,6 +10,7 @@ The SDK owns:
 - source declarations and matching by evidence, timing, media kind and declared limits
 - graph validation and run lifecycle: streams and results, bounded pressure, overflow reporting, failure and stopping
 - runtime references, immutable asset registration and per-run source bindings
+- runtime ports and the thin public helper facades that connect applications to registered input/capture implementations
 
 The SDK does not own capture, decoding, resampling, resizing, transcription, delivery encoding, or a catalogue of transformation nodes. Those belong in separate packages beside their graph nodes. Graph assembly and expressiveness are deliberately not central here: a graph is the small declaration the runtime needs to connect offered nodes and name outputs.
 
@@ -46,6 +47,12 @@ const run = host.startGraph(graph, { sources: { input: audioAsset.id } })
 The binding is checked before the run starts. A missing or incompatible source fails before any node opens. With the graph unchanged, passing another compatible available source starts a new run. Node packages can also declare `accepts` on an input port and `provides` on an output port for the same declaration check.
 
 Source adapters live in their own packages and report only sources they can actually supply. A live adapter returns a `SourceConnection`: the `AvailableSource` descriptor plus `open({ signal })`, which returns `{ values, close }`. Register it with `host.registerSource(connection)` so it appears in `availableSources()` and `sourcesFor()`, or pass it directly in a run binding. The host opens it during preparing, streams its values through `source.input`, and closes it on stop or failure. The connection's `kind` is the port kind of those values; browser capture adapters use `media-stream` and emit a `MediaStream`.
+
+## Application wiring and runtime ports
+
+Applications depend on this SDK, not on capture implementation packages. `openLiveMediaStream` opens a live source through a one-node `MediaHost` run and returns its stream plus an idempotent `stop()`; `screenCaptureSource`, `addChatImageAttachmentSource` and `appMediaStreamSource` cover the other application inputs.
+
+The SDK owns the port types (`BrowserCaptureRuntime`, `AudioCaptureRuntime`, `ImageFileSourceRuntime`, `ElectronScreenCaptureMainRuntime`, `ElectronScreenCaptureRendererRuntime`, `MultimodalInputRuntime`) and the `register*Runtime` / `get*Runtime` registry functions in `src/runtime.ts`. Concrete implementations implement these ports and depend only on the SDK. The input helpers (`openLiveMediaStream`, `screenCaptureSource`, `appMediaStreamSource`, `addChatImageAttachmentSource`) are implemented by the separate `@proj-airi/multimodal-input` runtime package; the SDK exports matching facade functions that delegate to the registered input runtime. The SDK's Vite plugin (`@proj-airi/multimodal-sdk/vite`) reads each implementation's `airiMultimodalRuntime` manifest entry and generates `virtual:airi-multimodal-runtime`, which registers the implementations for the `browser`, `electron-renderer` or `electron-main` target. An application entry imports that virtual module once; application feature code only calls SDK facades or gets a port from the registry. Tests and other hosts that do not use Vite register a provider explicitly.
 
 ## A graph run
 
@@ -84,7 +91,7 @@ Every edge and named output accepts `overflow`: `block` (default), `drop-oldest`
 
 ## Not in this package
 
-Audio/image/video preparation, transcription plumbing, delivery planning, provider request encoding, platform and source adapters, persistence, and application wiring. Those packages register nodes or supply sources through the contracts here. The SDK makes no assumption about the page, window, process, provider or UI.
+Audio/image/video preparation, transcription plumbing, delivery planning, provider request encoding, concrete capture implementations, persistence, and UI. Those packages register nodes or supply sources through the contracts here. The SDK makes no assumption about the page, window, process, provider or UI.
 
 ## Validation
 
@@ -93,4 +100,4 @@ pnpm -F @proj-airi/multimodal-sdk typecheck
 pnpm -F @proj-airi/multimodal-sdk test
 ```
 
-The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, recorded and live source binding, source swapping, and execution of nodes registered outside the SDK.
+The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, recorded and live source binding, source swapping, execution of nodes registered outside the SDK, and the capture runtime registry's explicit registration requirement.

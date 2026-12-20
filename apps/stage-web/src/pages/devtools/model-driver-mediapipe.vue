@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PerceptionState, VrmPoseTargets } from '@proj-airi/model-driver-mediapipe'
+import type { LiveMediaStreamCapture } from '@proj-airi/multimodal-sdk'
 import type { Vector3Like } from 'three'
 
 /**
@@ -12,6 +13,7 @@ import type { Vector3Like } from 'three'
  * write instead. The engine half of this bench (detection, overlay, telemetry) is entirely host code and stays.
  */
 import { createMediaPipeBackend, createMocapEngine, drawOverlay, poseToVrmTargets } from '@proj-airi/model-driver-mediapipe'
+import { getBrowserCaptureRuntime, openLiveMediaStream } from '@proj-airi/multimodal-sdk'
 import { Checkbox } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 
@@ -24,6 +26,7 @@ const ignoreErrorsUntil = ref(0)
 const videoRef = ref<HTMLVideoElement>()
 const canvasRef = ref<HTMLCanvasElement>()
 let stream: MediaStream | undefined
+let capture: LiveMediaStreamCapture | undefined
 let engine: ReturnType<typeof createMocapEngine> | undefined
 
 // config on the page
@@ -63,7 +66,9 @@ const poseTargetRows = computed(() => Object.entries(latestPoseTargets.value ?? 
   text: (['rotation', 'pole', 'position'] as const)
     .map((field) => {
       const v = (target as unknown as Record<string, Vector3Like | undefined>)[field]
-      return v ? `${field} ${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}` : ''
+      return v
+        ? `${field} ${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}`
+        : ''
     })
     .filter(Boolean)
     .join(' · '),
@@ -83,9 +88,15 @@ const summary = computed(() => {
   return [
     `enabled: ${enabled}`,
     `hz: pose ${config.value.hz.pose}, hands ${config.value.hz.hands}, face ${config.value.hz.face}`,
-    fps != null ? `fps ${fps.toFixed(1)}` : null,
-    latency != null ? `latency ${latency.toFixed(1)}ms` : null,
-    dropped != null ? `dropped ${dropped}` : null,
+    fps != null
+      ? `fps ${fps.toFixed(1)}`
+      : null,
+    latency != null
+      ? `latency ${latency.toFixed(1)}ms`
+      : null,
+    dropped != null
+      ? `dropped ${dropped}`
+      : null,
   ].filter(Boolean).join(' | ')
 })
 
@@ -98,7 +109,9 @@ const poseVisibilityDebug = computed(() => {
 
   const pick = (i: number) => {
     const v = lm[i]?.visibility
-    return v == null || !Number.isFinite(v) ? 'na' : v.toFixed(2)
+    return v == null || !Number.isFinite(v)
+      ? 'na'
+      : v.toFixed(2)
   }
 
   const withVis = lm.filter(p => p.visibility != null && Number.isFinite(p.visibility)).length
@@ -121,7 +134,8 @@ async function startCamera() {
 
   try {
     stop()
-    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+    capture = await openLiveMediaStream(getBrowserCaptureRuntime().cameraSource())
+    stream = capture.stream
     if (!videoRef.value)
       throw new Error('video element not mounted')
 
@@ -133,7 +147,9 @@ async function startCamera() {
   }
   catch (err) {
     status.value = 'error'
-    errorMessage.value = err instanceof Error ? err.message : String(err)
+    errorMessage.value = err instanceof Error
+      ? err.message
+      : String(err)
     console.error('Failed to start camera or pipeline:', err)
 
     syncingToggleState.value = true
@@ -153,13 +169,21 @@ async function startPipeline() {
   await engine.init()
 
   engine.start(
-    { getFrame: () => videoRef.value as HTMLVideoElement },
+    {
+      getFrame: () => videoRef.value as HTMLVideoElement,
+    },
     (state) => {
       latestState.value = state
       const axis = {
-        x: vrmMapping.value.flipX ? -1 : 1,
-        y: vrmMapping.value.flipY ? -1 : 1,
-        z: vrmMapping.value.flipZ ? -1 : 1,
+        x: vrmMapping.value.flipX
+          ? -1
+          : 1,
+        y: vrmMapping.value.flipY
+          ? -1
+          : 1,
+        z: vrmMapping.value.flipZ
+          ? -1
+          : 1,
       } as const
 
       const poseTargets = (config.value.enabled.pose && state.pose?.worldLandmarks?.length)
@@ -207,7 +231,9 @@ async function startPipeline() {
           return
         }
 
-        errorMessage.value = err instanceof Error ? err.message : String(err)
+        errorMessage.value = err instanceof Error
+          ? err.message
+          : String(err)
         // Ensure resources are released, but keep the error status visible.
         stop()
         status.value = 'error'
@@ -232,12 +258,11 @@ function stop() {
   canvasRef.value?.getContext('2d')?.clearRect(0, 0, canvasRef.value.width, canvasRef.value.height)
   stopPipeline()
 
-  try {
-    stream?.getTracks().forEach(t => t.stop())
-  }
-  catch {}
-
+  const currentCapture = capture
+  capture = undefined
   stream = undefined
+  if (currentCapture)
+    void currentCapture.stop().catch(error => console.error('Failed to stop camera capture:', error))
 
   if (videoRef.value)
     videoRef.value.srcObject = null

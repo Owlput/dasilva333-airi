@@ -39,7 +39,7 @@ Promotions flow through two complementary pathways fed by the rolling visual obs
 
 ### Native Screen Capture (Electron Main Process & IPC)
 - `apps/stage-tamagotchi/src/main/services/electron/vision.ts` — Main-process `createVisionService`. Handles `visionCaptureScreen`, `visionCheckPermission`, and `visionGetPrimaryDisplaySize` Eventa handlers. Calls Electron `desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize })` and converts native bitmaps to base64 data URLs with memory telemetry probes.
-- `packages/electron-screen-capture/src/main/index.ts` & `src/main/utils.ts` — Native macOS screen capture permission checking (`hasScreenCapturePermission()`) and settings prompt invocation.
+- `packages/multimodal/electron-screen-capture/src/main/index.ts` & `src/main/utils.ts` — Native macOS screen capture permission checking (`hasScreenCapturePermission()`) and settings prompt invocation.
 
 ### Local WebGPU / WASM Inference Workers
 - `packages/stage-ui/src/workers/attention-guard/engine/vision.ts` — Stage 1 CLIP vision embedding (`Xenova/clip-vit-base-patch32`), cosine novelty scoring, and zero-shot classifier.

@@ -1,8 +1,22 @@
 # @proj-airi/multimodal-input
 
-Application-facing wiring for AIRI's multimodal input sources. It turns the inputs the application already has into SDK assets and live source connections, without taking over their UI, Pinia state or device policy.
+Application-facing wiring implementation for AIRI's multimodal input helpers. This package implements the SDK's `MultimodalInputRuntime` contract and registers it from `./src/register.ts` via the `airiMultimodalRuntime` manifest entry. Applications import the matching helper names from `@proj-airi/multimodal-sdk`; those SDK functions are thin runtime facades that delegate to this registered implementation. The SDK contains the ports and registry, not this capture wiring implementation.
 
-The SDK owns orchestration and source declarations. The source adapter packages own browser `File`, `getUserMedia` and `getDisplayMedia` acquisition. This package owns the seam from the application's existing input paths to those contracts.
+The SDK owns orchestration, source declarations and the runtime ports. This package turns application data and application-owned capture lifecycles into SDK assets/connections. The source adapter packages own browser `File`, `getUserMedia` and `getDisplayMedia` acquisition. The sibling `audio-capture` package owns microphone selection and recording, and `electron-screen-capture` owns native desktop capture. Applications depend on `@proj-airi/multimodal-sdk`; implementations, including this package, depend on the same SDK.
+
+## Live media streams
+
+`openLiveMediaStream` is the application-facing way to start a live source. It creates a `MediaHost`, binds the source to a one-node `source.input` graph, waits for the first stream value, and returns the stream with its run handle. Call `stop()` to end the run; do not stop the stream's tracks directly.
+
+```ts
+import { getBrowserCaptureRuntime, openLiveMediaStream } from '@proj-airi/multimodal-sdk'
+
+const capture = await openLiveMediaStream(getBrowserCaptureRuntime().displaySource({ audio: true }))
+video.srcObject = capture.stream
+await capture.stop()
+```
+
+Microphone, camera, display and `audio-capture` streams all enter through this SDK run. Source connections' direct `open` method is an implementation detail of the host, not an application entry point. The browser capture implementation is discovered by the SDK's `multimodalCaptureRuntimePlugin` and registered through its runtime provider.
 
 ## Inputs
 
@@ -11,7 +25,7 @@ The SDK owns orchestration and source declarations. The source adapter packages 
 `use-chat-composer` and the Discord inbound path hold images as `{ type: 'image', data, mimeType }`, where `data` is base64. Bind that record as a recorded asset:
 
 ```ts
-import { addChatImageAttachmentSource } from '@proj-airi/multimodal-input'
+import { addChatImageAttachmentSource } from '@proj-airi/multimodal-sdk'
 
 const asset = await addChatImageAttachmentSource(host, attachment)
 ```
@@ -20,10 +34,10 @@ The existing bytes become the original `File`; the image-file adapter probes its
 
 ### Hearing and the audio input stream
 
-`useAudioDevice` owns permission, device selection and the current `MediaStream`. `appMediaStreamSource` asks that service to open a stream for a run and gives it a way to detach or stop it when the run ends:
+`useAudioDevice` is the application interface whose implementation is supplied by the SDK audio runtime provider. It owns permission, device selection and the current `MediaStream`; its microphone acquisition calls `openLiveMediaStream`. `appMediaStreamSource` asks that service to open a stream for a run and gives it a way to detach or stop it when the run ends:
 
 ```ts
-import { appMediaStreamSource } from '@proj-airi/multimodal-input'
+import { appMediaStreamSource } from '@proj-airi/multimodal-sdk'
 
 const microphone = appMediaStreamSource({
   id: 'microphone:selected',
@@ -44,10 +58,10 @@ const microphone = appMediaStreamSource({
 
 ### Screen capture
 
-`useVisionStore.captureSnapshot` owns the native permission check and Electron IPC capture and returns `{ dataUrl }` or `{ error }`. `screenCaptureSource` calls it once per run:
+`useVisionStore.captureSnapshot` owns the native permission check and Eventa IPC orchestration; the main process gets the native snapshot provider from the SDK's Electron main runtime port. It returns `{ dataUrl }` or `{ error }`. `screenCaptureSource` calls it once per run:
 
 ```ts
-import { screenCaptureSource } from '@proj-airi/multimodal-input'
+import { screenCaptureSource } from '@proj-airi/multimodal-sdk'
 
 const screen = screenCaptureSource({
   host,
@@ -78,9 +92,9 @@ The graph declares what it accepts; the application chooses a compatible input a
 
 ## Not in this package
 
-- `useChatComposer` attachment state and paste handling, the hearing store/pipeline, `useAudioDevice`, `useVisionStore`, Pinia, Vue components, and native Electron capture.
+- Application orchestration: `useChatComposer` attachment state and paste handling, the hearing store/pipeline, `useVisionStore`, Pinia and Vue components. Capture implementations live in the sibling multimodal packages (`audio-capture`, `source-browser-capture`, `electron-screen-capture`).
 - Preparation, transcription, delivery planning, provider request shaping, persistence and retry.
-- New device acquisition policies: browser `getUserMedia` / `getDisplayMedia` deliberately belongs to the source adapters.
+- New device acquisition policies: browser `getUserMedia` / `getDisplayMedia` belongs to the source adapters, while device selection and recording belong to `audio-capture`.
 
 ## Validation
 
@@ -89,7 +103,7 @@ pnpm -F @proj-airi/multimodal-input typecheck
 pnpm -F @proj-airi/multimodal-input test
 ```
 
-The Node suite covers the attachment bytes/type conversion and graph binding, live stream acquire/release and track-end cleanup, abort races, asynchronous release, and screen-capture permission/empty-result mapping and one capture per run. Browser media APIs and native capture are application boundaries, so the suite uses fake streams, a fake capture callback and stubbed image decoding.
+The Node suite covers the attachment bytes/type conversion and graph binding, live stream acquire/release and track-end cleanup, abort races, asynchronous release, and screen-capture permission/empty-result mapping and one capture per run. It uses fake streams, a fake capture callback and stubbed image decoding instead of physical devices.
 
 The opt-in Chromium lane in [`@proj-airi/multimodal-e2e`](../multimodal-e2e) covers the same wiring with real `createImageBitmap`, a canvas PNG chat attachment, a fake-device microphone, a browser display stream and a canvas-backed capture callback:
 

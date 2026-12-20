@@ -1,4 +1,5 @@
 // Setup file for stage-ui vitest unit test execution
+import 'virtual:airi-multimodal-runtime'
 
 if (typeof window === 'undefined') {
   (globalThis as any).window = globalThis

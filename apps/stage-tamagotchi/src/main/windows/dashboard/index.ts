@@ -16,7 +16,7 @@ import clickDragPlugin from 'electron-click-drag-plugin'
 import { is } from '@electron-toolkit/utils'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
-import { initScreenCaptureForWindow } from '@proj-airi/electron-screen-capture/main'
+import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 import { defu } from 'defu'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import { throttle } from 'es-toolkit'
@@ -172,7 +172,9 @@ export async function setupDashboardWindow(params: {
     function handleStartDraggingWindow(_payload: any, handlerOptions: any) {
       try {
         const sender = handlerOptions?.raw?.ipcMainEvent?.sender
-        const win = sender ? (BrowserWindow.fromWebContents(sender) ?? window) : window
+        const win = sender
+          ? (BrowserWindow.fromWebContents(sender) ?? window)
+          : window
         const windowId = win.getNativeWindowHandle()
         clickDragPlugin.startDrag(windowId)
       }
@@ -194,7 +196,7 @@ export async function setupDashboardWindow(params: {
     })
   }
 
-  initScreenCaptureForWindow(window)
+  getElectronScreenCaptureMainRuntime().initScreenCaptureForWindow(window)
 
   return window
 }

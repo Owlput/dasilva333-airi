@@ -1,6 +1,6 @@
 # Multimodal Source Adapters
 
-The multimodal SDK is the orchestration kernel. This note records which source adapters AIRI ships today and what is deliberately left for future or community packages. Application-facing input wiring has its own package; the chat composer is the first application path hooked up to it.
+The multimodal SDK is the orchestration kernel and the only multimodal package the application layer imports. This note records which source adapters AIRI ships today, how their ports are connected at runtime, and what is deliberately left for future or community packages.
 
 ## Essential adapters shipped
 
@@ -8,23 +8,26 @@ The multimodal SDK is the orchestration kernel. This note records which source a
 |---|---|---|
 | [`@proj-airi/multimodal-source-image-file`](../packages/multimodal/source-image-file) | Browser `File` containing an image | Chat image attachments |
 | [`@proj-airi/multimodal-source-browser-capture`](../packages/multimodal/source-browser-capture) | Browser `getUserMedia` microphone | Voice input and hearing |
+| [`@proj-airi/multimodal-source-browser-capture`](../packages/multimodal/source-browser-capture) | Browser `getUserMedia` camera | Motion-capture devtools |
 | [`@proj-airi/multimodal-source-browser-capture`](../packages/multimodal/source-browser-capture) | Browser `getDisplayMedia` display | Browser screen sharing and capture surfaces |
 
 The image-file adapter registers the original file as an immutable recorded asset and reads its displayed dimensions. It does not resize or re-encode.
 
-The browser-capture adapter returns live `SourceConnection`s whose values are one `MediaStream`. Register a connection with `host.registerSource(...)`, bind it to a graph's `source.input` node, and the host opens it during preparing and closes it on stop or failure. A node consuming the stream declares input kind `media-stream`.
+The browser-capture adapter returns live `SourceConnection`s whose values are one `MediaStream`. Register a connection with `host.registerSource(...)`, bind it to a graph's `source.input` node, and the host opens it during preparing and closes it on stop or failure. A node consuming the stream declares input kind `media-stream`. `displaySource({ audio: true })` adds audio evidence to its declaration and rejects a stream with no audio track.
+
+Capture is opened through the SDK, not by calling a source's `open({ signal })` directly. [`openLiveMediaStream`](../packages/multimodal/input/src/index.ts) in `@proj-airi/multimodal-input` runs a one-node `source.input` graph and returns the `MediaStream` with an SDK run handle; beat sync, the audio-device interface and capture devtools call the SDK facade with the same name. The source connections' low-level acquisition helpers remain package-internal.
 
 The SDK's `SourceConnection` contract is the extension point: a future adapter package implements availability and an optional `open` session, and does not add media operations to the SDK.
 
 ## Application input wiring
 
-[`@proj-airi/multimodal-input`](../packages/multimodal/input) collects the wiring from AIRI's existing input paths into SDK sources. It owns the contract that turns application data or an application-owned capture lifecycle into a `MediaAsset` or `SourceConnection`. It does not move the UI, Pinia stores, device selection, native capture or transcription out of the application.
+The input helper implementation turns application data or an application-owned capture lifecycle into a `MediaAsset` or `SourceConnection`: `addChatImageAttachmentSource`, `appMediaStreamSource`, `openLiveMediaStream` and `screenCaptureSource`. It lives in [`@proj-airi/multimodal-input`](../packages/multimodal/input), implements the SDK's `MultimodalInputRuntime` port, and registers itself with the runtime loader. The SDK exports facade functions with those names that delegate to the registered input runtime; the capture logic is not part of the SDK. UI, Pinia stores, device selection, native capture and transcription remain in their own packages.
 
 | Application input | Existing owner | Wiring |
 |---|---|---|
 | Chat image attachments | `use-chat-composer` and Discord attachment records | `addChatImageAttachmentSource` keeps the base64 bytes, probes dimensions through the image-file adapter and registers a recorded image asset |
-| Hearing / microphone | `useAudioDevice` and its selected `MediaStream` | `appMediaStreamSource` calls the application's `acquire` on open, streams a live `media-stream` value, and uses the application's `release` or stops tracks on close |
-| Screen capture | `useVisionStore.captureSnapshot` | `screenCaptureSource` calls the application's native capture callback once per run, maps its permission/failure result, and registers one recorded image asset on open |
+| Hearing / microphone | `@proj-airi/multimodal-audio-capture` through the stage-ui `useAudioDevice` interface and its selected `MediaStream` | `appMediaStreamSource` calls the application's `acquire` on open, streams a live `media-stream` value, and uses the application's `release` or stops tracks on close |
+| Screen capture | `useVisionStore.captureSnapshot` for permission/orchestration; `captureElectronScreenSnapshot` in `@proj-airi/electron-screen-capture` for the native capture | `screenCaptureSource` calls the application's native capture callback once per run, maps its permission/failure result, and registers one recorded image asset on open |
 
 All three return standard SDK sources, so the application binds the returned asset id or connection to an unchanged graph with `host.startGraph(graph, { sources })`. The package adds no graph, transformation, transcription or delivery node. Its README records the exact contracts and the ownership boundary.
 
@@ -32,13 +35,12 @@ All three return standard SDK sources, so the application binds the returned ass
 
 [`useChatComposer`](../packages/stage-ui/src/composables/use-chat-composer.ts) owns one `MediaHost` per composer through [`createChatImageAttachments`](../packages/stage-ui/src/stores/chat/image-attachments.ts). Pasted or selected images enter `addChatImageAttachmentSource`; the returned asset bytes back the preview URL and are converted at send time into the existing `ChatImageSendAttachment` payload. A successful send or a removal releases the asset and preview URL from that host. A failed send restores the draft so the same asset can be retried. Session history and the provider-facing `image_url` shape remain unchanged.
 
-Discord attachments, microphone/display streams and screen snapshots are not hooked up yet. Their existing owners and wiring entries remain above.
+Discord attachments, microphone/display streams and screen snapshots are not hooked up to graphs yet. Their owners and wiring entries remain above.
 
 ## Deferred
 
-- Camera capture. The current chat, hearing, and screen-watching paths do not need it; motion-capture devtools keep their existing camera access.
 - Audio and video file probing. Only image files have a current chat attachment path. Audio files used for voice cloning stay on that dedicated path.
-- Electron native screen capture. The desktop vision service already captures screenshots through its own main-process IPC. Migrating that path to a source adapter is deferred rather than duplicating its capture policy here.
+- Turning Electron native screen capture into a reusable source adapter. The implementation is in `packages/multimodal/electron-screen-capture` and is called by the desktop vision service, but the graph source-adapter hookup remains deferred.
 - Device hot-plug notifications, device-label permission UX, and multi-device capture.
 - Pocket/Capacitor native audio and screen sources.
 - Media preparation nodes (resize, resample, encode, frame selection, audio extraction), transcription providers, and model delivery encoders. These are transformation/nodes packages for the future or community, not source adapters.
@@ -48,9 +50,39 @@ Discord attachments, microphone/display streams and screen snapshots are not hoo
 
 Source adapters report permissions and device failures through the shared error codes, stop tracks when closed, and report only media they can actually supply. They do not add transformation behavior to the SDK, choose model providers, or persist captured media.
 
+## Dependency direction and runtime registration
+
+The dependency rule is:
+
+```text
+applications and shared app libraries  ──▶  @proj-airi/multimodal-sdk
+capture implementations                ──▶  @proj-airi/multimodal-sdk
+```
+
+`stage-ui`, `inference-sdk`, `stage-shared` and the apps import the SDK, never a browser/audio/Electron capture package and never a package that re-exports one. Application-facing names such as `useAudioDevice` and `useAudioRecorder` are interface wrappers that call an SDK runtime getter. `stage-ui` and `stage-shared` likewise reach device sources and Electron screen capture through runtime getters, while `stage-ui`'s vision `captureSnapshot` uses the SDK's `screenCaptureSource` helper and a `MediaHost`.
+
+An implementation package implements one or more of the SDK's ports (`BrowserCaptureRuntime`, `AudioCaptureRuntime`, `ImageFileSourceRuntime`, `MultimodalInputRuntime`, `ElectronScreenCaptureMainRuntime`, `ElectronScreenCaptureRendererRuntime`) and imports SDK types to do so. It declares its side-effect registration entrypoints in its own package manifest under `airiMultimodalRuntime`, for example `browser`, `electron-renderer` or `electron-main`. The SDK contains ports, registry and thin facades, but no capture helper implementation. There is no dependency from the SDK, or from an application package, to an implementation package.
+
+[`multimodalCaptureRuntimePlugin`](../packages/multimodal/multimodal-sdk/src/vite.ts) is the SDK's Vite plugin. It scans those implementation manifests, discovers the package paths externally, and exposes the virtual module `virtual:airi-multimodal-runtime`. Each app entry imports that virtual module once for its side effects; stage-web and stage-pocket's Vite configs use the `browser` target, while Tamagotchi's Electron config uses `electron-main` for the main process and `electron-renderer` for its renderer entries. The generated module calls each implementation's registration and nothing in app source names the implementation package. Runtime getters fail with a clear "runtime is not registered" error if the loader was not installed (for example in an isolated unit test, where tests register a provider explicitly).
+
+The dependency direction is executable: [`scripts/audit-multimodal-dependencies.mjs`](../scripts/audit-multimodal-dependencies.mjs) fails when an app/shared package imports or declares a multimodal implementation, when the SDK gains a workspace implementation/app edge or import, when an implementation imports/depends on another workspace package besides the SDK, or when an `airiMultimodalRuntime` registration is missing, malformed or points outside its package. It also requires any app package importing an SDK helper to declare the SDK dependency. The check runs in the CI lint job.
+
+```sh
+pnpm audit:multimodal-dependencies
+node scripts/audit-multimodal-dependencies.mjs --list
+```
+
+The concrete acquisition code also lives under `packages/multimodal`:
+
+- `source-browser-capture` owns browser `getUserMedia` / `getDisplayMedia` acquisition, including the package-internal stream helpers and camera source.
+- `audio-capture` owns microphone device selection, permission, the persistent stream, and PCM WAV recording.
+- `electron-screen-capture` owns Electron `desktopCapturer` capture, source listing, and permission/session IPC.
+
+Live capture continues to use `MediaHost` for source lifecycle; the runtime ports only supply source/connection factories and hook implementations. A new app-facing capture feature should consume an SDK port or helper rather than import an implementation package, and an implementation should depend on SDK contracts rather than app stores.
+
 ## Verification
 
-The adapter and input-wiring packages keep fast Node unit tests with fake browser boundaries. Their opt-in Chromium lane lives in [`@proj-airi/multimodal-e2e`](../packages/multimodal/multimodal-e2e): it decodes real canvas PNGs through the image-file and chat-attachment paths, launches a fake microphone and display through `getUserMedia` / `getDisplayMedia`, runs the application-owned stream wiring through graphs, checks track lifecycle after each run stops, and verifies a new screen-capture image per run through a canvas-backed capture callback.
+The adapter, audio-capture and input-wiring packages keep fast Node unit tests with fake browser boundaries. Their opt-in Chromium lane lives in [`@proj-airi/multimodal-e2e`](../packages/multimodal/multimodal-e2e): it decodes real canvas PNGs through the image-file and chat-attachment paths, launches a fake microphone and display through `getUserMedia` / `getDisplayMedia`, runs the application-owned stream wiring through graphs, checks track lifecycle after each run stops, and verifies a new screen-capture image per run through a canvas-backed capture callback.
 
 The chat-composer hookup is covered in stage-ui: [`image-attachments.test.ts`](../packages/stage-ui/src/stores/chat/image-attachments.test.ts) exercises a real host and input adapter through preview, send and release, [`use-chat-composer.images.test.ts`](../packages/stage-ui/src/composables/use-chat-composer.images.test.ts) covers File paste, send retry and removal, and [`prompt-contracts.test.ts`](../packages/stage-ui/src/stores/chat/prompt-contracts.test.ts) checks that the host-owned image reaches both the VLM request and session history.
 

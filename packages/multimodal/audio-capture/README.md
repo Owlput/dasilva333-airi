@@ -1,0 +1,24 @@
+# @proj-airi/multimodal-audio-capture
+
+The browser audio capture implementation behind AIRI's audio and chat input surfaces. It owns microphone device selection, permission acquisition, the persistent `MediaStream`, and PCM recording.
+
+```ts
+import { useAudioDevice, useAudioRecorder } from '@proj-airi/multimodal-audio-capture'
+
+const audio = useAudioDevice()
+const recorder = useAudioRecorder(audio.stream)
+```
+
+This is an implementation package: applications do not import it. Its `./src/register.ts` entry registers the hooks as the SDK's `AudioCaptureRuntime`, discovered through the `airiMultimodalRuntime` manifest field and the SDK Vite plugin. The application-facing wrappers in `@proj-airi/stage-ui` and `@proj-airi/inference-sdk/audio` call `getAudioCaptureRuntime()` from `@proj-airi/multimodal-sdk`; they do not import or re-export this package. Microphone acquisition opens the SDK browser runtime's `microphoneSource` through `openLiveMediaStream`, so a `MediaHost` owns the capture run and its lifecycle.
+
+## Boundary
+
+- Owns: browser microphone device discovery, permission prompting, stream selection and lifecycle, and WAV recording through `AudioContext`.
+- Does not own: chat/hearing orchestration, speech recognition, transcription transport, TTS, playback, credentials, UI, or persistence.
+
+## Validation
+
+```sh
+pnpm -F @proj-airi/multimodal-audio-capture test
+pnpm -F @proj-airi/multimodal-audio-capture typecheck
+```

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SourcesOptions } from 'electron'
 
-import { useElectronScreenCapture } from '@proj-airi/electron-screen-capture/vue'
+import { getElectronScreenCaptureRendererRuntime } from '@proj-airi/multimodal-sdk'
 import { Button } from '@proj-airi/ui'
 import { useWindowFocus } from '@vueuse/core'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
@@ -20,6 +20,7 @@ const hasPermissions = ref(false)
 const showDialog = ref(false)
 
 const { t } = useI18n()
+const { useElectronScreenCapture } = getElectronScreenCaptureRendererRuntime()
 const {
   getSources,
   setSource,
@@ -74,7 +75,7 @@ watch(focused, async (isFocused) => {
   <DialogRoot :open="showDialog">
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-9999 bg-black/50 backdrop-blur-sm data-[state=closed]:animate-fadeOut data-[state=open]:animate-fadeIn" />
-      <DialogContent flex="~ col items-start gap-4" class="fixed left-1/2 top-1/2 z-9999 max-h-full max-w-2xl w-[92dvw] transform overflow-y-scroll rounded-2xl bg-white p-6 shadow-xl outline-none backdrop-blur-md scrollbar-none -translate-x-1/2 -translate-y-1/2 data-[state=closed]:animate-contentHide data-[state=open]:animate-contentShow dark:bg-neutral-900">
+      <DialogContent flex="~ col gap-4 items-start" class="fixed left-1/2 top-1/2 z-9999 max-h-full max-w-2xl w-[92dvw] transform overflow-y-scroll rounded-2xl bg-white p-6 shadow-xl outline-none backdrop-blur-md scrollbar-none -translate-x-1/2 -translate-y-1/2 data-[state=closed]:animate-contentHide data-[state=open]:animate-contentShow dark:bg-neutral-900">
         <DialogTitle class="m-0 text-lg font-semibold">
           {{ t('tamagotchi.settings.screen-capture.permissions-prompt.title') }}
         </DialogTitle>

@@ -78,7 +78,7 @@ const renderCheckTimeoutMs = 60_000
 const renderCheckIntervalMs = 500
 
 const requiredWorkspaceBuildOutputs = [
-  'packages/electron-screen-capture/dist/main.mjs',
+  'packages/multimodal/electron-screen-capture/dist/main.mjs',
   'packages/electron-vueuse/dist/main/index.mjs',
   'packages/server-runtime/dist/server.mjs',
   'apps/stage-tamagotchi/out/main/index.js',
@@ -121,7 +121,9 @@ function startStage(debugPort: number): ChildProcessWithoutNullStreams {
     env: {
       ...env,
       ELECTRON_OZONE_PLATFORM_HINT: ozoneHint,
-      ...(ozonePlatform ? { ELECTRON_OZONE_PLATFORM: ozonePlatform } : {}),
+      ...(ozonePlatform
+        ? { ELECTRON_OZONE_PLATFORM: ozonePlatform }
+        : {}),
       APP_REMOTE_DEBUG: 'true',
       APP_REMOTE_DEBUG_PORT: String(debugPort),
       APP_REMOTE_DEBUG_NO_OPEN: 'true',
@@ -178,7 +180,9 @@ async function stopStage(stageProcess: ChildProcessWithoutNullStreams | undefine
     return
   }
 
-  await waitFor('stage process group exit', () => isProcessGroupAlive(pid) ? undefined : true, 5_000, 100)
+  await waitFor('stage process group exit', () => isProcessGroupAlive(pid)
+    ? undefined
+    : true, 5_000, 100)
     .catch(() => signalStageProcessGroup('SIGKILL'))
 }
 
@@ -276,18 +280,28 @@ interface RendererDiagnostic {
  */
 async function collectRendererDiagnostics(client: CdpClient, diagnostics: RendererDiagnostic[]) {
   client.on('Runtime.consoleAPICalled', (params) => {
-    const level = typeof params.type === 'string' ? params.type : 'log'
+    const level = typeof params.type === 'string'
+      ? params.type
+      : 'log'
     if (level !== 'error' && level !== 'warning' && level !== 'assert')
       return
-    const args = Array.isArray(params.args) ? params.args : []
+    const args = Array.isArray(params.args)
+      ? params.args
+      : []
     const text = args
-      .map(arg => isRecord(arg) ? String(arg.value ?? arg.description ?? '') : '')
+      .map(arg => isRecord(arg)
+        ? String(arg.value ?? arg.description ?? '')
+        : '')
       .join(' ')
     diagnostics.push({ kind: 'console', level, text })
   })
   client.on('Runtime.exceptionThrown', (params) => {
-    const details = isRecord(params.exceptionDetails) ? params.exceptionDetails : {}
-    const exception = isRecord(details.exception) ? details.exception : {}
+    const details = isRecord(params.exceptionDetails)
+      ? params.exceptionDetails
+      : {}
+    const exception = isRecord(details.exception)
+      ? details.exception
+      : {}
     const text = String(exception.description ?? details.text ?? 'unknown exception')
     diagnostics.push({ kind: 'exception', level: 'error', text })
   })
@@ -404,13 +418,19 @@ async function main() {
     stageProcess = startStage(debugPort)
     const stageExited = rejectWhenStageExits(stageProcess, stageLog)
 
-    await Promise.race([waitForRemoteDebug(debugPort), stageExited]).catch((error) => {
+    await Promise.race([
+      waitForRemoteDebug(debugPort),
+      stageExited,
+    ]).catch((error) => {
       throw new Error(`APP_START_FAILED: ${errorMessageFromValue(error)}`)
     })
     report.browserVersion = await readBrowserVersion(debugPort)
 
     report.phase = 'find-main-window'
-    const mainWindowTarget = await Promise.race([findMainWindowTarget(debugPort), stageExited]).catch((error) => {
+    const mainWindowTarget = await Promise.race([
+      findMainWindowTarget(debugPort),
+      stageExited,
+    ]).catch((error) => {
       throw new Error(`APP_START_FAILED: ${errorMessageFromValue(error)}`)
     })
     if (!mainWindowTarget.webSocketDebuggerUrl)
@@ -425,21 +445,31 @@ async function main() {
     const check = await Promise.race([
       waitFor('main window render', async () => {
         lastCheck = await renderedClient.evaluate<RenderCheck>(renderCheckExpression)
-        return renderCheckFailure(lastCheck) === undefined ? lastCheck : undefined
+        return renderCheckFailure(lastCheck) === undefined
+          ? lastCheck
+          : undefined
       }, renderCheckTimeoutMs, renderCheckIntervalMs),
       stageExited,
     ]).catch((error) => {
       // Report both the wait/exit error and the last condition that was
       // actually observed, so a timeout says *what* never became true.
       report.check = lastCheck
-      const lastFailure = lastCheck ? renderCheckFailure(lastCheck) : 'renderer never answered Runtime.evaluate'
+      const lastFailure = lastCheck
+        ? renderCheckFailure(lastCheck)
+        : 'renderer never answered Runtime.evaluate'
       throw new Error(`RENDER_CHECK_FAILED: ${lastFailure} (${errorMessageFromValue(error)})`)
     })
     report.check = check
 
     report.phase = 'ozone-platform'
-    const stageProcesses = stageProcess.pid !== undefined ? await readStageProcesses(stageProcess.pid) : []
-    const ozonePlatforms = [...new Set(stageProcesses.flatMap(process => process.ozonePlatform ? [process.ozonePlatform] : []))].sort()
+    const stageProcesses = stageProcess.pid !== undefined
+      ? await readStageProcesses(stageProcess.pid)
+      : []
+    const ozonePlatforms = [
+      ...new Set(stageProcesses.flatMap(process => process.ozonePlatform
+        ? [process.ozonePlatform]
+        : [])),
+    ].sort()
     report.stageProcesses = stageProcesses
     report.ozonePlatforms = ozonePlatforms
     // Under both Wayland and X11, native display server may run without explicit child switch injection
@@ -459,7 +489,9 @@ async function main() {
 
     report.phase = 'screenshot'
     const screenshot = await client.send('Page.captureScreenshot', { format: 'png' })
-    const screenshotData = isRecord(screenshot.result) ? screenshot.result.data : undefined
+    const screenshotData = isRecord(screenshot.result)
+      ? screenshot.result.data
+      : undefined
     if (typeof screenshotData !== 'string' || screenshotData.length === 0)
       throw new Error('RENDER_CHECK_FAILED: Page.captureScreenshot returned no image data')
     await writeFile(screenshotPath, Buffer.from(screenshotData, 'base64'))

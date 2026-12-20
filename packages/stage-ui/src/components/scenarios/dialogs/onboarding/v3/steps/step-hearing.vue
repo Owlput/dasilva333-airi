@@ -5,11 +5,11 @@ import type { ProviderMetadata } from '../../../../../../stores/providers'
 import type { ProgressPayload } from '../../v2/whisper-loader'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { electronGetMicToggleHotkey, electronSetMicToggleHotkey } from '@proj-airi/stage-shared/shortcuts'
-import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/stage-ui/composables'
 import { Button, FieldSelect, LevelMeter } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -133,7 +133,10 @@ function getWhisperModelSpec(id: string) {
 }
 
 function selectWebSpeech() {
-  draft.setHearing({ provider: browserSpeechProviderId.value, model: providerDefaultModel(browserSpeechProviderId.value, 'transcription') })
+  draft.setHearing({
+    provider: browserSpeechProviderId.value,
+    model: providerDefaultModel(browserSpeechProviderId.value, 'transcription'),
+  })
   verification.value = 'idle'
   whisperDownloadState.value = 'idle'
 }
@@ -210,7 +213,9 @@ async function startWhisperDownload(force = false) {
   catch (err) {
     if (!controller.signal.aborted) {
       whisperDownloadState.value = 'error'
-      const rawMsg = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+      const rawMsg = err instanceof Error
+        ? `${err.name}: ${err.message}`
+        : String(err)
       const msg = rawMsg.includes('Aborted()') || rawMsg.includes('assertions')
         ? 'Model allocation failed (Out of Memory). Please choose a lighter shard like Whisper Tiny.'
         : rawMsg
@@ -256,7 +261,9 @@ const filteredCloudProviders = computed(() => {
 })
 
 const selectedCloudProviderId = computed({
-  get: () => (!isWhisperSelected.value && !isWebSpeechSelected.value ? draft.state.sttProvider || '' : ''),
+  get: () => (!isWhisperSelected.value && !isWebSpeechSelected.value
+    ? draft.state.sttProvider || ''
+    : ''),
   set: (id: string) => {
     const p = cloudProviders.value.find(item => item.id === id)
     if (p)
@@ -309,8 +316,12 @@ const activeCloudModel = computed({
 
 // --- Push-to-Talk (Desktop Electron Only) ---
 const isElectron = typeof window !== 'undefined' && !!(window as any).electron
-const getHotkeyInvoke = isElectron ? useElectronEventaInvoke(electronGetMicToggleHotkey) : null
-const setHotkeyInvoke = isElectron ? useElectronEventaInvoke(electronSetMicToggleHotkey) : null
+const getHotkeyInvoke = isElectron
+  ? useElectronEventaInvoke(electronGetMicToggleHotkey)
+  : null
+const setHotkeyInvoke = isElectron
+  ? useElectronEventaInvoke(electronSetMicToggleHotkey)
+  : null
 
 const selectedHotkey = computed<MicToggleHotkey>({
   get: () => (draft.state.sttTriggerKey as MicToggleHotkey) || 'Caps',
@@ -435,7 +446,9 @@ async function startTest() {
     }
   }
   catch (err) {
-    testError.value = err instanceof Error ? err.message : String(err)
+    testError.value = err instanceof Error
+      ? err.message
+      : String(err)
     verification.value = 'idle'
     testStatusMessage.value = ''
     isTesting.value = false
@@ -456,7 +469,9 @@ onStopRecord(async (recording) => {
       testError.value = 'No transcription returned from provider. Please check microphone input volume and model status.'
   }
   catch (err) {
-    testError.value = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+    testError.value = err instanceof Error
+      ? `${err.name}: ${err.message}`
+      : String(err)
     console.error('[V3 Hearing] Recording transcription error:', err)
   }
   finally {
@@ -503,7 +518,7 @@ onMounted(() => {
       }
     }
     catch (err) {
-      console.debug('[V3 Hearing] Whisper probe on mount:', err)
+      console.info('[V3 Hearing] Whisper probe on mount:', err)
     }
   })()
 
@@ -525,7 +540,7 @@ onMounted(() => {
       await audioDevice.askPermission()
     }
     catch (err) {
-      console.debug('[V3 Hearing] Permission ask on mount:', err)
+      console.info('[V3 Hearing] Permission ask on mount:', err)
     }
     finally {
       if (!selectedAudioInput.value && audioInputs.value.length > 0) {

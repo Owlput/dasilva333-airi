@@ -1,9 +1,44 @@
-import type { SourceConnection } from '@proj-airi/multimodal-sdk'
+import type { ImageMediaAsset, MediaHost, SourceConnection } from '@proj-airi/multimodal-sdk'
 
-import { createMediaHost } from '@proj-airi/multimodal-sdk'
+import { createMediaHost, MultimodalError, registerImageFileSourceRuntime } from '@proj-airi/multimodal-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { addChatImageAttachmentSource, appMediaStreamSource, screenCaptureSource } from './index'
+import { addChatImageAttachmentSource, appMediaStreamSource, openLiveMediaStream, screenCaptureSource } from './index'
+
+async function probeImageFile(file: Blob): Promise<{ width: number, height: number }> {
+  let bitmap: ImageBitmap | undefined
+  try {
+    bitmap = await createImageBitmap(file)
+    if (!bitmap.width || !bitmap.height)
+      throw new MultimodalError('unsupported', 'The image has no usable dimensions.')
+    return { width: bitmap.width, height: bitmap.height }
+  }
+  catch (error) {
+    if (error instanceof MultimodalError)
+      throw error
+    throw new MultimodalError('unsupported', 'The browser could not decode this image file.', { cause: error })
+  }
+  finally {
+    bitmap?.close()
+  }
+}
+
+async function addImageFileSource(host: MediaHost, file: File): Promise<ImageMediaAsset> {
+  const info = await probeImageFile(file)
+  return host.registerAsset({
+    kind: 'image',
+    bytes: file,
+    mediaType: file.type,
+    info,
+    coverage: [],
+    derivation: { operation: 'import' },
+  }) as ImageMediaAsset
+}
+
+registerImageFileSourceRuntime({
+  addImageFileSource,
+  probeImageFile,
+})
 
 function base64(bytes: number[]): string {
   return btoa(String.fromCharCode(...bytes))
@@ -181,6 +216,48 @@ describe('chat image attachment input', () => {
       fileName: '  pasted.png  ',
     })
     expect((named.bytes as File).name).toBe('pasted.png')
+  })
+})
+
+describe('live media stream capture', () => {
+  it('opens a live source through a MediaHost run and stops it through the run', async () => {
+    const fake = fakeCapture('audio')
+    const source = appMediaStreamSource({
+      id: 'microphone:test',
+      label: 'Test microphone',
+      mediaKind: 'audio',
+      acquire: async () => fake.stream,
+    })
+
+    const capture = await openLiveMediaStream(source)
+
+    expect(capture.stream).toBe(fake.stream)
+    expect(capture.runId).toContain('multimodal-input:live:')
+    expect(fake.stopCount()).toBe(0)
+    await expect(capture.stop()).resolves.toMatchObject({ status: 'stopped' })
+    expect(fake.stopCount()).toBe(1)
+    await capture.stop()
+    expect(fake.stopCount()).toBe(1)
+  })
+
+  it('rejects a source that is not a live media stream before opening it', async () => {
+    const open = vi.fn()
+    const source: SourceConnection = {
+      id: 'recorded:image',
+      label: 'Recorded image',
+      kind: 'image',
+      declaration: {
+        mediaKinds: ['image'],
+        evidence: [],
+        timing: 'recorded',
+      },
+      open,
+    }
+
+    await expect(openLiveMediaStream(source)).rejects.toMatchObject({
+      code: 'invalid-argument',
+    })
+    expect(open).not.toHaveBeenCalled()
   })
 })
 

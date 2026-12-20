@@ -7,7 +7,7 @@ import type { WidgetsWindowManager } from '../widgets'
 
 import { join, resolve } from 'node:path'
 
-import { initScreenCaptureForWindow } from '@proj-airi/electron-screen-capture/main'
+import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 import { BrowserWindow, shell } from 'electron'
 
 import icon from '../../../../resources/icon.png?asset'
@@ -77,7 +77,7 @@ export function setupSettingsWindowReusableFunc(params: {
         settingsContext = undefined
     })
 
-    initScreenCaptureForWindow(window)
+    getElectronScreenCaptureMainRuntime().initScreenCaptureForWindow(window)
 
     return window
   })

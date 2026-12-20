@@ -113,6 +113,7 @@
     "@proj-airi/cap-vite": "workspace:*",
     "@proj-airi/iconify-meteocons": "catalog:",
     "@proj-airi/lobe-icons": "^1.0.19",
+    "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/unplugin-fetch": "catalog:",
     "@proj-airi/unplugin-live2d-sdk": "^0.1.7",
     "@proj-airi/vite-plugin-warpdrive": "workspace:*",

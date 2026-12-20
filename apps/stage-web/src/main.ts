@@ -33,6 +33,7 @@ import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
+import 'virtual:airi-multimodal-runtime'
 import '@proj-airi/font-cjkfonts-allseto/index.css'
 import '@proj-airi/font-xiaolai/index.css'
 import '@unocss/reset/tailwind.css'

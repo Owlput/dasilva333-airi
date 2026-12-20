@@ -1,7 +1,6 @@
-import { debug } from '@proj-airi/stage-shared'
-import { useDevicesList, useUserMedia } from '@vueuse/core'
+import { getAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { defineStore } from 'pinia'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import { enableIOSPlayback } from '../utils/ios-audio-unmute'
 
@@ -119,105 +118,12 @@ export const useAudioContext = defineStore('audio-context', () => {
   }
 })
 
-export function useAudioDevice(requestPermission: boolean = false) {
-  const devices = useDevicesList({ constraints: { audio: true }, requestPermissions: requestPermission })
-  const audioInputs = computed(() => devices.audioInputs.value)
-  const audioOutputs = computed(() => devices.audioOutputs.value)
-
-  const selectedAudioInput = ref<string>('')
-  const selectedAudioOutput = ref<string>('')
-
-  function findBestDevice(inputs: MediaDeviceInfo[]) {
-    if (inputs.length === 0)
-      return ''
-
-    // 1. Look for "Microphone Array" that is NOT "Communications" (User's specific preference)
-    const arrayMic = inputs.find(d => d.label.toLowerCase().includes('microphone array') && !d.label.toLowerCase().includes('communications'))
-    if (arrayMic)
-      return arrayMic.deviceId
-
-    // 2. Fallback to any "Microphone Array"
-    const anyArrayMic = inputs.find(d => d.label.toLowerCase().includes('microphone array'))
-    if (anyArrayMic)
-      return anyArrayMic.deviceId
-
-    // 3. Look for "default"
-    const defaultMic = inputs.find(d => d.deviceId === 'default')
-    if (defaultMic)
-      return defaultMic.deviceId
-
-    // 4. Fallback to first available
-    return inputs[0].deviceId
-  }
-
-  const selectedAudioInputLabel = computed(() => {
-    const device = audioInputs.value.find(d => d.deviceId === selectedAudioInput.value)
-    return device?.label || 'Unknown Device'
-  })
-
-  const selectedAudioOutputLabel = computed(() => {
-    if (!selectedAudioOutput.value)
-      return 'Default Output Device'
-    const device = audioOutputs.value.find(d => d.deviceId === selectedAudioOutput.value)
-    return device?.label || selectedAudioOutput.value || 'Default Output Device'
-  })
-
-  const deviceConstraints = computed<MediaStreamConstraints>(() => ({
-    audio: {
-      deviceId: selectedAudioInput.value ? { exact: selectedAudioInput.value } : undefined,
-      autoGainControl: true,
-      echoCancellation: true,
-      noiseSuppression: true,
-    },
-  }))
-
-  const { stream, stop: stopStream, start: startStream } = useUserMedia({
-    constraints: deviceConstraints,
-    enabled: false,
-    autoSwitch: true,
-  })
-
-  watch(audioInputs, (newInputs) => {
-    const isCommunications = selectedAudioInputLabel.value.toLowerCase().includes('communications')
-    const needsBest = !selectedAudioInput.value || selectedAudioInput.value === 'default' || isCommunications
-
-    if (needsBest && newInputs.length > 0) {
-      const best = findBestDevice(newInputs)
-      if (best && best !== selectedAudioInput.value) {
-        debug('[Audio Store] Switching away from Communications/Default device to:', best)
-        selectedAudioInput.value = best
-      }
-    }
-  }, { immediate: true })
-
-  function askPermission() {
-    return devices.ensurePermissions()
-      .then(() => nextTick())
-      .then(() => {
-        if (audioInputs.value.length > 0 && !selectedAudioInput.value) {
-          selectedAudioInput.value = findBestDevice(audioInputs.value)
-        }
-      })
-      .catch((error) => {
-        console.error('Error ensuring permissions:', error)
-        throw error // Re-throw so callers can handle the error
-      })
-  }
-
-  return {
-    audioInputs,
-    audioOutputs,
-    selectedAudioInput,
-    selectedAudioInputLabel,
-    selectedAudioOutput,
-    selectedAudioOutputLabel,
-    stream,
-    deviceConstraints,
-
-    askPermission,
-    startStream,
-    stopStream,
-  }
+/**
+ * Application-facing audio input interface. Device selection and the SDK
+ * capture run are supplied by the runtime loader's audio capture provider.
+ */
+export function useAudioDevice(requestPermission = false) {
+  return getAudioCaptureRuntime().useAudioDevice(requestPermission)
 }
 
 export const useSpeakingStore = defineStore('character-speaking', () => {

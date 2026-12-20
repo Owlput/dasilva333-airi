@@ -2,12 +2,12 @@ import type { BrowserCaptureStream, BrowserCaptureTrack } from './index'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { displaySource, listMicrophoneSources, microphoneSource } from './index'
+import { cameraSource, displaySource, listMicrophoneSources, microphoneSource } from './index'
 
-function fakeCapture(kind: 'audio' | 'video') {
+function fakeCapture(...kinds: ('audio' | 'video')[]) {
   const listeners = new Set<() => void>()
   let stopped = 0
-  const track: BrowserCaptureTrack = {
+  const tracks: BrowserCaptureTrack[] = kinds.map(kind => ({
     kind,
     stop() {
       stopped++
@@ -15,9 +15,9 @@ function fakeCapture(kind: 'audio' | 'video') {
     addEventListener(_type, listener) {
       listeners.add(listener)
     },
-  }
+  }))
   const stream: BrowserCaptureStream = {
-    getTracks: () => [track],
+    getTracks: () => tracks,
   }
   return {
     stream,
@@ -123,6 +123,63 @@ describe('browser capture sources', () => {
     expect(fake.stopCount()).toBe(0)
     await session.close()
     expect(fake.stopCount()).toBe(1)
+  })
+
+  it('opens display audio when requested and supports camera sources', async () => {
+    const display = fakeCapture('video', 'audio')
+    const getDisplayMedia = vi.fn(async () => display.stream)
+    const displaySourceConnection = displaySource({
+      audio: {
+        echoCancellation: false,
+      },
+      mediaDevices: { getDisplayMedia },
+    })
+    expect(displaySourceConnection.declaration).toEqual({
+      mediaKinds: ['video', 'audio'],
+      evidence: ['picture', 'audio'],
+      timing: 'live',
+    })
+    const displaySession = await displaySourceConnection.open({ signal: new AbortController().signal })
+
+    expect(getDisplayMedia).toHaveBeenCalledWith({
+      video: true,
+      audio: {
+        echoCancellation: false,
+      },
+    })
+    await displaySession.close()
+    expect(display.stopCount()).toBe(2)
+
+    const camera = fakeCapture('video')
+    const getUserMedia = vi.fn(async () => camera.stream)
+    const source = cameraSource({
+      mediaDevices: { getUserMedia },
+    })
+    expect(source.declaration).toEqual({
+      mediaKinds: ['video'],
+      evidence: ['picture'],
+      timing: 'live',
+    })
+    const session = await source.open({ signal: new AbortController().signal })
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: false, video: true })
+    await session.close()
+    expect(camera.stopCount()).toBe(1)
+  })
+
+  it('rejects a display source when requested audio is missing', async () => {
+    const display = fakeCapture('video')
+    const source = displaySource({
+      audio: true,
+      mediaDevices: {
+        getDisplayMedia: async () => display.stream,
+      },
+    })
+
+    await expect(source.open({ signal: new AbortController().signal })).rejects.toMatchObject({
+      code: 'node-failed',
+      message: 'Display capture returned no audio track.',
+    })
+    expect(display.stopCount()).toBe(1)
   })
 
   it('maps a denied browser permission to permission-denied', async () => {

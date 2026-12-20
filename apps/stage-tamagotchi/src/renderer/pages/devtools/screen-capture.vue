@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { SerializableDesktopCapturerSource } from '@proj-airi/electron-screen-capture'
+import type { LiveMediaStreamCapture, SerializableDesktopCapturerSource } from '@proj-airi/multimodal-sdk'
 import type { SourcesOptions } from 'electron'
 
-import { useElectronScreenCapture } from '@proj-airi/electron-screen-capture/vue'
+import { getBrowserCaptureRuntime, getElectronScreenCaptureRendererRuntime, openLiveMediaStream } from '@proj-airi/multimodal-sdk'
 import { Button, SelectTab } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -20,7 +20,7 @@ type SourceCategory = 'applications' | 'displays' | 'devices'
 
 const sources = ref<ScreenCaptureSource[]>([])
 const isRefetching = ref(false)
-const activeStreams = ref<MediaStream[]>([])
+const activeCaptures = ref<LiveMediaStreamCapture[]>([])
 const sourceCategory = ref<SourceCategory>('applications')
 const hasFetchedOnce = ref(false)
 
@@ -30,6 +30,7 @@ const sourcesOptions = ref<SourcesOptions>({
 })
 
 const { t } = useI18n()
+const { useElectronScreenCapture } = getElectronScreenCaptureRendererRuntime()
 const {
   getSources,
   selectWithSource,
@@ -87,17 +88,19 @@ function toLocalArrayBuffer(bytes: Uint8Array) {
 }
 
 function toObjectUrl(bytes: Uint8Array, mime: string) {
-  return URL.createObjectURL(new Blob([toLocalArrayBuffer(bytes)], { type: mime }))
+  return URL.createObjectURL(new Blob([
+    toLocalArrayBuffer(bytes),
+  ], { type: mime }))
 }
 
 async function startCapture(source: SerializableDesktopCapturerSource) {
   try {
     await selectWithSource(() => source.id, async () => {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
+      const capture = await openLiveMediaStream(getBrowserCaptureRuntime().displaySource({
+        id: `screen-capture:${source.id}`,
         audio: true,
-      })
-      activeStreams.value.push(stream)
+      }))
+      activeCaptures.value.push(capture)
     })
   }
   catch (err) {
@@ -105,12 +108,12 @@ async function startCapture(source: SerializableDesktopCapturerSource) {
   }
 }
 
-function stopStream(stream: MediaStream) {
-  stream.getTracks().forEach(track => track.stop())
-  const index = activeStreams.value.indexOf(stream)
+async function stopCapture(capture: LiveMediaStreamCapture) {
+  const index = activeCaptures.value.indexOf(capture)
   if (index !== -1) {
-    activeStreams.value.splice(index, 1)
+    activeCaptures.value.splice(index, 1)
   }
+  await capture.stop()
 }
 
 async function refetchSources() {
@@ -121,8 +124,11 @@ async function refetchSources() {
       .sort((a, b) => {
         const aIsScreen = a.id.startsWith('screen:')
         const bIsScreen = b.id.startsWith('screen:')
-        if (aIsScreen !== bIsScreen)
-          return aIsScreen ? -1 : 1
+        if (aIsScreen !== bIsScreen) {
+          return aIsScreen
+            ? -1
+            : 1
+        }
 
         return a.name.localeCompare(b.name)
       })
@@ -141,8 +147,12 @@ async function refetchSources() {
       // NOTICE(@sumimakito): Not only thumbnail is empty, the appIcon could be empty as well with nothing returned.
       // REVIEW(@sumimakito): This has nothing to do with our side, probably related to a Electron bug, you can
       // read more here https://github.com/electron/electron/issues/44504
-      appIconURL: source.appIcon && source.appIcon.length > 0 ? toObjectUrl(source.appIcon, 'image/png') : undefined,
-      thumbnailURL: source.thumbnail && source.thumbnail.length > 0 ? toObjectUrl(source.thumbnail, 'image/jpeg') : undefined,
+      appIconURL: source.appIcon && source.appIcon.length > 0
+        ? toObjectUrl(source.appIcon, 'image/png')
+        : undefined,
+      thumbnailURL: source.thumbnail && source.thumbnail.length > 0
+        ? toObjectUrl(source.thumbnail, 'image/jpeg')
+        : undefined,
     }))
   }
   catch (err) {
@@ -159,6 +169,9 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  for (const capture of activeCaptures.value)
+    void capture.stop().catch(error => console.error('Failed to stop screen capture:', error))
+  activeCaptures.value = []
   sources.value.forEach((source) => {
     if (source.appIconURL)
       URL.revokeObjectURL(source.appIconURL)
@@ -179,7 +192,7 @@ onBeforeUnmount(() => {
         ]"
       >
         <div
-          v-if="activeStreams.length > 0"
+          v-if="activeCaptures.length > 0"
           :class="[
             'flex', 'w-full', 'flex-col', 'gap-2',
             'overflow-hidden', 'rounded-2xl', 'p-3',
@@ -192,7 +205,7 @@ onBeforeUnmount(() => {
           </div>
           <div :class="['flex', 'w-full', 'items-center', 'gap-3', 'overflow-x-auto']">
             <div
-              v-for="stream in activeStreams" :key="stream.id"
+              v-for="capture in activeCaptures" :key="capture.runId"
               :class="['relative', 'overflow-hidden', 'rounded-lg']"
             >
               <div
@@ -203,7 +216,7 @@ onBeforeUnmount(() => {
                   'bg-black/30', 'text-light', 'opacity-0', 'backdrop-blur-sm',
                   'transition-all', 'duration-200', 'hover:opacity-100',
                 ]"
-                @click="stopStream(stream)"
+                @click="stopCapture(capture)"
               >
                 <div class="i-solar:stop-line-duotone" />
                 <div class="text-sm">
@@ -214,7 +227,7 @@ onBeforeUnmount(() => {
                 autoplay
                 muted
                 playsinline
-                :srcObject="stream"
+                :srcObject="capture.stream"
                 class="h-140px w-auto"
               />
             </div>

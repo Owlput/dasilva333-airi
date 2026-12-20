@@ -1633,7 +1633,7 @@ outside the contract:
   (`apps/stage-tamagotchi/src/main/windows/beat-sync/`), whose `AudioContext` and `AudioNode` cannot
   be handed to a renderer running in another window: a node does not cross a realm, and the capture
   handler is one app-wide `defaultSession` handler that the window owning it resets to `null`
-  (`packages/electron-screen-capture/src/main/index.ts:146-151,228-239`). A `CAPTURE` stream was
+  (`packages/multimodal/electron-screen-capture/src/main/index.ts:146-151,228-239`). A `CAPTURE` stream was
   therefore a promise no host could keep, so it is kept out of the renderer contract entirely rather
   than shipped as one. Beat sync is a **host feature, temporarily unavailable to drivers**; a first-party
   driver may read the plugin-layer channel directly as a stopgap, which is explicitly outside this

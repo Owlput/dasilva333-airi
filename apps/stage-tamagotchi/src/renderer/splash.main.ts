@@ -12,6 +12,8 @@ import {
   electronStageRelease,
 } from '../shared/eventa'
 
+import 'virtual:airi-multimodal-runtime'
+
 // NOTICE: Milestone labels for the dedicated splash screen.
 // Kept self-contained so the splash paints instantly (<10ms) without waiting
 // on i18n initialization or the monolithic main.ts application graph.
@@ -44,13 +46,23 @@ if (versionBadge && version) {
 
 // IPC & Eventa context
 const ipcRenderer = (window as unknown as { electron?: { ipcRenderer?: unknown } })?.electron?.ipcRenderer
-const eventaAdapter = ipcRenderer ? createContext(ipcRenderer as any) : undefined
+const eventaAdapter = ipcRenderer
+  ? createContext(ipcRenderer as any)
+  : undefined
 const context = eventaAdapter?.context
 
-const getSnapshot = context ? defineInvoke(context, electronSplashGetSnapshot) : undefined
-const dismissSplash = context ? defineInvoke(context, electronSplashDismiss) : undefined
-const reportMilestone = context ? defineInvoke(context, electronSplashReportMilestone) : undefined
-const releaseStage = context ? defineInvoke(context, electronStageRelease) : undefined
+const getSnapshot = context
+  ? defineInvoke(context, electronSplashGetSnapshot)
+  : undefined
+const dismissSplash = context
+  ? defineInvoke(context, electronSplashDismiss)
+  : undefined
+const reportMilestone = context
+  ? defineInvoke(context, electronSplashReportMilestone)
+  : undefined
+const releaseStage = context
+  ? defineInvoke(context, electronStageRelease)
+  : undefined
 
 const retryChannel = typeof BroadcastChannel !== 'undefined'
   ? new BroadcastChannel('airi:startup-retry')
@@ -123,7 +135,9 @@ function render(snap: StartupSnapshot) {
     if (errorDetails)
       errorDetails.textContent = failed.error || 'Unknown error occurred during startup'
     if (btnSkipAvatar) {
-      btnSkipAvatar.style.display = failed.id === 'stage-actor' ? 'inline-block' : 'none'
+      btnSkipAvatar.style.display = failed.id === 'stage-actor'
+        ? 'inline-block'
+        : 'none'
     }
     return
   }

@@ -1,6 +1,7 @@
 import type { PrimaryDisplaySize } from '@proj-airi/stage-shared'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { createMediaHost, screenCaptureSource } from '@proj-airi/multimodal-sdk'
 import { isWithinSchedule, visionCaptureScreen, visionCheckPermission, visionGetPrimaryDisplaySize, visionRequestPermission } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore, storeToRefs } from 'pinia'
@@ -94,7 +95,7 @@ export const useVisionStore = defineStore('vision', () => {
     try {
       // In renderer, we use the IPC handler to check via systemPreferences
       const status = await checkPermissionInvoke()
-      console.log('[Vision Store] macOS Screen Capture Permission Status:', status)
+      console.info('[Vision Store] macOS Screen Capture Permission Status:', status)
       cachedPermission = status
       cachedPermissionAt = Date.now()
       return status
@@ -115,7 +116,7 @@ export const useVisionStore = defineStore('vision', () => {
   // Heartbeat Logic
   const heartbeat = async (options?: { force?: boolean }) => {
     const liveSessionStore = useLiveSessionStore()
-    console.log('[Vision Store] Heartbeat checking...', {
+    console.info('[Vision Store] Heartbeat checking...', {
       isActive: liveSessionStore.isActive,
       isWitnessEnabled: isWitnessEnabled.value,
       force: !!options?.force,
@@ -123,7 +124,7 @@ export const useVisionStore = defineStore('vision', () => {
 
     // Master Gate Check: if the session is not active, we never capture.
     if (!liveSessionStore.isActive) {
-      console.log('[Vision Store] Heartbeat aborted: Master Gate (Live API) is OFF.')
+      console.info('[Vision Store] Heartbeat aborted: Master Gate (Live API) is OFF.')
       return
     }
 
@@ -138,14 +139,14 @@ export const useVisionStore = defineStore('vision', () => {
       // Background interval: enforce the full interval duration minus a small 10s drift buffer
       const intervalMs = 2 * 60 * 1000 // Minimum cooldown between captures
       if (now - lastHeartbeatExec.value < (intervalMs - 10000)) {
-        console.log(`[Vision Store] Background heartbeat skipped. Next allowed in ${intervalMs - (now - lastHeartbeatExec.value)}ms due to cross-window sync.`)
+        console.info(`[Vision Store] Background heartbeat skipped. Next allowed in ${intervalMs - (now - lastHeartbeatExec.value)}ms due to cross-window sync.`)
         return
       }
     }
     else {
       // Manual trigger: enforce a small 15-second debounce to prevent spam clicks and IPC echo
       if (now - lastHeartbeatExec.value < 15000) {
-        console.log(`[Vision Store] Forced heartbeat throttled (15s cooldown).`)
+        console.info(`[Vision Store] Forced heartbeat throttled (15s cooldown).`)
         return
       }
     }
@@ -158,13 +159,13 @@ export const useVisionStore = defineStore('vision', () => {
     if (!options?.force && respectSchedule.value && config?.schedule?.start && config.schedule.end) {
       const inWindow = isWithinSchedule(config.schedule.start, config.schedule.end)
       if (!inWindow) {
-        console.log(`[Vision Store] Heartbeat skipped: Outside schedule window (${config.schedule.start} - ${config.schedule.end})`)
+        console.info(`[Vision Store] Heartbeat skipped: Outside schedule window (${config.schedule.start} - ${config.schedule.end})`)
         return
       }
-      console.log(`[Vision Store] Heartbeat inside schedule window (${config.schedule.start} - ${config.schedule.end})`)
+      console.info(`[Vision Store] Heartbeat inside schedule window (${config.schedule.start} - ${config.schedule.end})`)
     }
 
-    console.log('[Vision Store] Heartbeat pulse starting...')
+    console.info('[Vision Store] Heartbeat pulse starting...')
     status.value = 'capturing'
 
     try {
@@ -178,17 +179,20 @@ export const useVisionStore = defineStore('vision', () => {
       if (result?.error === 'permission_denied') {
         console.error('[Vision Store] Heartbeat: Screen capture failed due to permissions.')
         toast.error('Vision failed: Camera/Screen permissions required.', {
-          action: { label: 'Fix', onClick: () => openPermissionSettings() },
+          action: {
+            label: 'Fix',
+            onClick: () => openPermissionSettings(),
+          },
         })
         return
       }
 
       if (result?.dataUrl) {
-        console.log('[Vision Store] Heartbeat: Screen capture successful!')
+        console.info('[Vision Store] Heartbeat: Screen capture successful!')
         lastWitnessTime.value = result.timestamp
 
         // Send to Gemini via Chat Orchestrator
-        console.log('[Vision Store] Sending screenshot to Chat Orchestrator for commentary...')
+        console.info('[Vision Store] Sending screenshot to Chat Orchestrator for commentary...')
         const base64 = result.dataUrl.split(',')[1]
 
         await chatOrchestrator.ingest(witnessPrompt.value, {
@@ -212,7 +216,7 @@ export const useVisionStore = defineStore('vision', () => {
     }
     finally {
       status.value = 'idle'
-      console.log('[Vision Store] Heartbeat pulse complete.')
+      console.info('[Vision Store] Heartbeat pulse complete.')
     }
   }
 
@@ -223,7 +227,7 @@ export const useVisionStore = defineStore('vision', () => {
    * resolution (needed for accurate OCR).
    */
   async function captureSnapshot(options?: { width?: number, height?: number, native?: boolean, downscalePercent?: number }) {
-    console.log('[Vision Store] captureSnapshot requested...')
+    console.info('[Vision Store] captureSnapshot requested...')
 
     // 1. Permission Check (macOS only)
     const permission = await checkPermissions()
@@ -232,20 +236,50 @@ export const useVisionStore = defineStore('vision', () => {
       return { error: 'permission_denied' }
     }
 
-    console.log('[Vision Store] Invoking OS screen capture via Eventa...')
+    console.info('[Vision Store] Invoking OS screen capture via Eventa...')
     try {
-      const result = await captureInvoke({
-        width: options?.width,
-        height: options?.height,
-        native: options?.native,
-        downscalePercent: options?.downscalePercent,
+      const host = createMediaHost({ id: 'stage-ui:vision-snapshot' })
+      let captured: Awaited<ReturnType<typeof captureInvoke>> | null | undefined
+      const source = screenCaptureSource({
+        host,
+        id: 'vision:screen-snapshot',
+        request: options,
+        capture: async (request) => {
+          captured = await captureInvoke(request)
+          return captured
+        },
       })
+      const run = host.startGraph({
+        nodes: [
+          {
+            id: 'input',
+            type: 'source.input',
+            config: {
+              accepts: {
+                mediaKinds: ['image'],
+                timing: 'recorded',
+              },
+            },
+          },
+        ],
+        edges: [],
+        outputs: [
+          {
+            name: 'snapshot',
+            from: { node: 'input', port: 'out' },
+          },
+        ],
+      }, {
+        sources: { input: source },
+      })
+      await run.result('snapshot')
+      await run.outcome
 
-      if (!result || !result.dataUrl) {
-        console.warn('[Vision Store] captureInvoke returned null or empty data.')
+      if (!captured || !captured.dataUrl) {
+        console.warn('[Vision Store] screen capture source returned null or empty data.')
       }
 
-      return result
+      return captured ?? null
     }
     catch (err) {
       console.error('[Vision Store] captureSnapshot error:', err)
@@ -254,9 +288,9 @@ export const useVisionStore = defineStore('vision', () => {
   }
 
   function toggleWitness() {
-    console.log('[Vision Store] toggleWitness() called. Current:', isWitnessEnabled.value)
+    console.info('[Vision Store] toggleWitness() called. Current:', isWitnessEnabled.value)
     isWitnessEnabled.value = !isWitnessEnabled.value
-    console.log('[Vision Store] toggleWitness() new state:', isWitnessEnabled.value)
+    console.info('[Vision Store] toggleWitness() new state:', isWitnessEnabled.value)
   }
 
   // Computed properties
@@ -307,7 +341,9 @@ export const useVisionStore = defineStore('vision', () => {
   // Self-healing: Reset active provider if it no longer exists
   watch(activeProvider, () => {
     if (Object.keys(providersStore.providerMetadata).length > 0 && activeProvider.value) {
-      const baseId = activeProvider.value.includes(':') ? activeProvider.value.split(':')[0] : activeProvider.value
+      const baseId = activeProvider.value.includes(':')
+        ? activeProvider.value.split(':')[0]
+        : activeProvider.value
       if (!providersStore.providerMetadata[baseId]) {
         console.warn(`[Vision] Provider ${activeProvider.value} no longer exists. Resetting.`)
         activeProvider.value = ''

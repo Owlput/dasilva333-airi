@@ -1,16 +1,32 @@
+import { registerAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, ref, shallowRef } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 
 import { useSettingsAudioDevice } from './audio-device'
 
 const mockAudioOutputs = ref([
-  { deviceId: 'default', label: 'Default - Built-in Speakers', kind: 'audiooutput', groupId: '' },
-  { deviceId: 'vb-cable-id', label: 'CABLE Input (VB-Audio Virtual Cable)', kind: 'audiooutput', groupId: '' },
+  {
+    deviceId: 'default',
+    label: 'Default - Built-in Speakers',
+    kind: 'audiooutput',
+    groupId: '',
+  },
+  {
+    deviceId: 'vb-cable-id',
+    label: 'CABLE Input (VB-Audio Virtual Cable)',
+    kind: 'audiooutput',
+    groupId: '',
+  },
 ])
 
 const mockAudioInputs = ref([
-  { deviceId: 'default', label: 'Default - Built-in Microphone', kind: 'audioinput', groupId: '' },
+  {
+    deviceId: 'default',
+    label: 'Default - Built-in Microphone',
+    kind: 'audioinput',
+    groupId: '',
+  },
 ])
 
 const mockSetSinkId = vi.fn().mockResolvedValue(undefined)
@@ -44,6 +60,33 @@ vi.mock('../audio', async () => {
       setSinkId: mockSetSinkId,
     }),
   }
+})
+
+registerAudioCaptureRuntime({
+  useAudioDevice: () => {
+    const selectedAudioInput = ref('')
+    const selectedAudioOutput = ref('')
+    return {
+      audioInputs: computed(() => mockAudioInputs.value as MediaDeviceInfo[]),
+      audioOutputs: computed(() => mockAudioOutputs.value as MediaDeviceInfo[]),
+      selectedAudioInput,
+      selectedAudioInputLabel: computed(() => mockAudioInputs.value.find(device => device.deviceId === selectedAudioInput.value)?.label || 'Unknown Device'),
+      selectedAudioOutput,
+      selectedAudioOutputLabel: computed(() => {
+        if (!selectedAudioOutput.value)
+          return 'Default Output Device'
+        return mockAudioOutputs.value.find(device => device.deviceId === selectedAudioOutput.value)?.label || selectedAudioOutput.value || 'Default Output Device'
+      }),
+      stream: shallowRef<MediaStream>(),
+      deviceConstraints: computed<MediaStreamConstraints>(() => ({})),
+      askPermission: vi.fn(async () => {}),
+      startStream: vi.fn(async () => undefined),
+      stopStream: vi.fn(),
+    }
+  },
+  useAudioRecorder: () => {
+    throw new Error('Audio recorder is not used by this suite.')
+  },
 })
 
 describe('useSettingsAudioDevice', () => {

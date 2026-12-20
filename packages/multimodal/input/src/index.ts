@@ -1,7 +1,6 @@
-import type { ImageMediaAsset, MediaHost, SourceConnection, SourceDeclaration, SourceSession } from '@proj-airi/multimodal-sdk'
+import type { ApplicationMediaStreamOptions, ChatImageAttachment, GraphSpec, ImageMediaAsset, LiveMediaStreamCapture, MediaHost, RunOutcome, ScreenCaptureResult, ScreenCaptureSourceOptions, SourceConnection, SourceDeclaration, SourceRequirement, SourceSession } from '@proj-airi/multimodal-sdk'
 
-import { errorMessage, MultimodalError } from '@proj-airi/multimodal-sdk'
-import { addImageFileSource } from '@proj-airi/multimodal-source-image-file'
+import { createMediaHost, errorMessage, getImageFileSourceRuntime, MultimodalError } from '@proj-airi/multimodal-sdk'
 
 const LIVE_AUDIO: SourceDeclaration = {
   mediaKinds: ['audio'],
@@ -19,50 +18,6 @@ const SCREEN_SNAPSHOT: SourceDeclaration = {
   mediaKinds: ['image'],
   evidence: [],
   timing: 'recorded',
-}
-
-export interface ChatImageAttachment {
-  type: 'image'
-  /** Raw base64, or a `data:image/...;base64,` URL. */
-  data: string
-  mimeType: string
-  fileName?: string
-}
-
-export interface ScreenCaptureRequest {
-  width?: number
-  height?: number
-  native?: boolean
-  downscalePercent?: number
-}
-
-/** Structural subset of the result returned by the application's screen-capture service. */
-export interface ScreenCaptureResult {
-  dataUrl?: string | null
-  error?: string | null
-}
-
-export interface ScreenCaptureSourceOptions {
-  host: MediaHost
-  id?: string
-  label?: string
-  fileName?: string
-  request?: ScreenCaptureRequest
-  capture: (request?: ScreenCaptureRequest) => Promise<ScreenCaptureResult | null | undefined>
-}
-
-export interface ApplicationMediaStreamOptions {
-  id?: string
-  label?: string
-  mediaKind: 'audio' | 'video'
-  /** Acquires an application-owned stream when a run opens the source. */
-  acquire: (context: { signal: AbortSignal }) => MediaStream | Promise<MediaStream>
-  /**
-   * Releases what `acquire` opened. The default stops every track, which takes
-   * ownership of the stream. Pass this when the application shares the stream
-   * and must detach without stopping its tracks.
-   */
-  release?: (stream: MediaStream) => void | Promise<void>
 }
 
 function inputId(kind: 'stream' | 'screen', suffix: string): string {
@@ -156,7 +111,7 @@ export async function addChatImageAttachmentSource(host: MediaHost, attachment: 
 
   const bytes = decodeBase64(data, 'Chat image attachment')
   const file = new File([bytes], attachment.fileName?.trim() || `image.${extensionFor(mediaType)}`, { type: mediaType })
-  return addImageFileSource(host, file)
+  return getImageFileSourceRuntime().addImageFileSource(host, file)
 }
 
 function captureError(error: unknown, action: string): MultimodalError {
@@ -232,6 +187,83 @@ function mediaStreamSession(stream: MediaStream, signal: AbortSignal, release: A
       await wait
     })(),
     close,
+  }
+}
+
+/**
+ * Opens a live media source through the multimodal SDK and keeps its run alive
+ * for the lifetime of the returned stream. Callers never open a SourceConnection
+ * themselves and must release the capture through `stop()`.
+ */
+export async function openLiveMediaStream(
+  source: SourceConnection,
+  options: { host?: MediaHost, requirement?: SourceRequirement } = {},
+): Promise<LiveMediaStreamCapture> {
+  if (source.kind !== 'media-stream' || source.declaration.timing !== 'live')
+    throw new MultimodalError('invalid-argument', `Source ${source.id} is not a live media stream.`)
+
+  const host = options.host ?? createMediaHost({ id: `multimodal-input:live:${source.id}` })
+  const requirement = options.requirement ?? {
+    evidence: source.declaration.evidence,
+    timing: 'live' as const,
+  }
+  const graph: GraphSpec = {
+    nodes: [
+      {
+        id: 'input',
+        type: 'source.input',
+        config: { accepts: requirement },
+      },
+    ],
+    edges: [],
+    outputs: [
+      {
+        name: 'stream',
+        from: { node: 'input', port: 'out' },
+      },
+    ],
+  }
+  const run = host.startGraph(graph, {
+    sources: { input: source },
+  })
+  const iterator = run.open('stream')[Symbol.asyncIterator]()
+
+  let first: IteratorResult<unknown>
+  try {
+    first = await iterator.next()
+  }
+  catch (error) {
+    await run.stop().catch(() => {})
+    throw error
+  }
+  if (first.done) {
+    const outcome = await run.outcome
+    throw new MultimodalError('node-failed', `Live source ${source.id} ended without a stream (${outcome.status}).`)
+  }
+  if (!first.value || typeof (first.value as MediaStream).getTracks !== 'function') {
+    await iterator.return?.()
+    await run.stop()
+    throw new MultimodalError('node-failed', `Live source ${source.id} did not emit a MediaStream.`)
+  }
+
+  let stopping: Promise<RunOutcome> | undefined
+  const stop = (): Promise<RunOutcome> => {
+    stopping ??= (async () => {
+      try {
+        await iterator.return?.()
+      }
+      finally {
+        return await run.stop()
+      }
+    })()
+    return stopping
+  }
+
+  return {
+    stream: first.value as MediaStream,
+    runId: run.id,
+    outcome: run.outcome,
+    stop,
   }
 }
 
@@ -315,7 +347,7 @@ export function screenCaptureSource(options: ScreenCaptureSourceOptions): Source
       const file = imageFileFromDataUrl(result.dataUrl, options.fileName, 'Screen capture')
       if (signal.aborted)
         throw new MultimodalError('aborted', 'Screen capture was aborted while it ran.')
-      const asset = await addImageFileSource(options.host, file)
+      const asset = await getImageFileSourceRuntime().addImageFileSource(options.host, file)
       return {
         values: (async function* (): AsyncGenerator<ImageMediaAsset> {
           if (!signal.aborted)

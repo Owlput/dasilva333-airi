@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { SerializableDesktopCapturerSource } from '@proj-airi/electron-screen-capture'
+import type { SerializableDesktopCapturerSource } from '@proj-airi/multimodal-sdk'
 import type { SourcesOptions } from 'electron'
 
-import { useElectronScreenCapture } from '@proj-airi/electron-screen-capture/vue'
+import { getElectronScreenCaptureRendererRuntime } from '@proj-airi/multimodal-sdk'
 import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { ATTENTION_GUARD_WORKLOAD_ID, useVisionOrchestratorStore, VISION_WORKLOADS } from '@proj-airi/stage-ui/stores/modules/vision/orchestrator'
 import { Button, FieldCheckbox, FieldRange, FieldSelect, SelectTab } from '@proj-airi/ui'
@@ -33,6 +33,7 @@ const sourcesOptions = ref<SourcesOptions>({
   fetchWindowIcons: true,
 })
 
+const { useElectronScreenCapture } = getElectronScreenCaptureRendererRuntime()
 const { getSources } = useElectronScreenCapture(getIpcRenderer(), sourcesOptions)
 
 const isWindowSource = (source: ScreenCaptureSource) => source.id.startsWith('window:')
@@ -92,7 +93,9 @@ async function captureAndProcess() {
 
     const result = await visionStore.captureSnapshot({ width, height })
     if (!result?.dataUrl) {
-      orchestrator.lastError = result?.error === 'permission_denied' ? 'Screen capture permission denied.' : 'Capture returned no frame.'
+      orchestrator.lastError = result?.error === 'permission_denied'
+        ? 'Screen capture permission denied.'
+        : 'Capture returned no frame.'
       return
     }
 

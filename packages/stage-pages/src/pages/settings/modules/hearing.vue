@@ -4,13 +4,14 @@ import type { MicToggleHotkey } from '@proj-airi/stage-shared/shortcuts'
 import workletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import {
   electronGetMicToggleHotkey,
   electronSetMicToggleHotkey,
 
 } from '@proj-airi/stage-shared/shortcuts'
 import { Alert, ErrorContainer, RadioCardManySelect, RadioCardSimple, TestDummyMarker, TimeSeriesChart } from '@proj-airi/stage-ui/components'
-import { useAnalytics, useAudioAnalyzer, useAudioRecorder } from '@proj-airi/stage-ui/composables'
+import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useVAD } from '@proj-airi/stage-ui/stores/ai/models/vad'
 import { useAudioContext } from '@proj-airi/stage-ui/stores/audio'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
@@ -92,8 +93,12 @@ const useVADModel = ref(true) // Toggle between VAD and volume-based detection
 const shouldUseStreamInput = computed(() => supportsStreamInput.value && !!stream.value)
 
 const isElectron = typeof window !== 'undefined' && !!(window as any).electron
-const getMicToggleHotkeyInvoke = isElectron ? useElectronEventaInvoke(electronGetMicToggleHotkey) : null
-const setMicToggleHotkeyInvoke = isElectron ? useElectronEventaInvoke(electronSetMicToggleHotkey) : null
+const getMicToggleHotkeyInvoke = isElectron
+  ? useElectronEventaInvoke(electronGetMicToggleHotkey)
+  : null
+const setMicToggleHotkeyInvoke = isElectron
+  ? useElectronEventaInvoke(electronSetMicToggleHotkey)
+  : null
 
 const selectedHotkey = ref<MicToggleHotkey>('Scroll')
 const instanceId = Math.random().toString(36).slice(2, 9)
@@ -101,9 +106,9 @@ const isFetched = ref(false)
 
 onMounted(async () => {
   if (isElectron) {
-    console.log('[Hearing Page] Mounting, fetching hotkey from main process...')
+    console.info('[Hearing Page] Mounting, fetching hotkey from main process...')
     const hotkey = await getMicToggleHotkeyInvoke?.()
-    console.log('[Hearing Page] Fetched hotkey from main:', hotkey)
+    console.info('[Hearing Page] Fetched hotkey from main:', hotkey)
     if (hotkey) {
       selectedHotkey.value = hotkey as MicToggleHotkey
     }
@@ -115,14 +120,14 @@ onMounted(async () => {
 })
 
 watch(selectedHotkey, async (newHotkey, oldHotkey) => {
-  console.log('[Hearing Page] selectedHotkey watch triggered:', oldHotkey, '->', newHotkey)
+  console.info('[Hearing Page] selectedHotkey watch triggered:', oldHotkey, '->', newHotkey)
   // Only save if we've already performed the initial fetch and it's a real change
   if (isElectron && isFetched.value && newHotkey !== oldHotkey) {
-    console.log('[Hearing Page] User changed hotkey, saving to main process:', newHotkey)
+    console.info('[Hearing Page] User changed hotkey, saving to main process:', newHotkey)
     await setMicToggleHotkeyInvoke?.(newHotkey)
   }
   else {
-    console.log('[Hearing Page] Watch skipped save (initialization or no change)')
+    console.info('[Hearing Page] Watch skipped save (initialization or no change)')
   }
 })
 
@@ -216,7 +221,9 @@ async function setupAudioMonitoring() {
   }
   catch (error) {
     console.error('Error setting up audio monitoring:', error)
-    vadModelError.value = error instanceof Error ? error.message : String(error)
+    vadModelError.value = error instanceof Error
+      ? error.message
+      : String(error)
   }
 }
 
@@ -318,7 +325,9 @@ onStopRecord(async (recording) => {
       }
     }
     catch (err) {
-      testTranscriptionError.value = err instanceof Error ? err.message : String(err)
+      testTranscriptionError.value = err instanceof Error
+        ? err.message
+        : String(err)
       testStatusMessage.value = `Error: ${testTranscriptionError.value}`
       console.error('STT test transcription error:', err)
     }
@@ -436,7 +445,9 @@ async function startSTTTest() {
     }
   }
   catch (err) {
-    testTranscriptionError.value = err instanceof Error ? err.message : String(err)
+    testTranscriptionError.value = err instanceof Error
+      ? err.message
+      : String(err)
     testStatusMessage.value = `Error: ${testTranscriptionError.value}`
     isTranscribing.value = false
     isTestingSTT.value = false
@@ -532,7 +543,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div flex="~ col md:row gap-6">
+  <div flex="~ col gap-6 md:row">
     <div bg="neutral-100 dark:[rgba(0,0,0,0.3)]" rounded-xl p-4 flex="~ col gap-4" class="h-fit w-full md:w-[40%]">
       <div flex="~ col gap-4">
         <!-- Audio Input Selection -->
@@ -589,7 +600,7 @@ onUnmounted(() => {
                 border="2px solid"
                 class="border-neutral-100 bg-white dark:border-neutral-900 hover:border-primary-500/30 dark:bg-neutral-900/20 dark:hover:border-primary-400/30"
 
-                flex="~ col items-center justify-center"
+                flex="~ col justify-center items-center"
 
                 transition="all duration-200 ease-in-out"
                 relative min-w-50 w-fit rounded-xl p-4
@@ -605,7 +616,7 @@ onUnmounted(() => {
             <div v-else>
               <RouterLink
                 class="flex items-center gap-3 rounded-lg p-4"
-                border="2 dashed neutral-200 dark:neutral-800"
+                border="2 neutral-200 dashed dark:neutral-800"
                 bg="neutral-50 dark:neutral-800"
                 transition="colors duration-200 ease-in-out"
                 to="/settings/providers"

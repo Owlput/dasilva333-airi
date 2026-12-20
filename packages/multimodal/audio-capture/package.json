@@ -1,0 +1,41 @@
+{
+  "name": "@proj-airi/multimodal-audio-capture",
+  "type": "module",
+  "version": "0.9.0-alpha.15",
+  "private": true,
+  "description": "Vue microphone selection and PCM recording for the multimodal SDK",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/multimodal/audio-capture"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/multimodal-sdk": "workspace:^",
+    "@vueuse/core": "catalog:",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "vitest": "catalog:vitest"
+  },
+  "airiMultimodalRuntime": {
+    "browser": [
+      "./src/register.ts"
+    ],
+    "electron-renderer": [
+      "./src/register.ts"
+    ]
+  }
+}

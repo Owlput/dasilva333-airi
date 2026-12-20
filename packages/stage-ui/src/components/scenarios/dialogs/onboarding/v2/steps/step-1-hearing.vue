@@ -3,10 +3,10 @@ import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
+import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
-import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/stage-ui/composables'
 import { Button, FieldSelect } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -62,6 +62,8 @@ const { startAnalyzer, stopAnalyzer, volumeLevel } = useAudioAnalyzer()
 
 // --- Verification state machine ---
 const verification = ref<Verification>('idle')
+const testStreamingText = ref('')
+const transcribedText = ref('')
 const isVerified = computed(() => verification.value === 'verified' || transcribedText.value.trim().length > 0 || testStreamingText.value.trim().length > 0)
 
 const gate = inject(onboardingV2GateKey, null)
@@ -210,7 +212,9 @@ async function startWhisperDownload(force = false) {
   catch (err) {
     if (!controller.signal.aborted) {
       whisperDownloadState.value = 'error'
-      const rawMsg = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+      const rawMsg = err instanceof Error
+        ? `${err.name}: ${err.message}`
+        : String(err)
       const msg = rawMsg.includes('Aborted()') || rawMsg.includes('assertions')
         ? 'Model allocation failed (Out of Memory). Please choose a lighter shard like Whisper Tiny.'
         : rawMsg
@@ -322,8 +326,6 @@ watch(selectedWhisperModel, async (m) => {
 // --- Live test ---
 const isTesting = ref(false)
 const testStatusMessage = ref('')
-const testStreamingText = ref('')
-const transcribedText = ref('')
 const testError = ref('')
 const testStreamWasStarted = ref(false)
 
@@ -412,7 +414,9 @@ async function startTest() {
     }
   }
   catch (err) {
-    testError.value = err instanceof Error ? err.message : String(err)
+    testError.value = err instanceof Error
+      ? err.message
+      : String(err)
     verification.value = 'idle'
     testStatusMessage.value = ''
     isTesting.value = false
@@ -430,7 +434,9 @@ onStopRecord(async (recording) => {
       testError.value = 'No transcription returned from provider. Please check microphone input volume and model status.'
   }
   catch (err) {
-    testError.value = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+    testError.value = err instanceof Error
+      ? `${err.name}: ${err.message}`
+      : String(err)
     console.error('[V2 Hearing] Recording transcription error:', err)
   }
   finally {
@@ -480,7 +486,7 @@ onMounted(() => {
       }
     }
     catch (err) {
-      console.debug('[V2 Hearing] Whisper probe on mount:', err)
+      console.info('[V2 Hearing] Whisper probe on mount:', err)
     }
   })()
 

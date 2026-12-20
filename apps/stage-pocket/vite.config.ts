@@ -20,6 +20,7 @@ import VueDevTools from 'vite-plugin-vue-devtools'
 import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
+import { multimodalCaptureRuntimePlugin } from '@proj-airi/multimodal-sdk/vite'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
 import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'vite'
@@ -333,6 +334,7 @@ export default defineConfig({
 
   plugins: [
     cloudflareOAuthBridgePlugin(),
+    multimodalCaptureRuntimePlugin({ target: 'browser' }),
     ...isEnvTruthy(process.env.VITE_USE_MKCERT ?? '')
       ? [
           mkcert((() => {

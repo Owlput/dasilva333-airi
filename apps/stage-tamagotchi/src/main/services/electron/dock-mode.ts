@@ -4,7 +4,7 @@ import type { BrowserWindow, DesktopCapturerSource } from 'electron'
 
 import { defineInvokeHandler } from '@moeru/eventa'
 import { dockModeStatusChanged, dockModeTargetBounds, electron } from '@proj-airi/electron-eventa'
-import { desktopCapturer } from 'electron'
+import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 
 import { onAppBeforeQuit, onAppWindowAllClosed } from '../../libs/bootkit/lifecycle'
 import { createWindowBoundsPoller } from './window-bounds-provider'
@@ -58,12 +58,16 @@ export function createDockModeService(params: {
     return currentStatus
   }
 
-  onAppWindowAllClosed(() => { stopDocking() })
-  onAppBeforeQuit(() => { stopDocking() })
+  onAppWindowAllClosed(() => {
+    stopDocking()
+  })
+  onAppBeforeQuit(() => {
+    stopDocking()
+  })
 
   // List desktop windows via desktopCapturer
   defineInvokeHandler(params.context, electron.dockMode.listWindows, async () => {
-    const sources = await desktopCapturer.getSources({
+    const sources = await getElectronScreenCaptureMainRuntime().listElectronDesktopSources({
       types: ['window'],
       thumbnailSize: { width: 160, height: 120 },
     })

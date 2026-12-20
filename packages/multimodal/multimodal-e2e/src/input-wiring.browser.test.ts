@@ -1,8 +1,14 @@
 import type { GraphRunHandle, GraphSpec, ImageMediaAsset } from '@proj-airi/multimodal-sdk'
 
 import { addChatImageAttachmentSource, appMediaStreamSource, screenCaptureSource } from '@proj-airi/multimodal-input'
-import { createMediaHost } from '@proj-airi/multimodal-sdk'
+import { createMediaHost, registerImageFileSourceRuntime } from '@proj-airi/multimodal-sdk'
+import { addImageFileSource, probeImageFile } from '@proj-airi/multimodal-source-image-file'
 import { describe, expect, it, vi } from 'vitest'
+
+registerImageFileSourceRuntime({
+  addImageFileSource,
+  probeImageFile,
+})
 
 const recordedImageGraph: GraphSpec = {
   nodes: [

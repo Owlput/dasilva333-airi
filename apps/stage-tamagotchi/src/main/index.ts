@@ -19,7 +19,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { Format, LogLevel, setGlobalFormat, setGlobalLogLevel, useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
-import { initScreenCaptureForMain } from '@proj-airi/electron-screen-capture/main'
+import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 import { createConsoleLogger, createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { DEFAULT_CORS_BYPASS_URLS } from '@proj-airi/stage-shared'
 import { app, BrowserWindow, ipcMain, Notification, screen, session } from 'electron'
@@ -96,6 +96,8 @@ import { ensureWindowInVisibleBounds } from './windows/shared/display'
 import { setupSplashWindowManager } from './windows/splash'
 import { getStageVisibleState, isStageDisabledByFlag, setStageVisibleState, setupActorStageWindowManager } from './windows/stage'
 import { setupWidgetsWindowManager } from './windows/widgets'
+
+import 'virtual:airi-multimodal-runtime'
 
 // Guard BrowserWindow prototype methods against destroyed window objects to prevent "Object has been destroyed" exceptions
 const dummyWebContents = new Proxy({} as any, {
@@ -295,7 +297,7 @@ registerPluginSchemePrivileges()
 app.dock?.setIcon(icon)
 electronApp.setAppUserModelId('ai.moeru.airi.dasilva333')
 
-initScreenCaptureForMain()
+getElectronScreenCaptureMainRuntime().initScreenCaptureForMain()
 
 app.whenReady().then(async () => {
   const registerCorsBypass = (urls: string[]) => {

@@ -17,6 +17,7 @@ import App from './App.vue'
 import { setupRendererPluginHost } from './libs/plugin-host'
 import { i18n } from './modules/i18n'
 
+import 'virtual:airi-multimodal-runtime'
 import '@unocss/reset/tailwind.css'
 import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'

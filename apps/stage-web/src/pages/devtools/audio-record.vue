@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { useAudioRecorder } from '@proj-airi/stage-ui/composables'
-import { useDevicesList, useObjectUrl } from '@vueuse/core'
+import { useAudioRecorder } from '@proj-airi/inference-sdk/audio'
+import { useAudioDevice } from '@proj-airi/stage-ui/stores/audio'
+import { until, useObjectUrl } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
-const { audioInputs } = useDevicesList({ constraints: { audio: true }, requestPermissions: true })
-const constraintId = ref('')
-
-const stream = ref<MediaStream>()
+const { audioInputs, selectedAudioInput, startStream, stopStream, stream } = useAudioDevice()
 const { startRecord, stopRecord } = useAudioRecorder(stream)
 
 const recorded = ref<Blob[]>([])
 const recordedUrls = computed(() => recorded.value.map(rec => useObjectUrl(rec).value))
 
 async function handleStart() {
-  stream.value = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: constraintId.value } })
+  await startStream()
+  await until(stream).toBeTruthy()
   await startRecord()
 }
 
@@ -22,23 +21,19 @@ async function handleStop() {
   if (blob)
     recorded.value.push(blob)
 
-  // Stop the stream tracks manually
-  stream.value?.getTracks().forEach(track => track.stop())
-  stream.value = undefined
+  stopStream()
 }
 
 function handleCancel() {
-  // Simple cancel: stop recording and stop stream tracks
   void stopRecord()
-  stream.value?.getTracks().forEach(track => track.stop())
-  stream.value = undefined
+  stopStream()
 }
 </script>
 
 <template>
   <div>
     <div>
-      <select v-model="constraintId">
+      <select v-model="selectedAudioInput">
         <option value="">
           Select
         </option>

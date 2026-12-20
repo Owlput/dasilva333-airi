@@ -1,4 +1,4 @@
-import type { SerializableDesktopCapturerSource } from '@proj-airi/electron-screen-capture'
+import type { SerializableDesktopCapturerSource } from '@proj-airi/multimodal-sdk'
 import type { SourcesOptions } from 'electron'
 
 import { defineInvokeEventa } from '@moeru/eventa'
@@ -34,7 +34,9 @@ function toObjectUrl(buffer: Uint8Array, mimeType: string): string {
 
 export function useVisionSources(options?: { autoFetch?: boolean }) {
   const isElectron = typeof window !== 'undefined' && !!(window as any).electron
-  const getSourcesInvoke = isElectron ? useElectronEventaInvoke(screenCaptureGetSources) : null
+  const getSourcesInvoke = isElectron
+    ? useElectronEventaInvoke(screenCaptureGetSources)
+    : null
 
   const sources = ref<VisionCaptureSource[]>([])
   const isRefetching = ref(false)
@@ -81,8 +83,12 @@ export function useVisionSources(options?: { autoFetch?: boolean }) {
           name: raw.name || (isScreen ? 'Display' : 'Window'),
           category: isScreen ? 'displays' : 'applications',
           icon: isScreen ? 'i-solar:screencast-2-line-duotone' : 'i-solar:window-frame-line-duotone',
-          appIconURL: raw.appIcon && raw.appIcon.length > 0 ? toObjectUrl(raw.appIcon, 'image/png') : undefined,
-          thumbnailURL: raw.thumbnail && raw.thumbnail.length > 0 ? toObjectUrl(raw.thumbnail, 'image/jpeg') : undefined,
+          appIconURL: raw.appIcon && raw.appIcon.length > 0
+            ? toObjectUrl(raw.appIcon, 'image/png')
+            : undefined,
+          thumbnailURL: raw.thumbnail && raw.thumbnail.length > 0
+            ? toObjectUrl(raw.thumbnail, 'image/jpeg')
+            : undefined,
         }
       })
     }

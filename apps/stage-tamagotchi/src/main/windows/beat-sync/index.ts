@@ -1,7 +1,7 @@
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { initScreenCaptureForWindow } from '@proj-airi/electron-screen-capture/main'
+import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 import { BrowserWindow } from 'electron'
 
 import { baseUrl, getElectronMainDirname, load } from '../../libs/electron/location'
@@ -22,7 +22,7 @@ export function setupBeatSync(): BeatSyncWindowManager {
     })
 
     await load(window, baseUrl(resolve(getElectronMainDirname(), '..', 'renderer'), 'beat-sync.html'))
-    initScreenCaptureForWindow(window)
+    getElectronScreenCaptureMainRuntime().initScreenCaptureForWindow(window)
     return window
   })
 

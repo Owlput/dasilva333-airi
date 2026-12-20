@@ -27,5 +27,13 @@
   },
   "devDependencies": {
     "vitest": "catalog:vitest"
+  },
+  "airiMultimodalRuntime": {
+    "browser": [
+      "./src/register.ts"
+    ],
+    "electron-renderer": [
+      "./src/register.ts"
+    ]
   }
 }

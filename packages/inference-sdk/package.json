@@ -54,6 +54,7 @@
   "dependencies": {
     "@moeru/eventa": "catalog:",
     "@moeru/std": "catalog:",
+    "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/stream-kit": "workspace:*",
     "@proj-airi/ui": "workspace:^",

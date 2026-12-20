@@ -18,6 +18,7 @@
   "scripts": {
     "audit:i18n": "node scripts/audit-i18n.mjs",
     "audit:dead-deps": "knip",
+    "audit:multimodal-dependencies": "node scripts/audit-multimodal-dependencies.mjs",
     "audit:provider-agnostic": "node scripts/audit-provider-agnostic.mjs",
     "audit:test-catalog": "node scripts/audit-test-catalog.mjs",
     "build": "node scripts/prune-turbo-cache.js && turbo run build -F=\"./packages/*\" -F=\"./apps/*\"",

@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright (c) Moeru AI Project AIRI Team
 
 import type { Format, LogLevelString } from '@guiiai/logg'
+import type { ElectronScreenCaptureInitMainOptions, ElectronScreenCaptureInitWindowOptions } from '@proj-airi/multimodal-sdk'
 import type { MutexInterface } from 'async-mutex'
-import type { BrowserWindow, DesktopCapturerSource, SourcesOptions } from 'electron'
+import type { BrowserWindow, SourcesOptions } from 'electron'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
@@ -18,6 +19,9 @@ import {
   requestMacOSScreenCapturePermission,
   toSerializableDesktopCapturerSource,
 } from './utils'
+
+export { captureElectronScreenSnapshot, listElectronDesktopSources } from './snapshot'
+export type { ElectronScreenSnapshot, ElectronScreenSnapshotOptions } from './snapshot'
 
 export {
   checkMacOSScreenCapturePermission,
@@ -79,24 +83,8 @@ export function buildFeatureFlags({
 
 let initMainCalled = false
 
-export interface InitMainOptions {
-  forceCoreAudioTap?: boolean
-  mutexAcquireTimeout?: number
-  loggerOptions?: {
-    logLevel?: string
-    format?: 'json' | 'plain'
-  }
-}
-
-export interface InitWindowOptions {
-  loopbackWithMute?: boolean
-  sourcesOptions?: SourcesOptions
-  onAfterGetSources?: (sources: DesktopCapturerSource[]) => DesktopCapturerSource[]
-  loggerOptions?: {
-    logLevel?: string
-    format?: 'json' | 'plain'
-  }
-}
+export type InitMainOptions = ElectronScreenCaptureInitMainOptions
+export type InitWindowOptions = ElectronScreenCaptureInitWindowOptions
 
 export interface GetLoopbackAudioMediaStreamOptions {
   removeVideo?: boolean

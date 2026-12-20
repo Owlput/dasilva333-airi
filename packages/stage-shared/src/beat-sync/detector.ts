@@ -7,7 +7,7 @@ import analyserWorklet from '@nekopaw/tempora/worklet?url'
 
 import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
 import { startAnalyser as startTemporaAnalyser } from '@nekopaw/tempora'
-import { setupElectronScreenCapture } from '@proj-airi/electron-screen-capture/renderer'
+import { getBrowserCaptureRuntime, getElectronScreenCaptureRendererRuntime, openLiveMediaStream } from '@proj-airi/multimodal-sdk'
 
 import { isStageTamagotchi, isStageWeb, StageEnvironment } from '../environment'
 import { isElectronWindow } from '../window'
@@ -126,22 +126,22 @@ export function createBeatSyncDetector(options: CreateBeatSyncDetectorOptions): 
   const startScreenCapture = async () => start(async (ctx) => {
     switch (options.env) {
       case StageEnvironment.Web: {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
+        const capture = await openLiveMediaStream(getBrowserCaptureRuntime().displaySource({
+          id: 'beat-sync:display',
           audio: {
             echoCancellation: false,
             noiseSuppression: false,
             autoGainControl: false,
           },
-          video: true,
-        })
+          constraints: true,
+        }))
+        const stream = capture.stream
 
-        if (stream.getAudioTracks().length === 0) {
-          throw new Error('No audio track available in the stream')
-        }
+        const audioTracks = stream.getAudioTracks()
 
-        stream.getAudioTracks().forEach((track) => {
+        audioTracks.forEach((track) => {
           let stopCalled = false
-          track.addEventListener('ended', () => {
+          track.addEventListener?.('ended', () => {
             if (stopCalled)
               return
             stopCalled = true
@@ -151,7 +151,7 @@ export function createBeatSyncDetector(options: CreateBeatSyncDetectorOptions): 
 
         const node = ctx.createMediaStreamSource(stream)
         stopSource = () => {
-          stream.getTracks().forEach(track => track.stop())
+          void capture.stop().catch(error => console.error('[Beat Sync] Failed to stop screen capture:', error))
         }
 
         return node
@@ -163,31 +163,37 @@ export function createBeatSyncDetector(options: CreateBeatSyncDetectorOptions): 
 
         // FIXME(Makito): Will refactor later
         const { createContext } = await import('@moeru/eventa/adapters/electron/renderer')
-        const { selectWithSource } = setupElectronScreenCapture(createContext(window.electron.ipcRenderer).context)
+        const { selectWithSource } = getElectronScreenCaptureRendererRuntime()
+          .setupElectronScreenCapture(createContext(window.electron.ipcRenderer).context)
 
-        const stream = await selectWithSource(
+        const capture = await selectWithSource(
           (sources) => {
             if (sources.length === 0)
               throw new Error('No screen source available')
             return sources[0].id
           },
-          async () => await navigator.mediaDevices.getDisplayMedia({
-            video: true,
+          async () => await openLiveMediaStream(getBrowserCaptureRuntime().displaySource({
+            id: 'beat-sync:display',
             audio: true,
-          }),
-          { sourcesOptions: { types: ['screen'] } },
+          })),
+          {
+            sourcesOptions: {
+              types: ['screen'],
+            },
+          },
         )
 
-        const videoTracks = stream.getVideoTracks()
+        const mediaStream = capture.stream
+        const videoTracks = mediaStream.getVideoTracks()
 
         videoTracks.forEach((track) => {
           track.stop()
-          stream.removeTrack(track)
+          mediaStream.removeTrack(track)
         })
 
-        const node = ctx.createMediaStreamSource(stream)
+        const node = ctx.createMediaStreamSource(mediaStream)
         stopSource = () => {
-          stream.getTracks().forEach(track => track.stop())
+          void capture.stop().catch(error => console.error('[Beat Sync] Failed to stop screen capture:', error))
         }
 
         return node

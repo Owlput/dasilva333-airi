@@ -1,8 +1,6 @@
-import type { ChatImageAttachment } from '@proj-airi/multimodal-input'
-import type { MediaHost } from '@proj-airi/multimodal-sdk'
+import type { ChatImageAttachment, MediaHost } from '@proj-airi/multimodal-sdk'
 
-import { addChatImageAttachmentSource } from '@proj-airi/multimodal-input'
-import { createMediaHost } from '@proj-airi/multimodal-sdk'
+import { addChatImageAttachmentSource, createMediaHost } from '@proj-airi/multimodal-sdk'
 
 export interface ChatImageSendAttachment {
   type: 'image'
