@@ -350,6 +350,11 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 - **Key Paths**: `.agents/skills/airi-infra-library-references/SKILL.md`, `references/` (`unocss.md`, `tsdown.md`, `pnpm.md`, `vueuse.md`, `prose.md`), `uno.config.ts`, `packages/ui/`.
 - **Content**: Router loading one reference per task; UnoCSS grouped class arrays with attributify banned, `useDark({ disableTransition: false })`, ManualReset storage semantics for Control Strip layouts, Chromatic-over-hex theming, scoped pnpm workspace commands, tsdown external/dep rules, and prose limits with user-centric release framing. Domain behavior stays in peer skills.
 
+#### 4.9 `airi-rfc-writing`
+- **Target Domain**: Behaviour-only RFCs and contract documents.
+- **Key Paths**: `.agents/skills/airi-rfc-writing/SKILL.md`, `docs/rfcs/`, `docs/project-specialized-skills.md`.
+- **Content**: House shape for an RFC: metadata, summary, scope, terms, normative rules, behaviour, ownership and state/outcome tables. Requires settled requirements, forbids code blocks and implementation detail, and excludes rationale, rejected alternatives, changelogs, migration plans and open questions.
+
 ---
 
 ### 🟠 Phase 5: Feature-Dense UI Surfaces
@@ -441,11 +446,11 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 | Group | Discoverable skills |
 | --- | ---: |
 | Core plumbing and infrastructure | 9 |
-| Character, stage, motion and sensing | 15 |
+| Character, stage, motion and sensing | 16 |
 | Modules, cognition and memory | 23 |
-| Operational SOPs and research | 8 |
+| Operational SOPs and research | 9 |
 | UI surfaces and adjacent services | 16 |
-| **Total** | **71** |
+| **Total** | **73** |
 
 The counts follow the catalog groups above, not a separate historical rollout table.
 

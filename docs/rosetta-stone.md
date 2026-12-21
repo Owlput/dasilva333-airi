@@ -888,6 +888,7 @@ Design documents (RFCs, rosetta entries, interface text) name **behaviors and in
 - [[airi-memory-retrieval-engine]]
 - [[airi-memory-systems]]
 - [[airi-release-packaging-deploy]]
+- [[airi-rfc-writing]]
 - [[airi-scenes-backgrounds]]
 - [[airi-stage-mate-unity]]
 - [[airi-stage-ui-surfaces]]
