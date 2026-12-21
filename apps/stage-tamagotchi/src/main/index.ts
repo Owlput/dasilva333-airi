@@ -81,6 +81,7 @@ import { firstPartyDriverTable } from './services/model-drivers/driver-table'
 import { createModelDriverStateStore } from './services/model-drivers/state-store'
 import { createSensorsService } from './services/sensors'
 import { cleanupMicToggleShortcut } from './services/shortcuts/mic-toggle'
+import { createDesktopStorageService } from './services/storage'
 import { setupTray } from './tray'
 import { setupAboutWindowReusable } from './windows/about'
 import { setupBackgroundWindow } from './windows/background'
@@ -692,7 +693,7 @@ app.whenReady().then(async () => {
       beatSync,
       modelDriverHost,
     },
-    callback: (deps) => {
+    callback: async (deps) => {
       // The host starts after the composition root exists: declarations are read, managers are created, and the
       // persisted flags are normalized into `state.json`. Nothing waits on it — a manager's first renderer
       // request happens on a row pull, not at boot.
@@ -711,6 +712,15 @@ app.whenReady().then(async () => {
       createI18nService({ context, window: deps.mainWindow, i18n: deps.i18n })
       createMicToggleService({ context, window: deps.mainWindow })
       createVisionService({ context })
+      const storageService = await createDesktopStorageService({
+        context,
+        directory: join(app.getPath('userData'), 'storage-sdk'),
+        // Main chooses the namespaces it offers. A renderer can acquire a handle only for an entry here.
+        offers: [],
+      })
+      onAppBeforeQuit(async () => {
+        await storageService.shutdown()
+      })
       const stageMateService = createStageMateService({ appConfig: deps.appConfig })
       const sensorsServicePromise = createSensorsService({ context })
       setupDiscordService()

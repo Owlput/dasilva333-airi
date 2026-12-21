@@ -68,6 +68,8 @@
     "@proj-airi/stage-ui-live2d": "workspace:^",
     "@proj-airi/stage-ui-mmd": "workspace:^",
     "@proj-airi/stage-ui-three": "workspace:^",
+    "@proj-airi/storage-adapter-filesystem": "workspace:^",
+    "@proj-airi/storage-sdk": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "@proj-airi/vad": "workspace:^",
     "@tresjs/cientos": "^5.13.0",

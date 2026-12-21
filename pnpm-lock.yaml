@@ -1314,6 +1314,12 @@ importers:
       '@proj-airi/stage-ui-three':
         specifier: workspace:^
         version: link:../../packages/stage-ui-three
+      '@proj-airi/storage-adapter-filesystem':
+        specifier: workspace:^
+        version: link:../../packages/storage-adapter-filesystem
+      '@proj-airi/storage-sdk':
+        specifier: workspace:^
+        version: link:../../packages/storage-sdk
       '@proj-airi/ui':
         specifier: workspace:^
         version: link:../../packages/ui

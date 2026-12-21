@@ -33,7 +33,7 @@ storage.mount('outbox', indexedDbDriver({ base: 'airi-sync-queue' })) // sync qu
 
 ### Storage SDK backend stores (separate contract, RFC 0010)
 
-Not part of the `local:`/`outbox:` app data layer and not yet written by application code. `createIndexedDbBackend()` defaults to IndexedDB database `airi-storage-sdk`, object store `namespaces` (one record per namespace id); `createFilesystemBackend({ directory })` writes one base64url-named JSON file per namespace in the host-chosen directory. Records are opaque bytes; protected namespaces hold only protected forms. These are backend-private layouts, not application storage keys.
+Not part of the `local:`/`outbox:` app data layer and not yet written by application code. `createIndexedDbBackend()` defaults to IndexedDB database `airi-storage-sdk`, object store `namespaces` (one record per namespace id); `createFilesystemBackend({ directory })` writes one base64url-named JSON file per namespace in the host-chosen directory. Electron main wires the filesystem host to `${userData}/storage-sdk` through `apps/stage-tamagotchi/src/main/services/storage`, but its offer allowlist is currently empty, so no application data is written yet. Records are opaque bytes; protected namespaces hold only protected forms. These are backend-private layouts, not application storage keys.
 
 ---
 
