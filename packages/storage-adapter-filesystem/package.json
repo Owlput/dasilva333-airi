@@ -1,0 +1,37 @@
+{
+  "name": "@proj-airi/storage-adapter-filesystem",
+  "type": "module",
+  "version": "0.9.0-alpha.15",
+  "private": true,
+  "description": "Durable filesystem backend for the AIRI storage SDK",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/storage-adapter-filesystem"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/storage-sdk": "workspace:^",
+    "proper-lockfile": "^4.1.2"
+  },
+  "devDependencies": {
+    "@proj-airi/storage-adapter-indexeddb": "workspace:^",
+    "@types/node": "^26.6.12",
+    "@types/proper-lockfile": "^4.1.4",
+    "fake-indexeddb": "^6.2.9",
+    "tsx": "catalog:",
+    "vitest": "catalog:vitest"
+  }
+}

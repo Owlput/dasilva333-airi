@@ -157,6 +157,12 @@ The canonical reference for every storage key, type, and sync behavior is **[`do
 | Stickers | `sticker-data-{id}` | `packages/stage-ui/src/stores/stickers.ts` |
 | Custom VRM animations | `custom-vrma-animation-{id}` | `packages/stage-ui-three/src/stores/custom-vrm-animations.ts` |
 
+### Storage SDK (backend-independent contract)
+- **Contract**: [RFC 0010](./rfcs/0010-storage-sdk.md). The SDK lives in `packages/storage-sdk/src/`: `host.ts` (`createStorageHost`, handles, uses, moves, promotion and key change), `backend.ts` (the atomic backend contract and pure commit/clear reducer), `crypto.ts` and `secure-state.ts` (Web Crypto protection and rekey), `types.ts` (outcomes, records, cursors). The non-durable memory backend at `src/testing/memory-backend.ts` is a test double, exported as `@proj-airi/storage-sdk/testing`.
+- **Durable adapters**: `packages/storage-adapter-indexeddb` (browser IndexedDB; one `namespaces` store, whole-state transactions) and `packages/storage-adapter-filesystem` (Node filesystem; one JSON file per namespace, a `proper-lockfile` inter-process lease around read-modify-write plus temp-file rename). Adapters consume only the SDK's backend contract and never interpret keys or values.
+- **Not the legacy data layer**: this is a separate contract from `packages/stage-ui/src/database/storage.ts` (`local:`/`outbox:` unstorage) above. Do not route existing app keys through it without a host migration.
+- **Real-browser coverage**: `packages/storage-adapter-indexeddb/src/index.browser.test.ts` runs the SDK in Chromium against real IndexedDB and Web Crypto; `pnpm -F @proj-airi/storage-adapter-indexeddb test` runs both the Node and browser projects.
+
 ### Sync Provider
 - **Orchestrator**: `packages/stage-ui/src/stores/sync-engine.ts` — `StorageClient` interface, merge logic, reconciliation for backgrounds and models.
 - **Storage backends**: `ElectronFSClient` (local filesystem) and `S3StorageClient` (S3-compatible, including R2).

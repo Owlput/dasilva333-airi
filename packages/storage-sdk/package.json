@@ -1,0 +1,29 @@
+{
+  "name": "@proj-airi/storage-sdk",
+  "type": "module",
+  "version": "0.9.0-alpha.15",
+  "private": true,
+  "description": "Namespaced storage contract: authority, revisions, atomic change sets, protection, snapshots and committed-change observation",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/storage-sdk"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/memory-backend.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vitest": "catalog:vitest"
+  }
+}
