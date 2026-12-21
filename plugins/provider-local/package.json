@@ -22,6 +22,7 @@
     "./plugin": "./src/plugin.ts",
     "./providers": "./src/providers/index.ts",
     "./providers/*": "./src/providers/*/index.ts",
+    "./runtime": "./src/runtime.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {
@@ -38,6 +39,7 @@
     "@proj-airi/inference-web-rwkv": "workspace:^",
     "@proj-airi/provider-online": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
+    "@proj-airi/storage-sdk": "workspace:^",
     "@proj-airi/vad": "workspace:^",
     "@xsai-ext/providers": "catalog:",
     "@xsai-transformers/shared": "^0.2.0",

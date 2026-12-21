@@ -23,7 +23,7 @@ export const WEB_BUNDLED_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.provider-local',
       name: 'provider-local',
-      sdkKeys: ['providers'],
+      sdkKeys: ['providers', 'storage'],
       description: 'Local provider definitions (bundled first-party)',
     }),
     load: async () => await import('../../../../plugins/provider-local/src/plugin'),
@@ -32,7 +32,7 @@ export const WEB_BUNDLED_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.provider-online',
       name: 'provider-online',
-      sdkKeys: ['providers'],
+      sdkKeys: ['providers', 'storage'],
       description: 'Cloud provider definitions (bundled first-party)',
     }),
     load: async () => await import('../../../../plugins/provider-online/src/plugin'),

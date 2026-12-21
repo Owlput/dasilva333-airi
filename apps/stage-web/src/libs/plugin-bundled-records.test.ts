@@ -6,7 +6,12 @@ import { describe, expect, it } from 'vitest'
 
 import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, RECORD_ADDRESSES, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
 
-const silent: Logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const silent: Logger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 function fakeStorage() {
   const map = new Map<string, string>()
@@ -32,7 +37,7 @@ function stubbedRecords(loadedOrder: string[]): BundledPluginEntry[] {
 }
 
 describe('web bundled records (the §6.2.3 flip, web twin of desktop P1)', () => {
-  it('the table mirrors desktop: same three modules, id-addressed, providers-only', () => {
+  it('the table mirrors desktop: same three modules, id-addressed; catalogue plugins request storage', () => {
     expect(RECORD_ADDRESSES).toEqual([
       'ai.moeru.provider-local',
       'ai.moeru.provider-online',
@@ -43,7 +48,11 @@ describe('web bundled records (the §6.2.3 flip, web twin of desktop P1)', () =>
     expect(ENGINE_ADDRESS_ID).toBe('ai.moeru.inference-engines')
     for (const { manifest } of WEB_BUNDLED_RECORDS) {
       expect(manifest.apiVersion).toBe('v1')
-      expect(manifest.sdkKeys).toEqual(['providers'])
+      expect(manifest.sdkKeys).toEqual(
+        manifest.id === ENGINE_ADDRESS_ID
+          ? ['providers']
+          : ['providers', 'storage'],
+      )
     }
   })
 

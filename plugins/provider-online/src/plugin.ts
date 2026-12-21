@@ -9,6 +9,7 @@
  */
 
 import { defineProviderPlugin } from '@proj-airi/inference-sdk/provider-plugin'
+import { defineStoragePlugin } from '@proj-airi/storage-sdk/plugin'
 
 import { listProviders } from './providers'
 import { configureProviderOnline } from './runtime'
@@ -19,5 +20,13 @@ export default defineProviderPlugin({
 
   install(host) {
     configureProviderOnline(host.session)
+  },
+})
+
+export const storagePlugin = defineStoragePlugin({
+  id: 'provider-online',
+  install(handle) {
+    configureProviderOnline({ secureStorage: handle })
+    return () => configureProviderOnline({ secureStorage: undefined })
   },
 })

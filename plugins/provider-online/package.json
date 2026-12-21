@@ -35,6 +35,7 @@
     "@proj-airi/inference-onnxruntime": "workspace:^",
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
+    "@proj-airi/storage-sdk": "workspace:^",
     "@xsai-ext/providers": "catalog:",
     "@xsai-transformers/shared": "^0.2.0",
     "@xsai/generate-text": "catalog:",

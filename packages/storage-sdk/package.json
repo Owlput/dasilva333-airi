@@ -17,6 +17,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts",
     "./types": "./src/types.ts",
     "./testing": "./src/testing/memory-backend.ts"
   },

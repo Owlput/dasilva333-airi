@@ -9,10 +9,20 @@
  */
 
 import { defineProviderPlugin } from '@proj-airi/inference-sdk/provider-plugin'
+import { defineStoragePlugin } from '@proj-airi/storage-sdk/plugin'
 
 import { listProviders } from './providers'
+import { configureProviderLocalSecureStorage } from './runtime'
 
 export default defineProviderPlugin({
   id: 'provider-local',
   providers: listProviders(),
+})
+
+export const storagePlugin = defineStoragePlugin({
+  id: 'provider-local',
+  install(handle) {
+    configureProviderLocalSecureStorage(handle)
+    return () => configureProviderLocalSecureStorage(undefined)
+  },
 })

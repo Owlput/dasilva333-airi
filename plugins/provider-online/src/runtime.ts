@@ -13,7 +13,9 @@
  * every vendor, with a fallback session id and no transparent refresh.
  */
 
-/** What the app supplies. Both members are optional; absent means "not available here". */
+import type { StorageHandle } from '@proj-airi/storage-sdk/types'
+
+/** What the app supplies. Every member is optional; absent means "not available here". */
 export interface ProviderOnlineRuntime {
   /**
    * A stable id for the current UI session.
@@ -41,6 +43,11 @@ export interface ProviderOnlineRuntime {
    * a definition may only ask, never reach into a storage of its own choosing.
    */
   sharedCredential?: (providerId: string) => Promise<string | undefined> | string | undefined
+  /**
+   * The secure handle granted by the storage SDK handoff. Undefined when the
+   * host did not grant secure storage; definitions then have no secure state.
+   */
+  secureStorage?: StorageHandle
 }
 
 let runtime: ProviderOnlineRuntime = {}

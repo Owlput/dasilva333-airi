@@ -36,7 +36,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.provider-local',
       name: 'provider-local',
-      sdkKeys: ['providers'],
+      sdkKeys: ['providers', 'storage'],
       description: 'Local provider definitions (bundled first-party)',
     }),
     load: async () => await import('../../../../../../plugins/provider-local/src/plugin'),
@@ -45,7 +45,7 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
     manifest: bundledManifest({
       id: 'ai.moeru.provider-online',
       name: 'provider-online',
-      sdkKeys: ['providers'],
+      sdkKeys: ['providers', 'storage'],
       description: 'Cloud provider definitions (bundled first-party)',
     }),
     load: async () => await import('../../../../../../plugins/provider-online/src/plugin'),
@@ -141,6 +141,8 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
 
   platform.addSource(createBundledSource('bundled', RENDERER_PLUGIN_RECORDS))
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
+  // `storage` is deliberately unregistered until the host can issue a secure
+  // handle from real key custody: providers request it but keep their catalogue.
   const relay = attachRelayLane(platform, log)
 
   // The stage-ui seams keep their timing contract; the install route is the platform's.
