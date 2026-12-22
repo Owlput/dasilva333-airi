@@ -100,6 +100,18 @@ describe('communication through platform instances', () => {
     expect(grant.target).toEqual({ platformInstanceId: 'target', sdkIdentity: 'echo' })
   })
 
+  it('reuses one long-lived grant for repeated exchanges until withdrawal', async () => {
+    const { grant } = await connect()
+    for (const payload of ['first call', 'second call', 'third call']) {
+      await expect(grant.exchange(bytes(payload))).resolves.toEqual({
+        outcome: 'message',
+        message: bytes(payload),
+      })
+    }
+    await expect(grant.withdraw()).resolves.toEqual({ outcome: 'withdrawn' })
+    await expect(grant.exchange(bytes('after withdrawal'))).resolves.toMatchObject({ outcome: 'refused' })
+  })
+
   it('withdraws one grant without withdrawing another grant or the supplied capability', async () => {
     const { caller, grant: first } = await connect()
     const secondRequest = await caller.requestCommunication({
@@ -127,6 +139,7 @@ describe('communication through platform instances', () => {
     let capturedGrantId: string | undefined
     const recordingCallerTransport: PlatformTransport = {
       listen: handler => baseCallerTransport.listen(handler),
+      listPeerIds: () => baseCallerTransport.listPeerIds(),
       async request(targetInstanceId, request) {
         const reply = await baseCallerTransport.request(targetInstanceId, request)
         if (reply.outcome === 'communicationGranted')

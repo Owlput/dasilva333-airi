@@ -1,9 +1,9 @@
-import type { PlatformEnumeration, PlatformFailureOutcome } from './types'
+import type { PlatformEnumeration, PlatformFailureOutcome, PlatformInstanceRole } from './types'
 
 export type PlatformWireRequest
   = | { readonly type: 'enumerate' }
     | { readonly type: 'localEnumeration' }
-    | { readonly type: 'membershipJoin' }
+    | { readonly type: 'membershipJoin', readonly role: PlatformInstanceRole }
     | { readonly type: 'membershipLeave' }
     | { readonly type: 'platformDisband' }
     | { readonly type: 'requestCommunication', readonly sdkIdentity: string }
@@ -47,4 +47,9 @@ export interface PlatformTransportListener {
 export interface PlatformTransport {
   listen: (handler: PlatformWireHandler) => Promise<PlatformTransportListener>
   request: (targetInstanceId: string, request: PlatformWireRequest) => Promise<PlatformWireReply>
+  /**
+   * Directly addressable instance ids. A slave without a configured master id uses this
+   * to find the sole master of its platform id through local enumeration.
+   */
+  listPeerIds: () => readonly string[] | Promise<readonly string[]>
 }

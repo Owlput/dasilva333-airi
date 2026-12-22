@@ -22,11 +22,20 @@
     "./transport/message-port": "./src/transport/message-port.ts"
   },
   "scripts": {
+    "pretest:e2e": "pnpm -F @proj-airi/plugin-protocol build && pnpm -F @proj-airi/server-shared build && pnpm -F @proj-airi/plugin-sdk build && pnpm -F @proj-airi/server-sdk build && pnpm -F @proj-airi/server-runtime build",
     "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/multimodal-sdk": "workspace:^",
+    "@proj-airi/plugin-sdk": "workspace:^",
+    "@proj-airi/server-runtime": "workspace:^",
+    "@proj-airi/server-sdk": "workspace:^",
+    "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/storage-sdk": "workspace:^",
+    "@proj-airi/worker-sdk": "workspace:^",
     "vitest": "catalog:vitest"
   }
 }

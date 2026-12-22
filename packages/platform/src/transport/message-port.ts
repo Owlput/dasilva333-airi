@@ -239,5 +239,13 @@ export function createMessagePortPlatformTransport(
     })
   }
 
-  return { listen, request }
+  return {
+    listen,
+    request,
+    listPeerIds() {
+      return [
+        ...peers.keys(),
+      ]
+    },
+  }
 }

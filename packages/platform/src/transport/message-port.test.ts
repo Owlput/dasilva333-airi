@@ -60,7 +60,11 @@ describe('message-port platform transport', () => {
           reachability: 'reachable',
           roles: ['master'],
         },
-        { instanceId: 'worker', reachability: 'reachable', roles: [] },
+        {
+          instanceId: 'worker',
+          reachability: 'reachable',
+          roles: ['slave'],
+        },
       ],
     })
 

@@ -13,6 +13,7 @@ import type {
   PlatformHost,
   PlatformFailureOutcome,
   PlatformInstance,
+  PlatformInstanceRole,
   PlatformInstanceState,
   PlatformInstanceSnapshot,
   PlatformState,
@@ -50,6 +51,12 @@ export interface PlatformInstanceOptions {
   readonly sdks?: readonly SdkDefinition[]
   readonly host?: PlatformHost
   readonly transport?: PlatformTransport
+  /**
+   * Explicit platform identity. A master owns the membership view and never joins another master.
+   * A slave may name a different master instance; without one it discovers the sole master of its
+   * platform id through the transport. Omit to keep the legacy inference from masterInstanceId.
+   */
+  readonly role?: PlatformInstanceRole
   /** A configured master for platform-level membership; no election is performed. */
   readonly masterInstanceId?: string
 }
@@ -132,8 +139,32 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     throw new PlatformError('invalid-options', 'A platform id and an instance id are required.')
   if (options.masterInstanceId !== undefined && !isNonEmptyString(options.masterInstanceId))
     throw new PlatformError('invalid-options', 'A configured master instance id must be a non-empty string.')
-  const masterInstanceId = options.masterInstanceId ?? null
-  const isMaster = masterInstanceId === instanceId
+  if (options.role !== undefined && options.role !== 'master' && options.role !== 'slave')
+    throw new PlatformError('invalid-options', 'A platform role must be master or slave.')
+
+  let role: PlatformInstanceRole | null
+  let masterInstanceId: string | null
+  if (options.role === 'master') {
+    if (options.masterInstanceId !== undefined && options.masterInstanceId !== instanceId)
+      throw new PlatformError('invalid-options', 'A platform master cannot join a platform whose master is another instance.')
+    role = 'master'
+    masterInstanceId = instanceId
+  }
+  else if (options.role === 'slave') {
+    if (options.masterInstanceId === instanceId)
+      throw new PlatformError('invalid-options', 'A platform slave cannot identify itself as its master.')
+    role = 'slave'
+    masterInstanceId = options.masterInstanceId ?? null
+  }
+  else {
+    masterInstanceId = options.masterInstanceId ?? null
+    role = masterInstanceId === null
+      ? null
+      : masterInstanceId === instanceId
+        ? 'master'
+        : 'slave'
+  }
+  const isMaster = role === 'master'
 
   const sdkRecords = new Map<string, SdkRecord>()
   for (const definition of options.sdks ?? []) {
@@ -182,8 +213,11 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     return {
       platformId,
       instanceId,
+      role,
       masterInstanceId,
-      platformState: masterInstanceId ? platformStatus : null,
+      platformState: role === null
+        ? null
+        : platformStatus,
       state,
       outcome,
       sdks: sdkSnapshots(),
@@ -206,7 +240,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
   }
 
   function setPlatformState(next: PlatformState) {
-    if (!masterInstanceId || platformStatus === next)
+    if (role === null || platformStatus === next)
       return
     platformStatus = next
     notify()
@@ -233,7 +267,9 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
           reachability: state === 'Active'
             ? 'reachable'
             : 'unknown',
-          roles: [],
+          roles: role === null
+            ? []
+            : [role],
         },
       ],
       sdks: [
@@ -261,17 +297,58 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     membershipRevision = Math.max(membershipRevision, 1)
   }
 
+  async function discoverMaster(): Promise<string | null> {
+    if (role !== 'slave' || !transport)
+      return null
+
+    let peerIds: readonly string[]
+    try {
+      peerIds = await transport.listPeerIds()
+    }
+    catch {
+      return null
+    }
+
+    const candidates = new Set<string>()
+    for (const peerId of peerIds) {
+      if (peerId === instanceId)
+        continue
+      let reply: PlatformWireReply
+      try {
+        reply = await transport.request(peerId, { type: 'localEnumeration' })
+      }
+      catch {
+        continue
+      }
+      if (reply.outcome !== 'enumerated'
+        || reply.enumeration.reportingInstanceId !== peerId
+        || reply.enumeration.platformId !== platformId) {
+        continue
+      }
+      const peer = reply.enumeration.members.find(member => member.instanceId === peerId)
+      if (peer?.roles.includes('master'))
+        candidates.add(peerId)
+    }
+
+    return candidates.size === 1
+      ? [...candidates][0] ?? null
+      : null
+  }
+
   async function joinMaster(): Promise<boolean> {
     if (platformStatus === 'Disbanded')
       return false
-    if (!masterInstanceId || isMaster || joinedMaster)
+    if (role !== 'slave' || joinedMaster)
       return joinedMaster
     if (state !== 'Active' || !transport)
+      return false
+    const targetInstanceId = masterInstanceId ?? await discoverMaster()
+    if (!targetInstanceId)
       return false
 
     let reply: PlatformWireReply
     try {
-      reply = await transport.request(masterInstanceId, { type: 'membershipJoin' })
+      reply = await transport.request(targetInstanceId, { type: 'membershipJoin', role: 'slave' })
     }
     catch {
       return false
@@ -279,6 +356,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
 
     if (reply.outcome !== 'membershipJoined')
       return false
+    masterInstanceId = targetInstanceId
     joinedMaster = true
     membershipRevision = reply.revision
     setPlatformState('Serving')
@@ -286,9 +364,11 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
   }
 
   async function leaveMaster(): Promise<void> {
-    if (!joinedMaster || !masterInstanceId || isMaster || !transport)
+    if (!joinedMaster || role !== 'slave' || !transport)
       return
     joinedMaster = false
+    if (!masterInstanceId)
+      return
     try {
       await transport.request(masterInstanceId, { type: 'membershipLeave' })
     }
@@ -395,7 +475,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
   }
 
   async function platformEnumeration(): Promise<PlatformEnumeration> {
-    if (!masterInstanceId)
+    if (role === null)
       return localEnumeration()
     if (platformStatus === 'Disbanded')
       return disbandedEnumeration()
@@ -409,6 +489,10 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
       return memberFallbackEnumeration()
     }
     if (!joinedMaster && !await joinMaster()) {
+      noteMasterUnavailable()
+      return memberFallbackEnumeration()
+    }
+    if (!masterInstanceId) {
       noteMasterUnavailable()
       return memberFallbackEnumeration()
     }
@@ -621,9 +705,9 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
 
     switch (request.type) {
       case 'enumerate': {
-        const enumeration = masterInstanceId
-          ? await platformEnumeration()
-          : localEnumeration()
+        const enumeration = role === null
+          ? localEnumeration()
+          : await platformEnumeration()
         return {
           outcome: 'enumerated',
           enumeration,
@@ -639,6 +723,8 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
       case 'membershipJoin': {
         if (!isMaster || !masterMembers)
           return { outcome: 'unavailable', reason: 'This platform instance is not the configured master.' }
+        if (request.role !== 'slave')
+          return { outcome: 'refused', reason: 'A platform master cannot join a platform that already has a master.' }
         const existing = masterMembers.get(fromInstanceId)
         if (existing) {
           existing.reachable = 'reachable'
@@ -646,7 +732,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
         else {
           masterMembers.set(fromInstanceId, {
             reachable: 'reachable',
-            roles: [],
+            roles: ['slave'],
             lastKnownSdks: null,
           })
           membershipRevision += 1
@@ -756,7 +842,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     if (isMaster)
       masterMembers = null
 
-    if (masterInstanceId && platformStatus !== 'Disbanded')
+    if (role !== null && platformStatus !== 'Disbanded')
       platformStatus = 'Unavailable'
     state = clean ? 'Stopped' : 'Lost'
     outcome = clean && requested
@@ -798,12 +884,12 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
         }
         state = 'Active'
         notify()
-        if (masterInstanceId && !isMaster)
+        if (role === 'slave')
           await joinMaster()
       }
       catch (error) {
         state = 'Stopping'
-        if (masterInstanceId && platformStatus !== 'Disbanded')
+        if (role !== null && platformStatus !== 'Disbanded')
           platformStatus = 'Unavailable'
         notify()
         await cleanupAfterStopping(false)
@@ -818,7 +904,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
         return outcome ?? 'failed'
 
       state = 'Stopping'
-      if (masterInstanceId && platformStatus !== 'Disbanded')
+      if (role !== null && platformStatus !== 'Disbanded')
         platformStatus = 'Unavailable'
       notify()
       return cleanupAfterStopping(true)
@@ -994,9 +1080,14 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
   const instance: PlatformInstance = {
     platformId,
     instanceId,
-    masterInstanceId,
+    role,
+    get masterInstanceId() {
+      return masterInstanceId
+    },
     get platformState() {
-      return masterInstanceId ? platformStatus : null
+      return role === null
+        ? null
+        : platformStatus
     },
     get state() {
       return state

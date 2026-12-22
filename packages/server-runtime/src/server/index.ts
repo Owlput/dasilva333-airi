@@ -1,7 +1,7 @@
 import type { AppOptions } from '..'
 
 import { isIP, Socket } from 'node:net'
-import { networkInterfaces } from 'node:os'
+import { networkInterfaces, platform as currentPlatform } from 'node:os'
 
 import { useLogg } from '@guiiai/logg'
 import { merge } from '@moeru/std'
@@ -137,7 +137,8 @@ export function createServer(opts?: ServerOptions): Server {
         port,
         hostname,
         tls: options?.tlsConfig || undefined,
-        reusePort: true,
+        // Windows rejects SO_REUSEPORT with ENOTSUP; enable port reuse only where the OS supports it.
+        reusePort: currentPlatform() !== 'win32',
         silent: true,
         manual: true,
         gracefulShutdown: {

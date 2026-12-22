@@ -82,6 +82,12 @@ export function createInMemoryPlatformNetwork(): InMemoryPlatformNetwork {
             }
           }
         },
+
+        listPeerIds() {
+          return [
+            ...endpoints.keys(),
+          ]
+        },
       } satisfies PlatformTransport
     },
 

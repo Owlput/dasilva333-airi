@@ -1,6 +1,7 @@
 export type PlatformInstanceState = 'Starting' | 'Active' | 'Stopping' | 'Stopped' | 'Lost'
 
 export type PlatformState = 'Forming' | 'Serving' | 'Unavailable' | 'Disbanded'
+export type PlatformInstanceRole = 'master' | 'slave'
 
 export type SdkInstanceState = 'Starting' | 'Active' | 'Stopping' | 'Stopped' | 'Lost'
 
@@ -153,9 +154,11 @@ export type CapabilityWithdrawalResult = CapabilityWithdrawnResult | FailureResu
 export interface PlatformInstance {
   readonly platformId: string
   readonly instanceId: string
-  /** The configured master for this platform, or null when no coordinator is configured. */
+  /** The configured coordination role, or null for an uncoordinated instance. */
+  readonly role: PlatformInstanceRole | null
+  /** The configured or discovered master for this platform, or null when none is known. */
   readonly masterInstanceId: string | null
-  /** The platform-level coordination state known to this instance; null without a configured master. */
+  /** The platform-level coordination state known to this instance; null for an uncoordinated instance. */
   readonly platformState: PlatformState | null
   readonly state: PlatformInstanceState
   readonly outcome: InstanceEndOutcome | null
@@ -175,6 +178,7 @@ export interface PlatformInstance {
 export interface PlatformInstanceSnapshot {
   readonly platformId: string
   readonly instanceId: string
+  readonly role: PlatformInstanceRole | null
   readonly masterInstanceId: string | null
   readonly platformState: PlatformState | null
   readonly state: PlatformInstanceState

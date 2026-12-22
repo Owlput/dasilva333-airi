@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { createInMemoryPlatformNetwork, createPlatformInstance } from './index'
+import { createInMemoryPlatformNetwork, createPlatformInstance, PlatformError } from './index'
 
 const cleanups: Array<() => Promise<unknown>> = []
 
@@ -13,7 +13,7 @@ function createMasterAndWorker() {
   const master = createPlatformInstance({
     platformId: 'platform-membership',
     instanceId: 'master',
-    masterInstanceId: 'master',
+    role: 'master',
     transport: network.bind('master'),
     sdks: [
       {
@@ -28,7 +28,7 @@ function createMasterAndWorker() {
   const worker = createPlatformInstance({
     platformId: 'platform-membership',
     instanceId: 'worker',
-    masterInstanceId: 'master',
+    role: 'slave',
     transport: network.bind('worker'),
     sdks: [
       {
@@ -49,10 +49,11 @@ describe('master membership', () => {
     const platform = createPlatformInstance({
       platformId: 'platform-solo',
       instanceId: 'solo',
-      masterInstanceId: 'solo',
+      role: 'master',
     })
     cleanups.push(() => platform.stop())
     expect(platform.masterInstanceId).toBe('solo')
+    expect(platform.role).toBe('master')
     expect(platform.platformState).toBe('Forming')
 
     await platform.start()
@@ -85,6 +86,9 @@ describe('master membership', () => {
     expect(master.platformState).toBe('Serving')
     await worker.start()
     expect(worker.platformState).toBe('Serving')
+    expect(worker.masterInstanceId).toBe('master')
+    expect(master.role).toBe('master')
+    expect(worker.role).toBe('slave')
 
     const masterView = await master.enumerate()
     expect(masterView).toEqual({
@@ -98,7 +102,11 @@ describe('master membership', () => {
           reachability: 'reachable',
           roles: ['master'],
         },
-        { instanceId: 'worker', reachability: 'reachable', roles: [] },
+        {
+          instanceId: 'worker',
+          reachability: 'reachable',
+          roles: ['slave'],
+        },
       ],
       sdks: [
         {
@@ -138,7 +146,11 @@ describe('master membership', () => {
         reachability: 'reachable',
         roles: ['master'],
       },
-      { instanceId: 'worker', reachability: 'unreachable', roles: [] },
+      {
+        instanceId: 'worker',
+        reachability: 'unreachable',
+        roles: ['slave'],
+      },
     ])
     expect(partial.sdks.find(sdk => sdk.platformInstanceId === 'worker')).toMatchObject({
       identity: 'worker-sdk',
@@ -167,6 +179,7 @@ describe('master membership', () => {
 
     expect(fallback.reportingInstanceId).toBe('worker')
     expect(worker.platformState).toBe('Unavailable')
+    expect(worker.role).toBe('slave')
     expect(fallback.membershipRevision).toBe(confirmed.membershipRevision)
     expect(fallback.complete).toBe(false)
     expect(fallback.members).toEqual([
@@ -175,9 +188,14 @@ describe('master membership', () => {
         reachability: 'unknown',
         roles: ['master'],
       },
-      { instanceId: 'worker', reachability: 'reachable', roles: [] },
+      {
+        instanceId: 'worker',
+        reachability: 'reachable',
+        roles: ['slave'],
+      },
     ])
     expect(fallback.sdks).toEqual(confirmed.sdks)
+    await expect(worker.disband()).rejects.toMatchObject({ code: 'not-master' })
   })
 
   it('removes a member that stops and increments the membership revision', async () => {
@@ -215,10 +233,11 @@ describe('master membership', () => {
     ])
   })
 
-  it('lets a member join after its master starts later', async () => {
+  it('lets a slave without a masterInstanceId join after its master starts later', async () => {
     const { master, worker } = createMasterAndWorker()
     await worker.start()
     expect(worker.platformState).toBe('Forming')
+    expect(worker.masterInstanceId).toBeNull()
 
     const beforeMaster = await worker.enumerate()
     expect(beforeMaster).toMatchObject({
@@ -226,13 +245,18 @@ describe('master membership', () => {
       complete: false,
       membershipRevision: 0,
       members: [
-        { instanceId: 'worker', reachability: 'reachable', roles: [] },
+        {
+          instanceId: 'worker',
+          reachability: 'reachable',
+          roles: ['slave'],
+        },
       ],
     })
 
     await master.start()
     const afterMaster = await worker.enumerate()
     expect(worker.platformState).toBe('Serving')
+    expect(worker.masterInstanceId).toBe('master')
 
     expect(afterMaster).toMatchObject({
       reportingInstanceId: 'master',
@@ -244,7 +268,11 @@ describe('master membership', () => {
           reachability: 'reachable',
           roles: ['master'],
         },
-        { instanceId: 'worker', reachability: 'reachable', roles: [] },
+        {
+          instanceId: 'worker',
+          reachability: 'reachable',
+          roles: ['slave'],
+        },
       ],
     })
   })
@@ -321,5 +349,105 @@ describe('master membership', () => {
     })
     expect(master.platformState).toBe('Serving')
     expect(worker.platformState).toBe('Serving')
+  })
+
+  it('rejects a master configured to join another master or a slave that names itself', () => {
+    const base = {
+      platformId: 'platform-role-validation',
+      instanceId: 'worker',
+    }
+    expect(() => createPlatformInstance({
+      ...base,
+      role: 'master',
+      masterInstanceId: 'existing-master',
+    })).toThrowError(PlatformError)
+    expect(() => createPlatformInstance({
+      ...base,
+      role: 'slave',
+      masterInstanceId: 'worker',
+    })).toThrowError(PlatformError)
+
+    const waitingSlave = createPlatformInstance({
+      ...base,
+      role: 'slave',
+    })
+    expect(waitingSlave.masterInstanceId).toBeNull()
+    expect(waitingSlave.platformState).toBe('Forming')
+    expect(waitingSlave.role).toBe('slave')
+
+    const configuredSlave = createPlatformInstance({
+      ...base,
+      role: 'slave',
+      masterInstanceId: 'configured-master',
+    })
+    expect(configuredSlave.masterInstanceId).toBe('configured-master')
+    expect(configuredSlave.role).toBe('slave')
+  })
+
+  it('refuses a master-role join and slaves never accept membership joins', async () => {
+    const { network, master, worker } = createMasterAndWorker()
+    await master.start()
+    await worker.start()
+    const before = await master.enumerate()
+    const outsider = network.bind('outsider')
+
+    await expect(outsider.request('master', {
+      type: 'membershipJoin',
+      role: 'master',
+    })).resolves.toMatchObject({
+      outcome: 'refused',
+      reason: expect.stringContaining('master cannot join'),
+    })
+    await expect(outsider.request('worker', {
+      type: 'membershipJoin',
+      role: 'slave',
+    })).resolves.toMatchObject({
+      outcome: 'unavailable',
+    })
+
+    const after = await master.enumerate()
+    expect(after.members.map(member => member.instanceId)).toEqual(
+      before.members.map(member => member.instanceId),
+    )
+    expect(worker.platformState).toBe('Serving')
+  })
+
+  it('leaves a slave unjoined when multiple peers claim to be its master', async () => {
+    const network = createInMemoryPlatformNetwork()
+    const first = createPlatformInstance({
+      platformId: 'platform-ambiguous-master',
+      instanceId: 'first-master',
+      role: 'master',
+      transport: network.bind('first-master'),
+    })
+    const second = createPlatformInstance({
+      platformId: 'platform-ambiguous-master',
+      instanceId: 'second-master',
+      role: 'master',
+      transport: network.bind('second-master'),
+    })
+    const slave = createPlatformInstance({
+      platformId: 'platform-ambiguous-master',
+      instanceId: 'slave',
+      role: 'slave',
+      transport: network.bind('slave'),
+    })
+    cleanups.push(() => slave.stop(), () => second.stop(), () => first.stop())
+    await first.start()
+    await second.start()
+    await slave.start()
+
+    expect(slave.masterInstanceId).toBeNull()
+    expect(slave.platformState).toBe('Forming')
+    await expect(slave.enumerate()).resolves.toMatchObject({
+      reportingInstanceId: 'slave',
+      complete: false,
+      members: [
+        {
+          instanceId: 'slave',
+          roles: ['slave'],
+        },
+      ],
+    })
   })
 })
