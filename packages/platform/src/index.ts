@@ -1,0 +1,6 @@
+export * from './in-memory'
+export type { PlatformErrorCode, PlatformInstanceOptions } from './instance'
+export { createPlatformInstance, PlatformError } from './instance'
+export * from './transport'
+export * from './transport/message-port'
+export * from './types'

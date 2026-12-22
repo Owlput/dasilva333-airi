@@ -1,0 +1,32 @@
+{
+  "name": "@proj-airi/platform",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform instances, SDK lifecycle and host capabilities, opaque enumeration, communication grants and a transport seam for cross-scope SDK messages",
+  "author": {
+    "name": "Moeru AI Project AIRI Team",
+    "email": "airi@moeru.ai",
+    "url": "https://github.com/moeru-ai"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moeru-ai/airi.git",
+    "directory": "packages/platform"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./in-memory": "./src/in-memory.ts",
+    "./transport": "./src/transport.ts",
+    "./transport/message-port": "./src/transport/message-port.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@proj-airi/storage-sdk": "workspace:^",
+    "vitest": "catalog:vitest"
+  }
+}
