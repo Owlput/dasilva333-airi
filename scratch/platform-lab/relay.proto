@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package airi.platform;
+
+service Relay {
+  // Deliver one SDK-owned message through the platform.
+  // The platform does not require that this call happens.
+  rpc Exchange(RelayMessage) returns (RelayReply);
+}
+
+message RelayMessage {
+  // A platform-issued, caller-scoped communication grant.
+  string grant = 1;
+  // SDK-owned bytes, opaque to the platform.
+  bytes payload = 2;
+}
+
+message RelayReply {
+  // SDK-owned bytes, opaque to the platform.
+  bytes payload = 1;
+  // A platform/relay failure only; empty when the message was carried.
+  string error = 2;
+}

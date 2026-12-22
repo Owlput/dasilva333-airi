@@ -179,6 +179,8 @@ catalog:
   '@electron-toolkit/preload': ^3.0.2
   '@electron/notarize': ^3.1.2
   '@google/genai': ^3.9.0
+  '@grpc/grpc-js': 1.14.7
+  '@grpc/proto-loader': 0.8.0
   '@guiiai/logg': ^1.2.12
   '@histoire/plugin-vue': 1.0.0-beta.1
   '@iconify-json/logos': ^1.2.21
