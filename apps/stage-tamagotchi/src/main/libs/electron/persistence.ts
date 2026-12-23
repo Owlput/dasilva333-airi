@@ -32,7 +32,12 @@ export interface CreateConfigOptions<T> {
 
 const persistenceMap = new Map<string, unknown>()
 const diagnosticsMap = new Map<string, ConfigDiagnostics<unknown>>()
-const configRegistry = new Set<Config<unknown>>()
+
+interface RegisteredConfig {
+  flush: () => void
+}
+
+const configRegistry = new Set<RegisteredConfig>()
 
 function getUserDataPath() {
   try {

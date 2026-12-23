@@ -170,7 +170,7 @@ function isLegacyToolCall(value: unknown): value is LegacyToolCall {
   return typeof value === 'object' && value !== null && ('function' in value || 'id' in value)
 }
 
-function normalizeToolCall(toolCall: ChatSlicesToolCall['toolCall']): ToolCall {
+function normalizeToolCall(toolCall: ChatSlicesToolCall['toolCall'] | LegacyToolCall): ToolCall {
   if (isLegacyToolCall(toolCall)) {
     return {
       id: toolCall.id || toolCall.toolCallId || '',

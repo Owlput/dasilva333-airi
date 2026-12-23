@@ -10,6 +10,7 @@ import ArtPreviewModal from '../components/art-preview-modal.vue'
 
 import { listArtistryDrivers } from '../../../../../../libs/artistry/catalog'
 import { useArtistryProviderSettingsStore } from '../../../../../../stores/modules/artistry-provider-settings'
+import { getOnboardingCardData } from '../../card-data'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 import { buildArtistryPromptFromPersona } from '../types'
 
@@ -48,7 +49,7 @@ const hasPersonaTags = computed(() => (draft.state.customCharacterTags?.length ?
 const promptSourceLabel = computed(() => {
   if (hasPersonaTags.value) {
     const name = draft.state.companionName
-      || draft.state.customCharacterCardBundle?.data?.name
+      || getOnboardingCardData(draft.state.customCharacterCardBundle)?.name
       || activeVesselName.value
     return `${name} (Persona Tags)`
   }
@@ -57,7 +58,7 @@ const promptSourceLabel = computed(() => {
 
 function buildPromptFromPersona(): string {
   const charName = draft.state.companionName
-    || draft.state.customCharacterCardBundle?.data?.name
+    || getOnboardingCardData(draft.state.customCharacterCardBundle)?.name
     || (activeVesselName.value !== 'Avatar'
       ? activeVesselName.value
       : undefined)

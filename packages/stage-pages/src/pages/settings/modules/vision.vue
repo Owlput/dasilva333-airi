@@ -2,6 +2,7 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { Message } from '@xsai/shared-chat'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Alert, ErrorContainer, RadioCardManySelect, RadioCardSimple } from '@proj-airi/stage-ui/components'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
@@ -77,7 +78,7 @@ const customModelName = ref('')
 const modelSearchQuery = ref('')
 
 const filteredModels = computed(() => {
-  const models = providerModels.value.filter((model: unknown) => model.capabilities?.includes('vision'))
+  const models = providerModels.value.filter(model => model.capabilities?.includes('vision'))
   if (typeof localStorage !== 'undefined' && localStorage.getItem('airi:debug') === '1') {
     console.info(`[Vision UI] Provider Models: ${providerModels.value.length}, Filtered Models: ${models.length}`)
   }
@@ -101,7 +102,7 @@ async function syncOrAdoptModel(provider: string) {
 
   // Auto-adopt the provider's configured model if activeModel is empty or invalid
   const availableModels = filteredModels.value
-  const isCurrentModelValid = activeModel.value && availableModels.some((m: unknown) => m.id === activeModel.value)
+  const isCurrentModelValid = activeModel.value && availableModels.some(m => m.id === activeModel.value)
 
   if (!isCurrentModelValid) {
     const providerConfig = providersStore.getProviderConfig(provider)
@@ -109,10 +110,10 @@ async function syncOrAdoptModel(provider: string) {
     const configuredModel = providerConfig?.model as string | undefined
     const defaultModel = providerMetadata?.defaultOptions?.()?.model as string | undefined
 
-    if (configuredModel && availableModels.some((m: unknown) => m.id === configuredModel)) {
+    if (configuredModel && availableModels.some(m => m.id === configuredModel)) {
       activeModel.value = configuredModel
     }
-    else if (defaultModel && availableModels.some((m: unknown) => m.id === defaultModel)) {
+    else if (defaultModel && availableModels.some(m => m.id === defaultModel)) {
       activeModel.value = defaultModel
     }
     else if (configuredModel) {
@@ -139,11 +140,11 @@ watch(filteredModels, (models) => {
   if (!activeProvider.value || models.length === 0)
     return
 
-  const isCurrentModelValid = activeModel.value && models.some((m: unknown) => m.id === activeModel.value)
+  const isCurrentModelValid = activeModel.value && models.some(m => m.id === activeModel.value)
   if (!isCurrentModelValid) {
     const providerConfig = providersStore.getProviderConfig(activeProvider.value)
     const configuredModel = providerConfig?.model as string | undefined
-    if (configuredModel && models.some((m: unknown) => m.id === configuredModel)) {
+    if (configuredModel && models.some(m => m.id === configuredModel)) {
       activeModel.value = configuredModel
     }
     else {
@@ -324,7 +325,7 @@ async function runSimulation() {
         }
         catch (err: unknown) {
           console.error('[Vision Simulator] Hop 2 consciousness generation failed:', err)
-          simulationError.value = `Consciousness LLM Error: ${err.message || 'Failed to generate character response.'}`
+          simulationError.value = `Consciousness LLM Error: ${errorMessageFrom(err) || 'Failed to generate character response.'}`
         }
         finally {
           hop2Processing.value = false
@@ -337,7 +338,7 @@ async function runSimulation() {
   }
   catch (err: unknown) {
     console.error('[Vision Simulator] Simulation failed:', err)
-    simulationError.value = err.message || 'Vision simulation failed.'
+    simulationError.value = errorMessageFrom(err) || 'Vision simulation failed.'
   }
   finally {
     hop1Processing.value = false

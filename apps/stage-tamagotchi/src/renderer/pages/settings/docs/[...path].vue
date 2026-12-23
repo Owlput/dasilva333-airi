@@ -4,6 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { MarkdownRenderer } from '@proj-airi/stage-ui/components'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -89,8 +90,9 @@ async function loadContent() {
       diagnostics.value = `Lang: ${lang} | Found: ${finalPath} | Title: ${title || 'NONE'}`
     }
     catch (e: unknown) {
-      content.value = `# Error\n${e.message}`
-      diagnostics.value = `Load Error: ${e.message}`
+      const message = errorMessageFrom(e) ?? String(e)
+      content.value = `# Error\n${message}`
+      diagnostics.value = `Load Error: ${message}`
     }
   }
   else {

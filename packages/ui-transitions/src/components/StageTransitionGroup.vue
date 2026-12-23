@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { RouteLocationNormalizedLoadedGeneric } from 'vue-router'
+
 import { ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -262,7 +264,10 @@ function triggerTransition(params: StageTransitionCommonParams, next: Navigation
   })
 }
 
-router.beforeEach((to, from, next) => {
+// NOTICE: the initial navigation starts from START_LOCATION, whose `name` is undefined. The
+// typed router narrows `from.name` to only known route names, which would make the `!from.name`
+// branch below narrow `from` to `never` and lose access to `matched`.
+router.beforeEach((to, from: RouteLocationNormalizedLoadedGeneric, next) => {
   if (props.disableTransitions) {
     next()
     return

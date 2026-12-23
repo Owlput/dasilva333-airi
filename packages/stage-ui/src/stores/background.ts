@@ -17,6 +17,16 @@ import { useAiriCardStore } from './modules/airi-card'
 
 export type StageAtmosphere = 'none' | 'hearts' | 'petals' | 'stars' | 'bubbles' | 'crosses' | 'notes'
 
+function isStageAtmosphere(value: unknown): value is StageAtmosphere {
+  return value === 'none'
+    || value === 'hearts'
+    || value === 'petals'
+    || value === 'stars'
+    || value === 'bubbles'
+    || value === 'crosses'
+    || value === 'notes'
+}
+
 export interface BackgroundEntry {
   id: string
   type: 'builtin' | 'scene' | 'journal' | 'selfie'
@@ -294,7 +304,10 @@ export const useBackgroundStore = defineStore('background', () => {
       const airiCardStore = useAiriCardStore()
       const card = airiCardStore.activeCard
       const ext = getAiriExtensionFromCard(card)
-      const cardAtmosphere = ext?.modules?.activeAtmosphereId as StageAtmosphere | undefined
+      const modules = ext?.modules
+      const cardAtmosphere = modules && 'activeAtmosphereId' in modules && isStageAtmosphere(modules.activeAtmosphereId)
+        ? modules.activeAtmosphereId
+        : undefined
       if (cardAtmosphere) {
         return cardAtmosphere
       }

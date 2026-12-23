@@ -57,7 +57,7 @@ export interface ProviderSettingsStore {
   modelLoadError: Record<string, string | null>
   providerRuntimeState: Record<string, ProviderRuntimeSnapshot | undefined>
   configuredProviders: Record<string, boolean>
-  getProviderMetadata: (providerId: string) => ProviderMetadataLike | undefined
+  getProviderMetadata: (providerId: string) => ProviderMetadataLike | null | undefined
   getModelsForProvider: (providerId: string) => ProviderModelInfo[]
   getProviderConfig: (providerId: string) => Record<string, unknown>
   getProviderInstanceConfig: (providerId: string, instanceId?: string) => ProviderInstanceConfigLike
@@ -101,7 +101,7 @@ export interface AiriCardLike {
     airi?: {
       modules?: {
         displayModelId?: string
-        activeBackgroundId?: string
+        activeBackgroundId?: string | null
       }
       visual_assets?: Record<string, AiriCardVisualAsset>
     }

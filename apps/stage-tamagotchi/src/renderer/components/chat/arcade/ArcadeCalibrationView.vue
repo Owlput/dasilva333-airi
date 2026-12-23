@@ -49,7 +49,7 @@ const collector = useArcadeCollector()
 const calibrationDurationMs = 15000
 const isAnalyzing = ref(false)
 const analysisProgress = ref('Analyzing player controls and motion bounds...')
-const viewportRef = ref<unknown>(null)
+const viewportRef = ref<InstanceType<typeof ArcadeViewport> | null>(null)
 
 // Radial Timer Math
 const radius = 18
@@ -68,7 +68,7 @@ const secondsRemaining = computed(() => {
 
 function getActiveCanvas(): HTMLCanvasElement | null {
   if (props.engine === 'jsdos') {
-    const container = viewportRef.value?.dosContainerEl as HTMLElement | null
+    const container = viewportRef.value?.dosContainerEl
     return container?.querySelector('canvas')
       || (document.querySelector('.dos-canvas-wrapper canvas') as HTMLCanvasElement | null)
       || (document.querySelector('.emulator-canvas') as HTMLCanvasElement | null)

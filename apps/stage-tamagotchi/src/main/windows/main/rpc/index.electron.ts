@@ -1,3 +1,5 @@
+import type { globalAppConfigSchema } from '../../../configs/global'
+import type { Config } from '../../../libs/electron/persistence'
 import type { I18n } from '../../../libs/i18n'
 import type { ServerChannel } from '../../../services/airi/channel-server'
 import type { McpStdioManager } from '../../../services/airi/mcp-servers'
@@ -42,7 +44,7 @@ export async function setupMainWindowElectronInvokes(params: {
   mcpStdioManager: McpStdioManager
   i18n: I18n
   onboardingWindowManager: OnboardingWindowManager
-  appConfig: unknown
+  appConfig: Config<typeof globalAppConfigSchema>
 }) {
   // TODO: once we refactored eventa to support window-namespaced contexts,
   // we can remove the setMaxListeners call below since eventa will be able to dispatch and
@@ -84,7 +86,7 @@ export async function setupMainWindowElectronInvokes(params: {
         if (!config.windows) {
           config.windows = []
         }
-        const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
+        const existingConfigIndex = config.windows.findIndex(w => w.title === 'AIRI' && w.tag === 'main')
         if (existingConfigIndex !== -1) {
           config.windows[existingConfigIndex].orientation = payload.orientation
           config.windows[existingConfigIndex].collapsed = payload.collapsed
@@ -110,7 +112,7 @@ export async function setupMainWindowElectronInvokes(params: {
   })
 
   if (!isLinux) {
-    defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions: unknown) => {
+    defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions) => {
       try {
         const sender = handlerOptions?.raw?.ipcMainEvent?.sender
         const win = sender

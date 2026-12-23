@@ -9,6 +9,18 @@ import { isMacOS, isWindows } from 'std-env'
 
 type BoundsCallback = (bounds: TargetWindowBounds | null) => void
 
+interface Win32Rect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+interface Win32Bridge {
+  GetWindowRect: (hwnd: bigint, rect: Win32Rect) => boolean
+  IsWindow: (hwnd: bigint) => boolean
+}
+
 /**
  * Extract native window handle from desktopCapturer source ID.
  * Format: "window:HWND:0" on Windows, "window:CGWindowID:0" on macOS
@@ -23,9 +35,9 @@ function createWindowsPoller(nativeId: string, callback: BoundsCallback): { stop
   let timer: NodeJS.Timeout | null = null
 
   // Native FFI Hook for Windows User32 via Koffi
-  let win32: unknown = null
+  let win32: Win32Bridge | null = null
   try {
-    const koffi = createRequire(import.meta.url)('koffi')
+    const koffi: typeof import('koffi') = createRequire(import.meta.url)('koffi')
     const user32 = koffi.load('user32.dll')
 
     koffi.struct('RECT', {
@@ -58,7 +70,7 @@ function createWindowsPoller(nativeId: string, callback: BoundsCallback): { stop
       const hwnd = BigInt(nativeId)
 
       if (win32.IsWindow(hwnd)) {
-        const rect: unknown = {}
+        const rect: Win32Rect = { left: 0, top: 0, right: 0, bottom: 0 }
         if (win32.GetWindowRect(hwnd, rect)) {
           callback({
             x: rect.left,

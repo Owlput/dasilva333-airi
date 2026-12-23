@@ -10,7 +10,7 @@ import { useStickersStore } from '../../stickers'
  */
 export function createStickersContext(): ContextMessage | null {
   const stickersStore = useStickersStore()
-  const availableStickers = stickersStore.currentLibrary.map((s: unknown) => s.label).join(', ')
+  const availableStickers = stickersStore.currentLibrary.map(s => s.label).join(', ')
 
   if (!availableStickers) {
     return null

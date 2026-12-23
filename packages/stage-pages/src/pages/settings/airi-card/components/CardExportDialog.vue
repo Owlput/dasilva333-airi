@@ -23,6 +23,7 @@ import cardExportFrameUrl from '../card-export-frame.png?url'
 
 import { getRecordProperty, getStringProperty } from '../../../shared/property-access'
 import { generateFallbackAvatarDataUrl, useCardExport } from '../composables/use-card-export'
+import { getErrorMessage } from './type-guards'
 
 interface Props {
   modelValue: boolean
@@ -480,7 +481,7 @@ async function handleCopyPayload() {
   }
   catch (err: unknown) {
     console.error('[CardExportDialog] Failed to copy payload:', err)
-    toast.error(`Failed to copy to clipboard: ${err?.message || 'Permission denied'}`)
+    toast.error(`Failed to copy to clipboard: ${getErrorMessage(err, 'Permission denied')}`)
   }
 }
 
@@ -526,7 +527,7 @@ async function handleExportDownload() {
   }
   catch (err: unknown) {
     console.error('[CardExportDialog] Export failed:', err)
-    toast.error(`Export failed: ${err?.message || 'Unknown error'}`)
+    toast.error(`Export failed: ${getErrorMessage(err, 'Unknown error')}`)
   }
   finally {
     isExporting.value = false

@@ -1,5 +1,6 @@
 import type { System1Provider, System1Response } from '../providers/definition'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -227,7 +228,7 @@ export const useSystemOneStore = defineStore('system-one', () => {
       return res
     }
     catch (err: unknown) {
-      lastError.value = err?.message || String(err)
+      lastError.value = errorMessageFrom(err) || String(err)
       lastLatencyMs.value = Math.round(performance.now() - t0)
       throw err
     }

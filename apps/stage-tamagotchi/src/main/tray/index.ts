@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { InferOutput } from 'valibot'
 
 import type { globalAppConfigSchema } from '../configs/global'
 import type { Config } from '../libs/electron/persistence'
@@ -42,8 +43,8 @@ export function setupTray(params: {
   serverChannel: ServerChannel
   i18n: I18n
   appConfig: Config<typeof globalAppConfigSchema>
-  getConfig: () => unknown
-  updateConfig: (config: unknown) => void
+  getConfig: () => InferOutput<typeof globalAppConfigSchema> | undefined
+  updateConfig: (config: InferOutput<typeof globalAppConfigSchema>) => void
 }): void {
   once(() => {
     const trayImage = nativeImage.createFromPath(isMacOS ? macOSTrayIcon : icon).resize({ width: 16 })

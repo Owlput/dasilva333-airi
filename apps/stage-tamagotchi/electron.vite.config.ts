@@ -1,3 +1,5 @@
+import type { Plugin } from 'vite'
+
 import process from 'node:process'
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
@@ -14,6 +16,7 @@ import Yaml from 'unplugin-yaml/vite'
 import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
+import { errorMessageFrom } from '@moeru/std'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk'
 import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'electron-vite'
@@ -45,17 +48,19 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 1000): Pr
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-function resilient(plugin: unknown) {
+function resilient(plugin: Plugin): Plugin {
   const originalHook = plugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: unknown) => {
+  const originalHandler = typeof originalHook === 'function' ? originalHook : originalHook.handler
+
+  plugin.configResolved = async function (config) {
     try {
-      await withRetry(() => originalHook.call(plugin, config), 3, 2000)
+      await withRetry(async () => originalHandler.call(this, config), 3, 2000)
     }
-    catch (error: unknown) {
-      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
+    catch (error) {
+      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, errorMessageFrom(error) ?? String(error))
       console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
     }
   }

@@ -48,8 +48,15 @@ export function createProviderInstanceStore(
   })) as Ref<ProviderInstanceStoreSnapshot | LegacyProviderCredentials>
 
   function isLegacy(raw: unknown): raw is LegacyProviderCredentials {
-    return !!raw
-      && (typeof raw !== 'object' || raw.version !== 2 || typeof raw.instancesByInstanceKey !== 'object' || raw.instancesByInstanceKey === null)
+    if (!raw)
+      return false
+    if (typeof raw !== 'object')
+      return true
+
+    const snapshot = raw as Partial<ProviderInstanceStoreSnapshot>
+    return snapshot.version !== 2
+      || typeof snapshot.instancesByInstanceKey !== 'object'
+      || snapshot.instancesByInstanceKey === null
   }
 
   // NOTICE: upstream/main persists credentials with snake_case aliases

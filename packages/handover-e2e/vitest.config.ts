@@ -44,7 +44,8 @@ import { getFixtures, saveArtifact } from './src/support/commands'
 // JS compiler API compiler-sfc needs for imported-type resolution, so register the
 // full-API TypeScript 6 copy. Without it, an @proj-airi/ui SFC (`interface ButtonProps
 // extends PrimitiveProps`) fails dev transform with the unresolved-base-type error.
-registerTS(() => ts6 as typeof import('typescript'))
+const ts6Compat: unknown = ts6
+registerTS(() => ts6Compat as typeof import('typescript'))
 
 const repo = resolve(import.meta.dirname, '..', '..')
 const at = (...parts: string[]) => resolve(repo, 'packages', ...parts)

@@ -46,7 +46,7 @@ export async function setupMainWindow(params: {
   const getConfig = (): InferOutput<typeof globalAppConfigSchema> => params.appConfig.get() ?? { language: 'en', windows: [], microphoneToggleHotkey: 'Scroll' }
   const updateConfig = (newData: InferOutput<typeof globalAppConfigSchema>) => params.appConfig.update(newData)
 
-  const mainWindowConfig = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
+  const mainWindowConfig = getConfig().windows?.find(w => w.title === 'AIRI' && w.tag === 'main')
   const orientation = mainWindowConfig?.orientation || 'vertical'
   let width = mainWindowConfig?.width ?? mainWindowConfig?.snapshot?.width ?? (orientation === 'vertical'
     ? 56.0
@@ -124,7 +124,7 @@ export async function setupMainWindow(params: {
   // }
 
   function restoreBounds() {
-    const mainWindow = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
+    const mainWindow = getConfig().windows?.find(w => w.title === 'AIRI' && w.tag === 'main')
     // console.log('[MainWindow] restoreBounds read config:', JSON.stringify(mainWindow, null, 2))
     const x = mainWindow?.x ?? mainWindow?.snapshot?.x
     const y = mainWindow?.y ?? mainWindow?.snapshot?.y
@@ -193,7 +193,7 @@ export async function setupMainWindow(params: {
       config.windows = []
     }
 
-    const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
+    const existingConfigIndex = config.windows.findIndex(w => w.title === 'AIRI' && w.tag === 'main')
     const existingConfig = existingConfigIndex !== -1
       ? config.windows[existingConfigIndex]
       : null

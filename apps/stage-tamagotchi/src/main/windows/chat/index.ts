@@ -42,7 +42,7 @@ export function setupChatWindowReusableFunc(params: {
 }): ChatWindowManager {
   const reusable = createReusableWindow(async () => {
     const getConfig = () => params.appConfig.get() ?? { language: 'en', windows: [], microphoneToggleHotkey: 'Scroll' as const }
-    const chatConfig = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'chat')
+    const chatConfig = getConfig().windows?.find(w => w.title === 'AIRI' && w.tag === 'chat')
 
     let initialWidth = chatConfig?.width ?? 600.0
     let initialHeight = chatConfig?.height ?? 800.0
@@ -79,7 +79,7 @@ export function setupChatWindowReusableFunc(params: {
 
     function restoreBounds() {
       const config = getConfig()
-      const currentChatConfig = config.windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'chat')
+      const currentChatConfig = config.windows?.find(w => w.title === 'AIRI' && w.tag === 'chat')
       const x = currentChatConfig?.x
       const y = currentChatConfig?.y
       const width = currentChatConfig?.width ?? 600.0
@@ -161,7 +161,7 @@ export function setupChatWindowReusableFunc(params: {
         config.windows = []
       }
 
-      const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'chat')
+      const existingConfigIndex = config.windows.findIndex(w => w.title === 'AIRI' && w.tag === 'chat')
 
       if (existingConfigIndex === -1) {
         config.windows.push({

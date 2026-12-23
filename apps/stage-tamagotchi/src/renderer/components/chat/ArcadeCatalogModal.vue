@@ -114,6 +114,26 @@ const activeTag = ref<'all' | 'hall_of_fame' | 'cached'>('all')
 const loadingIdentifier = ref<string | null>(null)
 const cachedIdentifiers = ref<Set<string>>(new Set())
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function toCatalogGame(doc: unknown): CatalogGame | undefined {
+  if (!isRecord(doc) || typeof doc.identifier !== 'string')
+    return undefined
+
+  return {
+    identifier: doc.identifier,
+    title: typeof doc.title === 'string' && doc.title ? doc.title : doc.identifier,
+    year: typeof doc.year === 'number' || typeof doc.year === 'string' ? doc.year : undefined,
+    downloads: typeof doc.downloads === 'number' ? doc.downloads : 0,
+    description: typeof doc.description === 'string'
+      ? `${doc.description.replace(/<[^>]*>/g, '').slice(0, 140)}...`
+      : undefined,
+    thumbnailUrl: `https://archive.org/services/img/${doc.identifier}`,
+  }
+}
+
 async function refreshCachedKeys() {
   try {
     const keys = await arcadeStore.keys()
@@ -142,19 +162,14 @@ async function performSearch(query: string) {
     if (!res.ok)
       throw new Error(`Search failed: HTTP ${res.status}`)
 
-    const data = await res.json()
-    const docs = data?.response?.docs || []
+    const data: unknown = await res.json()
+    const docs = isRecord(data) && isRecord(data.response) && Array.isArray(data.response.docs)
+      ? data.response.docs
+      : []
 
-    searchResults.value = docs.map((doc: unknown) => ({
-      identifier: doc.identifier,
-      title: doc.title || doc.identifier,
-      year: doc.year,
-      downloads: doc.downloads || 0,
-      description: doc.description
-        ? `${doc.description.replace(/<[^>]*>/g, '').slice(0, 140)}...`
-        : undefined,
-      thumbnailUrl: `https://archive.org/services/img/${doc.identifier}`,
-    }))
+    searchResults.value = docs
+      .map(toCatalogGame)
+      .filter((game): game is CatalogGame => game !== undefined)
   }
   catch (err) {
     console.error('[ArcadeCatalogModal] Search error:', err)

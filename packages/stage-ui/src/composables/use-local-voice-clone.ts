@@ -233,7 +233,7 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
           .filter(voice => voice.type === 'cloned' || voice.type === 'custom')
           .map(voice => ({
             id: voice.voice_id || voice.id || '',
-            name: voice.name,
+            name: voice.name ?? voice.id ?? '',
             createdAt: 0,
             provider: activeProviderId.value,
             sourceFilename: voice.id,

@@ -51,8 +51,8 @@ export interface StorageHandlerControl {
   limits: (windowId: string, handleId: string) => Promise<LimitsResult>
 }
 
-export interface RegisterStorageHandlersOptions {
-  context: EventContext<unknown, unknown>
+export interface RegisterStorageHandlersOptions<EO extends { raw?: unknown } = { raw?: unknown }> {
+  context: EventContext<unknown, EO>
   control: StorageHandlerControl
   resolveSender: (handlerOptions: unknown) => StorageInvokeSender | undefined
 }
@@ -79,7 +79,7 @@ function handleIdOf(request: unknown): string | undefined {
   return request.handleId
 }
 
-export function registerStorageHandlers(options: RegisterStorageHandlersOptions): void {
+export function registerStorageHandlers<EO extends { raw?: unknown }>(options: RegisterStorageHandlersOptions<EO>): void {
   const { context, control, resolveSender } = options
   const denied = { outcome: 'denied' as const }
   const invalid = { outcome: 'invalid-request' as const }

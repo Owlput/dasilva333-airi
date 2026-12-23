@@ -3,6 +3,13 @@ import { ref } from 'vue'
 
 import { useCanvasPixelAtPoint } from './canvas-alpha'
 
+type PixelContext = Pick<WebGLRenderingContext, 'drawingBufferWidth' | 'drawingBufferHeight' | 'RGBA' | 'UNSIGNED_BYTE' | 'readPixels'>
+
+/** A canvas whose only contribution to the pixel reader is its WebGL context. */
+interface PixelCanvas {
+  getContext: (contextId: 'webgl2' | 'webgl') => PixelContext | null
+}
+
 vi.mock('@vueuse/core', async () => {
   const vue = await import('vue')
 
@@ -25,18 +32,20 @@ describe('useCanvasPixelAtPoint', () => {
     const readPixels = vi.fn((_x, _y, _width, _height, _format, _type, data: Uint8Array) => {
       data[3] = 255
     })
-    const gl = {
+    // Only the members the pixel reader touches; typed against the WebGL
+    // interface so a DOM-shaped canvas double can carry it.
+    const gl: PixelContext = {
       drawingBufferWidth: 200,
       drawingBufferHeight: 100,
       RGBA: 0x1908,
       UNSIGNED_BYTE: 0x1401,
       readPixels,
     }
-    const canvas = {
+    const canvas: PixelCanvas = {
       getContext: vi.fn(() => gl),
-    } as HTMLCanvasElement
+    }
 
-    const { pixel } = useCanvasPixelAtPoint(ref(canvas), ref(60), ref(30))
+    const { pixel } = useCanvasPixelAtPoint(ref(canvas as HTMLCanvasElement), ref(60), ref(30))
 
     expect(Array.from(pixel.value)).toEqual([0, 0, 0, 255])
     expect(readPixels).toHaveBeenCalledWith(100, 89, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, expect.any(Uint8Array))

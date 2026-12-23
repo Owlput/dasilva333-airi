@@ -13,7 +13,7 @@
  * the element's own measurement of the same pointer (`host/core/pointer.ts`). A window without a platform cursor (web,
  * Pocket) simply never calls this and keeps the DOM stream it always had.
  */
-import type { ModelDriverHost } from './host'
+import type { ShallowRef } from 'vue'
 
 import { onScopeDispose, watchEffect } from 'vue'
 
@@ -26,13 +26,22 @@ import { onScopeDispose, watchEffect } from 'vue'
  */
 export type PlatformCursorSource = () => { x: number, y: number } | undefined
 
+/** The part of a driver host this composable feeds: its per-window adapter ref. */
+export interface PlatformCursorHub {
+  setPlatformCursor: (point: { x: number, y: number } | undefined) => void
+}
+
+export interface PlatformCursorHost {
+  adapter: ShallowRef<{ pointer: PlatformCursorHub } | undefined>
+}
+
 /**
  * Wire one window's platform cursor into its driver host.
  *
  * Called once per window that hosts a stage, with the host every surface reads. A window with no host — web, Pocket —
  * returns immediately, which is the same "no adapter, no driver" rule the stage itself follows (P3-D26).
  */
-export function usePlatformCursor(host: ModelDriverHost | undefined, cursor: PlatformCursorSource): void {
+export function usePlatformCursor(host: PlatformCursorHost | undefined, cursor: PlatformCursorSource): void {
   if (!host)
     return
 

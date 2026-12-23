@@ -34,7 +34,7 @@ onClickOutside(settingsMenuRef, () => {
 const hasGraph = computed(() => entityLedgerStore.entities.length > 0)
 
 const cognitionConfig = computed(() => {
-  const airiExt = activeCard.value?.extensions?.airi as Record<string, unknown> | undefined
+  const airiExt = activeCard.value?.extensions?.airi
   return airiExt?.modules?.cognition ?? airiExt?.cognition
 })
 

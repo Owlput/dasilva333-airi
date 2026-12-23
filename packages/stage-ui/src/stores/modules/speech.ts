@@ -474,9 +474,9 @@ export const useSpeechStore = defineStore('speech', () => {
     voice: VoiceInfo,
     providerConfig?: Record<string, unknown>,
   ): string {
-    const pitch = providerConfig?.pitch
-    const speed = providerConfig?.speed
-    const volume = providerConfig?.volume
+    const pitch = typeof providerConfig?.pitch === 'number' ? providerConfig.pitch : undefined
+    const speed = typeof providerConfig?.speed === 'number' ? providerConfig.speed : undefined
+    const volume = typeof providerConfig?.volume === 'number' ? providerConfig.volume : undefined
 
     const prosody = {
       pitch: pitch != null

@@ -11,6 +11,7 @@ import type {
 import JSZip from 'jszip'
 import localforage from 'localforage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ArcadeGhostCursor, ArcadeGridOverlay } from '@proj-airi/stage-ui/components'
 import { burnCoordinateGridToCanvas, burnCoordinateGridToDataUrl, diffUtils, useArcadeAgent } from '@proj-airi/stage-ui/composables'
 import { useCharacterStore } from '@proj-airi/stage-ui/stores/character'
@@ -222,15 +223,35 @@ interface ArchiveOrgResolvedGame {
   emulatorStart?: string
 }
 
+interface ArchiveOrgFile {
+  name: string
+  format?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isArchiveOrgFile(value: unknown): value is ArchiveOrgFile {
+  return isRecord(value)
+    && typeof value.name === 'string'
+    && (value.format === undefined || typeof value.format === 'string')
+}
+
 async function resolveArchiveOrgBundle(identifier: string): Promise<ArchiveOrgResolvedGame> {
   const metaUrl = `https://archive.org/metadata/${encodeURIComponent(identifier)}`
   console.info(`[Arcade] Fetching metadata from ${metaUrl}`)
   const res = await fetch(metaUrl)
   if (!res.ok)
     throw new Error(`Failed to fetch metadata for ${identifier} (HTTP ${res.status})`)
-  const data = await res.json()
-  const manifest: unknown[] = data?.files || data?.result || []
-  const emulatorStart: string | undefined = data?.metadata?.emulator_start
+  const data: unknown = await res.json()
+  const files = isRecord(data)
+    ? Array.isArray(data.files) ? data.files : Array.isArray(data.result) ? data.result : []
+    : []
+  const manifest = files.filter(isArchiveOrgFile)
+  const emulatorStart = isRecord(data) && isRecord(data.metadata) && typeof data.metadata.emulator_start === 'string'
+    ? data.metadata.emulator_start
+    : undefined
 
   console.info(`[Arcade] Archive manifest has ${manifest.length} files. emulator_start:`, emulatorStart)
 
@@ -625,7 +646,7 @@ async function launchDosGame(game: { identifier: string, title: string, bundleUr
   }
   catch (err: unknown) {
     console.error('[Arcade] Failed to launch game:', err)
-    triggerReactiveReaction(`Oops, failed to boot ${game.title}: ${err.message || err}`, 'panicked')
+    triggerReactiveReaction(`Oops, failed to boot ${game.title}: ${errorMessageFrom(err) ?? String(err)}`, 'panicked')
     isDosEngineLoading.value = false
     dosLoadingProgress.value = ''
   }
@@ -655,7 +676,7 @@ async function launchCustomFile(file: File) {
   }
   catch (err: unknown) {
     console.error('[Arcade] Failed to launch custom file:', err)
-    triggerReactiveReaction(`Could not launch ${file.name}: ${err.message || err}`, 'panicked')
+    triggerReactiveReaction(`Could not launch ${file.name}: ${errorMessageFrom(err) ?? String(err)}`, 'panicked')
     isDosEngineLoading.value = false
     dosLoadingProgress.value = ''
   }
@@ -732,7 +753,7 @@ const activeProvisioningConfig = ref<ArcadeProvisioningConfig | null>(null)
 const latestCalibrationTrace = ref<CalibrationTelemetryTrace | null>(null)
 const pendingCustomFile = ref<File | null>(null)
 
-function handleSelectGameFromHub(game: unknown) {
+function handleSelectGameFromHub(game: CatalogGame) {
   selectedGameForProvisioning.value = game
   isProvisioningOpen.value = true
 }
@@ -996,7 +1017,7 @@ function handleStartLiveReflexTest(code: string) {
     }, 150)
   }
   catch (err: unknown) {
-    toast.error(`Failed to compile extractor: ${err.message}`)
+    toast.error(`Failed to compile extractor: ${errorMessageFrom(err) ?? String(err)}`)
     handleStopLiveReflexTest()
   }
 }
@@ -1156,7 +1177,7 @@ async function handleQuickSave() {
   }
   catch (err: unknown) {
     console.error('[Arcade] QuickSave error:', err)
-    triggerReactiveReaction(`Failed to create savestate: ${err.message || err}`, 'panicked')
+    triggerReactiveReaction(`Failed to create savestate: ${errorMessageFrom(err) ?? String(err)}`, 'panicked')
   }
 }
 
@@ -1248,7 +1269,7 @@ async function handleQuickLoad() {
   }
   catch (err: unknown) {
     console.error('[Arcade] QuickLoad error:', err)
-    triggerReactiveReaction(`Failed to load savestate: ${err.message || err}`, 'panicked')
+    triggerReactiveReaction(`Failed to load savestate: ${errorMessageFrom(err) ?? String(err)}`, 'panicked')
     isDosEngineLoading.value = false
     dosLoadingProgress.value = ''
   }

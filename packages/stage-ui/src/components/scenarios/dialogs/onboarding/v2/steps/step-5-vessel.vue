@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { DisplayModel } from '../../../../../../stores/display-models'
+
+import { errorMessageFrom } from '@moeru/std'
 import { useFileDialog } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -21,7 +24,7 @@ const isModelSelectorOpen = ref(false)
 const customModelsCount = computed(() => displayModelsStore.displayModels.length)
 const selectedBody = ref(draftStore.state.vessel.displayModelId || 'preset-live2d-2')
 
-function handleModelPick(model: unknown) {
+function handleModelPick(model: DisplayModel | undefined) {
   if (model?.id) {
     selectedBody.value = model.id
   }
@@ -105,7 +108,7 @@ async function processModelFile(file: File) {
   }
   catch (error: unknown) {
     console.error('[Step 5 Vessel] Failed to upload model file:', error)
-    toast.error(`Failed to load avatar: ${error?.message || 'Invalid model file'}`)
+    toast.error(`Failed to load avatar: ${errorMessageFrom(error) ?? 'Invalid model file'}`)
   }
   finally {
     isUploading.value = false

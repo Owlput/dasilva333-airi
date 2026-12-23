@@ -350,8 +350,9 @@ export const useEntityLedgerStore = defineStore('entity-ledger', () => {
           }
           else if (Array.isArray(msg.content)) {
             text = msg.content
-              .filter((part): part is { type: 'text', text?: string } => part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part)
-              .map(part => String(part.text || ''))
+              .filter((part): part is { type: 'text', text: string } =>
+                part !== null && typeof part === 'object' && part.type === 'text' && 'text' in part && typeof part.text === 'string')
+              .map(part => part.text)
               .join('\n')
           }
 

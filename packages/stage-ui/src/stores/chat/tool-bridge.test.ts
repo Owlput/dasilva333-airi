@@ -28,6 +28,8 @@ describe('tool-bridge pure computational seams', () => {
     it('balances unclosed braces and brackets when closing array of objects', () => {
       const input = '[{"id": 1}, {"id": 2'
       const result = tryParseLenientJson(input)
+      if (!Array.isArray(result))
+        throw new Error('Expected parsed JSON array')
       expect(result).toHaveLength(2)
       expect(result[0]).toEqual({ id: 1 })
       expect(result[1]).toEqual({ id: 2 })

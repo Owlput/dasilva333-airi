@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatHistoryItem } from '../../types/chat'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, FieldCheckbox, FieldInput } from '@proj-airi/ui'
 import { format } from 'date-fns'
 import { storeToRefs } from 'pinia'
@@ -213,8 +214,14 @@ interface ReconciliationCandidate {
   isOwnerMessage: boolean
 }
 
+interface CloudRelayInstance {
+  scriptName: string
+  namespaceId: string
+  sessionId: string
+}
+
 const syncModalOpen = ref(false)
-const syncTargetInstance = ref<unknown>(null)
+const syncTargetInstance = ref<CloudRelayInstance | null>(null)
 const isFetchingMemories = ref(false)
 const reconciliationCandidates = ref<ReconciliationCandidate[]>([])
 
@@ -271,7 +278,7 @@ function reconcileMemories(
     }))
 }
 
-async function handleSyncMemories(instance: unknown) {
+async function handleSyncMemories(instance: CloudRelayInstance) {
   if (!instance?.namespaceId) {
     toast.error('Instance KV namespace ID missing. Cannot sync memories.')
     return
@@ -305,7 +312,7 @@ async function handleSyncMemories(instance: unknown) {
   }
   catch (err: unknown) {
     console.error('[DiscordControlPlane] Fetch memories failed:', err)
-    toast.error(`Failed to fetch memories: ${err?.message || err}`, { id: toastId })
+    toast.error(`Failed to fetch memories: ${errorMessageFrom(err) ?? String(err)}`, { id: toastId })
   }
   finally {
     isFetchingMemories.value = false
@@ -389,7 +396,7 @@ async function handleLaunchDeployment() {
     }
     catch (err: unknown) {
       console.error('[DiscordControlPlane] Subdomain registration failed:', err)
-      toast.error(`Subdomain registration failed: ${err?.message || err}. Try another handle or click "Generate Random Slug".`)
+      toast.error(`Subdomain registration failed: ${errorMessageFrom(err) ?? String(err)}. Try another handle or click "Generate Random Slug".`)
       return
     }
   }
@@ -425,14 +432,18 @@ async function handleLaunchDeployment() {
         sliced = rawMessages.slice(-50)
       }
 
-      initialHistory = sliced
-        .filter((m: unknown) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
-        .map((m: unknown) => ({
-          role: m.role as string,
+      initialHistory = sliced.flatMap((m) => {
+        if (m.role !== 'user' && m.role !== 'assistant')
+          return []
+        if (!m.content)
+          return []
+        return [{
+          role: m.role,
           content: typeof m.content === 'string'
             ? m.content
-            : (m.rawContent || String(m.content)),
-        }))
+            : (m.role === 'assistant' && m.rawContent ? m.rawContent : String(m.content)),
+        }]
+      })
     }
 
     toast.loading('2/3: Provisioning Cloudflare KV Namespace & Worker deployment...', { id: toastId })
@@ -456,7 +467,7 @@ async function handleLaunchDeployment() {
   }
   catch (err: unknown) {
     console.error('[DiscordControlPlane] Deployment failed:', err)
-    toast.error(`Deployment failed: ${err?.message || err}`, { id: toastId })
+    toast.error(`Deployment failed: ${errorMessageFrom(err) ?? String(err)}`, { id: toastId })
   }
   finally {
     isDeployingRelay.value = false

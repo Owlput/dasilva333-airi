@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { ArtistryDriverSettings } from '@proj-airi/inference-sdk/provider-settings'
 import { runArtistryJob } from '@proj-airi/stage-shared'
@@ -257,7 +258,7 @@ async function generatePreviewImage() {
   }
   catch (err: unknown) {
     console.error('[Artistry Studio] Generation error:', err)
-    generationError.value = err?.message || String(err) || 'Generation failed'
+    generationError.value = errorMessageFrom(err) || String(err) || 'Generation failed'
   }
   finally {
     clearInterval(timer)
@@ -297,7 +298,7 @@ async function setAsStageBackground(item: GeneratedPreviewItem) {
   }
   catch (err: unknown) {
     console.error('[Artistry Studio] Failed to apply background:', err)
-    generationError.value = `Failed to apply background: ${err?.message || String(err)}`
+    generationError.value = `Failed to apply background: ${errorMessageFrom(err) || String(err)}`
   }
 }
 
@@ -316,7 +317,7 @@ async function saveToLibrary(item: GeneratedPreviewItem) {
   }
   catch (err: unknown) {
     console.error('[Artistry Studio] Failed to save image:', err)
-    generationError.value = `Failed to save image: ${err?.message || String(err)}`
+    generationError.value = `Failed to save image: ${errorMessageFrom(err) || String(err)}`
   }
 }
 

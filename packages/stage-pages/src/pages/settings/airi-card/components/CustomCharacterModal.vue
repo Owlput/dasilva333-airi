@@ -17,6 +17,8 @@ import {
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
+import { getErrorMessage } from './type-guards'
+
 interface Props {
   modelValue: boolean
   editCharacter?: CustomCharacterEntry | null
@@ -110,7 +112,7 @@ async function runTagExtraction() {
   }
   catch (err: unknown) {
     console.error('[CustomCharacterModal] Vision tagging error:', err)
-    toast.error(`Tag extraction failed: ${err.message || err}`)
+    toast.error(`Tag extraction failed: ${getErrorMessage(err, String(err))}`)
   }
   finally {
     if (tempObjectUrl) {

@@ -2243,9 +2243,10 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
                   }
                 })
               }
-              if (fileReferences.Motions) {
-                Object.keys(fileReferences.Motions).forEach((groupName) => {
-                  const group = fileReferences.Motions[groupName]
+              const fileMotions = fileReferences.Motions
+              if (fileMotions) {
+                Object.keys(fileMotions).forEach((groupName) => {
+                  const group = fileMotions[groupName]
                   if (Array.isArray(group)) {
                     group.forEach((m) => {
                       const relativeFile = m.File || m.file

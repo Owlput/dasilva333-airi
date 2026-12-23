@@ -73,7 +73,7 @@ export function createStageMateService(params?: {
       return true
     }
     catch (e: unknown) {
-      return e.code === 'EPERM'
+      return typeof e === 'object' && e !== null && 'code' in e && e.code === 'EPERM'
     }
   }
 
@@ -147,8 +147,8 @@ export function createStageMateService(params?: {
 
               // Send Post-Handshake State Synchronization Snapshot
               const cfg = params?.appConfig?.get()
-              const mateWin = cfg?.windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'stage-mate')
-                ?? cfg?.windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
+              const mateWin = cfg?.windows?.find(w => w.title === 'AIRI' && w.tag === 'stage-mate')
+                ?? cfg?.windows?.find(w => w.title === 'AIRI' && w.tag === 'actor')
 
               const bounds = mateWin
                 ? {
@@ -202,7 +202,7 @@ export function createStageMateService(params?: {
                 if (!config.windows || !Array.isArray(config.windows))
                   config.windows = []
 
-                const existingIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'stage-mate')
+                const existingIndex = config.windows.findIndex(w => w.title === 'AIRI' && w.tag === 'stage-mate')
                 const newRecord = {
                   title: 'AIRI',
                   tag: 'stage-mate',

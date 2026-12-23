@@ -132,6 +132,15 @@ function setFieldValue(key: string, value: unknown) {
   providerConfigEdit.value.config[key] = value
 }
 
+function getConfigString(key: string): string {
+  const value = providerConfigEdit.value?.config[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function getConfigBoolean(key: string): boolean {
+  return providerConfigEdit.value?.config[key] === true
+}
+
 const headerRows = ref<Array<{ key: string, value: string }>>([
   { key: '', value: '' },
 ])
@@ -385,28 +394,31 @@ function handleDeleteProvider() {
               <div v-for="field in basicFields" :key="field.key">
                 <ProviderApiKeyInput
                   v-if="field.key === 'apiKey'"
-                  v-model="providerConfigEdit.config[field.key]"
+                  :model-value="getConfigString(field.key)"
                   :provider-name="providerDefinition?.nameLocalize({ t }) || providerDefinition?.name || ''"
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
                   :required="field.required"
+                  @update:model-value="setFieldValue(field.key, $event)"
                 />
                 <ProviderBaseUrlInput
                   v-else-if="field.key === 'baseUrl'"
-                  v-model="providerConfigEdit.config[field.key]"
+                  :model-value="getConfigString(field.key)"
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
                   :required="field.required"
+                  @update:model-value="setFieldValue(field.key, $event)"
                 />
                 <ProviderAccountIdInput
                   v-else-if="field.key === 'accountId'"
-                  v-model="providerConfigEdit.config[field.key]"
+                  :model-value="getConfigString(field.key)"
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
                   :required="field.required"
+                  @update:model-value="setFieldValue(field.key, $event)"
                 />
                 <FieldInput
                   v-else
@@ -439,25 +451,28 @@ function handleDeleteProvider() {
                 />
                 <ProviderBaseUrlInput
                   v-else-if="field.key === 'baseUrl'"
-                  v-model="providerConfigEdit.config[field.key]"
+                  :model-value="getConfigString(field.key)"
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
                   :required="field.required"
+                  @update:model-value="setFieldValue(field.key, $event)"
                 />
                 <FieldSelect
                   v-else-if="field.type === 'select'"
-                  v-model="providerConfigEdit.config[field.key]"
+                  :model-value="getConfigString(field.key)"
                   :label="field.label"
                   :description="field.description"
                   :placeholder="field.placeholder"
                   :options="field.options"
+                  @update:model-value="setFieldValue(field.key, $event)"
                 />
                 <FieldCheckbox
                   v-else-if="field.type === 'checkbox'"
-                  v-model="providerConfigEdit.config[field.key]"
+                  :model-value="getConfigBoolean(field.key)"
                   :label="field.label"
                   :description="field.description"
+                  @update:model-value="setFieldValue(field.key, $event)"
                 />
                 <FieldInput
                   v-else

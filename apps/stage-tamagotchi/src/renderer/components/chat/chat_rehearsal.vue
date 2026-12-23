@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import type { ChatHistoryItem, ChatStreamEventContext } from '@proj-airi/stage-ui/types'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
@@ -35,6 +36,8 @@ import { toast } from 'vue-sonner'
 import * as v from 'valibot'
 
 import { modelDriverAdapter } from '../../libs/model-drivers'
+
+type ConceptAsset = NonNullable<AiriExtension['visual_assets']>[string]
 
 const airiCardStore = useAiriCardStore()
 const displayModelsStore = useDisplayModelsStore()
@@ -99,8 +102,8 @@ const onSetModels = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
-  const modules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
+  const assets = activeCard.value.extensions?.airi?.visual_assets || {}
+  const modules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, Partial<ConceptAsset> | undefined>
 
   const list: Array<{
     key: string
@@ -147,7 +150,7 @@ const onSetModels = computed(() => {
   // Fallback Case B: Simple/Gen1 card with no per-actor manifestations.
   // Synthesize one single-item roster representing modules.displayModelId
   if (list.length === 0) {
-    const fallbackId = modules.displayModelId
+    const fallbackId = activeCard.value.extensions?.airi?.modules?.displayModelId
     if (fallbackId) {
       const displayName = activeCard.value.nickname || activeCard.value.name || 'Primary Actor'
       let avatarUrl = getModelPreviewUrl(fallbackId)
@@ -326,7 +329,7 @@ function releaseStrideCues(itemText: string) {
 
 try {
   console.info('[Rehearsal System1] subscribed to segment playback events')
-  getSpeechBusContext().on(speechSegmentPlaybackEvent, (evt: unknown) => {
+  getSpeechBusContext().on(speechSegmentPlaybackEvent, (evt) => {
     const payload = evt?.body
     console.info('[Rehearsal System1] playback event', {
       intentId: payload?.intentId,
@@ -563,7 +566,7 @@ async function dispatchSoloStride(sentence: string) {
       confidence: 0,
       latencyMs: 0,
       status: 'error',
-      error: err?.message || String(err),
+      error: errorMessageFrom(err) ?? (String(err)),
     })
   }
 }
@@ -657,7 +660,7 @@ async function runSystemOneSimulation(text: string) {
       confidence: 0,
       latencyMs: 0,
       status: 'error',
-      error: err?.message || String(err),
+      error: errorMessageFrom(err) ?? (String(err)),
     })
     showSystemOneReadout.value = true
   }
@@ -713,7 +716,7 @@ async function createMotion() {
   }
   catch (err: unknown) {
     console.error('[CreateMotion] Failed:', err)
-    toast.error(`Generation failed: ${err.message || String(err)}`)
+    toast.error(`Generation failed: ${errorMessageFrom(err) ?? (String(err))}`)
   }
   finally {
     isGeneratingMotion.value = false

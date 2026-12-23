@@ -86,7 +86,7 @@ const lastAssistantMessage = computed(() => {
     rawText = content
       .map(part => (typeof part === 'string'
         ? part
-        : (part.text || '')))
+        : (part.type === 'text' ? part.text : '')))
       .join('')
   }
   return rawText.replace(/<\|.*?\|>/g, '').trim()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CachedModelInfo, DownloadProgressEvent, HardwareTelemetry, LoadModelResult, PingResponse, TokenStreamEvent } from '@proj-airi/stage-ui/libs/native-ai'
 
+import { errorMessageFrom } from '@moeru/std'
 import { formatBytes, NativeAI } from '@proj-airi/stage-ui/libs/native-ai'
 import { useClipboard, useLocalStorage } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -112,7 +113,7 @@ async function fetchTelemetry() {
   }
   catch (err: unknown) {
     console.error('[CoreAILab] Failed to load telemetry:', err)
-    error.value = String(err?.message || err)
+    error.value = errorMessageFrom(err) ?? String(err)
   }
   finally {
     isLoading.value = false
@@ -188,7 +189,7 @@ async function handleDownloadModel() {
       totalBytes: 0,
       percentage: 0,
       isCompleted: false,
-      error: String(err?.message || err),
+      error: errorMessageFrom(err) ?? String(err),
     }
     isDownloading.value = false
   }

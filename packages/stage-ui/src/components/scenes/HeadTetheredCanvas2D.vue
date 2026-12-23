@@ -65,7 +65,11 @@ function clearPacerTimer() {
 }
 
 // ── Sentence Sync & Micro-Pacer BroadcastChannel ──────────────────────────────
-const { data: captionBroadcast } = useBroadcastChannel<unknown, unknown>({
+type CaptionChannelEvent
+  = | { type: 'caption-speaker', text: string }
+    | { type: 'caption-assistant', segments: CaptionSegment[] }
+
+const { data: captionBroadcast } = useBroadcastChannel<CaptionChannelEvent, CaptionChannelEvent>({
   name: 'airi-caption-overlay',
 })
 
@@ -73,7 +77,7 @@ watch(captionBroadcast, (msg) => {
   if (!msg || msg.type !== 'caption-assistant')
     return
 
-  const segments = (msg.segments || []) as CaptionSegment[]
+  const segments = msg.segments || []
   const activeSegment = segments.find(s => s.isActive)
 
   if (activeSegment && activeSegment.text && activeSegment.text.trim()) {

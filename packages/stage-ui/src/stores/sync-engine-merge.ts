@@ -1,17 +1,39 @@
+export interface VoiceProfileBridge {
+  value: string
+  originalKey: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function getProfileTimestamp(profile: Record<string, unknown>): number {
+  if (typeof profile.updatedAt === 'number' && profile.updatedAt)
+    return profile.updatedAt
+  if (typeof profile.createdAt === 'number' && profile.createdAt)
+    return profile.createdAt
+  return 0
+}
+
 // Merges two voice-profiles arrays stored in localStorage bridge objects.
-export function mergeVoiceProfiles(localVal: unknown, remoteVal: unknown): unknown {
+export function mergeVoiceProfiles<TLocal, TRemote>(
+  localVal: TLocal,
+  remoteVal: TRemote,
+): TLocal | TRemote | VoiceProfileBridge {
   if (!localVal)
     return remoteVal
   if (!remoteVal)
     return localVal
 
   try {
+    const localBridge: Record<string, unknown> | undefined = isRecord(localVal) ? localVal : undefined
+    const remoteBridge: Record<string, unknown> | undefined = isRecord(remoteVal) ? remoteVal : undefined
     const localRaw = typeof localVal === 'string'
       ? localVal
-      : (localVal.value || '[]')
+      : (typeof localBridge?.value === 'string' && localBridge.value ? localBridge.value : '[]')
     const remoteRaw = typeof remoteVal === 'string'
       ? remoteVal
-      : (remoteVal.value || '[]')
+      : (typeof remoteBridge?.value === 'string' && remoteBridge.value ? remoteBridge.value : '[]')
 
     let localArr: unknown[] = []
     let remoteArr: unknown[] = []
@@ -39,20 +61,20 @@ export function mergeVoiceProfiles(localVal: unknown, remoteVal: unknown): unkno
     if (!Array.isArray(remoteArr))
       remoteArr = []
 
-    const mergedMap = new Map<string, unknown>()
+    const mergedMap = new Map<string, Record<string, unknown>>()
 
     for (const item of localArr) {
-      if (item && item.id) {
+      if (isRecord(item) && typeof item.id === 'string' && item.id) {
         mergedMap.set(item.id, item)
       }
     }
 
     for (const item of remoteArr) {
-      if (item && item.id) {
+      if (isRecord(item) && typeof item.id === 'string' && item.id) {
         const existing = mergedMap.get(item.id)
         if (existing) {
-          const existingTime = existing.updatedAt || existing.createdAt || 0
-          const remoteTime = item.updatedAt || item.createdAt || 0
+          const existingTime = getProfileTimestamp(existing)
+          const remoteTime = getProfileTimestamp(item)
           if (remoteTime > existingTime) {
             mergedMap.set(item.id, item)
           }
@@ -65,10 +87,12 @@ export function mergeVoiceProfiles(localVal: unknown, remoteVal: unknown): unkno
 
     const mergedList = Array.from(mergedMap.values())
     const mergedValueStr = JSON.stringify(mergedList)
+    const localOriginalKey = typeof localBridge?.originalKey === 'string' ? localBridge.originalKey : undefined
+    const remoteOriginalKey = typeof remoteBridge?.originalKey === 'string' ? remoteBridge.originalKey : undefined
 
     return {
       value: mergedValueStr,
-      originalKey: localVal.originalKey || remoteVal.originalKey || 'settings/speech/voice-profiles',
+      originalKey: localOriginalKey || remoteOriginalKey || 'settings/speech/voice-profiles',
     }
   }
   catch (e) {

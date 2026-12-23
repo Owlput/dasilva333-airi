@@ -169,7 +169,13 @@ export async function setupDashboardWindow(params: {
    * Workaround: https://github.com/noobfromph/electron-click-drag-plugin
    */
   if (!isLinux) {
-    function handleStartDraggingWindow(_payload: unknown, handlerOptions: unknown) {
+    // TODO: once we refactored eventa to support window-namespaced contexts,
+    // we can remove the setMaxListeners call below since eventa will be able to dispatch and
+    // manage events within eventa's context system.
+    ipcMain.setMaxListeners(0)
+
+    const { context } = createContext(ipcMain, window)
+    const cleanUpWindowDraggingInvokeHandler = defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions) => {
       try {
         const sender = handlerOptions?.raw?.ipcMainEvent?.sender
         const win = sender
@@ -181,15 +187,7 @@ export async function setupDashboardWindow(params: {
       catch (error) {
         console.error(error)
       }
-    }
-
-    // TODO: once we refactored eventa to support window-namespaced contexts,
-    // we can remove the setMaxListeners call below since eventa will be able to dispatch and
-    // manage events within eventa's context system.
-    ipcMain.setMaxListeners(0)
-
-    const { context } = createContext(ipcMain, window)
-    const cleanUpWindowDraggingInvokeHandler = defineInvokeHandler(context, electronStartDraggingWindow, handleStartDraggingWindow)
+    })
 
     window.on('closed', () => {
       cleanUpWindowDraggingInvokeHandler()

@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import type { ccv3 } from '@proj-airi/ccc'
+import type { SynthesisProposal } from '@proj-airi/stage-ui/composables/use-card-synthesis'
+import type { FilterChip } from '@proj-airi/stage-ui/stores/animadex-wizard'
+import type { CustomCharacterEntry } from '@proj-airi/stage-ui/stores/custom-characters'
+import type { DisplayModel } from '@proj-airi/stage-ui/stores/display-models'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { ModelSelectorDialog } from '@proj-airi/stage-ui/components/scenarios/dialogs/model-selector'
@@ -37,7 +43,7 @@ const customCharactersStore = useCustomCharactersStore()
 
 // Custom Character Modal state
 const customModalOpen = ref(false)
-const editingCustomCharacter = ref<unknown | null>(null)
+const editingCustomCharacter = ref<CustomCharacterEntry | null>(null)
 const initialCustomName = ref('')
 
 function openCreateCustomCharacter(initialName = '') {
@@ -46,7 +52,7 @@ function openCreateCustomCharacter(initialName = '') {
   customModalOpen.value = true
 }
 
-function openEditCustomCharacter(customChar: unknown) {
+function openEditCustomCharacter(customChar: { id: string }) {
   const existing = customCharactersStore.customEntries.find(c => c.id === customChar.id)
   editingCustomCharacter.value = existing || null
   initialCustomName.value = ''
@@ -114,7 +120,7 @@ const autoVoiceModalOpen = ref(false)
 // Step 4 Preview State
 const synthesisPayload = ref<unknown>(null)
 const showDeveloperPayload = ref(false)
-const synthesisProposal = ref<unknown>(null)
+const synthesisProposal = ref<SynthesisProposal | null>(null)
 const refinementGuidance = ref('')
 const userDescriptionInput = ref('')
 const userImagePromptInput = ref('')
@@ -258,7 +264,13 @@ function handleScroll(e: Event) {
 }
 
 // Autocomplete actions
-function selectSuggestion(item: unknown) {
+interface SuggestionItem {
+  type: FilterChip['type'] | 'character'
+  label: string
+  extra?: string
+}
+
+function selectSuggestion(item: SuggestionItem) {
   if (item.type === 'character') {
     // Add character directly to basket
     const char = wizardStore.characters.find(c => c.name === item.label)
@@ -361,7 +373,7 @@ function unbindModel(trigger: string) {
     }
   }
   catch (e: unknown) {
-    toast.error(`Failed to unbind model: ${e.message}`)
+    toast.error(`Failed to unbind model: ${errorMessageFrom(e)}`)
   }
 }
 
@@ -439,7 +451,7 @@ function openModelSelector(characterId: string) {
   modelSelectorOpen.value = true
 }
 
-function handlePickModel(model: unknown) {
+function handlePickModel(model: DisplayModel | undefined) {
   if (activeBindingCharacterId.value) {
     const charId = activeBindingCharacterId.value
     const modelId = model?.id || ''
@@ -799,7 +811,7 @@ Return ONLY a raw JSON block.`
   }
   catch (error: unknown) {
     console.error('[AnimaDexWizard] Synthesis error:', error)
-    toast.error(`Synthesis failed: ${error.message}. Compiling mock placeholder proposal.`)
+    toast.error(`Synthesis failed: ${errorMessageFrom(error)}. Compiling mock placeholder proposal.`)
 
     // Fallback to high-fidelity mock proposal matching selected characters so the UI is always usable
     const firstChar = selectedCharacters.value[0]?.name || 'World'
@@ -816,7 +828,7 @@ Return ONLY a raw JSON block.`
           prompt: 'cozy_cafe, warm_lighting, wooden_tables',
         },
       },
-      actors: selectedCharacters.value.reduce((acc: unknown, c) => {
+      actors: selectedCharacters.value.reduce<SynthesisProposal['actors']>((acc, c) => {
         const slug = c.name.toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '')
         acc[`actor_${slug}`] = {
           short_description: `${c.name}'s default outfit`,
@@ -834,6 +846,13 @@ Return ONLY a raw JSON block.`
 }
 
 // Builds and saves the card to the store. Does NOT close the wizard.
+type GuidedCardDraft = ccv3.CharacterCardV3 & {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+}
+
 async function doCreateCard(): Promise<boolean> {
   const proposal = synthesisProposal.value
   if (!proposal)
@@ -1013,17 +1032,23 @@ async function doCreateCard(): Promise<boolean> {
     }
 
     // Build the final V3 Compliant Card Structure
-    const newCard: unknown = {
+    const newCard: GuidedCardDraft = {
       id: cardId,
       name: slugName,
       createdAt: Date.now(),
       updatedAt: Date.now(),
+      spec: 'chara_card_v3',
+      spec_version: '3.0',
       data: {
         name: slugName,
         nickname: proposal.name,
         character_version: '1.0.0',
         first_mes: proposal.first_mes,
         alternate_greetings: proposal.alternate_greetings || [],
+        mes_example: '',
+        creator: '',
+        creator_notes: '',
+        group_only_greetings: [],
         description: description.trim(),
         personality: personality.trim(),
         scenario: proposal.scenario || '',
@@ -1059,7 +1084,7 @@ async function doCreateCard(): Promise<boolean> {
   }
   catch (e: unknown) {
     console.error('[AnimaDexWizard] Error creating card:', e)
-    toast.error(`Failed to create card: ${e.message}`)
+    toast.error(`Failed to create card: ${errorMessageFrom(e)}`)
     return false
   }
 }

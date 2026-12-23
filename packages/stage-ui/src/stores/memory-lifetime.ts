@@ -1,4 +1,5 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
 
 import type { ProvisioningSession } from '../database/repos/provisioning-session.repo'
 import type { LifetimeMemoryArtifact } from '../types/lifetime-memory'
@@ -232,6 +233,16 @@ interface SourceDoc {
   text: string
 }
 
+interface ChunkSummary {
+  durable_facts?: unknown
+  recurring_preferences?: unknown
+  recurring_topics?: unknown
+  relationship_dynamics?: unknown
+  user_mannerisms?: unknown
+  meaningful_moments?: unknown
+  inside_jokes_or_motifs?: unknown
+}
+
 interface LifetimeArchive {
   relationship_summary: string
   recurring_preferences: string[]
@@ -257,6 +268,14 @@ function asStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : []
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function collectChunkStrings(chunkSummaries: unknown[], key: keyof ChunkSummary): string[] {
+  return [...new Set(chunkSummaries.flatMap(chunk => isRecord(chunk) ? asStringArray(chunk[key]) : []))]
 }
 
 // NOTICE: must match memory-short-term's formatLocalDayKey so increment watermarks
@@ -316,27 +335,13 @@ function normalizeLifetimeArchive(value: unknown): LifetimeArchive {
 
 function buildBaseArchivePrompt(characterName: string, docs: SourceDoc[], chunkSummaries: unknown[]) {
   const flattened = {
-    durableFacts: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.durable_facts || [])),
-    ],
-    recurringPreferences: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.recurring_preferences || [])),
-    ],
-    recurringTopics: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.recurring_topics || [])),
-    ],
-    relationshipDynamics: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.relationship_dynamics || [])),
-    ],
-    userMannerisms: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.user_mannerisms || [])),
-    ],
-    meaningfulMoments: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.meaningful_moments || [])),
-    ],
-    insideJokes: [
-      ...new Set(chunkSummaries.flatMap((c: unknown) => c.inside_jokes_or_motifs || [])),
-    ],
+    durableFacts: collectChunkStrings(chunkSummaries, 'durable_facts'),
+    recurringPreferences: collectChunkStrings(chunkSummaries, 'recurring_preferences'),
+    recurringTopics: collectChunkStrings(chunkSummaries, 'recurring_topics'),
+    relationshipDynamics: collectChunkStrings(chunkSummaries, 'relationship_dynamics'),
+    userMannerisms: collectChunkStrings(chunkSummaries, 'user_mannerisms'),
+    meaningfulMoments: collectChunkStrings(chunkSummaries, 'meaningful_moments'),
+    insideJokes: collectChunkStrings(chunkSummaries, 'inside_jokes_or_motifs'),
   }
 
   return [
@@ -706,9 +711,9 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     if (Object.keys(data).length === 0)
       throw new Error('Model returned an empty object {}.')
 
-    if (schema.required) {
+    if (isRecord(schema) && Array.isArray(schema.required)) {
       for (const key of schema.required) {
-        if (!(key in data)) {
+        if (typeof key === 'string' && !(key in data)) {
           throw new Error(`Model response is missing required key: ${key}`)
         }
       }
@@ -730,7 +735,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
       ...systemExtras,
     ].join('\n')
 
-    const messages: unknown[] = [
+    const messages: Message[] = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: prompt },
     ]
@@ -752,7 +757,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     }
     catch (err: unknown) {
       lastError = err
-      console.warn('[memory-lifetime] json_object format failed, falling back to json_schema:', err?.message || err)
+      console.warn('[memory-lifetime] json_object format failed, falling back to json_schema:', errorMessageFrom(err) || err)
     }
 
     // 2. Try json_schema mode (Structured Outputs)
@@ -773,7 +778,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     }
     catch (err: unknown) {
       lastError = err
-      console.warn('[memory-lifetime] json_schema format failed, falling back to system prompt enforcement:', err?.message || err)
+      console.warn('[memory-lifetime] json_schema format failed, falling back to system prompt enforcement:', errorMessageFrom(err) || err)
     }
 
     // 3. Fallback: No response_format, rely purely on system prompt and try to parse
@@ -969,7 +974,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
 
         const synthesisPrompt = buildBaseArchivePrompt(card.name, docs, session.chunkSummaries)
         const synthesisResult = await withRetry(() => callJsonMode<LifetimeArchive>(synthesisPrompt, LifetimeArchiveJsonSchema, provider, modelId))
-        session.baseArchive = synthesisResult
+        session.baseArchive = { ...synthesisResult }
         session.baseContent = renderLifetimeArchiveMd(card.name, synthesisResult, docs.length, chunks.length)
         session.phase = 'distill_pass_1'
         session.updatedAt = Date.now()
@@ -1009,7 +1014,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
           session.baseContent!,
         ].join('\n')
 
-        session.distillPass1Pack = normalizeDistilledPack(await withRetry(() => callJsonMode<DistilledPack>(
+        session.distillPass1Pack = { ...normalizeDistilledPack(await withRetry(() => callJsonMode<DistilledPack>(
           distillPass1Prompt,
           DistillPass1Schema,
           provider,
@@ -1042,7 +1047,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
             '- meaningful_old_moments: concrete past events still worth remembering',
             '- inside_jokes_or_motifs: recurring phrases, symbols, jokes, prompt quirks',
           ],
-        )))
+        ))) }
         session.phase = 'distill_pass_2'
         session.updatedAt = Date.now()
         await provisioningSessionRepo.save(session)
@@ -1119,9 +1124,9 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
           chunkSummaries: session.chunkSummaries,
           baseArchive: session.baseArchive,
           baseContent: session.baseContent!,
-          distillPass1Pack: pass1Pack,
+          distillPass1Pack: { ...pass1Pack },
           distilledContent: renderDistilledArtifactMd(card.name, finalDistilledPack),
-          finalPack: finalDistilledPack,
+          finalPack: { ...finalDistilledPack },
           sourceManifest: {
             rawTurnCount: docs.filter(d => d.layer === 'raw').length,
             stmmBlockCount: docs.filter(d => d.layer === 'stmm').length,

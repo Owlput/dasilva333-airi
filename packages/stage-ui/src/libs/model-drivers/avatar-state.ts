@@ -39,8 +39,8 @@ const NO_FACTS: CardAvatarFacts = { driver: 'absent' }
 export interface CardAvatarStateInput {
   /** The character's card; `undefined` while the library is still loading. */
   card: () => CardAvatarCarrier | undefined
-  /** This window's adapter, when it has one. */
-  adapter: () => ModelDriverAdapter | undefined
+  /** This window's adapter, when it has one. Only the host's driver list is read before a mount exists. */
+  adapter: () => Pick<ModelDriverAdapter, 'hostState'> | undefined
   /** Whether this build still renders the card's frozen legacy model (row 2 vs row 3). */
   legacyRendererAvailable: () => boolean
 }

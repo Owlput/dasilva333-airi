@@ -63,7 +63,7 @@ const scale = computed(() => {
 })
 
 // Transform display coordinates
-function transformDisplay(display: unknown) {
+function transformDisplay(display: (typeof allDisplays.value)[number]) {
   const { minX, minY } = displayBounds.value
   return {
     x: (display.bounds.x - minX) * scale.value,

@@ -120,8 +120,8 @@ function getSparkNotifyReaction(eventId: string) {
 function getSparkNotifyEntryState(entry: FlowEntry) {
   if (entry.type !== 'spark:notify')
     return undefined
-  const payload = getPayloadData(entry) as { id?: string } | undefined
-  if (!payload?.id)
+  const payload = getPayloadData(entry)
+  if (!isRecord(payload) || typeof payload.id !== 'string' || !payload.id)
     return undefined
   return sparkNotifyStates.value.get(payload.id)
 }
@@ -257,16 +257,21 @@ async function sendTestSparkNotify() {
     return
   }
 
-  const destinations = Array.isArray(parsed?.destinations)
+  if (!isRecord(parsed)) {
+    toast('Missing required fields (headline, destinations[]) for spark:notify')
+    return
+  }
+
+  const destinations = Array.isArray(parsed.destinations)
     ? parsed.destinations.filter((d: unknown) => typeof d === 'string')
     : []
-  if (!parsed?.headline || !destinations.length) {
+  if (!parsed.headline || !destinations.length) {
     toast('Missing required fields (headline, destinations[]) for spark:notify')
     return
   }
 
   // TODO(@nekomeowww): improve server event, support to have zod or valibot schema validation for better cross runtime handling
-  const notify = {
+  const notify: WebSocketEvents['spark:notify'] = {
     id: typeof parsed.id === 'string' && parsed.id
       ? parsed.id
       : nanoid(),
@@ -286,7 +291,7 @@ async function sendTestSparkNotify() {
     note: typeof parsed.note === 'string'
       ? parsed.note
       : undefined,
-    payload: parsed.payload && typeof parsed.payload === 'object'
+    payload: isRecord(parsed.payload)
       ? parsed.payload
       : undefined,
     ttlMs: typeof parsed.ttlMs === 'number'
@@ -296,7 +301,7 @@ async function sendTestSparkNotify() {
       ? parsed.requiresAck
       : undefined,
     destinations,
-    metadata: parsed.metadata && typeof parsed.metadata === 'object'
+    metadata: isRecord(parsed.metadata)
       ? parsed.metadata
       : undefined,
   }

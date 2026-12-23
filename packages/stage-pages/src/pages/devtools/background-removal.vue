@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
+import type { InferenceProvider, ProviderRuntime } from '@proj-airi/inference-sdk/provider-contract'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
@@ -10,7 +10,7 @@ import { computed, onMounted, ref, watch } from 'vue'
  * NOTICE: `activate` is optional on the SDK's erased runtime; background removal
  * always implements it, and this page loads the matte model through it.
  */
-interface BackgroundRemovalEngine extends ProviderRuntime {
+interface BackgroundRemovalEngine extends InferenceProvider<'image', ImageData> {
   activate: NonNullable<ProviderRuntime['activate']>
 }
 

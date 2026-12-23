@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import type { SendOptions } from '../../../stores/chat'
+
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import WhisperComposerBar from './WhisperComposerBar.vue'
 
 const props = defineProps<{
   /** Tool definitions to pass through to chat.ingest */
-  tools?: unknown[]
+  tools?: SendOptions['tools']
   open?: boolean
   /** Cursor is within 5–7px above the bottom notch (State 3 of the 4-state lifecycle) */
   proximity?: boolean

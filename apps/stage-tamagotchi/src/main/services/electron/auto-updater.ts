@@ -1,6 +1,6 @@
 import type { createContext } from '@moeru/eventa/adapters/electron/main'
 import type { BrowserWindow } from 'electron'
-import type { UpdateInfo } from 'electron-updater'
+import type { ProgressInfo, UpdateInfo } from 'electron-updater'
 
 import type { AutoUpdaterState } from '../../../shared/eventa'
 
@@ -21,7 +21,14 @@ import {
 import { MockAutoUpdater } from './mock-auto-updater'
 
 export interface AppUpdaterLike {
-  on: (event: string, listener: (...args: unknown[]) => void) => unknown
+  on: {
+    (event: 'error', listener: (error: unknown, message?: string) => void): unknown
+    (event: 'checking-for-update', listener: () => void): unknown
+    (event: 'update-available', listener: (info: UpdateInfo) => void): unknown
+    (event: 'update-downloaded', listener: (info: UpdateInfo) => void): unknown
+    (event: 'update-not-available', listener: (info: UpdateInfo) => void): unknown
+    (event: 'download-progress', listener: (progress: ProgressInfo) => void): unknown
+  }
   checkForUpdates: () => Promise<unknown>
   downloadUpdate: () => Promise<unknown>
   quitAndInstall: () => Promise<void>

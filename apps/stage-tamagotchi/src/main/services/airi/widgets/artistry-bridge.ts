@@ -44,12 +44,27 @@ function loadDrivers(): Promise<Map<string, ArtistryDriverDeclaration>> {
   return driversPromise
 }
 
-function robustParse(input: unknown): unknown {
-  if (typeof input === 'object' && input !== null)
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function stringField(record: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = record?.[key]
+  return typeof value === 'string' ? value : undefined
+}
+
+function recordField(record: Record<string, unknown> | undefined, key: string): Record<string, unknown> | undefined {
+  const value = record?.[key]
+  return isRecord(value) ? value : undefined
+}
+
+function robustParse(input: unknown): Record<string, unknown> {
+  if (isRecord(input))
     return input
   if (typeof input === 'string') {
     try {
-      return JSON.parse(input)
+      const parsed: unknown = JSON.parse(input)
+      return isRecord(parsed) ? parsed : {}
     }
     catch {
       return {}
@@ -184,7 +199,7 @@ export async function generateHeadless(params: {
   }
 }
 
-let cachedArtistryConfig: unknown = null
+let cachedArtistryConfig: Record<string, unknown> | null = null
 
 async function handleArtistryTrigger(params: {
   id: string
@@ -198,30 +213,31 @@ async function handleArtistryTrigger(params: {
   log.log(`🔍 Intercepted widget update [${params.id}] for component: ${params.componentName}`)
 
   const props = robustParse(params.componentProps)
-  const status = props.status
-  const prompt = props.payload?.prompt || props.prompt
+  const payload = recordField(props, 'payload')
+  const status = stringField(props, 'status')
+  const prompt = stringField(payload, 'prompt') || stringField(props, 'prompt')
 
-  const config = props._artistryConfig || {}
+  const config = recordField(props, '_artistryConfig') ?? {}
   if (Object.keys(config).length > 0)
     cachedArtistryConfig = config
   const configToUse = Object.keys(config).length > 0
     ? config
-    : (cachedArtistryConfig || {})
+    : (cachedArtistryConfig ?? {})
 
   // The user's choice, and only the user's choice.
-  const providerId = (configToUse.provider || '').trim()
+  const providerId = (stringField(configToUse, 'provider') || '').trim()
 
   // `none` is the explicit off switch offered by the settings UI, not a driver.
   if (providerId === 'none')
     return
 
   // Extract options and remix ID fallback
-  const options = configToUse.options || {}
-  const remixId = props.payload?.remixId || props.remixId || options.remixId || (props.status === 'generating' && !prompt
+  const options = recordField(configToUse, 'options') ?? {}
+  const remixId = stringField(payload, 'remixId') || stringField(props, 'remixId') || stringField(options, 'remixId') || (status === 'generating' && !prompt
     ? '48250602'
     : undefined)
 
-  const mode = props.mode || (remixId ? 'remix' : 'generate')
+  const mode = stringField(props, 'mode') || (remixId ? 'remix' : 'generate')
   const triggerFingerprint = `${mode}:${remixId || ''}:${prompt || ''}`
 
   if (status === 'generating' && lastTriggerMap.get(params.id) !== triggerFingerprint && (prompt || remixId)) {
@@ -259,26 +275,28 @@ async function handleArtistryTrigger(params: {
     }
 
     try {
+      const promptPrefix = stringField(configToUse, 'promptPrefix')
+      const promptText = prompt ?? ''
       const result = await runArtistryJob(
         driver.job,
         {
-          prompt: configToUse.promptPrefix
-            ? `${configToUse.promptPrefix} ${prompt}`
-            : prompt,
-          model: configToUse.model,
+          prompt: promptPrefix
+            ? `${promptPrefix} ${promptText}`
+            : promptText,
+          model: stringField(configToUse, 'model'),
           options: remixId
             ? {
-                ...props.payload,
+                ...payload,
                 ...options,
                 remixId,
               }
             : {
-                ...props.payload,
+                ...payload,
                 ...options,
               },
-          image: props.payload?.image,
+          image: stringField(payload, 'image'),
         },
-        configToUse.settings ?? {},
+        recordField(configToUse, 'settings') ?? {},
         {
           onSettlement: settlement => updateIfActive({
             status: settlement.state === 'running'
@@ -311,8 +329,9 @@ async function handleArtistryTrigger(params: {
       log.log(`🎉 Job complete for ${params.id}.`)
     }
     catch (error: unknown) {
-      log.error(`🔴 Generation failed: ${error.message}`)
-      updateIfActive({ status: 'error', actionLabel: error.message })
+      const message = errorMessageFrom(error) ?? String(error)
+      log.error(`🔴 Generation failed: ${message}`)
+      updateIfActive({ status: 'error', actionLabel: message })
     }
   }
 }

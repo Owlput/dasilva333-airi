@@ -2,6 +2,7 @@
 import type { VoiceInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { SpeechProvider } from '@xsai-ext/providers/utils'
 
+import { errorMessageFrom } from '@moeru/std'
 import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { SpeechPlayground, SpeechProviderSettings } from '@proj-airi/inference-sdk/provider-settings'
 import {
@@ -27,7 +28,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 
-import { getNumberProperty, getProperty, getRecordProperty, getStringProperty } from '../../../shared/property-access'
+import { getNumberProperty, getProperty, getRecordProperty, getStringProperty, isRecord } from '../../../shared/property-access'
 
 export interface AudioServerVoice {
   id: string
@@ -46,6 +47,32 @@ interface SpeechExpressionTag {
   category?: string
   description?: string
   example?: string
+}
+
+class ServerRequestError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ServerRequestError'
+    this.status = status
+  }
+}
+
+function toSpeechExpressionTag(tag: unknown): SpeechExpressionTag | null {
+  if (typeof tag === 'string')
+    return { tag }
+
+  const tagValue = getStringProperty(tag, 'tag')
+  if (!tagValue)
+    return null
+
+  return {
+    tag: tagValue,
+    category: getStringProperty(tag, 'category'),
+    description: getStringProperty(tag, 'description'),
+    example: getStringProperty(tag, 'example'),
+  }
 }
 
 const { t } = useI18n()
@@ -206,15 +233,15 @@ async function checkServerStatus() {
 
     // 2. Query models
     if (modelsRes && modelsRes.ok) {
-      const data = await modelsRes.json()
-      const list = Array.isArray(data?.data)
+      const data: unknown = await modelsRes.json()
+      const list = isRecord(data) && Array.isArray(data.data)
         ? data.data
         : []
       if (list.length > 0) {
         discoveredModels.value = list.map((m: unknown) => ({
-          id: m.id,
-          name: m.name || m.display_name || m.id,
-          description: m.description,
+          id: getStringProperty(m, 'id') || '',
+          name: getStringProperty(m, 'name') || getStringProperty(m, 'display_name') || getStringProperty(m, 'id') || '',
+          description: getStringProperty(m, 'description'),
         }))
       }
     }
@@ -224,27 +251,36 @@ async function checkServerStatus() {
       headers: getAuthHeaders(),
     }).catch(() => null)
     if (voicesRes && voicesRes.ok) {
-      const data = await voicesRes.json()
-      const list = Array.isArray(data?.voices)
+      const data: unknown = await voicesRes.json()
+      const list = isRecord(data) && Array.isArray(data.voices)
         ? data.voices
         : []
-      voicesList.value = list.map((v: unknown) => ({
-        id: v.voice_id || v.id || v.name,
-        name: v.name || v.voice_id || v.id,
-        description: v.description || (v.type === 'cloned'
-          ? 'Cloned reference voice'
-          : 'Built-in voice'),
-        type: v.type || 'system',
-        preview_url: v.preview_url || v.preview_audio_url || (v.has_audio
-          ? `${baseUrl.value}voices/${v.id || v.voice_id}/audio`
-          : undefined),
-        has_transcript: v.has_transcript ?? !!(v.reference_text && v.reference_text.trim()),
-        reference_text: v.reference_text || '',
-        model_compatibility: Array.isArray(v.model_compatibility)
-          ? v.model_compatibility
-          : [],
-        has_audio: v.has_audio ?? true,
-      }))
+      voicesList.value = list.map((v: unknown) => {
+        const voiceId = getStringProperty(v, 'voice_id') || getStringProperty(v, 'id') || getStringProperty(v, 'name') || ''
+        const type = getStringProperty(v, 'type') || 'system'
+        const referenceText = getStringProperty(v, 'reference_text') || ''
+        const hasAudio = getProperty(v, 'has_audio')
+        const hasTranscript = getProperty(v, 'has_transcript')
+        const modelCompatibility = getProperty(v, 'model_compatibility')
+
+        return {
+          id: voiceId,
+          name: getStringProperty(v, 'name') || getStringProperty(v, 'voice_id') || getStringProperty(v, 'id') || '',
+          description: getStringProperty(v, 'description') || (type === 'cloned'
+            ? 'Cloned reference voice'
+            : 'Built-in voice'),
+          type,
+          preview_url: getStringProperty(v, 'preview_url') || getStringProperty(v, 'preview_audio_url') || (hasAudio
+            ? `${baseUrl.value}voices/${getStringProperty(v, 'id') || getStringProperty(v, 'voice_id')}/audio`
+            : undefined),
+          has_transcript: typeof hasTranscript === 'boolean' ? hasTranscript : !!referenceText.trim(),
+          reference_text: referenceText,
+          model_compatibility: Array.isArray(modelCompatibility)
+            ? modelCompatibility.filter((id): id is string => typeof id === 'string')
+            : [],
+          has_audio: typeof hasAudio === 'boolean' ? hasAudio : true,
+        }
+      })
 
       discoveredVoices.value = voicesList.value.map(v => ({
         id: v.id,
@@ -271,15 +307,23 @@ async function checkServerStatus() {
           headers: getAuthHeaders(),
         })
         if (capRes.ok) {
-          const capData = await capRes.json()
-          const tags = capData?.speech?.expressionTags || capData?.expressionTags
+          const capData: unknown = await capRes.json()
+          const speech = getRecordProperty(capData, 'speech')
+          const tags = getProperty(speech, 'expressionTags') || getProperty(capData, 'expressionTags')
           if (Array.isArray(tags) && tags.length > 0) {
-            expressionTags.value = tags
-            break
+            const parsedTags = tags.map(toSpeechExpressionTag).filter((tag): tag is SpeechExpressionTag => tag !== null)
+            if (parsedTags.length > 0) {
+              expressionTags.value = parsedTags
+              break
+            }
           }
-          if (Array.isArray(capData?.tags) && capData.tags.length > 0) {
-            expressionTags.value = capData.tags.map((t: string) => ({ tag: t }))
-            break
+          const plainTags = getProperty(capData, 'tags')
+          if (Array.isArray(plainTags) && plainTags.length > 0) {
+            const parsedTags = plainTags.map(toSpeechExpressionTag).filter((tag): tag is SpeechExpressionTag => tag !== null)
+            if (parsedTags.length > 0) {
+              expressionTags.value = parsedTags
+              break
+            }
           }
         }
       }
@@ -426,11 +470,11 @@ function stopVoicePreview() {
 }
 
 function formatServerErrorMessage(err: unknown, endpointName: string): string {
-  const message = err?.message || ''
-  if (message.includes('404') || err?.status === 404) {
+  const message = errorMessageFrom(err) || ''
+  if (message.includes('404') || (err instanceof ServerRequestError && err.status === 404)) {
     return `${endpointName} endpoint not found (HTTP 404). Please update your airi-audio-server to the latest commit.`
   }
-  return err?.message || 'Unknown error occurred'
+  return message || 'Unknown error occurred'
 }
 
 async function toggleVoicePreview(v: AudioServerVoice) {
@@ -457,9 +501,7 @@ async function toggleVoicePreview(v: AudioServerVoice) {
       headers: getAuthHeaders(),
     })
     if (!res.ok) {
-      const error: unknown = new Error(`Server returned HTTP ${res.status}`)
-      error.status = res.status
-      throw error
+      throw new ServerRequestError(`Server returned HTTP ${res.status}`, res.status)
     }
 
     const blob = await res.blob()
@@ -555,19 +597,17 @@ async function submitVoiceUpload() {
     })
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}))
-      const error: unknown = new Error(errData?.error || `Upload failed with HTTP ${res.status}`)
-      error.status = res.status
-      throw error
+      const errData: unknown = await res.json().catch(() => ({}))
+      throw new ServerRequestError(getStringProperty(errData, 'error') || `Upload failed with HTTP ${res.status}`, res.status)
     }
 
-    const data = await res.json()
+    const data: unknown = await res.json()
     toast.success(`Voice "${uploadForm.value.name}" uploaded and curated!`)
     isUploadModalOpen.value = false
     await checkServerStatus()
-    if (data?.voice_id) {
-      voice.value = data.voice_id
-    }
+    const voiceId = getStringProperty(data, 'voice_id')
+    if (voiceId)
+      voice.value = voiceId
   }
   catch (err: unknown) {
     uploadError.value = formatServerErrorMessage(err, 'Voice upload')
@@ -607,10 +647,8 @@ async function submitSaveTranscript() {
     })
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}))
-      const error: unknown = new Error(errData?.error || `Update failed with HTTP ${res.status}`)
-      error.status = res.status
-      throw error
+      const errData: unknown = await res.json().catch(() => ({}))
+      throw new ServerRequestError(getStringProperty(errData, 'error') || `Update failed with HTTP ${res.status}`, res.status)
     }
 
     // Update in-memory models
@@ -656,10 +694,8 @@ async function executeDeleteVoice() {
     })
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}))
-      const error: unknown = new Error(errData?.error || `Delete failed with HTTP ${res.status}`)
-      error.status = res.status
-      throw error
+      const errData: unknown = await res.json().catch(() => ({}))
+      throw new ServerRequestError(getStringProperty(errData, 'error') || `Delete failed with HTTP ${res.status}`, res.status)
     }
 
     toast.success(`Voice "${targetVoiceName}" removed.`)

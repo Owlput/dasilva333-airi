@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FreeAICatalogModel } from '@proj-airi/stage-ui/stores/providers/free-ai-catalog'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CloudflareConnectDialog } from '@proj-airi/stage-ui/components'
 import { connectedAccountProvider } from '@proj-airi/stage-ui/libs/providers/connected-account'
 import { useFreeAICatalogStore } from '@proj-airi/stage-ui/stores'
@@ -239,7 +240,7 @@ async function handleSaveProvider(): Promise<boolean> {
     return true
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to save provider')
+    toast.error(errorMessageFrom(err) || 'Failed to save provider')
     return false
   }
   finally {
@@ -308,7 +309,7 @@ async function handleUseAsActiveModel() {
     }
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to set active model')
+    toast.error(errorMessageFrom(err) || 'Failed to set active model')
   }
   finally {
     isActivating.value = false
@@ -345,7 +346,7 @@ async function handleCloudflareReauth() {
   isReauthorizing.value = true
   try {
     const tokens = await cloudflareStore.authenticateWithCloudflare()
-    if (tokens?.accessToken) {
+    if (tokens && typeof tokens === 'object' && 'accessToken' in tokens && typeof tokens.accessToken === 'string' && tokens.accessToken) {
       toast.success('Successfully authorized Cloudflare with Workers AI scopes!')
       clearManualCloudflareKey()
       if (selectedModelDetail.value) {
@@ -354,7 +355,7 @@ async function handleCloudflareReauth() {
     }
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to authorize Cloudflare')
+    toast.error(errorMessageFrom(err) || 'Failed to authorize Cloudflare')
   }
   finally {
     isReauthorizing.value = false
@@ -497,7 +498,7 @@ async function runTestProbe() {
       success: false,
       status: 0,
       latencyMs,
-      error: err?.message || 'Network error or CORS restriction reaching endpoint',
+      error: errorMessageFrom(err) || 'Network error or CORS restriction reaching endpoint',
     }
   }
   finally {

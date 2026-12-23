@@ -305,7 +305,7 @@ async function wakeSparkAttention(reason: string) {
  *
  * Idempotent; returns a disposer.
  */
-export function registerSparkIngress(channel: ModsServerChannel) {
+export function registerSparkIngress(channel: Pick<ModsServerChannel, 'onEvent'>) {
   if (ingressRegistered)
     return () => {}
 

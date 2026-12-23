@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
@@ -19,6 +20,12 @@ import {
 } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
+import { getErrorMessage } from './type-guards'
+
+type VisualAsset = NonNullable<AiriExtension['visual_assets']>[string] & {
+  scene?: { backgroundId?: string }
+}
+
 interface Props {
   modelValue: boolean
   fieldId: string
@@ -32,7 +39,7 @@ interface Props {
     personality?: string
     scenario?: string
     systemPrompt?: string
-    visualAssets?: Record<string, unknown>
+    visualAssets?: Record<string, VisualAsset>
   }
   actingContext?: {
     isLive2d?: boolean
@@ -201,7 +208,7 @@ const guidanceConfig: Record<string, FieldGuidance> = {
 
 const configuredConcepts = computed(() => {
   const assets = props.cardContext.visualAssets || {}
-  return Object.entries(assets).filter(([_, asset]: [string, unknown]) => {
+  return Object.entries(assets).filter(([_, asset]) => {
     const hasManifestation = asset.manifestation && (asset.manifestation.modelId || asset.manifestation.mood)
     const hasSpeech = asset.speech && asset.speech.voice_id
     const hasBackground = asset.scene && asset.scene.backgroundId
@@ -354,7 +361,7 @@ async function generateSuggestion(isRefining = false) {
     }
 
     if (selectedTemplate.value === 'multi_role') {
-      const actorTokens = configuredConcepts.value.map(([id, asset]: [string, unknown]) => {
+      const actorTokens = configuredConcepts.value.map(([id, asset]) => {
         const parts = []
         if (asset.manifestation?.modelId || asset.manifestation?.mood) {
           parts.push(`Model/Mood: ${asset.manifestation.modelId || ''} (${asset.manifestation.mood || ''})`)
@@ -422,7 +429,7 @@ async function generateSuggestion(isRefining = false) {
     }
   }
   catch (err: unknown) {
-    errorMessage.value = err.message || 'An error occurred during prompt generation.'
+    errorMessage.value = getErrorMessage(err, 'An error occurred during prompt generation.')
     console.error('[Sparkle AI] Generation failed:', err)
   }
   finally {

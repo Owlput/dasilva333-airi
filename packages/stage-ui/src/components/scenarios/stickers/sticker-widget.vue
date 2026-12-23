@@ -19,7 +19,7 @@ const el = ref<HTMLElement | null>(null)
 
 // Calculate if near expiration (last 5 seconds)
 const now = ref(Date.now())
-let interval: unknown
+let interval: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   if (props.expiresAt) {
     interval = setInterval(() => {

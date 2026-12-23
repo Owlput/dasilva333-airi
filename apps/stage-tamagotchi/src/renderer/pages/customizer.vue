@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ChatHistoryItem } from '@proj-airi/stage-ui/types'
+
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { estimateTokens } from '@proj-airi/stage-shared'
 import { CUSTOMIZER_CATALOG } from '@proj-airi/stage-ui/constants/control-customizer'
@@ -465,13 +467,13 @@ function getNewYorkDateInfo(timestamp: number) {
   }
 }
 
-function getMessageTokens(message: unknown) {
+function getMessageTokens(message: ChatHistoryItem) {
   if (typeof message.content === 'string') {
     return estimateTokens(message.content)
   }
   if (Array.isArray(message.content)) {
     const textOnly = message.content
-      .map((part: unknown) => {
+      .map((part) => {
         if (typeof part === 'string')
           return part
         if (part && typeof part === 'object' && 'text' in part && !('image_url' in part))

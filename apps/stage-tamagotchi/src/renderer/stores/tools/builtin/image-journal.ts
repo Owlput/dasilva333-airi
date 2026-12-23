@@ -55,7 +55,7 @@ function tryGetLastUserMessage(): string | undefined {
         const text = typeof msg.content === 'string'
           ? msg.content
           : Array.isArray(msg.content)
-            ? msg.content.map((p: unknown) => p?.text || '').join(' ')
+            ? msg.content.map(p => 'text' in p ? p.text : '').join(' ')
             : ''
         const cleaned = text.trim()
         if (cleaned)
@@ -250,8 +250,12 @@ export async function executeSetAsBackground(params: { query?: string, prompt?: 
     : ''}`
 }
 
-export async function executeImageJournalAction(params: unknown) {
-  const rawParams = params || {}
+function isImageJournalMode(value: unknown): value is 'inline' | 'widget' | 'bg' | 'bg_widget' {
+  return value === 'inline' || value === 'widget' || value === 'bg' || value === 'bg_widget'
+}
+
+export async function executeImageJournalAction(params: Record<string, unknown>) {
+  const rawParams = params
   const action = rawParams.action
     ? String(rawParams.action).toLowerCase().trim()
     : undefined
@@ -305,7 +309,7 @@ export async function executeImageJournalAction(params: unknown) {
       ? String(rawParams.title).trim()
       : undefined,
     query: resolvedQuery || undefined,
-    mode: rawParams.mode ?? undefined,
+    mode: isImageJournalMode(rawParams.mode) ? rawParams.mode : undefined,
   }
 
   if (normalizedParams.action === 'create')

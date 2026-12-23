@@ -21,7 +21,7 @@ import { useConsciousnessStore } from '../../../stores/modules/consciousness'
 import { useOnboardingStore } from '../../../stores/onboarding'
 
 const props = withDefaults(defineProps<{
-  tools?: unknown[]
+  tools?: SendOptions['tools']
   placeholder?: string
   disabled?: boolean
   showAttachments?: boolean
@@ -108,7 +108,7 @@ const {
   startListening,
   stopListening,
 } = useChatComposer({
-  tools: props.tools as SendOptions['tools'],
+  tools: props.tools,
   onSendStart: () => {
     emit('send', messageInput.value)
   },

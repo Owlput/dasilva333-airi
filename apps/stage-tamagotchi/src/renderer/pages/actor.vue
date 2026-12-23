@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SendOptions } from '@proj-airi/stage-ui/stores/chat'
+
 import type { ApplySizePresetPayload } from '../../shared/eventa'
 
 import { useElectronAllDisplays, useElectronEventaContext, useElectronEventaInvoke, useElectronMouseAroundWindowBorder, useElectronMouseInElement, useElectronMouseInWindow } from '@proj-airi/electron-vueuse'
@@ -149,7 +151,7 @@ const cropTop = computed(() => {
 })
 
 // WhisperDock stub tools
-const tools = ref<unknown[]>([])
+const tools = ref<SendOptions['tools']>([])
 function handleSpawnStandalone() {}
 
 // Window Dragging Handle
@@ -316,7 +318,7 @@ const notchProximity = computed(() => {
   return stageElementHeight.value - stageElementY.value <= 10
 })
 
-const whisperDockRef = ref<unknown>(null)
+const whisperDockRef = ref<InstanceType<typeof WhisperDock> | null>(null)
 
 function handleStageClick(e: MouseEvent) {
   if (!whisperDockIsOpen.value)
@@ -379,7 +381,7 @@ watch(stageModelQuery, (msg) => {
 })
 
 // --- Magic Wand Suggestions State & Logic ---
-const actorSuggestions = ref<unknown[]>([])
+const actorSuggestions = ref<Array<{ title: string, message: string }>>([])
 const isGeneratingSuggestions = ref(false)
 
 const suggestionCount = useLocalStorage('airi:producer:suggestion-count', 2)

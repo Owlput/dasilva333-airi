@@ -182,7 +182,7 @@ describe('turnPacingCoordinator (Phase 0)', () => {
   it('strictly clamps deadline to armMaxMs even when p10 sample exceeds it', () => {
     const clock = new VirtualClock()
     // 20 samples with 5000ms TTFT
-    const slowSamples = Array.from({ length: 20 }).fill(5000)
+    const slowSamples = Array.from<number>({ length: 20 }).fill(5000)
     const coordinator = new TurnPacingCoordinator({
       turnId: 'turn-clamp',
       generation: 1,

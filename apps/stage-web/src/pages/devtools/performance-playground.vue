@@ -82,9 +82,11 @@ const chatMessages = computed(() => {
       const text = typeof msg.content === 'string'
         ? msg.content
         : Array.isArray(msg.content)
-          ? msg.content.map((part: unknown) => typeof part === 'string'
-              ? part
-              : part.text ?? '').join('')
+          ? msg.content.map((part) => {
+              if (typeof part === 'string')
+                return part
+              return 'text' in part ? part.text : ''
+            }).join('')
           : JSON.stringify(msg.content ?? '')
       return { role: msg.role as 'user' | 'assistant', text }
     })

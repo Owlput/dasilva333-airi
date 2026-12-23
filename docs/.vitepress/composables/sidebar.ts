@@ -163,11 +163,14 @@ function normalize(path: string): string {
 // From https://github.com/vuejs/vitepress/blob/97f9469b6d4eb7ba9de9a1111986581d1f704ec3/src/client/theme-default/support/sidebar.ts
 function containsActiveLink(
   path: string,
-  items: unknown | unknown[],
+  items: SidebarItem | SidebarItem[] | undefined,
 ): boolean {
   if (Array.isArray(items)) {
     return items.some(item => containsActiveLink(path, item))
   }
+
+  if (!items)
+    return false
 
   return isActive(path, items.link)
     ? true

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
 import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -17,6 +18,76 @@ import {
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
+
+interface SyncConflictSessionDetails {
+  characterId: string
+  title: string
+  messageCount: number
+  lastMessage: string
+}
+
+interface SyncConflictDisplay {
+  key: string
+  localTimestamp: number
+  remoteTimestamp: number
+  localSize: number
+  remoteSize: number
+  conflictTime: number
+  sessionDetails?: {
+    local: SyncConflictSessionDetails | null
+    remote: SyncConflictSessionDetails | null
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function readSyncConflictSessionDetails(value: unknown): SyncConflictSessionDetails | null {
+  if (!isRecord(value))
+    return null
+  if (typeof value.characterId !== 'string'
+    || typeof value.title !== 'string'
+    || typeof value.messageCount !== 'number'
+    || typeof value.lastMessage !== 'string') {
+    return null
+  }
+  return {
+    characterId: value.characterId,
+    title: value.title,
+    messageCount: value.messageCount,
+    lastMessage: value.lastMessage,
+  }
+}
+
+function readSyncConflict(value: unknown): SyncConflictDisplay | null {
+  if (!isRecord(value))
+    return null
+  const { key, localTimestamp, remoteTimestamp, localSize, remoteSize, conflictTime, sessionDetails } = value
+  if (typeof key !== 'string'
+    || typeof localTimestamp !== 'number'
+    || typeof remoteTimestamp !== 'number'
+    || typeof localSize !== 'number'
+    || typeof remoteSize !== 'number'
+    || typeof conflictTime !== 'number') {
+    return null
+  }
+  const conflict: SyncConflictDisplay = {
+    key,
+    localTimestamp,
+    remoteTimestamp,
+    localSize,
+    remoteSize,
+    conflictTime,
+  }
+  if (isRecord(sessionDetails)) {
+    conflict.sessionDetails = {
+      local: readSyncConflictSessionDetails(sessionDetails.local),
+      remote: readSyncConflictSessionDetails(sessionDetails.remote),
+    }
+  }
+  return conflict
+}
 
 const router = useRouter()
 const syncStore = useSyncEngineStore()
@@ -55,7 +126,7 @@ async function handleOpenPruneDialog() {
   }
   catch (e: unknown) {
     console.error('[CloudSync] Failed to check prunable models:', e)
-    toast.error(`Failed to scan prunable models: ${e.message}`)
+    toast.error(`Failed to scan prunable models: ${errorMessageFrom(e) || String(e)}`)
   }
   finally {
     isLoadingPruneCandidates.value = false
@@ -92,7 +163,7 @@ async function handleExecutePrune() {
   }
   catch (e: unknown) {
     console.error('[CloudSync] Failed to prune models:', e)
-    toast.error(`Failed to prune models: ${e.message}`)
+    toast.error(`Failed to prune models: ${errorMessageFrom(e) || String(e)}`)
   }
   finally {
     isPruning.value = false
@@ -113,7 +184,7 @@ async function handleRestoreFromVault() {
     }
   }
   catch (e: unknown) {
-    toast.error(e?.message || 'Failed to restore credentials from Edge Vault')
+    toast.error(errorMessageFrom(e) || 'Failed to restore credentials from Edge Vault')
   }
   finally {
     isRestoringVault.value = false
@@ -133,6 +204,10 @@ const {
   selectiveCheckedIds,
 } = storeToRefs(syncStore)
 
+const syncConflicts = computed(() => conflicts.value
+  .map(readSyncConflict)
+  .filter((conflict): conflict is SyncConflictDisplay => conflict !== null))
+
 // Selective Sync Modal states
 const isSelectiveSyncOpen = ref(false)
 async function onSelectiveSync(checkedIds: string[]) {
@@ -142,7 +217,7 @@ async function onSelectiveSync(checkedIds: string[]) {
   await syncStore.triggerSync()
 }
 
-function getConflictCharacterName(conflict: unknown): string {
+function getConflictCharacterName(conflict: SyncConflictDisplay): string {
   const charId = conflict.sessionDetails?.local?.characterId || conflict.sessionDetails?.remote?.characterId
   if (!charId)
     return ''
@@ -461,20 +536,20 @@ function isMergeable(key: string): boolean {
     </div>
 
     <!-- Sync Conflicts Section -->
-    <div v-if="conflicts && conflicts.length > 0" class="flex flex-col gap-4 border border-rose-200 rounded-xl bg-rose-50/50 p-4 dark:border-rose-900/30 dark:bg-rose-950/10">
+    <div v-if="syncConflicts.length > 0" class="flex flex-col gap-4 border border-rose-200 rounded-xl bg-rose-50/50 p-4 dark:border-rose-900/30 dark:bg-rose-950/10">
       <div class="flex items-center gap-2 text-rose-600 dark:text-rose-400">
         <div class="i-solar:danger-bold animate-pulse text-xl" />
         <h3 class="text-lg font-semibold">
           Review Sync Conflicts
         </h3>
-        <span class="rounded bg-rose-500 px-1.5 py-0.5 text-xs text-white font-bold">{{ conflicts.length }}</span>
+        <span class="rounded bg-rose-500 px-1.5 py-0.5 text-xs text-white font-bold">{{ syncConflicts.length }}</span>
       </div>
       <div class="text-xs text-neutral-500 dark:text-neutral-400">
         The sync engine blocked automatic overwriting for these files because a significant data contraction was detected. Please choose which version to keep, or merge them.
       </div>
 
       <div class="flex flex-col gap-3">
-        <div v-for="conflict in conflicts" :key="conflict.key" class="flex flex-col gap-3 border border-rose-200/50 rounded-lg bg-white p-3 dark:border-rose-900/20 dark:bg-neutral-900">
+        <div v-for="conflict in syncConflicts" :key="conflict.key" class="flex flex-col gap-3 border border-rose-200/50 rounded-lg bg-white p-3 dark:border-rose-900/20 dark:bg-neutral-900">
           <div class="flex items-center justify-between border-b border-neutral-100 pb-2 dark:border-neutral-800">
             <span class="flex flex-wrap items-center gap-2 break-all pr-2 text-xs text-neutral-800 font-semibold dark:text-neutral-200">
               <span v-if="getConflictCharacterName(conflict)" class="shrink-0 rounded bg-primary-500/10 px-2 py-0.5 text-xs text-primary-600 font-bold dark:bg-primary-500/20 dark:text-primary-400">

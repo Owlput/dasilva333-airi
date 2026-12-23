@@ -29,7 +29,7 @@ import {
   electronStorageSnapshot,
 } from '../../../shared/storage-eventa'
 
-export type StorageIpcContext = EventContext<unknown, unknown>
+export type StorageIpcContext<EmitOptions = unknown> = EventContext<unknown, EmitOptions>
 
 /** A StorageHandle whose calls go to the main-process host. */
 export interface RendererStorageHandle extends StorageHandle {
@@ -50,7 +50,7 @@ export interface RendererStorageClient {
  * The renderer never receives a StorageHandle. It receives a handle id and
  * sends that id with each invoke; main checks the sender's ownership.
  */
-export function createRendererStorageClient(context: StorageIpcContext): RendererStorageClient {
+export function createRendererStorageClient<EmitOptions>(context: StorageIpcContext<EmitOptions>): RendererStorageClient {
   const acquire = defineInvoke(context, electronStorageAcquireHandle)
   return {
     async acquire(namespaceId): Promise<RendererStorageAcquireResult> {
@@ -65,7 +65,7 @@ export function createRendererStorageClient(context: StorageIpcContext): Rendere
   }
 }
 
-export function createRendererStorageHandle(context: StorageIpcContext, handleId: string): RendererStorageHandle {
+export function createRendererStorageHandle<EmitOptions>(context: StorageIpcContext<EmitOptions>, handleId: string): RendererStorageHandle {
   const readInvoke = defineInvoke(context, electronStorageRead)
   const listInvoke = defineInvoke(context, electronStorageList)
   const snapshotInvoke = defineInvoke(context, electronStorageSnapshot)

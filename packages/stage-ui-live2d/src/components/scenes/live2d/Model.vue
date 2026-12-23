@@ -105,7 +105,7 @@ setOnZipLoaded((buffer) => {
   (window as LhackWindow).__LHACK_LAST_ZIP_BUFFER__ = buffer
 })
 
-interface LhackWindow extends Window {
+interface LhackWindow {
   __LHACK_LAST_ZIP_BUFFER__?: ArrayBuffer
   electron?: {
     ipcRenderer?: {

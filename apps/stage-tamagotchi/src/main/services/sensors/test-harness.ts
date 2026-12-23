@@ -7,7 +7,13 @@ import { exec } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 
+import { errorMessageFrom } from '@moeru/std'
+
 const execAsync = promisify(exec)
+
+function errorMessage(error: unknown): string {
+  return errorMessageFrom(error) ?? String(error)
+}
 
 /**
  * Standalone test harness for verifying PowerShell sensor output.
@@ -80,7 +86,7 @@ async function runTest() {
         : loadVal.toFixed(2)}%`)
     }
     catch (e: unknown) {
-      print(`Load Check Failed: ${e.message}`)
+      print(`Load Check Failed: ${errorMessage(e)}`)
     }
 
     const encodedCommand = Buffer.from(psScript, 'utf16le').toString('base64')
@@ -103,11 +109,11 @@ async function runTest() {
       }
     }
     catch (e: unknown) {
-      print(`Active Window Check Failed: ${e.message}`)
+      print(`Active Window Check Failed: ${errorMessage(e)}`)
     }
   }
   catch (err: unknown) {
-    print(`Global Execution failed: ${err.message}`)
+    print(`Global Execution failed: ${errorMessage(err)}`)
   }
   print('--------------------------------')
 
@@ -117,7 +123,7 @@ async function runTest() {
     console.info(`Results written to ${absolutePath}`)
   }
   catch (e: unknown) {
-    console.error('Failed to write log file:', e.message)
+    console.error('Failed to write log file:', errorMessage(e))
   }
 }
 

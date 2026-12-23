@@ -1,6 +1,8 @@
 /// <reference types="./vite.config-env.d.ts" />
 
-import type { PluginOption } from 'vite'
+import type { Server } from 'node:http'
+
+import type { Plugin, PluginOption } from 'vite'
 
 import process from 'node:process'
 
@@ -20,6 +22,7 @@ import VueDevTools from 'vite-plugin-vue-devtools'
 import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
+import { errorMessageFrom } from '@moeru/std'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
 import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'vite'
@@ -51,17 +54,19 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 1000): Pr
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-function resilient(plugin: unknown) {
+function resilient(plugin: Plugin): Plugin {
   const originalHook = plugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: unknown) => {
+  const handler = typeof originalHook === 'function' ? originalHook : originalHook.handler
+  plugin.configResolved = async function (config) {
     try {
-      await withRetry(() => originalHook.call(plugin, config), 3, 2000)
+      await withRetry(async () => handler.call(this, config), 3, 2000)
     }
-    catch (error: unknown) {
-      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
+    catch (error) {
+      const message = errorMessageFrom(error)
+      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, message)
       console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
     }
   }
@@ -78,8 +83,8 @@ function isEnvTruthy(value: string | undefined | null): boolean {
  * Spawns a local loopback callback server on port 8976 during Vite dev
  * so that Cloudflare OAuth PKCE redirects succeed and message the web client.
  */
-function cloudflareOAuthBridgePlugin() {
-  let server: unknown = null
+function cloudflareOAuthBridgePlugin(): Plugin {
+  let server: Server | null = null
   return {
     name: 'vite-plugin-cloudflare-oauth-bridge',
     configureServer() {
@@ -417,7 +422,7 @@ export default defineConfig({
         }
         return null
       },
-    },
+    } satisfies Plugin,
 
     // https://github.com/intlify/bundle-tools/tree/main/packages/unplugin-vue-i18n
     VueI18n({
@@ -470,6 +475,6 @@ export default defineConfig({
 
         return { define }
       },
-    },
+    } satisfies Plugin,
   ],
 })

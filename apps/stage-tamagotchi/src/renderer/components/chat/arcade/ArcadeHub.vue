@@ -7,6 +7,7 @@ import type {
   ScreenMotionArchitecture,
 } from '@proj-airi/stage-ui/types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useArcadeKnowledgeStore } from '@proj-airi/stage-ui/stores'
 import { computed, onMounted, ref, watch } from 'vue'
 
@@ -20,6 +21,83 @@ const emit = defineEmits<{
 }>()
 
 const knowledgeStore = useArcadeKnowledgeStore()
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function toScreenMotionArchitecture(value: unknown): ScreenMotionArchitecture | undefined {
+  switch (value) {
+    case 'fixed_single_screen':
+    case 'flip_screen_rooms':
+    case 'smooth_scrolling_camera':
+    case 'first_person_or_3d':
+    case 'static_ui_or_turn_based':
+      return value
+    default:
+      return undefined
+  }
+}
+
+function toRecommendedSystem(value: unknown): RecommendedSystem | undefined {
+  switch (value) {
+    case 'system1_reflex':
+    case 'system2_strategy':
+    case 'system2_narrative':
+    case 'unsupported_utility':
+      return value
+    default:
+      return undefined
+  }
+}
+
+function toGameplayPace(value: unknown): GameplayPace | undefined {
+  switch (value) {
+    case 'turn_based':
+    case 'real_time_calm':
+    case 'real_time_fast':
+    case 'real_time_intense':
+      return value
+    default:
+      return undefined
+  }
+}
+
+function toPrimaryController(value: unknown): PrimaryController | undefined {
+  switch (value) {
+    case 'keyboard_only':
+    case 'mouse_only':
+    case 'hybrid_keyboard_mouse':
+    case 'gamepad_compatible':
+      return value
+    default:
+      return undefined
+  }
+}
+
+function toCatalogGame(value: unknown): CatalogGame | undefined {
+  if (!isRecord(value) || typeof value.identifier !== 'string')
+    return undefined
+
+  const answers = isRecord(value.answers) ? value.answers : {}
+
+  return {
+    identifier: value.identifier,
+    title: typeof value.title === 'string' ? value.title : value.identifier,
+    year: typeof value.year === 'number' || typeof value.year === 'string' ? value.year : undefined,
+    downloads: typeof value.downloads === 'number' ? value.downloads : undefined,
+    description: typeof value.description === 'string' ? value.description : undefined,
+    thumbnailUrl: `https://archive.org/services/img/${value.identifier}`,
+    classification: {
+      recommended_system: toRecommendedSystem(answers.recommended_system),
+      screen_motion_architecture: toScreenMotionArchitecture(answers.screen_motion_architecture),
+      gameplay_pace: toGameplayPace(answers.gameplay_pace),
+      primary_genre: typeof answers.primary_genre === 'string' ? answers.primary_genre : undefined,
+      primary_controller: toPrimaryController(answers.primary_controller),
+      companion_role: typeof answers.companion_role === 'string' ? answers.companion_role : undefined,
+    },
+  }
+}
 
 // --- Curated Hall of Fame with Pre-filled Facets ---
 const HALL_OF_FAME: CatalogGame[] = [
@@ -181,30 +259,16 @@ async function ensureCatalogLoaded(): Promise<void> {
     if (!res.ok) {
       throw new Error(`Failed to load catalog asset: HTTP ${res.status}`)
     }
-    const rawList: unknown[] = await res.json()
-    fullCatalog.value = rawList.map((item) => {
-      const answers = item.answers || {}
-      return {
-        identifier: item.identifier,
-        title: item.title,
-        year: item.year,
-        downloads: item.downloads,
-        description: item.description,
-        thumbnailUrl: `https://archive.org/services/img/${item.identifier}`,
-        classification: {
-          recommended_system: answers.recommended_system,
-          screen_motion_architecture: answers.screen_motion_architecture,
-          gameplay_pace: answers.gameplay_pace,
-          primary_genre: answers.primary_genre,
-          primary_controller: answers.primary_controller,
-          companion_role: answers.companion_role,
-        },
-      }
-    })
+    const rawList: unknown = await res.json()
+    if (!Array.isArray(rawList))
+      throw new Error('Catalog response was not an array.')
+    fullCatalog.value = rawList
+      .map(toCatalogGame)
+      .filter((game): game is CatalogGame => game !== undefined)
   }
   catch (err: unknown) {
     console.error('[ArcadeHub] Failed to fetch catalog:', err)
-    catalogError.value = err.message || 'Could not load full catalog.'
+    catalogError.value = errorMessageFrom(err) ?? 'Could not load full catalog.'
   }
   finally {
     isCatalogLoading.value = false

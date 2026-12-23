@@ -162,7 +162,7 @@ function selectModel(model: ArtistryModelOption) {
     selectedArtistryConfigStr.value = JSON.stringify(model.options, null, 2)
 }
 
-const pendingInstructionWf = ref<unknown>(null)
+const pendingInstructionWf = ref<DriverWorkflow | null>(null)
 
 function selectWorkflow(workflow: DriverWorkflow) {
   selectedArtistryModel.value = workflow.id
@@ -178,7 +178,7 @@ You possess the **image_journal** tool to manifest your digital captures. You MU
 - **Prompt**: A detailed description of the image.
 - **Mode**: Choose "inline" (chat history), "widget" (overlay), or "bg" (background).`
 
-function generateAgentInstructions(_wf: unknown) {
+function generateAgentInstructions(_wf: DriverWorkflow) {
   return TOOL_CALL_TEMPLATE
 }
 
@@ -189,10 +189,10 @@ function applyRecommendedInstructions() {
   pendingInstructionWf.value = null
 }
 
-function getExposedFieldsCount(wf: unknown) {
+function getExposedFieldsCount(wf: DriverWorkflow) {
   if (!wf.exposedFields)
     return 0
-  return Object.values(wf.exposedFields).reduce((n: number, arr: unknown) => n + (arr?.length || 0), 0)
+  return Object.values(wf.exposedFields).reduce((n, arr) => n + (arr?.length || 0), 0)
 }
 
 const TOKEN_TEMPLATE = `## Instruction: Image Journaling (Token Style)

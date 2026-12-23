@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ChatHistoryItem } from '../../../types/chat'
+
 import { useLocalStorage } from '@vueuse/core'
 import { formatDistanceToNow } from 'date-fns'
 import { computed, ref, watch } from 'vue'
@@ -6,7 +8,7 @@ import { computed, ref, watch } from 'vue'
 const props = defineProps<{
   open: boolean
   messageId?: string
-  messages: unknown[]
+  messages: ChatHistoryItem[]
 }>()
 
 const emit = defineEmits<{

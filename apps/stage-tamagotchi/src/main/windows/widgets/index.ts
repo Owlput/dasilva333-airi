@@ -1,3 +1,4 @@
+import type { Eventa } from '@moeru/eventa'
 import type { BrowserWindow, Rectangle } from 'electron'
 import type { InferOutput } from 'valibot'
 
@@ -402,7 +403,7 @@ export function setupWidgetsWindowManager(params: {
     return toSnapshot(record)
   }
 
-  const emit = (event: unknown, payload: unknown) => {
+  function emit<P>(event: Eventa<P>, payload: P) {
     eventaContext?.emit(event, payload)
   }
 
@@ -435,5 +436,5 @@ export interface WidgetsWindowManager {
   clearWidgets: () => Promise<void>
   getWidgetSnapshot: (id: string) => WidgetSnapshot | undefined
   prepareWidgetWindow: (options?: { id?: string }) => string
-  emit: (event: unknown, payload: unknown) => void
+  emit: <P>(event: Eventa<P>, payload: P) => void
 }

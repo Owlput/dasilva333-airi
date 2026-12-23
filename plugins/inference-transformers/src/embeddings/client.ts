@@ -30,6 +30,32 @@ export interface EmbeddingStatusUpdate {
 
 export type EmbeddingStatusSink = (modelId: string, update: EmbeddingStatusUpdate) => void
 
+export interface EmbeddingSearchHit {
+  id: string
+  score: number
+}
+
+export interface EmbeddingSearchDocument {
+  id: string
+  characterId?: string
+  content: string
+  kind: string
+  timestamp: string
+  source: string
+}
+
+export interface EmbeddingSearchResult {
+  documents: EmbeddingSearchDocument[]
+  queryVector: number[]
+  vectorHits: EmbeddingSearchHit[]
+  keywordHits: EmbeddingSearchHit[]
+  temporalHits: EmbeddingSearchHit[]
+}
+
+export interface EmbeddingSearchSnapshot {
+  documents: unknown[]
+}
+
 let statusSink: EmbeddingStatusSink | null = null
 
 /**
@@ -182,11 +208,11 @@ async function loadEmbeddingModel(): Promise<void> {
 
 export const searchWorker = {
   init: (snapshot?: unknown) => callWorker('init', { snapshot }),
-  index: async (documents: unknown[]) => {
+  index: async (documents: unknown[]): Promise<number> => {
     await loadEmbeddingModel()
-    return callWorker('index', { documents })
+    return callWorker('index', { documents }) as Promise<number>
   },
-  search: async (query: string, limit?: number, characterId?: string, temporalHooks?: unknown[], signal?: AbortSignal, vector?: number[]) => {
+  search: async (query: string, limit?: number, characterId?: string, temporalHooks?: unknown[], signal?: AbortSignal, vector?: number[]): Promise<EmbeddingSearchResult> => {
     await loadEmbeddingModel()
     return callWorker('search', {
       query,
@@ -194,8 +220,8 @@ export const searchWorker = {
       characterId,
       temporalHooks,
       vector,
-    }, signal)
+    }, signal) as Promise<EmbeddingSearchResult>
   },
   remove: (id: string) => callWorker('remove', { id }),
-  persist: () => callWorker('persist'),
+  persist: (): Promise<EmbeddingSearchSnapshot> => callWorker('persist') as Promise<EmbeddingSearchSnapshot>,
 }

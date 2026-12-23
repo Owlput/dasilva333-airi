@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SendOptions } from '@proj-airi/stage-ui/stores/chat'
+
 import { ChatHistory } from '@proj-airi/stage-ui/components'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
@@ -11,7 +13,7 @@ import ChatArea from '../Widgets/ChatArea.vue'
 import ChatContainer from '../Widgets/ChatContainer.vue'
 
 const props = defineProps<{
-  tools?: unknown[]
+  tools?: SendOptions['tools']
 }>()
 const { isReady } = useDeferredMount()
 const { sending } = storeToRefs(useChatOrchestratorStore())

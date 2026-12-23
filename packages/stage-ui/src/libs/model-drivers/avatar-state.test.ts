@@ -15,7 +15,7 @@ function fakeAdapter(options: {
   status?: DriverStatus
   /** How many times the driver's list was read, which the boot path must never do (P3-D34). */
   pulls?: { count: number }
-}): ModelDriverAdapter {
+}): Pick<ModelDriverAdapter, 'hostState'> & { pullRows: () => Promise<unknown> } {
   return {
     hostState: async () => ({
       drivers: [
@@ -37,7 +37,7 @@ function fakeAdapter(options: {
         options.pulls.count += 1
       return { ok: true, value: [] }
     },
-  } as ModelDriverAdapter
+  }
 }
 
 function boundCard(modelId = 'model_a', profileId = 'profile_a'): CardAvatarCarrier {
@@ -168,11 +168,11 @@ describe('the state a stage should render', () => {
 
   it('answers driver-missing when the host itself cannot be asked', async () => {
     const card = ref<CardAvatarCarrier>(boundCard())
-    const adapter = {
+    const adapter: Pick<ModelDriverAdapter, 'hostState'> = {
       hostState: async () => {
         throw new Error('the IPC hop never answered')
       },
-    } as ModelDriverAdapter
+    }
 
     const state = useCardAvatarState({
       card: () => card.value,

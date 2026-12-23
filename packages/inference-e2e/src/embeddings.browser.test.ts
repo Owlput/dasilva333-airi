@@ -93,7 +93,7 @@ describe('the resident embedding model', () => {
     // structured clone per search; the worker deliberately returns the query
     // vector instead.
     const results = await searchWorker.search(QUERIES.paraphrase, 3)
-    const documents = results.documents as Array<Record<string, unknown>>
+    const documents = results.documents
 
     expect(documents.length).toBeGreaterThan(0)
     for (const document of documents) {

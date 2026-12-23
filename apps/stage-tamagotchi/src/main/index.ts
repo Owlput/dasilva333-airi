@@ -21,6 +21,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { Format, LogLevel, setGlobalFormat, setGlobalLogLevel, useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
+import { errorMessageFrom } from '@moeru/std'
 import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import { createConsoleLogger, createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
@@ -795,7 +796,7 @@ app.whenReady().then(async () => {
         return isOpen
       })
       defineInvokeHandler(context, electronGetCaptionWindowState, async () => {
-        const winEnabled = deps.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'caption')?.enabled
+        const winEnabled = deps.appConfig.get()?.windows?.find(w => w.tag === 'caption')?.enabled
         const winVisible = deps.captionWindow.isVisible()
         const isOpen = Boolean(winEnabled || winVisible)
         console.info('[@proj-airi/stage-tamagotchi] [Main] Retrieved caption window state:', isOpen, 'enabled:', winEnabled, 'visible:', winVisible)
@@ -809,7 +810,7 @@ app.whenReady().then(async () => {
         const appConfig = deps.appConfig.get()
         if (appConfig) {
           const windows = appConfig.windows ?? []
-          const index = windows.findIndex((w: unknown) => w.tag === 'caption')
+          const index = windows.findIndex(w => w.tag === 'caption')
           if (index !== -1) {
             windows[index] = { ...windows[index], dock }
           }
@@ -962,7 +963,7 @@ app.whenReady().then(async () => {
 
         // Get fallback from config or default if bounds are invalid
         const presetAppConfig = deps.appConfig.get()
-        const winConfig = presetAppConfig?.windows?.find((w: unknown) => w.tag === target)
+        const winConfig = presetAppConfig?.windows?.find(w => w.tag === target)
 
         let width = bounds?.width || winConfig?.width || (target === 'actor'
           ? 450
@@ -1043,7 +1044,7 @@ app.whenReady().then(async () => {
                 const currentAppConfig = deps.appConfig.get()
                 if (currentAppConfig) {
                   const windows = currentAppConfig.windows || []
-                  const userIdx = windows.findIndex((w: unknown) => w.tag === 'actor-user')
+                  const userIdx = windows.findIndex(w => w.tag === 'actor-user')
                   if (userIdx !== -1) {
                     windows[userIdx] = {
                       ...windows[userIdx],
@@ -1062,7 +1063,7 @@ app.whenReady().then(async () => {
                 }
 
                 // Load 'actor-dating-sim' bounds
-                const dsConfig = currentAppConfig?.windows?.find((w: unknown) => w.tag === 'actor-dating-sim')
+                const dsConfig = currentAppConfig?.windows?.find(w => w.tag === 'actor-dating-sim')
                 if (dsConfig && dsConfig.x !== undefined && dsConfig.y !== undefined && !Number.isNaN(dsConfig.x) && !Number.isNaN(dsConfig.y)) {
                   width = dsConfig.width ?? width
                   height = dsConfig.height ?? height
@@ -1082,7 +1083,7 @@ app.whenReady().then(async () => {
                 targetWin.__is_dating_sim_active = false
 
                 const currentAppConfig = deps.appConfig.get()
-                const userConfig = currentAppConfig?.windows?.find((w: unknown) => w.tag === 'actor-user')
+                const userConfig = currentAppConfig?.windows?.find(w => w.tag === 'actor-user')
                 if (userConfig && userConfig.x !== undefined && userConfig.y !== undefined && !Number.isNaN(userConfig.x) && !Number.isNaN(userConfig.y)) {
                   width = userConfig.width ?? width
                   height = userConfig.height ?? height
@@ -1210,7 +1211,7 @@ app.whenReady().then(async () => {
         const appConfigToSave = deps.appConfig.get()
         if (appConfigToSave) {
           const windows = appConfigToSave.windows || []
-          const idx = windows.findIndex((w: unknown) => w.tag === target)
+          const idx = windows.findIndex(w => w.tag === target)
           if (idx !== -1) {
             windows[idx] = {
               ...windows[idx],
@@ -1249,7 +1250,7 @@ app.whenReady().then(async () => {
         const primaryDisplay = screen.getPrimaryDisplay()
         const workArea = primaryDisplay.workArea
 
-        const orientation = deps.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'main')?.orientation || 'vertical'
+        const orientation = deps.appConfig.get()?.windows?.find(w => w.tag === 'main')?.orientation || 'vertical'
         const mainW = orientation === 'vertical'
           ? 56
           : 300
@@ -1289,7 +1290,7 @@ app.whenReady().then(async () => {
         if (appConfig) {
           const windows = appConfig.windows || []
           const updateWin = (tag: string, bounds: Rectangle, extra = {}) => {
-            const idx = windows.findIndex((w: unknown) => w.tag === tag)
+            const idx = windows.findIndex(w => w.tag === tag)
             if (idx !== -1) {
               windows[idx] = {
                 ...windows[idx],
@@ -1410,7 +1411,7 @@ app.whenReady().then(async () => {
         // Restore to the renderer-authoritative state (exactly one push arrives at boot), else the
         // persisted `windows[].enabled` entry. Explicit true/false only — never blind-toggle.
         const wasEnabled = captionOpenFromRenderer
-          ?? deps.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'caption')?.enabled
+          ?? deps.appConfig.get()?.windows?.find(w => w.tag === 'caption')?.enabled
         const isNowVisible = deps.captionWindow.isVisible()
         if (wasEnabled && !isNowVisible)
           void deps.captionWindow.toggleVisibility(true)
@@ -1574,8 +1575,8 @@ app.whenReady().then(async () => {
             try {
               await handle.close()
             }
-            catch (closeErr: unknown) {
-              if (closeErr.code !== 'EINVAL')
+            catch (closeErr) {
+              if (!hasErrorCode(closeErr, 'EINVAL'))
                 throw closeErr
             }
           }
@@ -1592,8 +1593,8 @@ app.whenReady().then(async () => {
           // Best-effort cleanup — if the file is still locked (e.g. from a prior crashed sync)
           // the write already proved access, so tolerate EBUSY/ENOENT on unlink.
           await fs.unlink(testFile).catch((unlinkErr: unknown) => {
-            if (unlinkErr.code !== 'ENOENT') {
-              console.warn('[BYOS-FS] Could not remove write-test file (non-fatal):', unlinkErr.message)
+            if (!hasErrorCode(unlinkErr, 'ENOENT')) {
+              console.warn('[BYOS-FS] Could not remove write-test file (non-fatal):', errorMessageFrom(unlinkErr) ?? String(unlinkErr))
             }
           })
           return { success: true }
@@ -1642,8 +1643,8 @@ app.whenReady().then(async () => {
             try {
               await handle.close()
             }
-            catch (closeErr: unknown) {
-              if (closeErr.code !== 'EINVAL')
+            catch (closeErr) {
+              if (!hasErrorCode(closeErr, 'EINVAL'))
                 throw closeErr
             }
           }
@@ -1683,8 +1684,8 @@ app.whenReady().then(async () => {
             try {
               await handle.close()
             }
-            catch (closeErr: unknown) {
-              if (closeErr.code !== 'EINVAL')
+            catch (closeErr) {
+              if (!hasErrorCode(closeErr, 'EINVAL'))
                 throw closeErr
             }
           }

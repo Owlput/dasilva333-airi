@@ -1151,7 +1151,7 @@ export function getAllCatalogItems(
  * missing providers from the Provider Registry.
  */
 export function buildSettingsCatalogTopology(
-  customProviders?: Array<unknown> | Record<string, unknown>,
+  customProviders?: ProviderCatalogSource[] | Record<string, ProviderCatalogSource>,
 ): SettingsTopology {
   const allItems = getAllCatalogItems(customProviders)
   const nodesById: Record<string, SettingsTopologyNode> = {}

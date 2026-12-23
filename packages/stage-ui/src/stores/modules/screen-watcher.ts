@@ -1,7 +1,9 @@
+import type { StageMateCaptionPayload } from '@proj-airi/stage-shared'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ScreenWatchingConfig } from './airi-card'
 
+import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isWithinSchedule } from '@proj-airi/stage-shared'
 import { nanoid } from 'nanoid'
@@ -23,7 +25,7 @@ import { useSpeechStore } from './speech'
 import { useVisionStore } from './vision'
 import { ATTENTION_GUARD_WORKLOAD_ID, useVisionOrchestratorStore } from './vision/orchestrator'
 
-let cachedStageMateSendCaption: ((payload: unknown) => Promise<unknown>) | null = null
+let cachedStageMateSendCaption: ((payload: StageMateCaptionPayload) => Promise<void>) | null = null
 async function getStageMateSendCaption() {
   if (!cachedStageMateSendCaption) {
     try {
@@ -97,7 +99,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     return active[0] + 60 * 60 * 1000
   })
 
-  let timerHandle: unknown = null
+  let timerHandle: ReturnType<typeof setInterval> | null = null
 
   const activeConfig = computed<ScreenWatchingConfig | undefined>(() => {
     return activeCard.value?.extensions?.airi?.screenWatching
@@ -480,7 +482,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         : `${width}×${height} (${downscale}% of native)`
       console.info(`[ScreenWatcher:Tick] 📸 Capturing screen frame #${captureCount.value + 1} (${resLabel}, source="${sourceId}")...`)
 
-      let snapshot: unknown
+      let snapshot: Awaited<ReturnType<typeof visionStore.captureSnapshot>>
       try {
         snapshot = await visionStore.captureSnapshot(
           useNative
@@ -489,13 +491,13 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         )
       }
       catch (captureErr: unknown) {
-        lastError.value = captureErr?.message || String(captureErr)
+        lastError.value = errorMessageFrom(captureErr) || String(captureErr)
         console.warn('[ScreenWatcher:Tick] ⚠️ Screen snapshot capture threw error:', lastError.value)
         return
       }
 
-      if (!snapshot?.dataUrl || snapshot.dataUrl.length < 1000) {
-        lastError.value = snapshot?.error === 'permission_denied'
+      if (!snapshot || 'error' in snapshot || !snapshot.dataUrl || snapshot.dataUrl.length < 1000) {
+        lastError.value = snapshot && 'error' in snapshot && snapshot.error === 'permission_denied'
           ? 'Screen capture permission denied.'
           : 'Capture returned no valid frame.'
         console.warn('[ScreenWatcher:Tick] ⚠️ Capture returned no valid frame:', lastError.value)
@@ -648,8 +650,8 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       }
     }
     catch (err: unknown) {
-      lastError.value = err?.message || String(err)
-      console.error('[ScreenWatcher:Error] Tick failed:', err?.name || 'Error', err?.message || String(err), err)
+      lastError.value = errorMessageFrom(err) || String(err)
+      console.error('[ScreenWatcher:Error] Tick failed:', err instanceof Error ? err.name : 'Error', errorMessageFrom(err) || String(err), err)
     }
     finally {
       isCapturing.value = false

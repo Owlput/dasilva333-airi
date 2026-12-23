@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Card, ccv3 } from '@proj-airi/ccc'
 import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import type { VoiceProfile } from '@proj-airi/stage-ui/stores/providers'
 
 import { errorMessageFrom } from '@moeru/std'
 import { normalizeSearchText } from '@proj-airi/stage-shared'
@@ -95,7 +96,7 @@ async function handleCardSync(cardId: string) {
   }
   catch (e: unknown) {
     console.error(`Failed to sync card ${cardId}:`, e)
-    toast.error(`Sync failed: ${e.message || String(e)}`)
+    toast.error(`Sync failed: ${errorMessageFrom(e) || String(e)}`)
   }
   finally {
     syncingCardIds.value.delete(cardId)
@@ -134,7 +135,7 @@ async function performActivate(id: string) {
 }
 
 // Card browser drawer & wizard states
-const activeBrowserSource = ref<unknown>(null)
+const activeBrowserSource = ref<{ name: string, url: string } | null>(null)
 const isImportWizardOpen = ref(false)
 const importedCardData = ref<unknown>(null)
 
@@ -550,22 +551,23 @@ watch(inputFiles, async (newFiles) => {
       return
     }
 
-    const uniqueName = getUniqueImportedCardName(getImportedCardName(normalizedForValidation))
-    const renamedCard = withImportedCardName(normalizedForValidation, uniqueName)
+    const validatedCard = parseImportedCardValue(validation.output)
+    const uniqueName = getUniqueImportedCardName(getImportedCardName(validatedCard))
+    const renamedCard = withImportedCardName(validatedCard, uniqueName)
 
     // Import embedded virtual voice profiles into speech store
-    const embeddedProfiles = normalizedForValidation.extensions?.airi?.voice_profiles
+    const embeddedProfiles = validation.output.extensions?.airi?.voice_profiles
     if (Array.isArray(embeddedProfiles)) {
       for (const profile of embeddedProfiles) {
-        if (profile && profile.id) {
-          const exists = speechStore.savedVoiceProfiles.some((p: unknown) => p.id === profile.id)
-          if (!exists) {
-            console.info(`[index.vue] Importing virtual voice profile: ${profile.name} (${profile.id})`)
-            speechStore.saveVoiceProfile(profile)
-          }
-          else {
-            console.warn(`[index.vue] Skipping voice profile import for existing ID: ${profile.id}`)
-          }
+        if (!isVoiceProfile(profile))
+          continue
+        const exists = speechStore.savedVoiceProfiles.some(p => p.id === profile.id)
+        if (!exists) {
+          console.info(`[index.vue] Importing virtual voice profile: ${profile.name} (${profile.id})`)
+          speechStore.saveVoiceProfile(profile)
+        }
+        else {
+          console.warn(`[index.vue] Skipping voice profile import for existing ID: ${profile.id}`)
         }
       }
     }
@@ -630,8 +632,8 @@ function removeNullValues(obj: unknown): unknown {
   if (Array.isArray(obj)) {
     return obj.map(removeNullValues)
   }
-  if (obj !== null && typeof obj === 'object') {
-    const clean: unknown = {}
+  if (isRecord(obj)) {
+    const clean: Record<string, unknown> = {}
     for (const key of Object.keys(obj)) {
       const val = removeNullValues(obj[key])
       if (val !== undefined) {
@@ -643,11 +645,44 @@ function removeNullValues(obj: unknown): unknown {
   return obj
 }
 
-function addCardPreviewNormalize(card: unknown) {
-  // Detect ST V2 (data wrapper) vs V1 (root fields)
-  const data = card.data || card
+const VOICE_BRACKET_ACTIONS = new Set(['mute', 'flatten', 'ignore', 'token'])
+const VOICE_EFFECT_NUMBERS = ['pitch', 'rate', 'volume', 'asmr', 'radio', 'robot', 'reverb', 'spatial'] as const
+const VOICE_BRACKET_FIELDS = ['asterisks', 'squareBrackets', 'parentheses', 'angleBrackets', 'customBracketAction'] as const
 
-  let normalized: unknown
+function isVoiceProfile(value: unknown): value is VoiceProfile {
+  if (!isRecord(value)
+    || typeof value.id !== 'string'
+    || typeof value.name !== 'string'
+    || typeof value.baseProvider !== 'string'
+    || typeof value.baseModel !== 'string'
+    || typeof value.baseVoice !== 'string') {
+    return false
+  }
+  const { effects, ust } = value
+  if (!isRecord(effects) || !isRecord(ust))
+    return false
+  if (!VOICE_EFFECT_NUMBERS.every(key => typeof effects[key] === 'number'))
+    return false
+  return typeof ust.enabled === 'boolean'
+    && VOICE_BRACKET_FIELDS.every(key => typeof ust[key] === 'string' && VOICE_BRACKET_ACTIONS.has(ust[key]))
+    && typeof ust.customBracketEnabled === 'boolean'
+    && typeof ust.customBracketStart === 'string'
+    && typeof ust.customBracketEnd === 'string'
+    && typeof ust.stripEmojis === 'boolean'
+    && typeof ust.stripSymbols === 'boolean'
+    && typeof ust.tildeReplacement === 'string'
+    && Array.isArray(ust.customReplacements)
+}
+
+function addCardPreviewNormalize(card: unknown): Record<string, unknown> {
+  if (!isRecord(card))
+    throw new TypeError('Imported card is not an object')
+
+  // Detect ST V2 (data wrapper) vs V1 (root fields)
+  const nestedData = getProperty(card, 'data')
+  const data = isRecord(nestedData) ? nestedData : card
+
+  let normalized: Record<string, unknown>
   const normalizedVersion = (v: unknown): string => {
     if (typeof v === 'string' && v.trim())
       return v.trim()
@@ -667,6 +702,8 @@ function addCardPreviewNormalize(card: unknown) {
     }
   }
   else {
+    const extensions = getProperty(data, 'extensions')
+    const extensionRecord = isRecord(extensions) ? extensions : {}
     normalized = {
       name: data.name || 'Imported Card',
       version: normalizedVersion(data.character_version),
@@ -678,17 +715,18 @@ function addCardPreviewNormalize(card: unknown) {
       postHistoryInstructions: data.post_history_instructions ?? '',
       greetings: [
         data.first_mes,
-        ...(data.alternate_greetings ?? []),
+        ...(Array.isArray(data.alternate_greetings) ? data.alternate_greetings : []),
       ].filter(Boolean),
-      messageExample: parseStMessageExamples(data.mes_example || ''),
+      messageExample: parseStMessageExamples(typeof data.mes_example === 'string' ? data.mes_example : ''),
       extensions: {
-        airi: data.extensions?.airi,
-        ...data.extensions,
+        airi: getProperty(extensionRecord, 'airi'),
+        ...extensionRecord,
       },
     }
   }
 
-  return removeNullValues(normalized)
+  const cleaned = removeNullValues(normalized)
+  return isRecord(cleaned) ? cleaned : normalized
 }
 
 // Transform cards Map to array for display

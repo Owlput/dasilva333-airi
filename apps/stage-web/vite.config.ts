@@ -1,3 +1,7 @@
+import type { Server } from 'node:http'
+
+import type { Plugin } from 'vite'
+
 import process, { cwd, env } from 'node:process'
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
@@ -13,6 +17,7 @@ import Yaml from 'unplugin-yaml/vite'
 import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
+import { errorMessageFrom } from '@moeru/std'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
 import { createS3Provider, WarpDrivePlugin } from '@proj-airi/vite-plugin-warpdrive'
 import { registerTS } from '@vue/compiler-sfc'
@@ -47,17 +52,19 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 1000): Pr
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-function resilient(plugin: unknown) {
+function resilient(plugin: Plugin): Plugin {
   const originalHook = plugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: unknown) => {
+  const handler = typeof originalHook === 'function' ? originalHook : originalHook.handler
+  plugin.configResolved = async function (config) {
     try {
-      await withRetry(() => originalHook.call(plugin, config), 3, 2000)
+      await withRetry(async () => handler.call(this, config), 3, 2000)
     }
-    catch (error: unknown) {
-      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
+    catch (error) {
+      const message = errorMessageFrom(error)
+      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, message)
       console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
     }
   }
@@ -84,14 +91,14 @@ function resilient(plugin: unknown) {
  * route so a returning user keeps them offline-cache instead of re-downloading
  * the engine plumbing every session.
  */
-function InferencePrecacheBarrier(excludedFileNames: string[]) {
+function InferencePrecacheBarrier(excludedFileNames: string[]): Plugin {
   const providerModule = /[\\/]plugins[\\/](?:provider|inference)-[^\\/]+[\\/]/
 
   return {
     name: 'inference-precache-barrier',
-    apply: 'build' as const,
-    enforce: 'post' as const,
-    generateBundle(_options: unknown, bundle: Record<string, unknown>) {
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
       interface TextFile {
         name: string
         text: string
@@ -127,7 +134,7 @@ function InferencePrecacheBarrier(excludedFileNames: string[]) {
         }
         else {
           binaryAssets.push(item.fileName)
-          sizes.set(item.fileName, (item.source as Uint8Array).byteLength)
+          sizes.set(item.fileName, item.source.byteLength)
         }
       }
 
@@ -221,8 +228,8 @@ function workboxPatternFor(fileNames: string[]) {
  * Spawns a local loopback callback server on port 8976 during Vite dev
  * so that Cloudflare OAuth PKCE redirects succeed and message the web client.
  */
-function cloudflareOAuthBridgePlugin() {
-  let server: unknown = null
+function cloudflareOAuthBridgePlugin(): Plugin {
+  let server: Server | null = null
   return {
     name: 'vite-plugin-cloudflare-oauth-bridge',
     configureServer() {
@@ -337,10 +344,10 @@ function cloudflareOAuthBridgePlugin() {
             res.end('Not Found')
           }
         })
-        server.on('error', (err: unknown) => {
-          if (err.code !== 'EADDRINUSE') {
-            console.warn('[CloudflareOAuthBridge] Server error:', err.message)
-          }
+        server.on('error', (err) => {
+          if ('code' in err && err.code === 'EADDRINUSE')
+            return
+          console.warn('[CloudflareOAuthBridge] Server error:', err.message)
         })
         server.listen(8976, '127.0.0.1', () => {
           console.info('✓ Cloudflare OAuth Bridge listening on http://localhost:8976/oauth/callback')

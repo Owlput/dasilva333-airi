@@ -59,6 +59,8 @@ const providerTitle = computed(() => {
 
   try {
     const metadata = providersStore.getProviderMetadata(providerId)
+    if (!metadata)
+      return undefined
     return t(metadata.nameKey)
   }
   catch {

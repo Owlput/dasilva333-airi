@@ -21,12 +21,25 @@ const chunks = computed(() => artifact.value?.chunkSummaries || [])
 
 const selectedChunkIndex = ref(0)
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function firstChunkFact(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value[0]
+  if (typeof value === 'string')
+    return value[0]
+  return undefined
+}
+
 function getChunkPreview(chunk: unknown) {
   if (typeof chunk === 'string')
     return chunk.slice(0, 50)
-  if (typeof chunk === 'object' && chunk !== null) {
+  if (isRecord(chunk)) {
     // Try standard categories first
-    const fact = (chunk.durable_facts || chunk.facts || chunk.relationship_core || [])[0]
+    const factSource = chunk.durable_facts || chunk.facts || chunk.relationship_core
+    const fact = firstChunkFact(factSource)
     if (fact)
       return fact
 

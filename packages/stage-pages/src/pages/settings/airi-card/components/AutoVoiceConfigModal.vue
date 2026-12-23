@@ -23,14 +23,15 @@ import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import { createLegacyVoiceProfile } from '../voice-profile'
+import { getErrorMessage, isRecord } from './type-guards'
 
 interface Character {
   id: string
   name: string
   trigger: string
-  copyrightIndex: number
+  copyrightIndex?: number
   tags: string
-  traits: [number, number, number, number]
+  traits: number[]
 }
 
 interface Props {
@@ -82,7 +83,7 @@ const selectedProvider = ref<string>('')
 const currentVoicePresets = computed(() => declaredVoices(selectedProvider.value))
 
 const countdown = ref(15)
-const countdownTimer = ref<unknown>(null)
+const countdownTimer = ref<ReturnType<typeof setInterval> | null>(null)
 const isTimerPaused = ref(false)
 
 function startCountdown() {
@@ -249,7 +250,7 @@ async function runAutoConfiguration() {
       try {
         const results = await Promise.all(
           props.selectedCharacters.map(async (c) => {
-            const series = props.copyrights[c.copyrightIndex] || 'Unknown Series'
+            const series = props.copyrights[c.copyrightIndex ?? -1] || 'Unknown Series'
             const gender = props.genders[Number(c.traits[0] || 0)] || 'Unknown'
             const charGender = gender.toLowerCase()
 
@@ -392,7 +393,7 @@ Description/Traits: ${c.tags}`
     }
 
     const castList = props.selectedCharacters.map((c) => {
-      const series = props.copyrights[c.copyrightIndex] || 'Unknown Series'
+      const series = props.copyrights[c.copyrightIndex ?? -1] || 'Unknown Series'
       const gender = props.genders[Number(c.traits[0] || 0)] || 'Unknown'
       return `- ID: "${c.id}", Name: "${c.name}", Series: "${series}", Gender: "${gender}", Description/Traits: ${c.tags}`
     }).join('\n')
@@ -440,32 +441,38 @@ Return ONLY a raw JSON array matching this schema (no markdown formatting, no wr
       cleanJson = match[1].trim()
     }
 
-    const parsed = JSON.parse(cleanJson)
+    const parsed: unknown = JSON.parse(cleanJson)
     if (!Array.isArray(parsed)) {
       throw new TypeError('LLM did not return a valid array.')
     }
 
     recommendations.value = parsed.map((item: unknown) => {
-      let char = props.selectedCharacters.find(c => c.id === item.characterId)
-      if (!char && item.name) {
-        char = props.selectedCharacters.find(c => c.name.toLowerCase() === item.name.toLowerCase())
+      const candidate = isRecord(item) ? item : {}
+      const characterId = typeof candidate.characterId === 'string' ? candidate.characterId : ''
+      const candidateName = typeof candidate.name === 'string' ? candidate.name : ''
+      const voiceId = typeof candidate.voiceId === 'string' ? candidate.voiceId : ''
+      const reasoning = typeof candidate.reasoning === 'string' ? candidate.reasoning : ''
+
+      let char = props.selectedCharacters.find(c => c.id === characterId)
+      if (!char && candidateName) {
+        char = props.selectedCharacters.find(c => c.name.toLowerCase() === candidateName.toLowerCase())
       }
       return {
-        characterId: char ? char.id : item.characterId,
+        characterId: char ? char.id : characterId,
         name: char
           ? char.name
-          : (item.name || 'Unknown'),
-        voiceId: item.voiceId || currentVoicePresets.value[0]?.id || '',
-        rate: typeof item.rate === 'number'
-          ? item.rate
+          : (candidateName || 'Unknown'),
+        voiceId: voiceId || currentVoicePresets.value[0]?.id || '',
+        rate: typeof candidate.rate === 'number'
+          ? candidate.rate
           : 1.0,
-        pitch: typeof item.pitch === 'number'
-          ? item.pitch
+        pitch: typeof candidate.pitch === 'number'
+          ? candidate.pitch
           : 1.0,
-        idleAnimations: Array.isArray(item.idleAnimations)
-          ? item.idleAnimations
+        idleAnimations: Array.isArray(candidate.idleAnimations)
+          ? candidate.idleAnimations.filter((animation): animation is string => typeof animation === 'string')
           : [],
-        reasoning: item.reasoning || 'Automatically matched via LLM.',
+        reasoning: reasoning || 'Automatically matched via LLM.',
       }
     })
 
@@ -473,7 +480,7 @@ Return ONLY a raw JSON array matching this schema (no markdown formatting, no wr
   }
   catch (err: unknown) {
     console.error('[AutoVoiceConfigModal] Recommendation failed:', err)
-    errorMessage.value = err.message || 'Unknown error occurred during analysis.'
+    errorMessage.value = getErrorMessage(err, 'Unknown error occurred during analysis.')
     state.value = 'error'
   }
 }
@@ -556,7 +563,7 @@ async function playPreview(rec: Recommendation) {
     audio.play()
   }
   catch (err: unknown) {
-    toast.error(err.message || 'Failed to play voice preview.')
+    toast.error(getErrorMessage(err, 'Failed to play voice preview.'))
     activePlayingId.value = null
   }
 }

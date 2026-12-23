@@ -16,23 +16,31 @@ const props = defineProps<{
 const journalPreviewStore = useJournalPreviewStore()
 const { openImagePreview } = journalPreviewStore
 
-interface TextJournalArgs {
+interface JournalToolArgs {
   action?: string
   title?: string
   content?: string
   query?: string
-}
-
-interface ImageJournalArgs {
-  action?: string
   prompt?: string
-  title?: string
   mode?: 'inline' | 'widget' | 'bg'
 }
 
-const parsedArgs = computed<TextJournalArgs | unknown | null>(() => {
+interface TextJournalSearchEntry {
+  id: string
+  layer?: 'long-term' | 'short-term' | 'dialogue' | 'knowledge-graph'
+  date?: string
+  subject?: string
+  fact?: string
+  observed_text?: string
+  relevanceScore?: number
+  title?: string
+  content?: string
+  createdAt?: string | number
+}
+
+const parsedArgs = computed<JournalToolArgs | null>(() => {
   try {
-    return JSON.parse(props.args)
+    return JSON.parse(props.args) as JournalToolArgs
   }
   catch {
     return null
@@ -53,7 +61,7 @@ const isTextJournalSearch = computed(() => {
 const isImageJournalCreate = computed(() => {
   return props.toolName === 'image_journal'
     && parsedArgs.value?.action === 'create'
-    && !!(parsedArgs.value as ImageJournalArgs)?.prompt?.trim()
+    && !!parsedArgs.value?.prompt?.trim()
 })
 
 const textJournalMarkdown = computed(() => {
@@ -69,7 +77,9 @@ const imageJournalMarkdown = computed(() => {
   if (!isImageJournalCreate.value)
     return ''
 
-  const args = parsedArgs.value as ImageJournalArgs
+  const args = parsedArgs.value
+  if (!args)
+    return ''
   const title = args?.title?.trim() || 'Untitled Image'
   const prompt = args?.prompt?.trim() || ''
   const mode = args?.mode || 'inline'
@@ -98,7 +108,7 @@ const imageJournalResult = computed(() => {
   }
 })
 
-const textJournalSearchResult = computed<unknown[] | null>(() => {
+const textJournalSearchResult = computed<TextJournalSearchEntry[] | null>(() => {
   if (props.toolName !== 'text_journal' || !props.result)
     return null
   if (Array.isArray(props.result))
@@ -107,7 +117,7 @@ const textJournalSearchResult = computed<unknown[] | null>(() => {
     try {
       const parsed = JSON.parse(props.result)
       if (Array.isArray(parsed))
-        return parsed
+        return parsed as TextJournalSearchEntry[]
     }
     catch {}
   }
@@ -248,16 +258,16 @@ const formattedArgs = computed(() => {
 
       <template v-else-if="isImageJournalCreate">
         <div class="mb-2 flex items-center gap-2">
-          <div :class="[(parsedArgs as ImageJournalArgs)?.mode === 'bg' ? 'i-solar:gallery-wide-bold-duotone text-emerald-500' : 'i-solar:camera-bold-duotone text-violet-500']" class="text-base" />
+          <div :class="[parsedArgs?.mode === 'bg' ? 'i-solar:gallery-wide-bold-duotone text-emerald-500' : 'i-solar:camera-bold-duotone text-violet-500']" class="text-base" />
           <div
             class="rounded-full px-2.5 py-1 text-xs"
             :class="[
-              (parsedArgs as ImageJournalArgs)?.mode === 'bg'
+              parsedArgs?.mode === 'bg'
                 ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                 : 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
             ]"
           >
-            {{ (parsedArgs as ImageJournalArgs)?.mode === 'bg' ? 'Updating Scene' : 'Generating image' }}
+            {{ parsedArgs?.mode === 'bg' ? 'Updating Scene' : 'Generating image' }}
           </div>
         </div>
         <MarkdownRenderer :content="imageJournalMarkdown" />
@@ -267,7 +277,7 @@ const formattedArgs = computed(() => {
           <img
             :src="resolvedImageUrl"
             class="w-full cursor-pointer object-contain transition-all active:scale-[0.98] hover:ring-2 hover:ring-primary-500/50"
-            @click="openImagePreview({ title: (parsedArgs as ImageJournalArgs)?.title || 'Generated Image', url: resolvedImageUrl })"
+            @click="openImagePreview({ title: parsedArgs?.title || 'Generated Image', url: resolvedImageUrl })"
           >
         </div>
       </template>

@@ -17,7 +17,7 @@ import { useChatSessionStore } from './session-store'
 let mockIsTamagotchi = true
 let mockPostThrows: Error | null = null
 const mockBridgeData = ref<ChatInputBridgePayload | null>(null)
-const mockBridgePost = vi.fn(() => {
+const mockBridgePost = vi.fn((_payload: ChatInputBridgePayload) => {
   if (mockPostThrows) {
     throw mockPostThrows
   }
@@ -145,7 +145,10 @@ describe('chat input bridge runtime relay & lifecycle contracts', () => {
     // Bridge message should have been posted
     expect(mockBridgePost).toHaveBeenCalledOnce()
     const postedPayload = mockBridgePost.mock.calls[0][0] as ChatInputBridgeMessagePayload
-    const clientMessageId = postedPayload.options?.metadata?.clientMessageId
+    const postedMetadata = postedPayload.options?.metadata
+    const clientMessageId = postedMetadata && typeof postedMetadata === 'object' && 'clientMessageId' in postedMetadata
+      ? postedMetadata.clientMessageId
+      : undefined
     expect(clientMessageId).toBeDefined()
     expect(resolved).toBe(false)
 
@@ -245,7 +248,10 @@ describe('chat input bridge runtime relay & lifecycle contracts', () => {
     const postedPayload = mockBridgePost.mock.calls[0][0] as ChatInputBridgeMessagePayload
     expect(postedPayload.options?.triggerOnly).toBe(true)
     // Should not even need a clientMessageId
-    expect(postedPayload.options?.metadata?.clientMessageId).toBeUndefined()
+    const postedMetadata = postedPayload.options?.metadata
+    expect(postedMetadata && typeof postedMetadata === 'object' && 'clientMessageId' in postedMetadata
+      ? postedMetadata.clientMessageId
+      : undefined).toBeUndefined()
 
     // Advancing timers should produce no timeout or errors
     await vi.advanceTimersByTimeAsync(INGESTION_TIMEOUT_MS + 1000)
@@ -283,7 +289,11 @@ describe('chat input bridge runtime relay & lifecycle contracts', () => {
     // Set local toolsResolver in main window
     const localTools = [
       {
-        name: 'local_tool_a',
+        type: 'function' as const,
+        function: {
+          name: 'local_tool_a',
+          parameters: {},
+        },
         execute: vi.fn(),
       },
     ]

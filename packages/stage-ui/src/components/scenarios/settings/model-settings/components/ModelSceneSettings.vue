@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PositionScale } from '../../../../../stores/settings/positioning'
+
 import { Section, SelectTab } from '@proj-airi/ui'
 import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -6,9 +8,37 @@ import { useI18n } from 'vue-i18n'
 import { PropertyColor, PropertyNumber } from '../../../../data-pane'
 import { ColorPalette } from '../../../../widgets'
 
+interface Vector3 {
+  x: number
+  y: number
+  z: number
+}
+
+interface SceneSettingsStore {
+  modelOffset: Vector3
+  modelRotationY: number
+  cameraFOV: number
+  cameraDistance: number
+  directionalLightRotation: Vector3
+  directionalLightColor: string
+  directionalLightIntensity: number
+  ambientLightColor: string
+  ambientLightIntensity: number
+  envSelect: string
+  hemisphereSkyColor: string
+  hemisphereGroundColor: string
+  hemisphereLightIntensity: number
+  skyBoxIntensity: number
+}
+
+interface PositioningStore {
+  getPosition: (key: string) => PositionScale
+  setPosition: (key: string, data: PositionScale) => void
+}
+
 const props = withDefaults(defineProps<{
-  store: unknown
-  positioningStore?: unknown
+  store: SceneSettingsStore
+  positioningStore?: PositioningStore
   modelId?: string
   modelSize: { x: number, y: number, z: number }
   palette: string[]

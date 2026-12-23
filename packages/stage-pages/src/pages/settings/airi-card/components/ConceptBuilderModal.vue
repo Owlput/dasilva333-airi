@@ -23,16 +23,18 @@ import { computed, ref, watch } from 'vue'
 import ImageTagExtractorModal from './ImageTagExtractorModal.vue'
 import VoiceCreatorModal from './VoiceCreatorModal.vue'
 
+import { isRecord } from './type-guards'
+
 interface ConceptData {
   description: string
-  prompt: string
+  prompt?: string
   isBase?: boolean
   idleAnimations?: string[]
   textColor?: string
   artistry?: {
     provider?: string
     model?: string
-    options?: unknown
+    options?: Record<string, unknown>
   }
   manifestation?: {
     modelId?: string
@@ -462,11 +464,13 @@ watch(selectedSpeechProvider, async (newProvider) => {
   }
 })
 function buildPayload(): { id: string, data: ConceptData } {
-  let options
+  let options: Record<string, unknown> | undefined
   try {
-    options = selectedOptionsStr.value.trim()
+    const parsed: unknown = selectedOptionsStr.value.trim()
       ? JSON.parse(selectedOptionsStr.value)
       : undefined
+    if (isRecord(parsed))
+      options = parsed
   }
   catch {
     // Ignore invalid JSON for now

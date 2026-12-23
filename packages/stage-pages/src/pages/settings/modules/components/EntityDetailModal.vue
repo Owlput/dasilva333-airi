@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { EntityType } from '@proj-airi/stage-ui/libs/search/entity-ledger'
+import type { EntityClassificationAudit } from '@proj-airi/stage-ui/stores/modules/system-one'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useEntityLedgerStore } from '@proj-airi/stage-ui/stores/entity-ledger'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { Button } from '@proj-airi/ui'
@@ -40,8 +42,18 @@ const claims = computed(() => {
   return entityLedgerStore.getEntityClaims(props.entityId)
 })
 
-const systemOneAudit = computed(() => {
-  return entity.value?.attributes?.systemOne || null
+function isEntityClassificationAudit(value: unknown): value is EntityClassificationAudit {
+  return typeof value === 'object'
+    && value !== null
+    && 'choice' in value && typeof value.choice === 'string'
+    && 'model' in value && typeof value.model === 'string'
+    && 'provider' in value && typeof value.provider === 'string'
+    && 'timestamp' in value && typeof value.timestamp === 'number'
+}
+
+const systemOneAudit = computed<EntityClassificationAudit | null>(() => {
+  const audit = entity.value?.attributes?.systemOne
+  return isEntityClassificationAudit(audit) ? audit : null
 })
 
 const availableTypes: EntityType[] = [
@@ -78,7 +90,7 @@ async function handleReclassify() {
     }
   }
   catch (err: unknown) {
-    reclassifyError.value = err?.message || String(err)
+    reclassifyError.value = errorMessageFrom(err) || String(err)
   }
   finally {
     isReclassifying.value = false

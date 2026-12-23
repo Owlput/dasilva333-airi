@@ -199,7 +199,7 @@ describe('useArcadeAgent', () => {
       quadraticCurveTo: vi.fn(),
       closePath: vi.fn(),
       setLineDash: vi.fn(),
-    } as CanvasRenderingContext2D
+    }
 
     drawCoordinateGrid(mockCtx, 1000, 1000)
     expect(mockCtx.save).toHaveBeenCalled()

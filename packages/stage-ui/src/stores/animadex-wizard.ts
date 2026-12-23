@@ -299,7 +299,7 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
     })
   })
 
-  function findCatalogCharacter(promptOrText: string | undefined): unknown | undefined {
+  function findCatalogCharacter(promptOrText: string | undefined): CharacterItem | undefined {
     if (!promptOrText)
       return undefined
     const textLower = promptOrText.trim().toLowerCase()

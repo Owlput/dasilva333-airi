@@ -17,7 +17,7 @@ const emit = defineEmits<{
 const store = useMemoryLifetimeStore()
 const { isProvisioning, progress, error, activeSession } = storeToRefs(store)
 
-const sourceDocs = ref<unknown[]>([])
+const sourceDocs = ref<Awaited<ReturnType<typeof store.collectSourceDocs>>>([])
 const sourceCounts = ref({ raw: 0, stmm: 0, ltmm: 0 })
 const isLoadingCounts = ref(false)
 const requestInterval = ref(0)

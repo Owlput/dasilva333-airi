@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import type { SendOptions } from '@proj-airi/stage-ui/stores/chat'
+
 import MobileWhisperSheet from './MobileWhisperSheet.vue'
 
 const props = defineProps<{
-  tools?: unknown[]
+  tools?: SendOptions['tools']
 }>()
 
 const emit = defineEmits<{

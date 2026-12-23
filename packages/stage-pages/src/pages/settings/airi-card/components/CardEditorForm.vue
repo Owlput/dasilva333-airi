@@ -3,6 +3,7 @@ import type { Card } from '@proj-airi/ccc'
 import type { AiriExtension, CharacterCueAllowlist } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import type { SpeechCapabilitiesInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { ThinkingFillerPhrase } from '@proj-airi/stage-ui/types/pacing'
+import type { AsyncComponentLoader } from 'vue'
 
 import { DEFAULT_ARTISTRY_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/artistry-instruction'
 import { DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT, DEFAULT_ARTISTRY_INTRUSION_PROMPT, DEFAULT_DREAM_INTRUSION_PROMPT, DEFAULT_HEARTBEATS_PROMPT, DEFAULT_JOURNAL_INTRUSION_PROMPT, DEFAULT_POST_HISTORY_INSTRUCTIONS, DEFAULT_TEXT_JOURNAL_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
@@ -30,6 +31,7 @@ import { toast } from 'vue-sonner'
 import TabLoadingPlaceholder from './TabLoadingPlaceholder.vue'
 
 import { getStringProperty } from '../../../shared/property-access'
+import { getErrorMessage } from './type-guards'
 
 interface Props {
   cardId?: string
@@ -48,7 +50,7 @@ const emit = defineEmits<{
 const FieldAiGeneratorModal = defineAsyncComponent(() => import('./FieldAiGeneratorModal.vue'))
 const ImageTagExtractorModal = defineAsyncComponent(() => import('./ImageTagExtractorModal.vue'))
 
-const tabLoaders: Record<string, () => Promise<unknown>> = {
+const tabLoaders: Record<string, AsyncComponentLoader> = {
   identity: () => import('./tabs/CardCreationTabIdentity.vue'),
   generation: () => import('./tabs/CardCreationTabGeneration.vue'),
   acting: () => import('./tabs/CardCreationTabActing.vue'),
@@ -673,7 +675,7 @@ async function loadActingSpeechCapabilities(providerId: string) {
   actingSpeechCapabilitiesLoading.value = true
   try {
     const metadata = providersStore.getProviderMetadata(providerId)
-    const capabilities = await metadata.capabilities.getSpeechCapabilities?.(providersStore.getProviderConfig(providerId))
+    const capabilities = await metadata?.capabilities.getSpeechCapabilities?.(providersStore.getProviderConfig(providerId))
     actingSpeechCapabilities.value = capabilities ?? null
   }
   catch {
@@ -895,7 +897,7 @@ async function loadTab(tabId: string) {
   catch (err: unknown) {
     if (activeTab.value === tabId) {
       console.error(`[CardEditorForm] Failed to load tab "${tabId}":`, err)
-      tabLoadError.value = err?.message || 'Failed to load tab component'
+      tabLoadError.value = getErrorMessage(err, 'Failed to load tab component')
     }
   }
   finally {

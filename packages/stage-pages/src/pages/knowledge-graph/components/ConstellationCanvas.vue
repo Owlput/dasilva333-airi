@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EntityType } from '@proj-airi/stage-ui/libs/search/entity-ledger'
 import type { ForceLink, Simulation, SimulationLinkDatum, SimulationNodeDatum } from 'd3-force'
-import type { ZoomTransform } from 'd3-zoom'
+import type { ZoomBehavior, ZoomTransform } from 'd3-zoom'
 
 import {
   forceCenter,
@@ -65,7 +65,7 @@ const tooltipX = ref(0)
 const tooltipY = ref(0)
 
 let simulation: Simulation<GraphNode, GraphEdge> | null = null
-let zoomBehavior: unknown = null
+let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | null = null
 
 // Filter nodes by scrub timestamp
 const timeVisibleNodes = computed(() => {
@@ -254,7 +254,7 @@ function initSimulation(fullRebuild = false) {
 
   // Setup d3-zoom if not initialized
   if (!zoomBehavior) {
-    zoomBehavior = zoom()
+    zoomBehavior = zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.15, 5])
       .on('zoom', (event) => {
         currentZoom.value = event.transform

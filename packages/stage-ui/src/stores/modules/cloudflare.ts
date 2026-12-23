@@ -1,3 +1,6 @@
+import type { EdgeVaultCredentials } from './cloudflare-auth'
+
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import {
@@ -39,6 +42,40 @@ export interface CloudflareOAuthTokens {
 }
 
 const TOKEN_ENDPOINT = CLOUDFLARE_TOKEN_ENDPOINT
+
+interface CloudflareOAuthTokenResponse {
+  access_token: string
+  refresh_token?: string
+  expires_in?: number
+  account_id?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function parseOAuthTokenResponse(value: unknown): CloudflareOAuthTokenResponse | null {
+  if (!isRecord(value) || typeof value.access_token !== 'string' || !value.access_token)
+    return null
+
+  return {
+    access_token: value.access_token,
+    refresh_token: typeof value.refresh_token === 'string' ? value.refresh_token : undefined,
+    expires_in: typeof value.expires_in === 'number' ? value.expires_in : undefined,
+    account_id: typeof value.account_id === 'string' ? value.account_id : undefined,
+  }
+}
+
+function getCloudflareErrorMessage(value: unknown): string | undefined {
+  if (!isRecord(value) || !Array.isArray(value.errors))
+    return undefined
+
+  for (const error of value.errors) {
+    if (isRecord(error) && typeof error.message === 'string' && error.message)
+      return error.message
+  }
+  return undefined
+}
 
 async function generateWebPkce(): Promise<{ codeVerifier: string, codeChallenge: string }> {
   const randomBytes = new Uint8Array(32)
@@ -260,7 +297,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
 
     try {
       const syncStore = useSyncEngineStore()
-      const vault = await fetchFromEdgeVault()
+      const vault: EdgeVaultCredentials | null = await fetchFromEdgeVault()
       if (vault && vault.s3Endpoint && vault.s3Bucket) {
         syncStore.s3Endpoint = vault.s3Endpoint
         syncStore.s3Bucket = vault.s3Bucket
@@ -276,7 +313,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
     }
     catch (err: unknown) {
       console.warn('[useCloudflareStore] Auto-restore Edge Vault failed:', err)
-      return { success: false, error: err?.message || String(err) }
+      return { success: false, error: errorMessageFrom(err) || String(err) }
     }
   }
 
@@ -317,7 +354,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       endpointsToTry.push(TOKEN_ENDPOINT)
     }
 
-    let tokenData: unknown = null
+    let tokenData: CloudflareOAuthTokenResponse | null = null
     let lastError: unknown = null
 
     for (const endpoint of endpointsToTry) {
@@ -342,17 +379,22 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
 
         const rawText = await tokenRes.text()
         try {
-          const parsed = JSON.parse(rawText)
-          if (parsed.access_token) {
-            tokenData = parsed
+          const parsed: unknown = JSON.parse(rawText)
+          const tokenResponse = parseOAuthTokenResponse(parsed)
+          if (tokenResponse) {
+            tokenData = tokenResponse
             break
           }
-          else if (parsed.error_description || parsed.error) {
-            throw new Error(parsed.error_description || parsed.error)
+          else if (isRecord(parsed)) {
+            const errorDescription = typeof parsed.error_description === 'string' ? parsed.error_description : ''
+            const error = typeof parsed.error === 'string' ? parsed.error : ''
+            if (errorDescription || error)
+              throw new Error(errorDescription || error)
           }
         }
         catch (e: unknown) {
-          if (e.message && !e.message.includes('JSON')) {
+          const message = errorMessageFrom(e)
+          if (message && !message.includes('JSON')) {
             throw e
           }
         }
@@ -384,7 +426,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
 
     cfOAuthTokens.value = {
       accessToken: tokenData.access_token,
-      refreshToken: tokenData.refresh_token,
+      refreshToken: tokenData.refresh_token || '',
       expiresIn: tokenData.expires_in,
       accountId,
     }
@@ -556,7 +598,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
             resolve(tokens)
           }
           catch (err: unknown) {
-            authError.value = err?.message || String(err)
+            authError.value = errorMessageFrom(err) || String(err)
             isAuthenticating.value = false
             reject(err)
           }
@@ -594,7 +636,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       })
     }
     catch (err: unknown) {
-      authError.value = err?.message || String(err)
+      authError.value = errorMessageFrom(err) || String(err)
       throw err
     }
     finally {
@@ -643,9 +685,12 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
         })
         if (res.ok) {
           const data: unknown = await res.json()
-          if (data.result?.subdomain) {
-            cfSubdomain.value = data.result.subdomain
-            return data.result.subdomain
+          const subdomain = isRecord(data) && isRecord(data.result) && typeof data.result.subdomain === 'string'
+            ? data.result.subdomain
+            : undefined
+          if (subdomain) {
+            cfSubdomain.value = subdomain
+            return subdomain
           }
         }
       }
@@ -685,7 +730,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
     })
     if (!res.ok) {
       const errData: unknown = await res.json().catch(() => ({}))
-      throw new Error(errData.errors?.[0]?.message || 'Failed to claim workers.dev subdomain.')
+      throw new Error(getCloudflareErrorMessage(errData) || 'Failed to claim workers.dev subdomain.')
     }
     cfSubdomain.value = cleanSubdomain
     return cleanSubdomain
@@ -733,9 +778,12 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       let nsId = ''
       if (listRes.ok) {
         const listData: unknown = await listRes.json()
-        const existing = listData.result?.find((n: unknown) => n.title === CLOUDFLARE_EDGE_VAULT_NAMESPACE)
-        if (existing?.id) {
-          nsId = existing.id
+        if (isRecord(listData) && Array.isArray(listData.result)) {
+          const existing = listData.result.find((n): n is Record<string, unknown> =>
+            isRecord(n) && n.title === CLOUDFLARE_EDGE_VAULT_NAMESPACE)
+          if (existing && typeof existing.id === 'string') {
+            nsId = existing.id
+          }
         }
       }
       if (!nsId) {
@@ -749,7 +797,8 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
         })
         if (createRes.ok) {
           const createData: unknown = await createRes.json()
-          nsId = createData.result?.id
+          if (isRecord(createData) && isRecord(createData.result) && typeof createData.result.id === 'string')
+            nsId = createData.result.id
         }
       }
       if (nsId) {
@@ -773,7 +822,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
     }
   }
 
-  async function fetchFromEdgeVault(): Promise<Record<string, unknown> | null> {
+  async function fetchFromEdgeVault(): Promise<EdgeVaultCredentials | null> {
     const apiToken = activeAccessToken.value
     const accountId = activeAccountId.value
     if (!apiToken || !accountId)
@@ -782,9 +831,9 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
     if (isElectron && invokeFetchEdgeVault) {
       try {
         const res = await invokeFetchEdgeVault({ apiToken, accountId })
-        return res.success && res.vaultData
-          ? res.vaultData
-          : null
+        if (!res.success || !res.vaultData)
+          return null
+        return parseEdgeVaultPayload(JSON.stringify(res.vaultData))
       }
       catch {
         return null
@@ -798,8 +847,11 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       })
       if (listRes.ok) {
         const listData: unknown = await listRes.json()
-        const vaultNs = listData.result?.find((n: unknown) => n.title === CLOUDFLARE_EDGE_VAULT_NAMESPACE)
-        if (vaultNs?.id) {
+        const vaultNs = isRecord(listData) && Array.isArray(listData.result)
+          ? listData.result.find((n): n is Record<string, unknown> =>
+              isRecord(n) && n.title === CLOUDFLARE_EDGE_VAULT_NAMESPACE)
+          : undefined
+        if (vaultNs && typeof vaultNs.id === 'string') {
           const valRes = await fetchWithCfProxy(`https://api.cloudflare.com/client/v4/accounts/${accountId}/storage/kv/namespaces/${vaultNs.id}/values/${CLOUDFLARE_EDGE_VAULT_KEY}`, {
             headers: { Authorization: `Bearer ${apiToken}` },
           })
@@ -834,8 +886,11 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       })
       if (verifyRes.ok) {
         const verifyData: unknown = await verifyRes.json()
-        if (verifyData.result?.status === 'active' || verifyData.success) {
-          verified = true
+        if (isRecord(verifyData)) {
+          const status = isRecord(verifyData.result) ? verifyData.result.status : undefined
+          if (status === 'active' || verifyData.success) {
+            verified = true
+          }
         }
       }
     }
@@ -850,19 +905,19 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       })
       if (accRes.ok) {
         const accData: unknown = await accRes.json()
-        if (accData.success && accData.result?.length > 0) {
+        if (isRecord(accData) && accData.success && Array.isArray(accData.result) && accData.result.length > 0) {
           verified = true
-          accountId = accData.result[0]?.id || ''
+          accountId = resolveAccountId(undefined, accData)
         }
       }
       else if (!verified) {
         const errData: unknown = await accRes.json().catch(() => ({}))
-        throw new Error(errData.errors?.[0]?.message || 'Invalid Cloudflare API token or unauthorized.')
+        throw new Error(getCloudflareErrorMessage(errData) || 'Invalid Cloudflare API token or unauthorized.')
       }
     }
     catch (e: unknown) {
       if (!verified) {
-        throw new Error(e?.message || 'Failed to verify Cloudflare API token. Check network or token permissions.')
+        throw new Error(errorMessageFrom(e) || 'Failed to verify Cloudflare API token. Check network or token permissions.')
       }
     }
 
@@ -934,8 +989,8 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
           continue
         }
 
-        const data: unknown = await fetchRes.json()
-        if (data.access_token) {
+        const data = parseOAuthTokenResponse(await fetchRes.json())
+        if (data) {
           cfOAuthTokens.value = {
             accessToken: data.access_token,
             refreshToken: data.refresh_token || cfOAuthTokens.value.refreshToken,

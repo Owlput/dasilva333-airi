@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EntityType, SourceRecord } from '@proj-airi/stage-ui/libs/search/entity-ledger'
-import type { ZoomTransform } from 'd3-zoom'
+import type { ZoomBehavior, ZoomTransform } from 'd3-zoom'
 
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity } from 'd3-zoom'
@@ -614,7 +614,7 @@ const playheadX = computed(() => timeToScreenX(props.currentScrubTimestamp))
 // Zoom & Pan setup
 const MAX_ZOOM = 4.0 // Closest zoom level available
 const MIN_ZOOM = 0.25
-let zoomHandler: unknown = null
+let zoomHandler: ZoomBehavior<SVGSVGElement, unknown> | null = null
 
 function setupZoom() {
   if (!svgRef.value)
@@ -624,7 +624,7 @@ function setupZoom() {
   if (rect.width > 0)
     canvasWidth.value = rect.width
 
-  zoomHandler = zoom()
+  zoomHandler = zoom<SVGSVGElement, unknown>()
     .scaleExtent([MIN_ZOOM, MAX_ZOOM])
     .on('zoom', (event) => {
       currentTransform.value = event.transform

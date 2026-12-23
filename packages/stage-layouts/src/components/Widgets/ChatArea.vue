@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SendOptions } from '@proj-airi/stage-ui/stores/chat'
+
 import { errorMessageFrom } from '@moeru/std'
 import { ProviderRequirementNotice } from '@proj-airi/inference-sdk/provider-settings'
 import { estimateTokens, formatTokenCount } from '@proj-airi/stage-shared'
@@ -24,7 +26,7 @@ import { toast } from 'vue-sonner'
 import { BackgroundDialogPicker } from '../Backgrounds'
 
 const props = defineProps<{
-  tools?: unknown[]
+  tools?: SendOptions['tools']
 }>()
 
 const showContext = ref(false)

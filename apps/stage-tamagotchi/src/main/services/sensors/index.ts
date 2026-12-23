@@ -21,15 +21,24 @@ import { powerMonitor } from 'electron'
 import { x } from 'tinyexec'
 
 const require = createRequire(import.meta.url)
-let activeWindow: unknown = null
-let loudness: unknown = null
-let si: unknown = null
+
+interface Win32Bridge {
+  GetForegroundWindow: () => unknown
+  GetWindowTextW: (hwnd: unknown, buffer: Buffer, maxCount: number) => number
+  GetWindowThreadProcessId: (hwnd: unknown, pid: number[]) => number
+  OpenProcess: (access: number, inherit: boolean, pid: number) => unknown
+  QueryFullProcessImageNameW: (handle: unknown, flags: number, buffer: Buffer, size: number[]) => boolean
+  CloseHandle: (handle: unknown) => boolean
+}
+
+let activeWindow: typeof import('get-windows').activeWindow | null = null
+let loudness: typeof import('loudness') | null = null
+let si: typeof import('systeminformation') | null = null
 
 try {
-  activeWindow = require('get-windows')
-  if (activeWindow && typeof activeWindow.activeWindow === 'function') {
-    activeWindow = activeWindow.activeWindow
-  }
+  const getWindows: typeof import('get-windows') = require('get-windows')
+  if (typeof getWindows.activeWindow === 'function')
+    activeWindow = getWindows.activeWindow
 }
 catch (err) {
   console.warn('[Sensors] Failed to load get-windows native module. Will use fallbacks.', err)
@@ -64,10 +73,10 @@ let lastActiveWinErrorTime = 0
 const ERROR_LOG_INTERVAL = 60000 // Only log once per minute
 
 // Initialize Win32 FFI bridge via Koffi once at startup
-let win32Bridge: unknown = null
+let win32Bridge: Win32Bridge | null = null
 if (platform === 'win32') {
   try {
-    const koffi: unknown = require('koffi')
+    const koffi: typeof import('koffi') = require('koffi')
     const user32 = koffi.load('user32.dll')
     const kernel32 = koffi.load('kernel32.dll')
 
@@ -217,7 +226,7 @@ async function updateSystemLoadCache() {
     if (!si)
       throw new Error('systeminformation is not loaded')
     const graphics = await si.graphics()
-    gpuLoad = Math.max(0, ...graphics.controllers.map((c: unknown) => (c.utilizationGpu || 0) as number))
+    gpuLoad = Math.max(0, ...graphics.controllers.map(c => c.utilizationGpu || 0))
   }
   catch (err) {
     log.withError(err).warn('Failed to get GPU load via systeminformation')

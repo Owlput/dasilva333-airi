@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TextJournalSearchEntry } from '@proj-airi/stage-ui/stores/memory-text-journal'
 import type { ChatSendMode, ChatSuggestMode } from '@proj-airi/stage-ui/stores/settings'
 
 // Watch messageInput and search universe-scoped memory context
@@ -238,7 +239,7 @@ const latestDirectorScratchpad = computed(() => {
   return lastNoteWithScratchpad?.scratchpad || ''
 })
 
-const groundedMemories = ref<unknown[]>([])
+const groundedMemories = ref<TextJournalSearchEntry[]>([])
 
 watchDebounced(
   messageInput,
@@ -425,8 +426,13 @@ const allTextEntries = computed(() => {
 
 const groupedTextEntries = computed(() => {
   const entries = latestTextEntries.value
-  const groups: { type: 'single' | 'echo-group', entry?: unknown, items?: unknown[] }[] = []
-  let tempEchoGroup: unknown[] = []
+  type TextEntry = (typeof latestTextEntries)['value'][number]
+  type EchoTextEntry = Extract<TextEntry, { type: 'echo' }>
+  const groups: (
+    | { type: 'single', entry: TextEntry }
+    | { type: 'echo-group', items: EchoTextEntry[] }
+  )[] = []
+  let tempEchoGroup: EchoTextEntry[] = []
 
   entries.forEach((entry) => {
     if (entry.type === 'echo') {
@@ -921,7 +927,7 @@ watch(messageInput, (newVal) => {
 const isSearchModalOpen = ref(false)
 const modalSearchTerm = ref('')
 const modalIsSearching = ref(false)
-const modalSearchResults = ref<unknown[]>([])
+const modalSearchResults = ref<TextJournalSearchEntry[]>([])
 
 function openSearchModal() {
   modalSearchTerm.value = ''
@@ -929,7 +935,7 @@ function openSearchModal() {
   isSearchModalOpen.value = true
 }
 
-let modalSearchTimeout: unknown = null
+let modalSearchTimeout: ReturnType<typeof setTimeout> | null = null
 watch(modalSearchTerm, (term) => {
   if (modalSearchTimeout)
     clearTimeout(modalSearchTimeout)
@@ -961,7 +967,7 @@ watch(modalSearchTerm, (term) => {
   }, 300)
 })
 
-function isSameSession(entry: unknown) {
+function isSameSession(entry: TextJournalSearchEntry) {
   if (!entry.source?.startsWith('chat:'))
     return false
   const sid = entry.source.replace('chat:', '')
@@ -1629,7 +1635,7 @@ defineExpose({
     <!-- Journal Moment Dialog -->
     <JournalMomentModal
       :open="showJournalModal"
-      :messages="historyMessages"
+      :messages="messages"
       @close="showJournalModal = false"
       @submit="handleJournalSubmit"
     />
@@ -1786,7 +1792,7 @@ defineExpose({
                           Jump to message &rarr;
                         </span>
                         <span class="text-[9px] text-neutral-400 font-semibold">
-                          {{ formatDate(entry.createdAt) }}
+                          {{ entry.createdAt ? formatDate(entry.createdAt) : '' }}
                         </span>
                       </div>
                       <span class="text-neutral-450 text-[9px] tracking-tight font-mono opacity-75 dark:text-neutral-400">

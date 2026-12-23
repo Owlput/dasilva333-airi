@@ -4,6 +4,7 @@ import type { BrowserWindow, IpcMainEvent } from 'electron'
 import type { WidgetsWindowManager } from '../../../windows/widgets'
 
 import { defineInvokeHandlers } from '@moeru/eventa'
+import { errorMessageFrom } from '@moeru/std'
 import { artistryComfyHealthCheck, artistryGenerateHeadless } from '@proj-airi/stage-shared'
 
 import { widgetsAdd, widgetsClear, widgetsFetch, widgetsHideWindow, widgetsOpenWindow, widgetsPrepareWindow, widgetsRemove, widgetsUpdate } from '../../../../shared/eventa'
@@ -11,6 +12,27 @@ import { generateHeadless } from './artistry-bridge'
 
 interface InvokeOptions {
   raw?: { ipcMainEvent?: IpcMainEvent }
+}
+
+interface ComfySystemStats {
+  devices?: Array<{ name?: string, vram_total?: number }>
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isComfySystemStats(value: unknown): value is ComfySystemStats {
+  if (!isRecord(value))
+    return false
+  if (value.devices === undefined)
+    return true
+  if (!Array.isArray(value.devices))
+    return false
+  return value.devices.every(device =>
+    isRecord(device)
+    && (device.name === undefined || typeof device.name === 'string')
+    && (device.vram_total === undefined || typeof device.vram_total === 'number'))
 }
 
 function isFromWindow(options: InvokeOptions | undefined, window: BrowserWindow) {
@@ -97,7 +119,7 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
         return await generateHeadless(payload)
       }
       catch (error: unknown) {
-        return { error: error.message }
+        return { error: errorMessageFrom(error) ?? String(error) }
       }
     },
     artistryComfyHealthCheck: async (payload: { url: string }, options) => {
@@ -110,8 +132,10 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
         const resp = await fetch(`${url}/system_stats`)
         if (!resp.ok)
           throw new Error(`HTTP ${resp.status}`)
-        const data = await resp.json()
-        const gpus = data.devices?.map((d: unknown) => d.name).join(', ') || 'Unknown GPU'
+        const data: unknown = await resp.json()
+        if (!isComfySystemStats(data))
+          throw new Error('Invalid ComfyUI system stats response')
+        const gpus = data.devices?.map(d => d.name).join(', ') || 'Unknown GPU'
         const vram = data.devices?.[0]?.vram_total
         const vramStr = vram
           ? `${(vram / 1024 / 1024 / 1024).toFixed(1)} GB`
@@ -119,7 +143,8 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
         return { gpus, vramStr }
       }
       catch (e: unknown) {
-        if (e.message.includes('fetch') || e.message.includes('CORS') || e.message.includes('Forbidden') || e.message.includes('fetch failed')) {
+        const message = errorMessageFrom(e) ?? String(e)
+        if (message.includes('fetch') || message.includes('CORS') || message.includes('Forbidden') || message.includes('fetch failed')) {
           throw new Error('CORS')
         }
         throw e

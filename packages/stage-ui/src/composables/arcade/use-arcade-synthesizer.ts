@@ -8,6 +8,7 @@ import type {
   MiniProgramDefinition,
 } from '../../types/arcade'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ref } from 'vue'
 
 import { diffUtils } from './utils/diff-utils'
@@ -298,7 +299,7 @@ function evaluateGameState(prevFrame, currFrame, telemetry, diffUtils) {
         status: 'error',
         ticksExecuted: actionsEmitted.length,
         actionsEmitted,
-        error: err.message || String(err),
+        error: errorMessageFrom(err) || String(err),
         durationMs: Number((performance.now() - startTime).toFixed(1)),
         avgLatencyMs: 0,
       }

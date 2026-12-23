@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { StageAtmosphere } from '../../../stores/background'
 import type { AiriCard, AiriExtension } from '../../../stores/modules/airi-card'
 
 import { isStageTamagotchi, normalizeSearchText } from '@proj-airi/stage-shared'
@@ -539,7 +540,7 @@ const effectiveThemeBackgroundId = computed(() => {
     : chatboxActiveBackgroundId.value
 })
 
-function handleSetAtmosphere(presetId: unknown) {
+function handleSetAtmosphere(presetId: StageAtmosphere) {
   if (themeTarget.value === 'stage') {
     backgroundStore.setActiveAtmosphere(presetId)
   }
@@ -1071,14 +1072,16 @@ const availableAllExpressions = computed(() => {
 })
 
 function triggerMotion(rawKey: string) {
-  if (typeof getControlStripWindow().testMotion === 'function') {
-    ;getControlStripWindow().testMotion(rawKey)
+  const controlStripWindow = getControlStripWindow()
+  if (typeof controlStripWindow.testMotion === 'function') {
+    controlStripWindow.testMotion(rawKey)
   }
 }
 
 function triggerEmotion(emotion: string) {
-  if (typeof getControlStripWindow().testEmotion === 'function') {
-    ;getControlStripWindow().testEmotion(emotion)
+  const controlStripWindow = getControlStripWindow()
+  if (typeof controlStripWindow.testEmotion === 'function') {
+    controlStripWindow.testEmotion(emotion)
   }
 }
 
@@ -3186,7 +3189,7 @@ function getShortLabel(btnId: string): string {
                     ? 'border-amber-400/80 bg-amber-500/15 text-amber-600 dark:text-amber-300 font-semibold ring-1 ring-amber-400/40'
                     : 'border-neutral-200/60 dark:border-neutral-800/80 bg-neutral-200/20 dark:bg-neutral-800/40 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200/40 dark:hover:bg-neutral-800/70',
                 ]"
-                @click="handleSetAtmosphere(preset.id as any)"
+                @click="handleSetAtmosphere(preset.id)"
               >
                 <span :class="[preset.icon, 'text-sm shrink-0', effectiveThemeAtmosphereId === preset.id ? 'text-amber-500' : 'text-neutral-400']" />
                 <span class="truncate text-[11px]">{{ preset.name }}</span>

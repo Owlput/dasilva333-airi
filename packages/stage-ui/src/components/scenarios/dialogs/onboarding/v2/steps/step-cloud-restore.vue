@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
 import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { inject, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -22,7 +23,7 @@ async function handleSyncSelected(_checkedIds: string[]) {
     gate?.requestNext?.()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to restore companion from cloud')
+    toast.error(errorMessageFrom(err) ?? 'Failed to restore companion from cloud')
   }
   finally {
     isSyncing.value = false

@@ -275,11 +275,11 @@ const inlineConfigProvider = computed(() => {
 })
 const showInlineConfig = computed(() => !!inlineConfigProvider.value && !configuredTranscriptionProvidersMetadata.value.some(p => p.id === inlineConfigProvider.value!.id))
 
-function handleConfigured(config?: Record<string, unknown>) {
-  if (activeTranscriptionProvider.value && config) {
+function handleConfigured(config?: unknown) {
+  if (activeTranscriptionProvider.value && config && typeof config === 'object' && !Array.isArray(config)) {
     providersStore.providers[activeTranscriptionProvider.value] = {
       ...providersStore.providers[activeTranscriptionProvider.value],
-      ...config,
+      ...(config as Record<string, unknown>),
     }
     providersStore.markProviderAdded(activeTranscriptionProvider.value)
     toast.success(`${inlineConfigProvider.value?.name || 'Provider'} connected!`)

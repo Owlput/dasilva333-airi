@@ -5,11 +5,31 @@ export interface DiscordOutboundResult {
   isError: boolean
 }
 
+interface DiscordOutboundToolFunction {
+  name?: string
+  arguments?: string
+}
+
+interface DiscordOutboundToolCall {
+  toolName?: string
+  args?: string
+  function?: DiscordOutboundToolFunction
+}
+
+interface DiscordOutboundSlice {
+  type?: string
+  toolCall?: DiscordOutboundToolCall
+}
+
 export interface DiscordOutboundInput {
   rawContent?: string
   content?: string
-  slices?: unknown[]
+  slices?: DiscordOutboundSlice[]
   error?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /**
@@ -23,7 +43,7 @@ export function formatDiscordOutboundReply(
   if (output.error) {
     const errorMsg = typeof output.error === 'string'
       ? output.error
-      : (output.error.message || 'Unknown Error')
+      : (isRecord(output.error) && output.error.message ? String(output.error.message) : 'Unknown Error')
     return {
       content: `⚠️ **AIRI encountered a technical problem.**\n*(Error: ${errorMsg})*`,
       isError: true,
@@ -54,16 +74,17 @@ export function formatDiscordOutboundReply(
 
   let cleanedText = stripMarkers(rawText).trim()
 
-  const currentToolSlices = output.slices?.filter((s: unknown) => s.type === 'tool-call') || []
+  const currentToolSlices = output.slices?.filter(s => s.type === 'tool-call') || []
   if (currentToolSlices.length > 0) {
-    const formattedCalls = currentToolSlices.map((slice: unknown) => {
+    const formattedCalls = currentToolSlices.map((slice) => {
       const name = slice.toolCall?.toolName || slice.toolCall?.function?.name || 'unknown'
       const rawArgs = slice.toolCall?.args || slice.toolCall?.function?.arguments
 
-      let parsedArgs: unknown = null
+      let parsedArgs: Record<string, unknown> | null = null
       if (rawArgs) {
         try {
-          parsedArgs = JSON.parse(rawArgs)
+          const parsed: unknown = JSON.parse(rawArgs)
+          parsedArgs = isRecord(parsed) ? parsed : null
         }
         catch {}
       }
@@ -142,7 +163,7 @@ export function formatDiscordSteerInterruption(
   const textStr = typeof partialText === 'string'
     ? partialText
     : Array.isArray(partialText)
-      ? partialText.map((part: unknown) => part?.text || '').join('')
+      ? partialText.map(part => (isRecord(part) && typeof part.text === 'string' ? part.text : '')).join('')
       : ''
 
   if (textStr) {

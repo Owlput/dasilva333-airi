@@ -64,7 +64,10 @@ const { stagePaused } = storeToRefs(useStageWindowLifecycleStore())
 
 const widgetStageRef = ref<InstanceType<typeof WidgetStage>>()
 const tools = ref<unknown[]>([])
-const controlStripRoot = computed(() => widgetStageRef.value?.controlStripElement)
+const controlStripRoot = computed<HTMLElement | null>(() => {
+  const element = widgetStageRef.value?.controlStripElement
+  return element instanceof HTMLElement ? element : null
+})
 const componentStateStage = ref<'pending' | 'loading' | 'mounted'>('pending')
 
 const openChat = useElectronEventaInvoke(electronOpenChat)
@@ -264,7 +267,7 @@ const lastPlacement = ref<'left' | 'right' | 'top' | 'bottom' | null>(null)
 const lastOrientation = ref<'vertical' | 'horizontal'>('vertical')
 
 const activeButtons = computed(() => {
-  return controlStripStore.buttons.filter((btn: unknown) => btn.enabled)
+  return controlStripStore.buttons.filter(btn => btn.enabled)
 })
 
 const stripLength = computed(() => {

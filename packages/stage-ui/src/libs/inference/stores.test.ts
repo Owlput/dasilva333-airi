@@ -37,11 +37,11 @@ const originalCaches = globalThis.caches
 
 beforeEach(() => {
   entries = []
-  globalThis.caches = {
+  vi.stubGlobal('caches', {
     open: async () => fakeCache(),
     has: async () => true,
     delete: async () => true,
-  } as CacheStorage
+  })
 })
 
 afterEach(() => {

@@ -1,13 +1,14 @@
-import type { Card } from '@proj-airi/ccc'
 import type { MaybeRefOrGetter } from 'vue'
 
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { CharacterCueAllowlist } from '../types/card.schema'
 
 import { errorMessageFrom } from '@moeru/std'
+import { safeParse } from 'valibot'
 import { ref, toValue } from 'vue'
 
 import { useSystemOneStore } from '../stores/modules/system-one'
+import { CharacterCueAllowlistSchema } from '../types/card.schema'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -49,8 +50,20 @@ export interface AutonomousCueRunRecord {
   error?: string
 }
 
+/** The subset of a character card the cue evaluator reads. */
+export interface AutonomousCueCard {
+  id?: string
+  name?: string
+  nickname?: string
+  personality?: string
+  description?: string
+  extensions?: {
+    airi?: unknown
+  }
+}
+
 export interface AutonomousCueContext {
-  activeCard?: MaybeRefOrGetter<Card | null | undefined>
+  activeCard?: MaybeRefOrGetter<AutonomousCueCard | null | undefined>
   activeModelId?: MaybeRefOrGetter<string | null | undefined>
   expressionCapabilities?: MaybeRefOrGetter<ModelCapabilityItem[] | undefined>
   motionCapabilities?: MaybeRefOrGetter<ModelCapabilityItem[] | undefined>
@@ -336,7 +349,7 @@ export function extractTokensFromPrompt(promptText: string, candidateTokens: str
 /**
  * Builds persona context string from the active character card.
  */
-export function buildPersonaContext(card?: Card | null): { name: string, block: string } {
+export function buildPersonaContext(card?: AutonomousCueCard | null): { name: string, block: string } {
   const name = card?.nickname || card?.name || 'Character'
   const personality = card?.personality || ''
   const description = card?.description || ''
@@ -357,6 +370,12 @@ export function buildPersonaContext(card?: Card | null): { name: string, block: 
   ].filter(Boolean).join('\n')
 
   return { name, block }
+}
+
+function readCueAllowlist(acting: Record<string, unknown> | undefined): CharacterCueAllowlist | undefined {
+  const candidate = acting?.cueAllowlist || acting?.compiledWhitelist
+  const parsed = safeParse(CharacterCueAllowlistSchema, candidate)
+  return parsed.success ? parsed.output : undefined
 }
 
 /**
@@ -452,7 +471,7 @@ export function useAutonomousCues(context: AutonomousCueContext = {}) {
       return record
     }
 
-    const allowlist: CharacterCueAllowlist | undefined = actingConfig?.cueAllowlist || actingConfig?.compiledWhitelist
+    const allowlist = readCueAllowlist(actingConfig)
     const caps = toValue(context.expressionCapabilities) || []
     const { options: emotionOptions } = resolveAllowedEmotionOptions(
       allowlist,

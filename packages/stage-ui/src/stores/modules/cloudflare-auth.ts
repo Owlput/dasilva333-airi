@@ -133,12 +133,23 @@ export function sanitizeWorkersSubdomain(subdomain: string): string {
 /**
  * Resolves the primary Cloudflare Account ID from token exchange response or account memberships.
  */
-export function resolveAccountId(tokenData?: { account_id?: string }, accountsData?: { result?: Array<{ id: string }> }): string {
-  if (tokenData?.account_id) {
-    return tokenData.account_id
+export function resolveAccountId(tokenData?: unknown, accountsData?: unknown): string {
+  if (typeof tokenData === 'object' && tokenData !== null && 'account_id' in tokenData) {
+    const accountId = tokenData.account_id
+    if (typeof accountId === 'string' && accountId)
+      return accountId
   }
-  if (accountsData?.result?.[0]?.id) {
-    return accountsData.result[0].id
+  if (typeof accountsData === 'object' && accountsData !== null && 'result' in accountsData) {
+    const result = accountsData.result
+    if (Array.isArray(result)) {
+      for (const account of result) {
+        if (typeof account === 'object' && account !== null && 'id' in account) {
+          const id = account.id
+          if (typeof id === 'string' && id)
+            return id
+        }
+      }
+    }
   }
   return ''
 }

@@ -8,6 +8,8 @@ import { Progress } from '@proj-airi/ui'
 import { Select } from '@proj-airi/ui/components/form'
 import { computed, onMounted, ref } from 'vue'
 
+import { getErrorMessage } from '../../type-guards'
+
 const props = defineProps<{
   firstHopModelOptions: Array<{ value: string, label: string }>
   defaultConsciousnessModelPlaceholder: string
@@ -100,7 +102,7 @@ async function handleDownloadReranker() {
   }
   catch (err: unknown) {
     console.error('[CognitionSubTabMemory] Failed to download reranker weights:', err)
-    rerankerDownloadError.value = err?.message || 'Download failed'
+    rerankerDownloadError.value = getErrorMessage(err, 'Download failed')
   }
   finally {
     isDownloadingReranker.value = false

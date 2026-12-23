@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { TriageDecision } from '@proj-airi/stage-ui/libs/search/query-analyzer'
+import type { TextJournalSearchEntry } from '@proj-airi/stage-ui/stores/memory-text-journal'
+
 import { errorMessageFrom } from '@moeru/std'
 import { MarkdownRenderer } from '@proj-airi/stage-ui/components'
 import { useAiriCardStore, useEntityLedgerStore, useTextJournalStore } from '@proj-airi/stage-ui/stores'
@@ -14,7 +17,9 @@ import EntityDetailModal from './components/EntityDetailModal.vue'
 
 interface CharacterOption { value: string, label: string }
 
-function formatTimestamp(timestamp: number) {
+function formatTimestamp(timestamp?: number) {
+  if (timestamp === undefined)
+    return 'Unknown'
   return new Date(timestamp).toLocaleString([], {
     year: 'numeric',
     month: '2-digit',
@@ -50,7 +55,22 @@ function openEntityDetail(idOrLabel: string) {
 const selectedCharacter = ref('all')
 const searchTerm = ref('')
 const isSearching = ref(false)
-const semanticResults = ref<(unknown & { kind?: string })[]>([])
+const semanticResults = ref<TextJournalSearchEntry[]>([])
+
+function isTriageDecision(value: unknown): value is TriageDecision {
+  return typeof value === 'object'
+    && value !== null
+    && 'category' in value && typeof value.category === 'number'
+    && 'choice' in value && typeof value.choice === 'string'
+    && 'confidence' in value && typeof value.confidence === 'number'
+    && 'temporalSubtype' in value && typeof value.temporalSubtype === 'string'
+    && 'searchScope' in value && typeof value.searchScope === 'string'
+}
+
+const lastSearchTriageView = computed<TriageDecision | null>(() => {
+  const triage = lastSearchTriage.value
+  return isTriageDecision(triage) ? triage : null
+})
 
 const characterOptions = computed<CharacterOption[]>(() => {
   const options = Array.from(cards.value.entries()).map(([id, card]) => ({
@@ -135,7 +155,7 @@ const visibleEntries = computed(() => {
   return keywordFilteredEntries.value
 })
 
-let searchTimeout: unknown = null
+let searchTimeout: ReturnType<typeof setTimeout> | undefined
 watch(searchTerm, (term) => {
   if (searchTimeout)
     clearTimeout(searchTimeout)
@@ -373,7 +393,7 @@ watch(characterOptions, (options) => {
 
         <!-- Cognitive Strategy & Triage Banner -->
         <div
-          v-if="searchTerm.trim() && (lastSearchTriage || isSearching)"
+          v-if="searchTerm.trim() && (lastSearchTriageView || isSearching)"
           class="flex flex-wrap items-center justify-between gap-3 border rounded-2xl px-5 py-3 text-xs transition-all"
           :class="[
             lastSearchMode === 'pass11'
@@ -395,23 +415,23 @@ watch(characterOptions, (options) => {
                 isSearching
                   ? 'Analyzing Query & Traversing Graph...'
                   : (lastSearchMode === 'pass11'
-                    ? `Pass 11: ${lastSearchTriage?.choice?.toUpperCase().replace('_', ' ') || 'COGNITIVE TRIAGE'}`
+                    ? `Pass 11: ${lastSearchTriageView?.choice?.toUpperCase().replace('_', ' ') || 'COGNITIVE TRIAGE'}`
                     : 'Baseline Floor: Hybrid RRF + Graph')
               }}
             </span>
-            <span v-if="!isSearching && lastSearchTriage?.confidence" class="rounded-md bg-white/70 px-2 py-0.5 text-[10px] font-bold dark:bg-black/40">
-              {{ Math.round(lastSearchTriage.confidence * 100) }}% confidence
+            <span v-if="!isSearching && lastSearchTriageView?.confidence" class="rounded-md bg-white/70 px-2 py-0.5 text-[10px] font-bold dark:bg-black/40">
+              {{ Math.round(lastSearchTriageView.confidence * 100) }}% confidence
             </span>
-            <span v-if="!isSearching && lastSearchTriage?.searchScope === 'multi_session'" class="rounded-md bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-600 font-bold dark:text-indigo-400">
+            <span v-if="!isSearching && lastSearchTriageView?.searchScope === 'multi_session'" class="rounded-md bg-indigo-500/10 px-2 py-0.5 text-[10px] text-indigo-600 font-bold dark:text-indigo-400">
               Multi-Session Scope
             </span>
-            <span v-if="!isSearching && lastSearchTriage?.temporalSubtype && lastSearchTriage.temporalSubtype !== 'none'" class="rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400">
-              {{ lastSearchTriage.temporalSubtype }}
+            <span v-if="!isSearching && lastSearchTriageView?.temporalSubtype && lastSearchTriageView.temporalSubtype !== 'none'" class="rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400">
+              {{ lastSearchTriageView.temporalSubtype }}
             </span>
           </div>
 
-          <div v-if="!isSearching && lastSearchTriage?.latencyMs" class="text-[10px] text-neutral-400 font-medium">
-            Triage latency: {{ lastSearchTriage.latencyMs }}ms
+          <div v-if="!isSearching && lastSearchTriageView?.latencyMs" class="text-[10px] text-neutral-400 font-medium">
+            Triage latency: {{ lastSearchTriageView.latencyMs }}ms
           </div>
         </div>
 

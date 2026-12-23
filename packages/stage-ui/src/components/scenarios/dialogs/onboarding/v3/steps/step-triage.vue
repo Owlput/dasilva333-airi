@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
 import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { Button } from '@proj-airi/ui'
@@ -148,12 +149,14 @@ async function restoreVaultCredentials() {
   if (!syncStore.s3Endpoint || !syncStore.s3Bucket) {
     try {
       const vault = await cloudflareStore.fetchFromEdgeVault()
-      if (vault && vault.s3Endpoint && vault.s3Bucket) {
-        syncStore.s3Endpoint = vault.s3Endpoint
-        syncStore.s3Bucket = vault.s3Bucket
-        syncStore.s3Region = vault.s3Region || 'auto'
-        syncStore.s3AccessKeyId = vault.s3AccessKeyId || ''
-        syncStore.s3SecretAccessKey = vault.s3SecretAccessKey || ''
+      const s3Endpoint = typeof vault?.s3Endpoint === 'string' ? vault.s3Endpoint : ''
+      const s3Bucket = typeof vault?.s3Bucket === 'string' ? vault.s3Bucket : ''
+      if (vault && s3Endpoint && s3Bucket) {
+        syncStore.s3Endpoint = s3Endpoint
+        syncStore.s3Bucket = s3Bucket
+        syncStore.s3Region = typeof vault.s3Region === 'string' && vault.s3Region ? vault.s3Region : 'auto'
+        syncStore.s3AccessKeyId = typeof vault.s3AccessKeyId === 'string' ? vault.s3AccessKeyId : ''
+        syncStore.s3SecretAccessKey = typeof vault.s3SecretAccessKey === 'string' ? vault.s3SecretAccessKey : ''
         syncStore.activeProvider = 's3'
         syncStore.syncEnabled = true
         toast.info('Restored R2 Cloud Sync credentials from Edge Key Vault!')
@@ -174,7 +177,7 @@ async function handleStartOAuth() {
     await probeRemoteCatalog()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Cloudflare authentication failed')
+    toast.error(errorMessageFrom(err) ?? 'Cloudflare authentication failed')
   }
 }
 
@@ -194,7 +197,7 @@ async function handleConnectApiToken() {
     await probeRemoteCatalog()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to verify Cloudflare API token')
+    toast.error(errorMessageFrom(err) ?? 'Failed to verify Cloudflare API token')
   }
   finally {
     isValidatingToken.value = false
@@ -256,7 +259,7 @@ async function handleRestoreAndLaunch() {
   }
   catch (err: unknown) {
     console.error('[StepTriage] Restore and launch failed:', err)
-    toast.error(err?.message || 'Failed to restore companions')
+    toast.error(errorMessageFrom(err) ?? 'Failed to restore companions')
   }
   finally {
     isRestoring.value = false
@@ -289,7 +292,7 @@ async function handleRestoreAndBuildAnother() {
   }
   catch (err: unknown) {
     console.error('[StepTriage] Restore failed:', err)
-    toast.error(err?.message || 'Failed to restore companions')
+    toast.error(errorMessageFrom(err) ?? 'Failed to restore companions')
   }
   finally {
     isRestoring.value = false

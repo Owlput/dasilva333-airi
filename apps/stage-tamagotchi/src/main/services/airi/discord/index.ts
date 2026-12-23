@@ -5,6 +5,7 @@ import type {
   DiscordOutboundImage,
   DiscordServiceStatus,
 } from '@proj-airi/stage-shared'
+import type { ActionRowData, ButtonComponentData, ButtonInteraction, ChatInputCommandInteraction, ClientUserEditOptions, Interaction, InteractionReplyOptions, VoiceBasedChannel } from 'discord.js'
 
 import { Buffer } from 'node:buffer'
 import { PassThrough } from 'node:stream'
@@ -18,7 +19,7 @@ import { AudioPlayer, AudioPlayerStatus, createAudioResource, EndBehaviorType, g
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
-import { Client, Events, GatewayIntentBits, Partials } from 'discord.js'
+import { ButtonStyle, Client, ComponentType, Events, GatewayIntentBits, Partials } from 'discord.js'
 import { BrowserWindow, ipcMain } from 'electron'
 import { nanoid } from 'nanoid'
 
@@ -56,7 +57,7 @@ const INTERACTION_CHANNEL = 'eventa:event:electron:discord:interaction'
 
 let discordClient: Client | null = null
 let activeChannelId: string | null = null
-const activeInteractions = new Map<string, unknown>()
+const activeInteractions = new Map<string, ChatInputCommandInteraction | ButtonInteraction>()
 let lastError: string | null = null
 
 // Audio player for piping Gemini responses back into Discord voice
@@ -64,6 +65,51 @@ let activeAudioPlayer: AudioPlayer | null = null
 let activeAudioPassthrough: PassThrough | null = null
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function getErrorMessage(error: unknown): string | undefined {
+  if (isRecord(error) && typeof error.message === 'string')
+    return error.message
+}
+
+type DiscordButtonActionRow = ActionRowData<ButtonComponentData>
+
+function isButtonStyle(value: unknown): value is ButtonStyle {
+  return value === ButtonStyle.Primary
+    || value === ButtonStyle.Secondary
+    || value === ButtonStyle.Success
+    || value === ButtonStyle.Danger
+    || value === ButtonStyle.Link
+}
+
+function isDiscordButton(value: unknown): value is ButtonComponentData {
+  if (!isRecord(value) || value.type !== ComponentType.Button || !isButtonStyle(value.style))
+    return false
+  if (value.style === ButtonStyle.Link)
+    return typeof value.url === 'string'
+  return typeof value.customId === 'string'
+}
+
+function isDiscordButtonActionRow(value: unknown): value is DiscordButtonActionRow {
+  if (!isRecord(value) || value.type !== ComponentType.ActionRow || !Array.isArray(value.components))
+    return false
+
+  const components: unknown[] = value.components
+  return components.every(isDiscordButton)
+}
+
+function parseDiscordComponents(components: unknown[]): NonNullable<InteractionReplyOptions['components']> {
+  const parsed: DiscordButtonActionRow[] = []
+  for (const component of components) {
+    if (!isDiscordButtonActionRow(component))
+      throw new TypeError('Discord interaction components must be action rows containing buttons')
+    parsed.push(component)
+  }
+  return parsed
+}
 
 /** Broadcast an event payload to all BrowserWindows. */
 function broadcastToAllWindows(channel: string, payload: unknown) {
@@ -78,7 +124,7 @@ function broadcastToAllWindows(channel: string, payload: unknown) {
       catch (err: unknown) {
         // NOTICE: We ignore 'Render frame was disposed' errors as they occur normally
         // when a window is closed or crashes while a broadcast is in flight.
-        const msg = err?.message || ''
+        const msg = getErrorMessage(err) || ''
         if (!msg.includes('disposed') && !msg.includes('WebFrameMain')) {
           log.warn(`Broadcast failed for window ${win.id}: ${msg}`)
         }
@@ -161,7 +207,7 @@ export function setupDiscordService() {
 
   // ── Interaction Logic ──────────────────────────────────────────────────
 
-  const handleInteraction = async (interaction: unknown) => {
+  const handleInteraction = async (interaction: Interaction) => {
     const isButton = interaction.isButton()
     if (!interaction.isChatInputCommand() && !isButton) {
       console.info('[DiscordService/Native] Ignoring interaction: not button or command.')
@@ -203,7 +249,7 @@ export function setupDiscordService() {
       }
       else {
         commandName = interaction.commandName
-        interaction.options.data.forEach((opt: unknown) => {
+        interaction.options.data.forEach((opt) => {
           options[opt.name] = opt.value
         })
       }
@@ -224,7 +270,7 @@ export function setupDiscordService() {
       }, 15 * 60 * 1000)
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Interaction handling failed: ${err.message}`)
+      pushLog('ERROR', `Interaction handling failed: ${getErrorMessage(err) ?? String(err)}`)
     }
   }
 
@@ -356,7 +402,7 @@ export function setupDiscordService() {
               inbound.attachments.push(`data:${attachment.contentType};base64,${base64}`)
             }
             catch (err: unknown) {
-              pushLog('ERROR', `Failed to download attachment: ${err.message}`)
+              pushLog('ERROR', `Failed to download attachment: ${getErrorMessage(err) ?? String(err)}`)
             }
           }
         }
@@ -375,7 +421,7 @@ export function setupDiscordService() {
       return buildStatus()
     }
     catch (err: unknown) {
-      lastError = err?.message || 'Login failed'
+      lastError = getErrorMessage(err) || 'Login failed'
       pushLog('ERROR', `Login failed: ${lastError}`)
       pushStatus()
       return buildStatus()
@@ -406,7 +452,7 @@ export function setupDiscordService() {
       return tokens
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Cloudflare OAuth authentication failed: ${err?.message || err}`)
+      pushLog('ERROR', `Cloudflare OAuth authentication failed: ${getErrorMessage(err) || String(err)}`)
       throw err
     }
   })
@@ -459,10 +505,10 @@ export function setupDiscordService() {
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Cloudflare Edge deployment failed: ${err?.message || err}`)
+      pushLog('ERROR', `Cloudflare Edge deployment failed: ${getErrorMessage(err) || String(err)}`)
       return {
         success: false,
-        error: err?.message || String(err),
+        error: getErrorMessage(err) || String(err),
       }
     }
   })
@@ -480,7 +526,7 @@ export function setupDiscordService() {
       return { success: true, subdomain }
     }
     catch (err: unknown) {
-      return { success: false, subdomain: null, error: err?.message || String(err) }
+      return { success: false, subdomain: null, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -498,7 +544,7 @@ export function setupDiscordService() {
       return { success: true, subdomain }
     }
     catch (err: unknown) {
-      return { success: false, error: err?.message || String(err) }
+      return { success: false, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -522,11 +568,11 @@ export function setupDiscordService() {
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to fetch KV memory key: ${err?.message || err}`)
+      pushLog('ERROR', `Failed to fetch KV memory key: ${getErrorMessage(err) || String(err)}`)
       return {
         success: false,
         key: payload.key || 'context/rolling',
-        error: err?.message || String(err),
+        error: getErrorMessage(err) || String(err),
       }
     }
   })
@@ -544,8 +590,8 @@ export function setupDiscordService() {
       return { success: true, namespaceId }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to save credentials to Edge Key Vault: ${err?.message || err}`)
-      return { success: false, error: err?.message || String(err) }
+      pushLog('ERROR', `Failed to save credentials to Edge Key Vault: ${getErrorMessage(err) || String(err)}`)
+      return { success: false, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -564,7 +610,7 @@ export function setupDiscordService() {
       return { success: true, vaultData }
     }
     catch (err: unknown) {
-      return { success: false, error: err?.message || String(err) }
+      return { success: false, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -583,8 +629,8 @@ export function setupDiscordService() {
       return { success: true, workerUrl: res.workerUrl }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Web CORS Reverse-Proxy deployment failed: ${err?.message || err}`)
-      return { success: false, error: err?.message || String(err) }
+      pushLog('ERROR', `Web CORS Reverse-Proxy deployment failed: ${getErrorMessage(err) || String(err)}`)
+      return { success: false, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -609,7 +655,7 @@ export function setupDiscordService() {
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to send message: ${err?.message}`)
+      pushLog('ERROR', `Failed to send message: ${getErrorMessage(err)}`)
     }
   })
 
@@ -680,9 +726,9 @@ export function setupDiscordService() {
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to send image: ${err?.message || 'Unknown Error'}`)
+      pushLog('ERROR', `Failed to send image: ${getErrorMessage(err) || 'Unknown Error'}`)
       console.error('[DiscordService/Native] sendImage Error:', err)
-      return { success: false, error: err.message }
+      return { success: false, error: getErrorMessage(err) ?? 'Unknown Error' }
     }
   })
 
@@ -790,9 +836,9 @@ export function setupDiscordService() {
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to send voice note: ${err?.message || 'Unknown Error'}`)
+      pushLog('ERROR', `Failed to send voice note: ${getErrorMessage(err) || 'Unknown Error'}`)
       console.error('[DiscordService/Native] sendVoiceNote Error:', err)
-      return { success: false, error: err.message }
+      return { success: false, error: getErrorMessage(err) ?? 'Unknown Error' }
     }
   })
 
@@ -803,7 +849,7 @@ export function setupDiscordService() {
       return
 
     try {
-      const updates: unknown = {}
+      const updates: ClientUserEditOptions = {}
       if (payload?.name)
         updates.username = payload.name
       if (payload?.avatarBase64)
@@ -815,7 +861,7 @@ export function setupDiscordService() {
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Force sync failed: ${err?.message}`)
+      pushLog('ERROR', `Force sync failed: ${getErrorMessage(err)}`)
     }
   })
 
@@ -851,7 +897,7 @@ export function setupDiscordService() {
       pushLog('COMMAND_REG', 'Commands registered successfully')
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Command registration failed: ${err.message}`)
+      pushLog('ERROR', `Command registration failed: ${getErrorMessage(err) ?? String(err)}`)
       throw err
     }
   })
@@ -864,22 +910,23 @@ export function setupDiscordService() {
     }
 
     try {
+      const components = payload.components ? parseDiscordComponents(payload.components) : undefined
       if (payload.followUp) {
         await interaction.followUp({
           content: payload.content,
           ephemeral: payload.ephemeral,
-          components: payload.components,
+          components,
         })
       }
       else {
         await interaction.editReply({
           content: payload.content,
-          components: payload.components,
+          components,
         })
       }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to reply to interaction: ${err.message}`)
+      pushLog('ERROR', `Failed to reply to interaction: ${getErrorMessage(err) ?? String(err)}`)
     }
   })
 
@@ -891,7 +938,7 @@ export function setupDiscordService() {
     }
 
     const userId = payload.userId
-    let voiceChannel: unknown = null
+    let voiceChannel: VoiceBasedChannel | null = null
 
     console.info(`[DiscordService/Native] Searching for userId=${userId} in cached guilds... Guild count: ${discordClient.guilds.cache.size}`)
 
@@ -1035,7 +1082,7 @@ export function setupDiscordService() {
               broadcastToAllWindows('discord-audio-chunk', base64)
             }
             catch (err: unknown) {
-              console.error(`[DiscordService/Voice] ❌ JS Downsampler error for ${username}:`, err.message)
+              console.error(`[DiscordService/Voice] ❌ JS Downsampler error for ${username}:`, getErrorMessage(err) ?? String(err))
             }
           })
 
@@ -1086,8 +1133,8 @@ export function setupDiscordService() {
     }
     catch (err: unknown) {
       console.error('[DiscordService/Native] Error joining voice channel:', err)
-      pushLog('ERROR', `Failed to join voice channel: ${err.message || err}`)
-      return { success: false, error: err.message || String(err) }
+      pushLog('ERROR', `Failed to join voice channel: ${getErrorMessage(err) || String(err)}`)
+      return { success: false, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -1121,8 +1168,8 @@ export function setupDiscordService() {
       return { success: false, error: 'No active voice connection found.' }
     }
     catch (err: unknown) {
-      pushLog('ERROR', `Failed to disconnect from voice channel: ${err.message || err}`)
-      return { success: false, error: err.message || String(err) }
+      pushLog('ERROR', `Failed to disconnect from voice channel: ${getErrorMessage(err) || String(err)}`)
+      return { success: false, error: getErrorMessage(err) || String(err) }
     }
   })
 
@@ -1171,7 +1218,7 @@ export function setupDiscordService() {
       activeAudioPassthrough.write(upsampledBuffer)
     }
     catch (err: unknown) {
-      console.error('[DiscordService/Voice] ❌ Error handling gemini-audio-chunk:', err.message)
+      console.error('[DiscordService/Voice] ❌ Error handling gemini-audio-chunk:', getErrorMessage(err) ?? String(err))
     }
   })
 

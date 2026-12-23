@@ -11,12 +11,14 @@ const updateVariablesParams = z.object({
   mood: z.string().describe('The new mood of the character. Use one of the standard expressions: happy, sad, angry, surprised, neutral, think, cool.'),
 }).strict()
 
+type UpdateVariablesParams = z.infer<typeof updateVariablesParams>
+
 export async function datingSimTools(): Promise<Tool[]> {
   const t = await tool({
     name: 'update_dating_sim_variables',
     description: 'Update the dating sim variables (Intimacy, Tension, ActionPoints) and the overall mood based on the user\'s action or response. Intimacy (0-100) measures how close you are. Tension (0-100) measures romantic or awkward tension. ActionPoints (0-10) measure remaining actions. Mood describes your character\'s current feeling in 1-2 words.',
     parameters: updateVariablesParams,
-    execute: async (args: unknown) => {
+    execute: async (args: UpdateVariablesParams) => {
       const store = useDatingSimStore()
       if (!store.enabled) {
         return 'Dating Sim mode is disabled. Ignoring update.'

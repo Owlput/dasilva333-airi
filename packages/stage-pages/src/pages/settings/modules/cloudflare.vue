@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { CloudflareConnectDialog } from '@proj-airi/stage-ui/components'
 import { useCloudflareStore } from '@proj-airi/stage-ui/stores/modules/cloudflare'
 import { useSyncEngineStore } from '@proj-airi/stage-ui/stores/sync-engine'
@@ -53,7 +54,7 @@ async function handleSaveSubdomain() {
     toast.success(`Subdomain '${clean}.workers.dev' confirmed!`)
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to set subdomain')
+    toast.error(errorMessageFrom(err) || 'Failed to set subdomain')
   }
   finally {
     isSavingSubdomain.value = false
@@ -69,7 +70,7 @@ async function handleDeployCors() {
     await testCorsHealth()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to deploy CORS Proxy worker')
+    toast.error(errorMessageFrom(err) || 'Failed to deploy CORS Proxy worker')
   }
   finally {
     isDeployingCors.value = false
@@ -118,7 +119,7 @@ async function handleSaveToVault() {
     toast.success('Credentials stored to Edge Key Vault!')
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to save to Edge Vault')
+    toast.error(errorMessageFrom(err) || 'Failed to save to Edge Vault')
   }
   finally {
     isSavingVault.value = false
@@ -145,7 +146,7 @@ async function handleRestoreFromVault() {
     }
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to fetch Edge Vault')
+    toast.error(errorMessageFrom(err) || 'Failed to fetch Edge Vault')
   }
   finally {
     isFetchingVault.value = false

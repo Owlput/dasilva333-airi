@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { CharacterItem } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import type { DisplayModel } from '@proj-airi/stage-ui/stores/display-models'
-import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import type { AiriCard, AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
 import { ModelSelectorDialog } from '@proj-airi/stage-ui/components/scenarios/dialogs/model-selector'
 import { StageBackgroundDialogPicker } from '@proj-airi/stage-ui/components/scenarios/dialogs/stage-background-picker'
@@ -16,6 +17,8 @@ import { computed, onMounted, ref } from 'vue'
 import AutoVoiceConfigModal from '../AutoVoiceConfigModal.vue'
 import ConceptBuilderModal from '../ConceptBuilderModal.vue'
 import VoiceCreatorModal from '../VoiceCreatorModal.vue'
+
+import { isRecord } from '../type-guards'
 
 const props = defineProps<{
   cardId: string
@@ -35,6 +38,29 @@ const props = defineProps<{
   defaultDisplayModelIdPlaceholder?: string
   speechProviderActive?: boolean
 }>()
+
+type VisualAsset = NonNullable<AiriExtension['visual_assets']>[string]
+
+interface AutoAssignCharacter {
+  id: string
+  name: string
+  trigger: string
+  tags: string
+  traits: number[]
+  gender?: string
+}
+
+function isCharacterItem(value: unknown): value is CharacterItem {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && typeof value.copyrightIndex === 'number'
+    && typeof value.name === 'string'
+    && typeof value.trigger === 'string'
+    && typeof value.tags === 'string'
+    && Array.isArray(value.traits)
+    && value.traits.length === 4
+    && value.traits.every(trait => typeof trait === 'number')
+}
 
 const selectedSpeechProvider = defineModel<string>('selectedSpeechProvider', { required: false })
 const selectedSpeechModel = defineModel<string>('selectedSpeechModel', { required: false })
@@ -125,7 +151,7 @@ function handleSaveVoice(payload: { baseProvider: string, baseModel: string, bas
 
 const showBuilder = ref(false)
 const editingConceptId = ref<string>()
-const editingConceptData = ref<unknown>()
+const editingConceptData = ref<VisualAsset>()
 
 const autoVoiceModalOpen = ref(false)
 
@@ -133,10 +159,10 @@ const isCompatibleWithAutoAssign = computed(() => {
   return Object.keys(visualAssets.value).some(key => key.startsWith('actor_'))
 })
 
-const mappedCharactersForAutoAssign = computed(() => {
-  const result: unknown[] = []
+const mappedCharactersForAutoAssign = computed<AutoAssignCharacter[]>(() => {
+  const result: AutoAssignCharacter[] = []
 
-  Object.entries(visualAssets.value).forEach(([id, asset]: [string, unknown]) => {
+  Object.entries(visualAssets.value).forEach(([id, asset]) => {
     if (!id.startsWith('actor_'))
       return
 
@@ -146,22 +172,23 @@ const mappedCharactersForAutoAssign = computed(() => {
 
     const prompt = asset.prompt || ''
     const catalogEntry = wizardStore.findCatalogCharacter(prompt)
-    const trigger = catalogEntry
-      ? catalogEntry.trigger
+    const matchedCharacter = isCharacterItem(catalogEntry) ? catalogEntry : undefined
+    const trigger = matchedCharacter
+      ? matchedCharacter.trigger
       : (prompt.split(',')[0]?.trim() || name)
 
-    let genderVal
+    let genderVal: string | undefined
     let traits: number[] = []
-    if (catalogEntry) {
-      genderVal = catalogEntry.traits[0] !== undefined
-        ? wizardStore.facets.gender[catalogEntry.traits[0]]
+    if (matchedCharacter) {
+      genderVal = matchedCharacter.traits[0] !== undefined
+        ? wizardStore.facets.gender[matchedCharacter.traits[0]]
         : undefined
-      traits = catalogEntry.traits || []
+      traits = matchedCharacter.traits || []
     }
 
     result.push({
       id,
-      name: catalogEntry ? catalogEntry.name : name,
+      name: matchedCharacter ? matchedCharacter.name : name,
       trigger,
       tags: prompt.slice(trigger.length).replace(/^[,\s()]+|[,\s()]+$/g, '').trim(),
       traits,
@@ -174,7 +201,7 @@ const mappedCharactersForAutoAssign = computed(() => {
 
 const boundModelsMap = computed(() => {
   const map: Record<string, string> = {}
-  Object.entries(visualAssets.value).forEach(([id, asset]: [string, unknown]) => {
+  Object.entries(visualAssets.value).forEach(([id, asset]) => {
     if (id.startsWith('actor_') && asset.manifestation?.modelId) {
       map[id] = asset.manifestation.modelId
     }
@@ -204,7 +231,7 @@ function handleAddUserProfileConcept() {
   saveAssets(nextAssets)
 }
 
-function handleEditConcept(id: string, data: unknown) {
+function handleEditConcept(id: string, data: VisualAsset) {
   editingConceptId.value = id
   editingConceptData.value = { ...data }
   showBuilder.value = true
@@ -216,7 +243,7 @@ function handleDeleteConcept(id: string) {
   saveAssets(nextAssets)
 }
 
-function handleSaveConcept(payload: { id: string, data: unknown, clone: boolean }) {
+function handleSaveConcept(payload: { id: string, data: VisualAsset, clone: boolean }) {
   const { id, data, clone } = payload
   const assets = { ...visualAssets.value }
 
@@ -270,9 +297,10 @@ function handleApplyAutoVoices(payload: Record<string, { baseProvider: string, b
   })
 }
 
-function getConceptThumbUrl(asset: unknown): string | undefined {
-  if (asset.manifestation?.modelId) {
-    const model = displayModelsStore.displayModels.find(m => m.id === asset.manifestation.modelId)
+function getConceptThumbUrl(asset: VisualAsset): string | undefined {
+  const manifestationModelId = asset.manifestation?.modelId
+  if (manifestationModelId) {
+    const model = displayModelsStore.displayModels.find(m => m.id === manifestationModelId)
     if (model?.previewImage) {
       return model.previewImage
     }
@@ -280,8 +308,9 @@ function getConceptThumbUrl(asset: unknown): string | undefined {
 
   if (asset.prompt) {
     const match = wizardStore.findCatalogCharacter(asset.prompt)
-    const canonicalTrigger = match
-      ? match.trigger
+    const matchedCharacter = isCharacterItem(match) ? match : undefined
+    const canonicalTrigger = matchedCharacter
+      ? matchedCharacter.trigger
       : asset.prompt.split(',')[0]?.trim()
     return wizardStore.getCharacterThumbUrl(canonicalTrigger) || undefined
   }
@@ -289,7 +318,7 @@ function getConceptThumbUrl(asset: unknown): string | undefined {
   return undefined
 }
 
-function saveAssets(assets: unknown) {
+function saveAssets(assets: Record<string, VisualAsset>) {
   const extension = JSON.parse(JSON.stringify(props.card.extensions || {}))
   if (!extension.airi)
     extension.airi = {}

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import type { Card } from '@proj-airi/ccc'
+import type { VoiceProfile } from '@proj-airi/stage-ui/stores/providers'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
 
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -27,6 +29,8 @@ import {
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
+import { getProperty, getRecordProperty, getStringProperty, isRecord } from '../../../shared/property-access'
+
 const props = withDefaults(defineProps<{
   modelValue: boolean
   cardData: unknown // Raw normalized imported card
@@ -40,6 +44,131 @@ const emit = defineEmits<{
   (e: 'imported', cardId: string): void
   (e: 'submitDraft', cardData: unknown): void
 }>()
+
+interface ImportedArtistry {
+  prompt?: string
+  autonomousEnabled?: boolean
+  [key: string]: unknown
+}
+
+interface ImportedAiriExtension {
+  modules?: Record<string, unknown>
+  artistry?: ImportedArtistry
+  dreamState?: Record<string, unknown>
+  heartbeats?: Record<string, unknown>
+  voice_profiles?: VoiceProfile[]
+  [key: string]: unknown
+}
+
+interface ImportedCardSurface {
+  name?: string
+  version?: string
+  description?: string
+  personality?: string
+  scenario?: string
+  systemPrompt?: string
+  postHistoryInstructions?: string
+  system_prompt?: string
+  greetings?: string[]
+  first_mes?: string
+  alternate_greetings?: string[]
+  messageExample?: unknown[]
+  extensions: Record<string, unknown>
+  airi: ImportedAiriExtension
+}
+
+interface ImportedCardView {
+  raw: Record<string, unknown>
+  top: ImportedCardSurface
+  data: ImportedCardSurface
+}
+
+const VOICE_BRACKET_ACTIONS = new Set(['mute', 'flatten', 'ignore', 'token'])
+const VOICE_EFFECT_NUMBERS = ['pitch', 'rate', 'volume', 'asmr', 'radio', 'robot', 'reverb', 'spatial'] as const
+const VOICE_BRACKET_FIELDS = ['asterisks', 'squareBrackets', 'parentheses', 'angleBrackets', 'customBracketAction'] as const
+
+function isVoiceProfile(value: unknown): value is VoiceProfile {
+  if (!isRecord(value)
+    || typeof value.id !== 'string'
+    || typeof value.name !== 'string'
+    || typeof value.baseProvider !== 'string'
+    || typeof value.baseModel !== 'string'
+    || typeof value.baseVoice !== 'string') {
+    return false
+  }
+  const { effects, ust } = value
+  if (!isRecord(effects) || !isRecord(ust))
+    return false
+  if (!VOICE_EFFECT_NUMBERS.every(key => typeof effects[key] === 'number'))
+    return false
+  return typeof ust.enabled === 'boolean'
+    && VOICE_BRACKET_FIELDS.every(key => typeof ust[key] === 'string' && VOICE_BRACKET_ACTIONS.has(ust[key]))
+    && typeof ust.customBracketEnabled === 'boolean'
+    && typeof ust.customBracketStart === 'string'
+    && typeof ust.customBracketEnd === 'string'
+    && typeof ust.stripEmojis === 'boolean'
+    && typeof ust.stripSymbols === 'boolean'
+    && typeof ust.tildeReplacement === 'string'
+    && Array.isArray(ust.customReplacements)
+}
+
+function readStringArray(value: Record<string, unknown>, key: string): string[] | undefined {
+  const property = getProperty(value, key)
+  return Array.isArray(property) ? property.filter((entry): entry is string => typeof entry === 'string') : undefined
+}
+
+function readImportedAiriExtension(value: unknown): ImportedAiriExtension {
+  if (!isRecord(value))
+    return {}
+
+  const artistry = getRecordProperty(value, 'artistry')
+  const voiceProfiles = getProperty(value, 'voice_profiles')
+  return {
+    ...value,
+    modules: getRecordProperty(value, 'modules'),
+    artistry: artistry
+      ? { ...artistry, prompt: getStringProperty(artistry, 'prompt') }
+      : undefined,
+    dreamState: getRecordProperty(value, 'dreamState'),
+    heartbeats: getRecordProperty(value, 'heartbeats'),
+    voice_profiles: Array.isArray(voiceProfiles) ? voiceProfiles.filter(isVoiceProfile) : undefined,
+  }
+}
+
+function readImportedCardSurface(value: unknown): ImportedCardSurface {
+  if (!isRecord(value))
+    return { extensions: {}, airi: {} }
+
+  const extensions = getRecordProperty(value, 'extensions') ?? {}
+  const messageExample = getProperty(value, 'messageExample')
+  return {
+    name: getStringProperty(value, 'name'),
+    version: getStringProperty(value, 'version'),
+    description: getStringProperty(value, 'description'),
+    personality: getStringProperty(value, 'personality'),
+    scenario: getStringProperty(value, 'scenario'),
+    systemPrompt: getStringProperty(value, 'systemPrompt'),
+    postHistoryInstructions: getStringProperty(value, 'postHistoryInstructions'),
+    system_prompt: getStringProperty(value, 'system_prompt'),
+    greetings: readStringArray(value, 'greetings'),
+    first_mes: getStringProperty(value, 'first_mes'),
+    alternate_greetings: readStringArray(value, 'alternate_greetings'),
+    messageExample: Array.isArray(messageExample) ? messageExample : undefined,
+    extensions,
+    airi: readImportedAiriExtension(extensions.airi),
+  }
+}
+
+function readImportedCard(value: unknown): ImportedCardView {
+  const raw = isRecord(value) ? value : {}
+  const top = readImportedCardSurface(raw)
+  const nested = getRecordProperty(raw, 'data')
+  return {
+    raw,
+    top,
+    data: nested ? readImportedCardSurface(nested) : top,
+  }
+}
 
 const cardStore = useAiriCardStore()
 const consciousnessStore = useConsciousnessStore()
@@ -73,15 +202,18 @@ const artistryPromptPrefix = ref('')
 const generatingDescription = ref(false)
 const generatingPrefix = ref(false)
 
+const importedCard = computed(() => readImportedCard(props.cardData))
+
 const hasUserPattern = computed(() => {
   if (!props.cardData)
     return false
+  const { top } = importedCard.value
   const fields = [
-    props.cardData.description,
-    props.cardData.personality,
-    props.cardData.scenario,
-    props.cardData.systemPrompt,
-    ...(props.cardData.greetings || []),
+    top.description,
+    top.personality,
+    top.scenario,
+    top.systemPrompt,
+    ...(top.greetings || []),
   ]
   return fields.some(f => typeof f === 'string' && f.includes('{{user}}'))
 })
@@ -175,45 +307,45 @@ const speechVoiceOptions = computed(() => {
 
 // Computed normalized card metadata for CCv2 / CCv3 / SillyTavern payloads
 const extractedCardMeta = computed(() => {
-  const card = props.cardData
-  if (!card) {
+  const card = importedCard.value
+  if (!props.cardData) {
     console.info('[CardImport:Stage4:ExtractedMeta] cardData is null/undefined')
     return { name: '', greetings: [] as string[], personality: '' }
   }
 
-  const d = card.data || card
+  const d = card.data
+  const top = card.top
+  const rawData = getRecordProperty(card.raw, 'data')
 
-  const cardName = d.name || card.name || 'Imported Card'
+  const cardName = d.name || top.name || 'Imported Card'
 
   let greetings: string[] = []
-  if (Array.isArray(d.greetings) && d.greetings.length > 0) {
+  if (d.greetings && d.greetings.length > 0) {
     greetings = [...d.greetings]
   }
-  else if (Array.isArray(card.greetings) && card.greetings.length > 0) {
-    greetings = [...card.greetings]
+  else if (top.greetings && top.greetings.length > 0) {
+    greetings = [...top.greetings]
   }
   else {
     if (d.first_mes)
       greetings.push(d.first_mes)
-    if (Array.isArray(d.alternate_greetings))
+    if (d.alternate_greetings)
       greetings.push(...d.alternate_greetings)
-    if (greetings.length === 0 && card.first_mes)
-      greetings.push(card.first_mes)
+    if (greetings.length === 0 && top.first_mes)
+      greetings.push(top.first_mes)
   }
 
-  const personality = d.personality || d.description || d.system_prompt || card.personality || card.description || ''
+  const personality = d.personality || d.description || d.system_prompt || top.personality || top.description || ''
 
   console.info('[CardImport:Stage4:ExtractedMeta]', {
-    hasDataObj: Boolean(card.data),
+    hasDataObj: Boolean(card.raw.data),
     resolvedName: cardName,
     greetingsCount: greetings.length,
     greetingsSample: greetings.slice(0, 2),
     personalityLength: personality.length,
     personalitySnippet: personality.slice(0, 120),
-    dataKeys: card.data
-      ? Object.keys(card.data)
-      : null,
-    topLevelKeys: Object.keys(card),
+    dataKeys: rawData ? Object.keys(rawData) : null,
+    topLevelKeys: Object.keys(card.raw),
   })
 
   return { name: cardName, greetings, personality }
@@ -222,14 +354,14 @@ const extractedCardMeta = computed(() => {
 // Initialize state
 watch(() => [props.modelValue, props.cardData], () => {
   if (props.modelValue && props.cardData) {
+    const card = importedCard.value
+    const rawData = getRecordProperty(card.raw, 'data')
     console.info('[CardImport:Stage3:WizardInput]', {
       modelValue: props.modelValue,
       draftOnly: props.draftOnly,
       rawCardData: props.cardData,
-      topLevelKeys: Object.keys(props.cardData),
-      dataKeys: props.cardData?.data
-        ? Object.keys(props.cardData.data)
-        : null,
+      topLevelKeys: Object.keys(card.raw),
+      dataKeys: rawData ? Object.keys(rawData) : null,
     })
 
     currentStep.value = 1
@@ -241,8 +373,8 @@ watch(() => [props.modelValue, props.cardData], () => {
     selectedSpeechProvider.value = speechProvider.value || ''
     selectedSpeechModel.value = defaultSpeechModel.value || ''
     selectedSpeechVoiceId.value = defaultSpeechVoiceId.value || ''
-    description.value = props.cardData.description || props.cardData.data?.description || ''
-    artistryPromptPrefix.value = props.cardData.extensions?.airi?.artistry?.prompt || ''
+    description.value = card.top.description || card.data.description || ''
+    artistryPromptPrefix.value = card.top.airi.artistry?.prompt || ''
 
     // Toggles defaults
     artistryAutonomousEnabled.value = false
@@ -288,10 +420,10 @@ async function generateVisualDescription() {
 
     const cardContext = {
       name: name.value.trim(),
-      description: props.cardData?.description || '',
-      personality: props.cardData?.personality || '',
-      scenario: props.cardData?.scenario || '',
-      systemPrompt: props.cardData?.systemPrompt || '',
+      description: importedCard.value.top.description || '',
+      personality: importedCard.value.top.personality || '',
+      scenario: importedCard.value.top.scenario || '',
+      systemPrompt: importedCard.value.top.systemPrompt || '',
     }
 
     const systemInstruction = 'You are an expert prompt crafter helping a user write a vivid 2-3 paragraph physical/visual description of a companion character in prose. Focus strictly on their physical features, demeanor, age, clothing default, and outfit motifs.'
@@ -329,7 +461,7 @@ async function generateVisualDescription() {
   }
   catch (err: unknown) {
     console.error('[ImportWizard] Description generation failed:', err)
-    toast.error(err.message || 'Failed to generate visual description.')
+    toast.error(errorMessageFrom(err) || 'Failed to generate visual description.')
   }
   finally {
     generatingDescription.value = false
@@ -354,7 +486,7 @@ async function generateImagePrompt() {
 
     const cardContext = {
       name: name.value.trim(),
-      description: description.value || props.cardData?.description || '',
+      description: description.value || importedCard.value.top.description || '',
     }
 
     let extractedVisualTags = ''
@@ -431,7 +563,7 @@ Critical Filtering Instructions:
   }
   catch (err: unknown) {
     console.error('[ImportWizard] Prefix generation failed:', err)
-    toast.error(err.message || 'Failed to generate image prompt prefix.')
+    toast.error(errorMessageFrom(err) || 'Failed to generate image prompt prefix.')
   }
   finally {
     generatingPrefix.value = false
@@ -463,6 +595,8 @@ function prevStep() {
 
 async function finalizeImport() {
   try {
+    const card = importedCard.value
+    const top = card.top
     const replacePatterns = (text: string) => {
       if (typeof text !== 'string')
         return text
@@ -472,34 +606,37 @@ async function finalizeImport() {
       }
       return res
     }
+    const replacePatternValue = (value: unknown): unknown => typeof value === 'string' ? replacePatterns(value) : value
 
     // Replace greetings
-    const formattedGreetings = (props.cardData.greetings || []).map((g: string) => replacePatterns(g))
+    const formattedGreetings = (top.greetings || []).map(g => replacePatterns(g))
 
     // Replace message examples
-    const formattedMessageExample = (props.cardData.messageExample || []).map((example: unknown) => {
+    const formattedMessageExample = (top.messageExample || []).map((example) => {
       if (Array.isArray(example)) {
-        return example.map((line: string) => replacePatterns(line))
+        return example.map(replacePatternValue)
       }
-      return replacePatterns(example)
+      return replacePatternValue(example)
     })
 
-    const finalCard = {
-      ...props.cardData,
+    const finalCard: Card = {
+      ...card.raw,
       name: name.value.trim(),
+      version: top.version || '1.0.0',
       description: replacePatterns(description.value.trim()),
-      personality: replacePatterns(props.cardData.personality || ''),
-      scenario: replacePatterns(props.cardData.scenario || ''),
-      systemPrompt: replacePatterns(props.cardData.systemPrompt) || '.',
-      postHistoryInstructions: replacePatterns(props.cardData.postHistoryInstructions) || DEFAULT_POST_HISTORY_INSTRUCTIONS,
+      personality: replacePatterns(top.personality || ''),
+      scenario: replacePatterns(top.scenario || ''),
+      systemPrompt: replacePatterns(top.systemPrompt || '') || '.',
+      postHistoryInstructions: replacePatterns(top.postHistoryInstructions || '') || DEFAULT_POST_HISTORY_INSTRUCTIONS,
       greetings: formattedGreetings,
-      messageExample: formattedMessageExample,
+      // Substituting {{user}} can produce plain strings beyond the legacy template-literal type.
+      messageExample: formattedMessageExample as Card['messageExample'],
       extensions: {
-        ...props.cardData.extensions,
+        ...top.extensions,
         airi: {
-          ...props.cardData.extensions?.airi,
+          ...top.airi,
           modules: {
-            ...props.cardData.extensions?.airi?.modules,
+            ...top.airi.modules,
             consciousness: {
               provider: selectedConsciousnessProvider.value,
               model: selectedConsciousnessModel.value,
@@ -513,28 +650,28 @@ async function finalizeImport() {
             activeBackgroundId: 'none',
           },
           artistry: {
-            ...props.cardData.extensions?.airi?.artistry,
+            ...top.airi.artistry,
             autonomousEnabled: artistryAutonomousEnabled.value,
             prompt: artistryPromptPrefix.value.trim(),
           },
           dreamState: {
-            ...props.cardData.extensions?.airi?.dreamState,
+            ...top.airi.dreamState,
             enabled: dreamStateEnabled.value,
           },
           heartbeats: {
-            ...props.cardData.extensions?.airi?.heartbeats,
+            ...top.airi.heartbeats,
             enabled: proactivityEnabled.value,
           },
-        } as AiriExtension,
+        },
       },
     }
 
     // Import embedded virtual voice profiles into speech store
-    const embeddedProfiles = props.cardData.extensions?.airi?.voice_profiles
-    if (Array.isArray(embeddedProfiles)) {
+    const embeddedProfiles = top.airi.voice_profiles
+    if (embeddedProfiles) {
       for (const profile of embeddedProfiles) {
-        if (profile && profile.id) {
-          const exists = speechStore.savedVoiceProfiles.some((p: unknown) => p.id === profile.id)
+        if (profile.id) {
+          const exists = speechStore.savedVoiceProfiles.some(p => p.id === profile.id)
           if (!exists) {
             console.info(`[ImportWizard] Importing virtual voice profile: ${profile.name} (${profile.id})`)
             speechStore.saveVoiceProfile(profile)
@@ -620,10 +757,10 @@ async function finalizeImport() {
               <div class="flex flex-col gap-2">
                 <label class="text-sm text-neutral-600 font-semibold dark:text-neutral-300">Greetings</label>
                 <div class="max-h-[100px] overflow-y-auto border border-neutral-200 rounded-xl bg-neutral-50/40 p-3 text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-950/40">
-                  <div v-for="(greet, i) in (extractedCardMeta.greetings.length ? extractedCardMeta.greetings : props.cardData?.greetings)" :key="i" class="mb-2 last:mb-0">
+                  <div v-for="(greet, i) in (extractedCardMeta.greetings.length ? extractedCardMeta.greetings : importedCard.top.greetings)" :key="i" class="mb-2 last:mb-0">
                     <strong>Greeting {{ Number(i) + 1 }}:</strong> {{ greet }}
                   </div>
-                  <div v-if="!extractedCardMeta.greetings.length && !props.cardData?.greetings?.length" class="italic">
+                  <div v-if="!extractedCardMeta.greetings.length && !importedCard.top.greetings?.length" class="italic">
                     No greetings imported.
                   </div>
                 </div>

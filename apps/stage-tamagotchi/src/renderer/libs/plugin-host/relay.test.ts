@@ -36,6 +36,17 @@ const quietLog = {
   error: () => {},
 }
 
+interface EchoProviderDefinition {
+  id: string
+  name?: string
+  fields?: Array<{ key?: string, type?: string, label?: string }>
+  createProvider: (config: unknown) => { complete: (text: string) => Promise<string> }
+}
+
+function isEchoProviderDefinition(value: { id: string }): value is { id: string } & EchoProviderDefinition {
+  return 'createProvider' in value && typeof value.createProvider === 'function'
+}
+
 let root: string
 let pluginsDir: string
 let mainPlatform: PluginPlatform
@@ -134,7 +145,10 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     // The credential-form definition survives the wire intact.
     const defs = registry.providers()
     expect(defs.map(d => d.id)).toEqual(['echo-chat'])
-    expect((defs[0] as { fields?: Array<{ type?: string }> }).fields?.[0]?.type).toBe('credential')
+    const definition = defs[0]
+    if (!isEchoProviderDefinition(definition))
+      throw new Error('Echo provider contribution was not installed.')
+    expect(definition.fields?.[0]?.type).toBe('credential')
     expect(registry.ownerOf('echo-chat')).toBe('com.example.echo')
 
     // A real streamed completion, run through the plugin's own multi-chunk code.
@@ -147,7 +161,7 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
         controller.close()
       },
     })))
-    const provider = defs[0].createProvider(undefined) as { complete: (t: string) => Promise<string> }
+    const provider = definition.createProvider(undefined)
     const answer = await provider.complete('echo:')
     expect(answer).toBe('hello-@chunk-loaded') // chunk.mjs resolved RELATIVE to entry.mjs
   })

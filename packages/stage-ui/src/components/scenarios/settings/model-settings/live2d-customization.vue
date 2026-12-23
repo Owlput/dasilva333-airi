@@ -120,7 +120,7 @@ function toggleExpression(fileName: string) {
 }
 
 function applyExpression(fileName: string) {
-  const expData = expressionData.value.find((e: unknown) => e.fileName === fileName)?.data
+  const expData = expressionData.value.find(e => e.fileName === fileName)?.data
   if (expData?.Parameters) {
     for (const param of expData.Parameters) {
       const id = param.Id || param.id
@@ -133,7 +133,7 @@ function applyExpression(fileName: string) {
 }
 
 function unapplyExpression(fileName: string) {
-  const expData = expressionData.value.find((e: unknown) => e.fileName === fileName)?.data
+  const expData = expressionData.value.find(e => e.fileName === fileName)?.data
   if (expData?.Parameters) {
     for (const param of expData.Parameters) {
       const id = param.Id || param.id

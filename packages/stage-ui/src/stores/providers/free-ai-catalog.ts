@@ -8,7 +8,7 @@ export interface RemoteCatalogQuirk {
   slug: string
   title: string
   body: string
-  severity: 'info' | 'warning' | 'blocker'
+  severity: string
   targets?: Array<{
     platform: string
     modelGlob?: string | null
@@ -28,7 +28,7 @@ export interface RemoteCatalogModel {
   displayName: string
   intelligenceRank: number
   speedRank: number
-  sizeLabel: 'Frontier' | 'Large' | 'Medium' | 'Small'
+  sizeLabel: string
   limits?: RemoteCatalogLimits | null
   monthlyTokenBudget: string
   contextWindow: number
@@ -36,6 +36,23 @@ export interface RemoteCatalogModel {
   supportsVision: boolean
   supportsTools: boolean
   quirks?: RemoteCatalogQuirk[]
+}
+
+interface RawCatalogModel {
+  platform: string
+  modelId: string
+  displayName: string
+  enabled: boolean
+  contextWindow?: number | null
+  intelligenceRank?: number
+  speedRank?: number
+  sizeLabel?: string
+  limits?: RemoteCatalogLimits | null
+  monthlyTokenBudget?: string
+  supportsVision?: boolean
+  supportsTools?: boolean
+  quirks?: RemoteCatalogQuirk[]
+  [key: string]: unknown
 }
 
 export interface FreeAIPlatformMeta {
@@ -65,15 +82,15 @@ export { bundledPlatforms }
 
 export const useFreeAICatalogStore = defineStore('free-ai-catalog', () => {
   // Raw parsed baseline catalog
-  const rawCatalog = baselineCatalog as {
+  const rawCatalog: {
     version: string
     generatedAt: string
     tier: string
-    models: RemoteCatalogModel[]
-    transcriptionModels?: RemoteCatalogModel[]
-    embeddings?: RemoteCatalogModel[]
+    models: RawCatalogModel[]
+    transcriptionModels?: RawCatalogModel[]
+    embeddings?: RawCatalogModel[]
     quirks: RemoteCatalogQuirk[]
-  }
+  } = baselineCatalog
 
   // State
   const searchQuery = ref('')
@@ -92,7 +109,7 @@ export const useFreeAICatalogStore = defineStore('free-ai-catalog', () => {
     const list: FreeAICatalogModel[] = []
     const rootQuirks = rawCatalog.quirks || []
 
-    function normalizeItem(item: RemoteCatalogModel, modality: 'chat' | 'vision' | 'transcription' | 'embedding'): FreeAICatalogModel {
+    function normalizeItem(item: RawCatalogModel, modality: 'chat' | 'vision' | 'transcription' | 'embedding'): FreeAICatalogModel {
       const platformKey = item.platform.toLowerCase()
       const meta = KNOWN_PLATFORM_META[platformKey] || {
         name: item.platform.charAt(0).toUpperCase() + item.platform.slice(1),
@@ -123,8 +140,13 @@ export const useFreeAICatalogStore = defineStore('free-ai-catalog', () => {
         id: `${item.platform}:${item.modelId}`,
         modality,
         limits,
+        intelligenceRank: item.intelligenceRank ?? 0,
+        speedRank: item.speedRank ?? 0,
+        sizeLabel: item.sizeLabel ?? '',
         contextWindow: item.contextWindow || 0,
         monthlyTokenBudget: item.monthlyTokenBudget || 'Free Tier',
+        supportsVision: item.supportsVision ?? false,
+        supportsTools: item.supportsTools ?? false,
         allQuirks: Array.from(mergedQuirksMap.values()),
         platformDisplayName: meta.name,
         platformSignupUrl: meta.signupUrl || `https://${platformKey}.ai`,

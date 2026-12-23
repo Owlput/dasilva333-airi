@@ -70,6 +70,7 @@
     "src/shared/**/*.ts",
     "src/shared/**/*.d.ts",
     "src/shared/**/*.tsx",
-    "src/shared/**/*.vue"
+    "src/shared/**/*.vue",
+    "../../packages/stage-ui/src/stores/window.d.ts"
   ]
 }

@@ -72,6 +72,44 @@ interface RegistryServer {
   remotes?: RegistryRemote[]
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isRegistryPackage(value: unknown): value is RegistryPackage {
+  return isRecord(value) && typeof value.registryType === 'string' && typeof value.identifier === 'string'
+}
+
+function isRegistryRemote(value: unknown): value is RegistryRemote {
+  return isRecord(value) && typeof value.type === 'string' && typeof value.url === 'string'
+}
+
+function toRegistryServer(entry: unknown): RegistryServer | undefined {
+  if (!isRecord(entry))
+    return undefined
+
+  const server = isRecord(entry.server) ? entry.server : entry
+  if (typeof server.name !== 'string')
+    return undefined
+
+  const repositoryUrl = isRecord(server.repository) && typeof server.repository.url === 'string'
+    ? server.repository.url
+    : ''
+  const packages = Array.isArray(server.packages) ? server.packages.filter(isRegistryPackage) : []
+  const remotes = Array.isArray(server.remotes) ? server.remotes.filter(isRegistryRemote) : []
+
+  return {
+    canonicalName: server.name,
+    name: typeof server.title === 'string' && server.title ? server.title : server.name,
+    short_description: typeof server.description === 'string' ? server.description : '',
+    url: typeof server.websiteUrl === 'string' && server.websiteUrl ? server.websiteUrl : repositoryUrl,
+    source_code_url: repositoryUrl,
+    package_name: packages[0]?.identifier || server.name,
+    packages,
+    remotes,
+  }
+}
+
 const searchQuery = ref('')
 const registryServers = ref<RegistryServer[]>([])
 const isRegistryLoading = ref(false)
@@ -399,25 +437,14 @@ const fetchRegistry = useDebounceFn(async (query: string) => {
     if (!response.ok)
       throw new Error(`Registry API error: ${response.status} ${response.statusText}`)
 
-    const data = await response.json()
+    const data: unknown = await response.json()
     if (currentSeq !== latestSearchSeq)
       return
 
-    const rawServers: unknown[] = data.servers || []
-    let servers: RegistryServer[] = rawServers.map((entry: unknown) => {
-      const s = entry.server || entry
-      const pkg = s.packages?.[0]
-      return {
-        canonicalName: s.name,
-        name: s.title || s.name,
-        short_description: s.description || '',
-        url: s.websiteUrl || s.repository?.url || '',
-        source_code_url: s.repository?.url || '',
-        package_name: pkg?.identifier || s.name,
-        packages: s.packages || [],
-        remotes: s.remotes || [],
-      }
-    })
+    const rawServers = isRecord(data) && Array.isArray(data.servers) ? data.servers : []
+    let servers: RegistryServer[] = rawServers
+      .map(toRegistryServer)
+      .filter((server): server is RegistryServer => server !== undefined)
 
     if (trimmedQuery) {
       const lower = trimmedQuery.toLowerCase()

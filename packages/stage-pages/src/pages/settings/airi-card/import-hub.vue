@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { Button } from '@proj-airi/ui'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
+
+import { getProperty, isRecord } from '../../shared/property-access'
 
 const CardImportWizard = defineAsyncComponent(() => import('./components/CardImportWizard.vue'))
 
@@ -10,11 +13,18 @@ const router = useRouter()
 
 const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
 const activeBrowserSource = ref<{ name: string, url: string, desc?: string } | null>(null)
-const webviewRef = ref<unknown>(null)
+
+interface WebviewElement extends HTMLElement {
+  goBack?: () => void
+  goForward?: () => void
+  reload?: () => void
+}
+
+const webviewRef = ref<WebviewElement | null>(null)
 const webviewTag = 'webview'
 
 const isImportWizardOpen = ref(false)
-const importedCardData = ref<unknown>(null)
+const importedCardData = ref<Record<string, unknown> | null>(null)
 
 const isDragging = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -138,9 +148,13 @@ function removeNullValues(obj: unknown): unknown {
   return obj
 }
 
-function addCardPreviewNormalize(card: unknown) {
-  const data = card.data || card
-  let normalized: unknown
+function addCardPreviewNormalize(card: unknown): Record<string, unknown> {
+  if (!isRecord(card))
+    throw new TypeError('Imported card is not an object')
+
+  const nestedData = getProperty(card, 'data')
+  const data = isRecord(nestedData) ? nestedData : card
+  let normalized: Record<string, unknown>
   const normalizedVersion = (v: unknown): string => {
     if (typeof v === 'string' && v.trim())
       return v.trim()
@@ -158,6 +172,8 @@ function addCardPreviewNormalize(card: unknown) {
     }
   }
   else {
+    const extensions = getProperty(data, 'extensions')
+    const extensionRecord = isRecord(extensions) ? extensions : {}
     normalized = {
       name: data.name || 'Imported Card',
       version: normalizedVersion(data.character_version),
@@ -169,16 +185,17 @@ function addCardPreviewNormalize(card: unknown) {
       postHistoryInstructions: data.post_history_instructions ?? '',
       greetings: [
         data.first_mes,
-        ...(data.alternate_greetings ?? []),
+        ...(Array.isArray(data.alternate_greetings) ? data.alternate_greetings : []),
       ].filter(Boolean),
-      messageExample: parseStMessageExamples(data.mes_example || ''),
+      messageExample: parseStMessageExamples(typeof data.mes_example === 'string' ? data.mes_example : ''),
       extensions: {
-        airi: data.extensions?.airi,
-        ...data.extensions,
+        airi: getProperty(extensionRecord, 'airi'),
+        ...extensionRecord,
       },
     }
   }
-  return removeNullValues(normalized)
+  const cleaned = removeNullValues(normalized)
+  return isRecord(cleaned) ? cleaned : normalized
 }
 
 // --- Browser Actions ---
@@ -243,7 +260,7 @@ async function handleFile(file: File) {
   }
   catch (err: unknown) {
     console.error('[ImportHub] Failed to parse card file:', err)
-    toast.error(err.message || 'Failed to parse card file')
+    toast.error(errorMessageFrom(err) || 'Failed to parse card file')
   }
 }
 

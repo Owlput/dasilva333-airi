@@ -8,6 +8,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { getNumberProperty, getRecordProperty, getStringProperty } from '../../../../shared/property-access'
+import { getErrorMessage } from '../type-guards'
 import { isThinkingPresetActive, THINKING_PRESETS, toggleThinkingPreset } from './generation-thinking-presets'
 
 const props = defineProps<{
@@ -93,7 +94,7 @@ async function runTestProbe() {
         advancedOverrides = JSON.parse(generationAdvancedJson.value)
       }
       catch (jsonErr: unknown) {
-        throw new Error(`Advanced JSON is malformed: ${jsonErr.message}`)
+        throw new Error(`Advanced JSON is malformed: ${getErrorMessage(jsonErr, String(jsonErr))}`)
       }
     }
 
@@ -161,7 +162,7 @@ async function runTestProbe() {
   catch (err: unknown) {
     console.error('[GenerationTab] Test Probe failed:', err)
     probeStatus.value = 'error'
-    probeErrorMessage.value = err?.message || String(err)
+    probeErrorMessage.value = getErrorMessage(err, String(err))
   }
   finally {
     probeRunning.value = false

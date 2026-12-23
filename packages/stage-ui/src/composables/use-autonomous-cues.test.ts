@@ -1,7 +1,6 @@
-import type { Card } from '@proj-airi/ccc'
-
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { CharacterCueAllowlist } from '../types/card.schema'
+import type { AutonomousCueCard } from './use-autonomous-cues'
 
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -266,7 +265,7 @@ describe('use-autonomous-cues', () => {
   })
 
   describe('useAutonomousCues composable execution & evaporation doctrine', () => {
-    function createMockCard(overrides: Partial<any> = {}): Card {
+    function createMockCard(overrides: { autoCuesEnabled?: boolean } = {}): AutonomousCueCard {
       return {
         id: 'card-test-1',
         name: 'Test Character',
@@ -287,7 +286,7 @@ describe('use-autonomous-cues', () => {
             },
           },
         },
-      } as Card
+      }
     }
 
     it('skips evaluation and records "disabled" when autoCuesEnabled is false', async () => {
@@ -481,7 +480,7 @@ describe('use-autonomous-cues', () => {
     })
 
     it('reactively evaluates when activeCard is passed as a ref or getter', async () => {
-      const cardRef = ref<Card | null>(null)
+      const cardRef = ref<AutonomousCueCard | null>(null)
       const actuateEmotion = vi.fn()
       const systemOneStore = useSystemOneStore()
       systemOneStore.activeProvider = 'laya-local'

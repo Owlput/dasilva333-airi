@@ -1,9 +1,6 @@
 import type { RehypeShikiOptions } from '@shikijs/rehype'
 import type { Root as HastRoot } from 'hast'
-import type { Root as MdastRoot } from 'mdast'
 import type { BundledLanguage } from 'shiki'
-import type { Processor } from 'unified'
-import type { VFile } from 'vfile'
 
 import rehypeShiki from '@shikijs/rehype'
 import rehypeKatex from 'rehype-katex'
@@ -16,10 +13,12 @@ import RemarkRehype from 'remark-rehype'
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { unified } from 'unified'
 
-// Define a specific, compatible type for our processor to ensure type safety.
-type MarkdownProcessor = Processor<MdastRoot, MdastRoot, HastRoot, HastRoot, string>
+// The plugins already own their tree and file types; derive them instead of
+// depending on `mdast` or `vfile` directly, which are not declared dependencies
+// of this package.
+type VFile = Parameters<ReturnType<typeof rehypeKatex>>[1]
 
-const processorCache = new Map<string, Promise<MarkdownProcessor>>()
+const processorCache = new Map<string, ReturnType<typeof createProcessor>>()
 const langRegex = /```(.{2,})\s/g
 
 function extractLangs(markdown: string): BundledLanguage[] {
@@ -55,7 +54,7 @@ function measuredKatex(options?: Parameters<typeof rehypeKatex>[0]) {
   }
 }
 
-async function createProcessor(langs: BundledLanguage[]): Promise<MarkdownProcessor> {
+async function createProcessor(langs: BundledLanguage[]) {
   const options: RehypeShikiOptions = {
     themes: {
       light: 'github-light',
@@ -75,7 +74,7 @@ async function createProcessor(langs: BundledLanguage[]): Promise<MarkdownProces
     .use(RehypeStringify)
 }
 
-function getProcessor(langs: BundledLanguage[]): Promise<MarkdownProcessor> {
+function getProcessor(langs: BundledLanguage[]): ReturnType<typeof createProcessor> {
   // The cache key should be consistent, so we sort the languages.
   const cacheKey = [...langs].sort().join(',')
 

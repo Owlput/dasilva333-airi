@@ -5,8 +5,30 @@
  * This provides visual grounding for Vision Language Models (VLMs) and players,
  * enabling exact coordinate identification of UI elements and game tiles.
  */
+export interface GridOverlayContext {
+  save: CanvasRenderingContext2D['save']
+  restore: CanvasRenderingContext2D['restore']
+  beginPath: CanvasRenderingContext2D['beginPath']
+  moveTo: CanvasRenderingContext2D['moveTo']
+  lineTo: CanvasRenderingContext2D['lineTo']
+  stroke: CanvasRenderingContext2D['stroke']
+  fill: CanvasRenderingContext2D['fill']
+  strokeRect: CanvasRenderingContext2D['strokeRect']
+  fillText: CanvasRenderingContext2D['fillText']
+  arc: CanvasRenderingContext2D['arc']
+  quadraticCurveTo: CanvasRenderingContext2D['quadraticCurveTo']
+  closePath: CanvasRenderingContext2D['closePath']
+  setLineDash: CanvasRenderingContext2D['setLineDash']
+  lineWidth?: number
+  strokeStyle?: string | CanvasGradient | CanvasPattern
+  fillStyle?: string | CanvasGradient | CanvasPattern
+  font?: string
+  textAlign?: CanvasTextAlign
+  textBaseline?: CanvasTextBaseline
+}
+
 export function drawCoordinateGrid(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridOverlayContext,
   width: number,
   height: number,
   options: {
@@ -176,7 +198,7 @@ export function drawCoordinateGrid(
 }
 
 function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
+  ctx: GridOverlayContext,
   x: number,
   y: number,
   w: number,

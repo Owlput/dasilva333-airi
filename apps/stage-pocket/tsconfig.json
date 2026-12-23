@@ -96,5 +96,12 @@
     "allowJs": true,
     "strict": true,
     "skipLibCheck": true
-  }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.vue",
+    "**/*.d.ts",
+    "../../packages/stage-ui/src/stores/window.d.ts"
+  ]
 }

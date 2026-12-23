@@ -77,13 +77,18 @@ export function createProviderModels(deps: ProviderModelsDeps) {
         : []
 
       // Transform and store the models
+      const getContextLength = (model: (typeof models)[number]) => {
+        if (typeof model.context_length === 'number')
+          return model.contextLength || model.context_length
+        return model.contextLength
+      }
       runtimeState.models = uniqBy(models.filter(model => !!model.id), m => m.id)
         .map(model => ({
           ...model, // Preserve all additional fields (modalities, architecture, etc.)
           id: model.id,
           name: model.name || model.id,
           description: model.description,
-          contextLength: model.contextLength || model.context_length,
+          contextLength: getContextLength(model),
           deprecated: model.deprecated,
           provider: providerId,
         }))

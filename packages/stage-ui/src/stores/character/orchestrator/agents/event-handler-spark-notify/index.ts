@@ -2,7 +2,7 @@ import type { WebSocketEventOf, WebSocketEvents } from '@proj-airi/server-sdk'
 import type { ChatProvider, ChatProviderWithExtraOptions, EmbedProvider, EmbedProviderWithExtraOptions, SpeechProvider, SpeechProviderWithExtraOptions, TranscriptionProvider, TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { Message } from '@xsai/shared-chat'
 
-import type { StreamEvent } from '../../../../llm'
+import type { StreamEvent, StreamOptions } from '../../../../llm'
 
 import { errorMessageFrom } from '@moeru/std'
 import { tool } from '@xsai/tool'
@@ -32,12 +32,7 @@ export interface SparkNotifyAgentDeps {
     model: string,
     provider: ChatProvider,
     messages: Message[],
-    options: {
-      tools?: unknown[]
-      supportsTools?: boolean
-      waitForTools?: boolean
-      onStreamEvent?: (event: StreamEvent) => void | Promise<void>
-    },
+    options?: StreamOptions,
   ) => Promise<void>
   getActiveProvider: () => string | undefined
   getActiveModel: () => string | undefined

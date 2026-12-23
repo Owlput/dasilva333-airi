@@ -32,6 +32,7 @@ import ActingSubTabPacingPlayground from './acting/ActingSubTabPacingPlayground.
 import ActingSubTabStickers from './acting/ActingSubTabStickers.vue'
 
 import { useActingCapabilities } from '../../composables/useActingCapabilities'
+import { getErrorMessage } from '../type-guards'
 
 interface Props {
   actingModelEmotionOptions?: string[]
@@ -520,7 +521,7 @@ async function handlePrewarm() {
     await refreshCacheStatuses()
   }
   catch (err: unknown) {
-    prewarmError.value = err?.message || String(err)
+    prewarmError.value = getErrorMessage(err, String(err))
   }
   finally {
     isPrewarming.value = false

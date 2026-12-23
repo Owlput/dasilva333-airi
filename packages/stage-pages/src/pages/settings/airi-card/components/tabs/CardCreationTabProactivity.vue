@@ -20,6 +20,8 @@ import {
 } from 'reka-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
+import { getErrorMessage } from '../type-guards'
+
 defineProps<{
   sensorPayload?: string
   staticSamplePayload: string
@@ -305,7 +307,7 @@ async function handleDownloadSentinel() {
   }
   catch (err: unknown) {
     console.error('[CardCreationTabProactivity] Failed to download sentinel weights:', err)
-    sentinelDownloadError.value = err?.message || 'Download failed'
+    sentinelDownloadError.value = getErrorMessage(err, 'Download failed')
   }
   finally {
     isDownloadingSentinel.value = false

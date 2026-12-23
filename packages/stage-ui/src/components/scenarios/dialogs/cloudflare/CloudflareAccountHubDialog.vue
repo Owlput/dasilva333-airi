@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { SelectiveSyncPanel } from '@proj-airi/inference-sdk/provider-settings'
 import { useSelectiveSyncPanelHost } from '@proj-airi/stage-ui/composables'
 import { Button } from '@proj-airi/ui'
@@ -63,7 +64,7 @@ async function handleAutoRestore(silent = false) {
   }
   catch (e: unknown) {
     if (!silent) {
-      toast.error(e?.message || 'Failed to restore credentials from Edge Vault')
+      toast.error(errorMessageFrom(e) ?? 'Failed to restore credentials from Edge Vault')
     }
   }
   finally {
@@ -109,7 +110,7 @@ async function handleSyncNow() {
     toast.success('Sync complete!')
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Sync failed')
+    toast.error(errorMessageFrom(err) ?? 'Sync failed')
   }
 }
 

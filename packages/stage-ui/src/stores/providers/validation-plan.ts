@@ -58,8 +58,8 @@ export function createConfigValidationSteps(
   }))
 }
 
-export function createProviderValidationSteps(
-  providerValidators: ProviderDefinitionRuntimeValidator<Record<string, unknown>>[],
+export function createProviderValidationSteps<TConfig>(
+  providerValidators: ProviderDefinitionRuntimeValidator<TConfig>[],
 ): ProviderValidationStep[] {
   return providerValidators.map(validator => ({
     id: validator.id,

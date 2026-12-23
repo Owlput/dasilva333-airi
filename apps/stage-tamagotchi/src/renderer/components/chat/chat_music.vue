@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useChatStreamStore } from '@proj-airi/stage-ui/stores/chat/stream-store'
@@ -197,7 +198,7 @@ function insertStructureTag(tag: string) {
 // --- Generation Lifecycle ---
 const isGenerating = ref(false)
 const elapsedSeconds = ref(0)
-let timerInterval: unknown = null
+let timerInterval: ReturnType<typeof setInterval> | null = null
 const generationError = ref('')
 const activeAbortController = ref<AbortController | null>(null)
 
@@ -391,14 +392,15 @@ async function handleGenerateTrack() {
     )
   }
   catch (err: unknown) {
-    if (err.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       generationError.value = 'Generation was cancelled.'
     }
     else {
       console.error('[SoundStudio] Generation failed:', err)
-      generationError.value = err.message || 'Failed to generate music track. Is airi-audio-server running?'
+      const message = errorMessageFrom(err) ?? String(err)
+      generationError.value = message || 'Failed to generate music track. Is airi-audio-server running?'
       triggerReactiveReaction(
-        `Looks like the synthesis ran into an issue (${err.message || 'connection failed'}). Make sure the audio server is running with the music engine loaded!`,
+        `Looks like the synthesis ran into an issue (${message || 'connection failed'}). Make sure the audio server is running with the music engine loaded!`,
         'thinking',
       )
     }

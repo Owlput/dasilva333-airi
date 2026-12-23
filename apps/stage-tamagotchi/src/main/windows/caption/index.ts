@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path'
 
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
+import { errorMessageFrom } from '@moeru/std'
 import { BrowserWindow as ElectronBrowserWindow, ipcMain, screen, shell } from 'electron'
 import { debounce, throttle } from 'es-toolkit'
 import { isMacOS } from 'std-env'
@@ -395,7 +396,7 @@ export function setupCaptionWindowManager(params: {
     const currentEnabled = isVisible()
     const appConfig = params.appConfig.get()
     const windows = appConfig?.windows ?? []
-    const index = windows.findIndex((w: unknown) => w.tag === 'caption')
+    const index = windows.findIndex(w => w.tag === 'caption')
 
     const captionEntry = {
       tag: 'caption',
@@ -442,8 +443,8 @@ export function setupCaptionWindowManager(params: {
         height: Math.round(bounds.height),
       })
     }
-    catch (err: unknown) {
-      console.error('[@proj-airi/stage-tamagotchi] [CaptionManager] applyBounds failed:', err.message)
+    catch (err) {
+      console.error('[@proj-airi/stage-tamagotchi] [CaptionManager] applyBounds failed:', errorMessageFrom(err) ?? String(err))
     }
     finally {
       // Resize is only locked when explicitly docked (top/bottom).
@@ -480,7 +481,7 @@ export function setupCaptionWindowManager(params: {
         return
 
       const config = params.appConfig.get()
-      const dock = config?.windows?.find((w: unknown) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
+      const dock = config?.windows?.find(w => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
 
       let target: Rectangle
       if (dock) {
@@ -648,7 +649,7 @@ export function setupCaptionWindowManager(params: {
     // NOTICE: macOS 'panel' type windows default to non-resizable.
     // We must explicitly set resizable state after creation.
     // Rule: locked only when dock=top or dock=bottom; all other modes are freely resizable.
-    const initDock = params.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
+    const initDock = params.appConfig.get()?.windows?.find(w => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
     window.setResizable(!initDock)
     console.info(`[@proj-airi/stage-tamagotchi] [Main] Caption window initial resizable=${!initDock} (dock=${initDock ?? 'none'})`)
 
@@ -868,7 +869,7 @@ export function setupCaptionWindowManager(params: {
     }
 
     const config = params.appConfig.get()
-    const dock = forcedDock || (config?.windows?.find((w: unknown) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined)
+    const dock = forcedDock || (config?.windows?.find(w => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined)
 
     if (dock) {
       const target = calculateDockingBounds(window, dock)

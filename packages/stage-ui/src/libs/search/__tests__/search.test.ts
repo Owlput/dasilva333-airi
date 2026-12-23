@@ -34,7 +34,7 @@ configureInferenceHost({
       ],
     })),
     index: vi.fn(async () => 1),
-    persist: vi.fn(async () => ({})),
+    persist: vi.fn(async () => ({ documents: [] })),
     remove: vi.fn(async () => {}),
   },
 })

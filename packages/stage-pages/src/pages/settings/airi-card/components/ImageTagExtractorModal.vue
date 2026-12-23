@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { DisplayModel } from '@proj-airi/stage-ui/stores/display-models'
+
 import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
 
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
@@ -14,6 +16,8 @@ import {
 } from 'reka-ui'
 import { ref, watch } from 'vue'
 
+import { getErrorMessage } from './type-guards'
+
 interface Props {
   modelValue: boolean
   modelId?: string
@@ -28,7 +32,7 @@ const emit = defineEmits<{
 const displayModelsStore = useDisplayModelsStore()
 const providersStore = useProvidersStore()
 
-const modelInfo = ref<unknown>(null)
+const modelInfo = ref<DisplayModel | null>(null)
 const previewImage = ref<string | null>(null)
 const loadingModel = ref(false)
 const processingImage = ref(false)
@@ -110,7 +114,7 @@ async function runTagExtraction() {
   }
   catch (err: unknown) {
     console.error('[TagExtractorModal] Extraction failed:', err)
-    errorMessage.value = err.message || 'Failed to extract tags.'
+    errorMessage.value = getErrorMessage(err, 'Failed to extract tags.')
   }
   finally {
     processingImage.value = false

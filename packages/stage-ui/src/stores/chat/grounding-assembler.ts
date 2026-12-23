@@ -107,8 +107,12 @@ export function formatSemanticMemoriesBlock(memories: SemanticMemoryItem[]): Gro
   // 1. Knowledge Graph Facts (Deterministic Structured Triples)
   if (kgClaims.length > 0) {
     const claimsFormatted = kgClaims.map((c) => {
-      const dateStr = c.dateInfo?.formatted_label
-        ? ` [${c.dateInfo.formatted_label}]`
+      const formattedLabel = typeof c.dateInfo === 'object' && c.dateInfo !== null && 'formatted_label' in c.dateInfo
+        && typeof c.dateInfo.formatted_label === 'string'
+        ? c.dateInfo.formatted_label
+        : undefined
+      const dateStr = formattedLabel
+        ? ` [${formattedLabel}]`
         : (c.timestamp
             ? ` [${c.timestamp.split('T')[0]}]`
             : '')

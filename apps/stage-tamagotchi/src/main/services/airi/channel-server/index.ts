@@ -1,6 +1,7 @@
 import type { HubPeerConn, RouteContext, RouteDecision, RouteMiddleware } from '@proj-airi/server-runtime'
 import type { Server } from '@proj-airi/server-runtime/server'
 import type { BuildContext } from 'injeca'
+import type { InferOutput } from 'valibot'
 
 import { randomUUID, X509Certificate } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -35,10 +36,16 @@ const channelServerConfigSchema = object({
   }))),
 })
 
+const channelServerTlsConfigSchema = z.object({
+  cert: z.string().optional(),
+  key: z.string().optional(),
+  passphrase: z.string().optional(),
+})
+
 const channelServerInvokeConfigSchema = z.object({
   hostname: z.string().optional(),
   authToken: z.string().optional(),
-  tlsConfig: z.object({ }).nullable().optional(),
+  tlsConfig: channelServerTlsConfigSchema.nullable().optional(),
 }).strict()
 
 const channelServerConfigStore = createConfig('server-channel', 'config.json', channelServerConfigSchema, {
@@ -56,11 +63,22 @@ function getServerChannelPort() {
     : 6121
 }
 
-async function getChannelServerConfig() {
-  return channelServerConfigStore.get() as { hostname?: string, authToken?: string, tlsConfig?: unknown } || { hostname: '127.0.0.1', authToken: '', tlsConfig: null }
+type ChannelServerConfig = InferOutput<typeof channelServerConfigSchema>
+type ResolvedChannelServerConfig = ChannelServerConfig & {
+  hostname: string
+  authToken: string
 }
 
-async function normalizeChannelServerOptions(payload: unknown, fallback?: unknown) {
+async function getChannelServerConfig(): Promise<ResolvedChannelServerConfig> {
+  const storedConfig = channelServerConfigStore.get()
+  return {
+    hostname: storedConfig?.hostname ?? '127.0.0.1',
+    authToken: storedConfig?.authToken ?? '',
+    tlsConfig: storedConfig?.tlsConfig ?? null,
+  }
+}
+
+async function normalizeChannelServerOptions(payload: unknown, fallback?: ResolvedChannelServerConfig): Promise<ResolvedChannelServerConfig> {
   if (!fallback) {
     fallback = await getChannelServerConfig()
   }

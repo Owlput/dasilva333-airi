@@ -79,7 +79,7 @@ export class TurnPacingCoordinator {
     this.clock = options.clock ?? {
       now: () => Date.now(),
       setTimeout: (fn, delay) => setTimeout(fn, delay),
-      clearTimeout: id => clearTimeout(id),
+      clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>),
     }
 
     this.turnPhase = 'waiting'

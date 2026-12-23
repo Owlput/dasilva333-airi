@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
+
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
@@ -8,6 +10,8 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 
 import { electronOpenSettings } from '../../../shared/eventa'
+
+type ConceptAsset = NonNullable<AiriExtension['visual_assets']>[string]
 
 const airiCardStore = useAiriCardStore()
 const backgroundStore = useBackgroundStore()
@@ -96,8 +100,8 @@ const characters = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
-  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
+  const assets = activeCard.value.extensions?.airi?.visual_assets || {}
+  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, Partial<ConceptAsset> | undefined>
 
   const list: Array<{
     key: string
@@ -189,8 +193,8 @@ const characters = computed(() => {
   // Only inject when there are truly no actor-type concepts and no model bindings anywhere
   if (isGen1SingleCharacterCard) {
     const displayName = activeCard.value.nickname || activeCard.value.name || 'Main Character'
-    const mainModelId = cardModules.displayModelId
-    const speech = cardModules.speech
+    const mainModelId = activeCard.value.extensions?.airi?.modules?.displayModelId
+    const speech = activeCard.value.extensions?.airi?.modules?.speech
     let avatarUrl = getModelPreviewUrl(mainModelId)
     if (!avatarUrl) {
       const rawPrompt = activeCard.value.systemPrompt || ''
@@ -225,8 +229,8 @@ const places = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
-  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
+  const assets = activeCard.value.extensions?.airi?.visual_assets || {}
+  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, Partial<ConceptAsset> | undefined>
 
   const list: Array<{
     key: string
@@ -282,8 +286,8 @@ const otherConcepts = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
-  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
+  const assets = activeCard.value.extensions?.airi?.visual_assets || {}
+  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, Partial<ConceptAsset> | undefined>
 
   const list: Array<{
     key: string

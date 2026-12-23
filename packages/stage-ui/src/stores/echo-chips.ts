@@ -337,9 +337,9 @@ export const useEchoesStore = defineStore('echo-chips', () => {
           if (Array.isArray(searchResults)) {
             historicalAnchors = searchResults
               .filter((res) => {
-                const resTime = res.timestamp || (res.date
-                  ? new Date(res.date).getTime()
-                  : 0)
+                const resTime = res.timestamp
+                  ? new Date(res.timestamp).getTime()
+                  : (res.date ? new Date(res.date).getTime() : 0)
                 if (resTime >= earliestWindowTime && resTime <= latestWindowTime)
                   return false
                 return true

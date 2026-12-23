@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
+
 import type { CursorState } from '../../../types/arcade'
 
 import { ref } from 'vue'
@@ -45,14 +47,16 @@ const emit = defineEmits<{
 const dosContainerEl = ref<HTMLDivElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-function setDosContainer(el: unknown) {
-  dosContainerEl.value = el
-  emit('mountDosContainer', el)
+function setDosContainer(el: Element | ComponentPublicInstance | null) {
+  const element = el instanceof HTMLDivElement ? el : null
+  dosContainerEl.value = element
+  emit('mountDosContainer', element)
 }
 
-function setCanvas(el: unknown) {
-  canvasEl.value = el
-  emit('mountCanvas', el)
+function setCanvas(el: Element | ComponentPublicInstance | null) {
+  const element = el instanceof HTMLCanvasElement ? el : null
+  canvasEl.value = element
+  emit('mountCanvas', element)
 }
 
 defineExpose({

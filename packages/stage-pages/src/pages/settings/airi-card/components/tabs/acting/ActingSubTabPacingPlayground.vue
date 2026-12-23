@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { InferenceProvider } from '@proj-airi/inference-sdk'
 import type { ChatProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { Message } from '@xsai/shared-chat'
 
@@ -12,6 +13,16 @@ import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { DEFAULT_PACING_FILLERS } from '@proj-airi/stage-ui/types/pacing'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { getErrorMessage, isRecord } from '../../type-guards'
+
+interface NeedleProbeInput {
+  probe: 'reaction' | 'pivot'
+  text: string
+  budgetMs: number
+}
+
+type NeedleProvider = InferenceProvider<'text', NeedleProbeInput>
 
 interface Props {
   pacingEnabled?: boolean
@@ -467,7 +478,7 @@ async function evaluateCurrentStride(_isFinal = false) {
     let extractionSource: 'Needle 2 (Tier 2)' | 'Curated Pacing Filler' = 'Needle 2 (Tier 2)'
 
     try {
-      const engine = await resolveProvider('needle')
+      const engine = await resolveProvider('needle') as NeedleProvider
       const probed = await settle(engine.invoke({
         probe: 'pivot',
         text: strideSnippet,
@@ -683,13 +694,13 @@ async function startLabTurn() {
       liveStatus.value = 'COMPLETED'
       appendLog('DONE', `Turn completed via early exit. Reasoning tokens: ${reasoningTokenCount.value}, Spoken fillers: ${fillersSpokenCount.value}`, 'info')
     }
-    else if (err?.name === 'AbortError' || abortController?.signal.aborted) {
+    else if ((isRecord(err) && err.name === 'AbortError') || abortController?.signal.aborted) {
       liveStatus.value = 'ABORTED'
       appendLog('ABORT', 'Turn aborted by user.', 'warn')
     }
     else {
       liveStatus.value = 'ABORTED'
-      appendLog('ERROR', `Inference error: ${err?.message || String(err)}`, 'warn')
+      appendLog('ERROR', `Inference error: ${getErrorMessage(err, String(err))}`, 'warn')
     }
   }
   finally {

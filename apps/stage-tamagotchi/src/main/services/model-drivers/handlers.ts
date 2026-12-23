@@ -81,9 +81,9 @@ export interface ModelDriverHandlerControl {
   }) => Promise<ContractResult<{ delivered: number }>>
 }
 
-export interface RegisterModelDriverHandlersOptions {
+export interface RegisterModelDriverHandlersOptions<EO extends { raw?: unknown } = { raw?: unknown }> {
   /** The process's global eventa context. Any adapter; this table never names one. */
-  context: EventContext<unknown, unknown>
+  context: EventContext<unknown, EO>
   control: ModelDriverHandlerControl
   /** The sender of an invoke, or `undefined` when the transport cannot attribute one. */
   resolveSender: (handlerOptions: unknown) => InvokeSender | undefined
@@ -106,7 +106,7 @@ export function resolveIpcSender(
   return patched?.raw?.ipcMainEvent?.sender
 }
 
-export function registerModelDriverHandlers(options: RegisterModelDriverHandlersOptions): void {
+export function registerModelDriverHandlers<EO extends { raw?: unknown }>(options: RegisterModelDriverHandlersOptions<EO>): void {
   const { context, control, resolveSender, logger } = options
 
   const fail = (error: { code: ContractFailureCode, message: string }): { ok: false, error: ModelDriverFailure } => ({

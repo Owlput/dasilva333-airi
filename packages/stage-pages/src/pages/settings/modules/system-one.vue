@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { Alert } from '@proj-airi/stage-ui/components'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -9,6 +10,10 @@ import { RouterLink } from 'vue-router'
 
 const providersStore = useProvidersStore()
 const systemOneStore = useSystemOneStore()
+
+type TriageResult = Awaited<ReturnType<typeof systemOneStore.runTriage>>
+type RerankResult = Awaited<ReturnType<typeof systemOneStore.runRerank>>
+type AffectResult = Awaited<ReturnType<typeof systemOneStore.runAffect>>
 
 const { persistedSystem1ProvidersMetadata, configuredProviders } = storeToRefs(providersStore)
 const { activeProvider, activeModel, availableModels } = storeToRefs(systemOneStore)
@@ -22,7 +27,8 @@ const pingResult = ref<string | null>(null)
 
 // Tab 1: Triage State
 const triageQuery = ref('When was the last time we walked in Central Park together?')
-const triageResult = ref<unknown>(null)
+const triageResult = ref<TriageResult | null>(null)
+const triageError = ref<string | null>(null)
 const isRunningTriage = ref(false)
 
 // Tab 2: Rerank State
@@ -32,13 +38,15 @@ const rerankCandidates = ref([
   { id: '2', text: 'Last Wednesday we went to the Italian restaurant downtown and ordered pizza.' },
   { id: '3', text: 'You mentioned that you bought fresh mozzarella and chicken cutlets at the grocery store.' },
 ])
-const rerankResult = ref<unknown>(null)
+const rerankResult = ref<RerankResult | null>(null)
+const rerankError = ref<string | null>(null)
 const isRunningRerank = ref(false)
 
 // Tab 3: Affect State
 const affectHistory = ref('Companion: Did you finish that report you said you were working on?\nUser: Well, to be completely honest...')
 const affectTarget = ref('I actually lied earlier, I was just playing video games all afternoon.')
-const affectResult = ref<unknown>(null)
+const affectResult = ref<AffectResult | null>(null)
+const affectError = ref<string | null>(null)
 const isRunningAffect = ref(false)
 
 // A provider change moves the model to the checkpoint that provider declares; it never
@@ -68,7 +76,7 @@ async function runPing() {
     pingResult.value = `Connected successfully (${dt}ms round-trip)`
   }
   catch (err: unknown) {
-    pingResult.value = `Error: ${err?.message || String(err)}`
+    pingResult.value = `Error: ${errorMessageFrom(err) || String(err)}`
   }
   finally {
     isPinging.value = false
@@ -80,11 +88,12 @@ async function handleRunTriage() {
     return
   isRunningTriage.value = true
   triageResult.value = null
+  triageError.value = null
   try {
     triageResult.value = await systemOneStore.runTriage(triageQuery.value)
   }
   catch (err: unknown) {
-    triageResult.value = { error: err?.message || String(err) }
+    triageError.value = errorMessageFrom(err) || String(err)
   }
   finally {
     isRunningTriage.value = false
@@ -96,11 +105,12 @@ async function handleRunRerank() {
     return
   isRunningRerank.value = true
   rerankResult.value = null
+  rerankError.value = null
   try {
     rerankResult.value = await systemOneStore.runRerank(rerankQuery.value, rerankCandidates.value)
   }
   catch (err: unknown) {
-    rerankResult.value = { error: err?.message || String(err) }
+    rerankError.value = errorMessageFrom(err) || String(err)
   }
   finally {
     isRunningRerank.value = false
@@ -112,6 +122,7 @@ async function handleRunAffect() {
     return
   isRunningAffect.value = true
   affectResult.value = null
+  affectError.value = null
   try {
     const historyTurns = affectHistory.value
       .split('\n')
@@ -132,7 +143,7 @@ async function handleRunAffect() {
     affectResult.value = await systemOneStore.runAffect(historyTurns, affectTarget.value)
   }
   catch (err: unknown) {
-    affectResult.value = { error: err?.message || String(err) }
+    affectError.value = errorMessageFrom(err) || String(err)
   }
   finally {
     isRunningAffect.value = false
@@ -436,11 +447,11 @@ const isCurrentProviderConfigured = computed(() => {
         </div>
 
         <!-- Triage Results Output -->
-        <div v-if="triageResult" :class="['flex flex-col gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-neutral-50 dark:bg-neutral-900/50']">
-          <div v-if="triageResult.error" :class="['text-xs text-red-500 font-mono']">
-            {{ triageResult.error }}
+        <div v-if="triageResult || triageError" :class="['flex flex-col gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-neutral-50 dark:bg-neutral-900/50']">
+          <div v-if="triageError" :class="['text-xs text-red-500 font-mono']">
+            {{ triageError }}
           </div>
-          <div v-else :class="['flex flex-col gap-3']">
+          <div v-else-if="triageResult" :class="['flex flex-col gap-3']">
             <div :class="['flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2']">
               <div :class="['flex items-center gap-2']">
                 <span :class="['text-xs font-bold text-neutral-700 dark:text-neutral-300']">Result Category:</span>
@@ -561,11 +572,11 @@ const isCurrentProviderConfigured = computed(() => {
         </button>
 
         <!-- Rerank Results Output -->
-        <div v-if="rerankResult" :class="['flex flex-col gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-neutral-50 dark:bg-neutral-900/50']">
-          <div v-if="rerankResult.error" :class="['text-xs text-red-500 font-mono']">
-            {{ rerankResult.error }}
+        <div v-if="rerankResult || rerankError" :class="['flex flex-col gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-neutral-50 dark:bg-neutral-900/50']">
+          <div v-if="rerankError" :class="['text-xs text-red-500 font-mono']">
+            {{ rerankError }}
           </div>
-          <div v-else :class="['flex flex-col gap-2']">
+          <div v-else-if="rerankResult" :class="['flex flex-col gap-2']">
             <div :class="['flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2']">
               <span :class="['text-xs font-bold text-neutral-700 dark:text-neutral-300']">Ranked Results (Top Down):</span>
               <span :class="['text-[11px] font-mono text-neutral-400']">{{ rerankResult.latencyMs }}ms</span>
@@ -671,11 +682,11 @@ const isCurrentProviderConfigured = computed(() => {
         </button>
 
         <!-- Affect Results Output -->
-        <div v-if="affectResult" :class="['flex flex-col gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-neutral-50 dark:bg-neutral-900/50']">
-          <div v-if="affectResult.error" :class="['text-xs text-red-500 font-mono']">
-            {{ affectResult.error }}
+        <div v-if="affectResult || affectError" :class="['flex flex-col gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-neutral-50 dark:bg-neutral-900/50']">
+          <div v-if="affectError" :class="['text-xs text-red-500 font-mono']">
+            {{ affectError }}
           </div>
-          <div v-else :class="['flex flex-col gap-3']">
+          <div v-else-if="affectResult" :class="['flex flex-col gap-3']">
             <div :class="['flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2']">
               <span :class="['text-xs font-bold text-neutral-700 dark:text-neutral-300']">Real-Time Affective Primes:</span>
               <span :class="['text-[11px] font-mono text-neutral-400']">{{ affectResult.latencyMs }}ms</span>

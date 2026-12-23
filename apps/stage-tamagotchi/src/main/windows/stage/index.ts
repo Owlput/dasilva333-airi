@@ -151,7 +151,7 @@ export function setupActorStageWindowManager(params: {
     }
 
     // Always update 'actor' as it represents the active state
-    const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
+    const existingConfigIndex = config.windows.findIndex(w => w.title === 'AIRI' && w.tag === 'actor')
     if (existingConfigIndex === -1) {
       config.windows.push({
         title: 'AIRI',
@@ -168,7 +168,7 @@ export function setupActorStageWindowManager(params: {
 
     // If dating sim is active, also save to 'actor-dating-sim'
     if (window.__is_dating_sim_active) {
-      const dsConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'actor-dating-sim')
+      const dsConfigIndex = config.windows.findIndex(w => w.title === 'AIRI' && w.tag === 'actor-dating-sim')
       if (dsConfigIndex === -1) {
         config.windows.push({
           title: 'AIRI',
@@ -190,7 +190,7 @@ export function setupActorStageWindowManager(params: {
   let inFlightEnsurePromise: Promise<BrowserWindow | null> | null = null
 
   async function createStageWindow(): Promise<BrowserWindow> {
-    const actorConfig = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
+    const actorConfig = getConfig().windows?.find(w => w.title === 'AIRI' && w.tag === 'actor')
 
     let initialWidth = actorConfig?.width ?? 450.0
     let initialHeight = actorConfig?.height ?? 600.0
@@ -242,8 +242,7 @@ export function setupActorStageWindowManager(params: {
     window.setMovable(true)
     window.setResizable(true)
 
-    window.on('maximize', (e: Electron.Event) => {
-      e.preventDefault()
+    window.on('maximize', () => {
       window.unmaximize()
     })
 
@@ -256,7 +255,7 @@ export function setupActorStageWindowManager(params: {
     })
 
     if (!isLinux) {
-      defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions: unknown) => {
+      defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions) => {
         try {
           const sender = handlerOptions?.raw?.ipcMainEvent?.sender
           const win = sender
@@ -273,7 +272,7 @@ export function setupActorStageWindowManager(params: {
 
     function restoreBounds() {
       const config = getConfig()
-      const currentActorConfig = config.windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
+      const currentActorConfig = config.windows?.find(w => w.title === 'AIRI' && w.tag === 'actor')
       const x = currentActorConfig?.x
       const y = currentActorConfig?.y
       const width = currentActorConfig?.width ?? 450.0

@@ -1,3 +1,5 @@
+import type { createContext } from '@moeru/eventa/adapters/electron/main'
+
 import process from 'node:process'
 
 import { defineInvokeHandler } from '@moeru/eventa'
@@ -9,7 +11,7 @@ import { screen } from 'electron'
  * Screen capture service that provides high-level screen/window capture
  * functionality via Eventa/IPC.
  */
-export function createVisionService(params: { context: unknown }) {
+export function createVisionService(params: { context: ReturnType<typeof createContext>['context'] }) {
   // Global permission checks (available to all windows)
   defineInvokeHandler(params.context, visionCheckPermission, async () => {
     try {

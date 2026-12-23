@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { useDownload } from '@proj-airi/stage-ui/composables/download'
 import { Button, FieldInput } from '@proj-airi/ui'
 import { ref } from 'vue'
@@ -63,8 +64,9 @@ async function handleGenerateMotion() {
     toast.success('Motion generated — import it in Settings → Model (Motion panel) to put it on the stage!')
   }
   catch (err: unknown) {
-    addLog(`[ERROR] ${err.message || String(err)}`)
-    toast.error(`Generation failed: ${err.message || String(err)}`)
+    const message = errorMessageFrom(err) || String(err)
+    addLog(`[ERROR] ${message}`)
+    toast.error(`Generation failed: ${message}`)
   }
   finally {
     isGenerating.value = false

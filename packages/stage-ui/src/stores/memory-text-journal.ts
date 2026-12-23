@@ -556,7 +556,13 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         ? {
             configured: systemOneStore.configured,
             runTriage: (q, options) => systemOneStore.runTriage(q, options),
-            runRerank: (q, candidates, options) => systemOneStore.runRerank(q, candidates, options),
+            runRerank: async (q, candidates, options) => {
+              const result = await systemOneStore.runRerank(q, candidates, options)
+              return {
+                rankedCandidates: result.rankedCandidates,
+                latencyMs: result.latencyMs ?? undefined,
+              }
+            },
           }
         : undefined
       try {
@@ -774,7 +780,12 @@ export const useTextJournalStore = defineStore('text-journal', () => {
     }
 
     // Format chat history turns accurately preserving raw tokens (RawContent)
-    const formattedHistory = (input.messages as ChatHistoryItem[]).map((m) => {
+    const formattedHistory: Message[] = []
+    for (const m of input.messages as ChatHistoryItem[]) {
+      // UI-only roles (error/director) and tool results without a call id are not valid chat messages.
+      if (m.role !== 'assistant' && m.role !== 'system' && m.role !== 'user')
+        continue
+
       let content = m.role === 'assistant'
         ? (m.rawContent || m.content)
         : m.content
@@ -793,11 +804,11 @@ export const useTextJournalStore = defineStore('text-journal', () => {
           return ''
         }).join('')
       }
-      return {
+      formattedHistory.push({
         role: m.role,
         content: String(content || ''),
-      }
-    })
+      })
+    }
 
     let instructionSuffix = ''
     if (input.promptTemplate) {
@@ -822,7 +833,7 @@ ${input.instructions
   "content": "The actual journal entry content written in ${activeCard.value.name}'s natural voice."
 }`
 
-    const inputMessages = [
+    const inputMessages: Message[] = [
       ...systemMessages,
       ...formattedHistory,
       { role: 'user', content: instructionSuffix },

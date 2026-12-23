@@ -2,6 +2,8 @@
 import type { LatestTurnUsage } from '@proj-airi/stage-ui/stores/modules/live-session'
 import type { PacingMetrics } from '@proj-airi/stage-ui/types'
 
+import type InteractiveArea from '../components/InteractiveArea.vue'
+
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { resolveAtmosphereComponent } from '@proj-airi/stage-layouts/components/Backgrounds'
 import { estimateTokens, formatTokenCount } from '@proj-airi/stage-shared'
@@ -39,7 +41,7 @@ const chat_studio = defineAsyncComponent(() => import('../components/chat/chat_s
 const chat_world = defineAsyncComponent(() => import('../components/chat/chat_world.vue'))
 
 // Active Surface Ref
-const activeSurfaceRef = ref<unknown>(null)
+const activeSurfaceRef = ref<{ interactiveAreaRef?: InstanceType<typeof InteractiveArea> | null } | null>(null)
 // Extract the nested interactiveAreaRef from activeSurfaceRef if available
 const interactiveAreaRef = computed(() => activeSurfaceRef.value?.interactiveAreaRef)
 
@@ -2123,7 +2125,7 @@ function selectSurface(surface: typeof activeSurface.value) {
                     >
                       <img
                         v-if="(interactiveAreaRef?.allImageEntries ?? [])[0]?.url"
-                        :src="(interactiveAreaRef?.allImageEntries ?? [])[0]?.url"
+                        :src="(interactiveAreaRef?.allImageEntries ?? [])[0]?.url ?? undefined"
                         class="h-full w-full object-cover"
                       >
                       <div v-else class="h-full w-full" />

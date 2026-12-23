@@ -48,15 +48,16 @@ export function buildBridgeStopPayload(targetSessionId?: string): ChatInputBridg
  * Builds a sanitized, cloneable message payload for cross-window ingestion.
  * Ensures clientMessageId is injected into options.metadata for echo verification.
  */
-export function buildBridgeMessagePayload<Options extends { metadata?: unknown, chatProvider?: unknown }>(
+export function buildBridgeMessagePayload<Options extends object>(
   sendingMessage: string,
   options: Options = {} as Options,
   targetSessionId?: string,
   clientMessageId?: string,
 ): ChatInputBridgeMessagePayload {
+  const optionMetadata = isRecord(options) ? options.metadata : undefined
   const metadata = {
-    ...(options.metadata && typeof options.metadata === 'object'
-      ? options.metadata
+    ...(optionMetadata && typeof optionMetadata === 'object'
+      ? optionMetadata
       : {}),
     ...(clientMessageId
       ? { clientMessageId }
@@ -67,11 +68,12 @@ export function buildBridgeMessagePayload<Options extends { metadata?: unknown, 
   // we also extract and forward .id from provider account objects if and only if .id is a non-empty string.
   // Missing, numeric, boolean, or object-valued IDs are normalized to undefined.
   let chatProvider: string | undefined
-  if (typeof options.chatProvider === 'string') {
-    chatProvider = options.chatProvider
+  const optionChatProvider = isRecord(options) ? options.chatProvider : undefined
+  if (typeof optionChatProvider === 'string') {
+    chatProvider = optionChatProvider
   }
-  else if (isRecord(options.chatProvider) && typeof options.chatProvider.id === 'string' && options.chatProvider.id.trim().length > 0) {
-    chatProvider = options.chatProvider.id
+  else if (isRecord(optionChatProvider) && typeof optionChatProvider.id === 'string' && optionChatProvider.id.trim().length > 0) {
+    chatProvider = optionChatProvider.id
   }
 
   const cleanOptions: Record<string, unknown> = {
@@ -192,7 +194,7 @@ export function createBridgedIngestionAcknowledgment(options: BridgedAcknowledgm
 /**
  * Determines whether the secondary window should bypass the 5-second echo verification loop.
  */
-export function shouldBypassVerificationLoop(options?: Record<string, unknown>): boolean {
+export function shouldBypassVerificationLoop(options?: { triggerOnly?: unknown }): boolean {
   return Boolean(options?.triggerOnly)
 }
 

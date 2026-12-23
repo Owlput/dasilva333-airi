@@ -21,6 +21,7 @@ import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 import { createLegacyVoiceProfile } from '../voice-profile'
+import { getErrorMessage } from './type-guards'
 
 interface Props {
   modelValue: boolean
@@ -294,7 +295,7 @@ async function playVoicePreview() {
   }
   catch (err: unknown) {
     console.error('[VoiceCreatorModal] Play preview error:', err)
-    toast.error(err.message || 'Failed to play voice preview.')
+    toast.error(getErrorMessage(err, 'Failed to play voice preview.'))
   }
 }
 </script>

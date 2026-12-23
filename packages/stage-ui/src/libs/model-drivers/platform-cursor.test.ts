@@ -5,9 +5,7 @@
  * it once would report nothing for the life of the window, and a feed that ran before it resolved would throw on
  * `undefined`. Both are asserted below, and so is the dispose half — a window that goes away must stop feeding.
  */
-import type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
-
-import type { ModelDriverHost } from './host'
+import type { PlatformCursorHost, PlatformCursorHub } from './platform-cursor'
 
 import { describe, expect, it } from 'vitest'
 import { effectScope, nextTick, shallowRef } from 'vue'
@@ -15,17 +13,16 @@ import { effectScope, nextTick, shallowRef } from 'vue'
 import { usePlatformCursor } from './platform-cursor'
 
 /** A hub that records what it was told, which is the only thing this composable touches. */
-function recordingHub(): { host: ModelDriverHost, adapter: ModelDriverAdapter, calls: Array<{ x: number, y: number } | undefined> } {
+function recordingHub(): { host: PlatformCursorHost, adapter: { pointer: PlatformCursorHub }, calls: Array<{ x: number, y: number } | undefined> } {
   const calls: Array<{ x: number, y: number } | undefined> = []
   const adapter = {
     pointer: {
       setPlatformCursor: (point?: { x: number, y: number }) => calls.push(point),
     },
-  } as ModelDriverAdapter
+  }
   return {
     host: {
-      adapter: shallowRef<ModelDriverAdapter>(),
-      prompts: shallowRef(),
+      adapter: shallowRef<{ pointer: PlatformCursorHub }>(),
     },
     adapter,
     calls,
